@@ -2313,7 +2313,7 @@ function visibleState(state,actor){
  const enrollmentIds=new Set(enrollments.map(e=>e.id));
  const enrolledCourses=new Set(enrollments.map(e=>e.corso));const lessons=state.lessons.filter(l=>(actor.ruolo==='Docente'?courseIds:enrolledCourses).has(l.corso));const lessonIds=new Set(lessons.map(l=>l.id));
  const studentIds=new Set(enrollments.map(e=>e.utente));studentIds.add(actor.id);
- return {users:state.users.filter(u=>studentIds.has(u.id)).map(u=>u.id===actor.id?{...u}:{id:u.id,nome:u.nome,ruolo:u.ruolo,anno:u.anno}),courses,enrollments,lessons,attendance:state.attendance.filter(a=>lessonIds.has(a.lezione)&&enrollmentIds.has(a.iscrizione)),payments:state.payments.filter(p=>enrollmentIds.has(p.iscrizione)),memberships:state.memberships.filter(m=>m.utente===actor.id),campaigns:state.campaigns.filter(c=>c.stato==='Pubblicata'||state.memberships.some(m=>m.utente===actor.id&&m.campagna===c.id)),documentRequirements:(state.documentRequirements||[]).filter(r=>r.attivo!==false),documents:(state.documents||[]).filter(d=>d.utente===actor.id).map(({blobPath,...d})=>d)};
+ return {membershipPayments:(state.membershipPayments||[]).filter(p=>state.memberships.some(m=>m.id===p.tessera&&m.utente===actor.id)),users:state.users.filter(u=>studentIds.has(u.id)).map(u=>u.id===actor.id?{...u}:{id:u.id,nome:u.nome,ruolo:u.ruolo,anno:u.anno}),courses,enrollments,lessons,attendance:state.attendance.filter(a=>lessonIds.has(a.lezione)&&enrollmentIds.has(a.iscrizione)),payments:state.payments.filter(p=>enrollmentIds.has(p.iscrizione)),memberships:state.memberships.filter(m=>m.utente===actor.id),campaigns:state.campaigns.filter(c=>c.stato==='Pubblicata'||state.memberships.some(m=>m.utente===actor.id&&m.campagna===c.id)),documentRequirements:(state.documentRequirements||[]).filter(r=>r.attivo!==false),documents:(state.documents||[]).filter(d=>d.utente===actor.id).map(({blobPath,...d})=>d)};
 }
 function checkTeacherCourse(state,actor,courseId){allowed(actor,['Docente','Amministratore']);if(actor.ruolo==='Docente'&&!state.courses.some(c=>c.id===courseId&&c.docente===actor.id))fail(403,'Corso non assegnato al docente');}
 function checkOrigin(req,expected){if(!['GET','HEAD','OPTIONS'].includes(req.method)&&req.headers.origin!==expected)fail(403,'Origine richiesta non consentita');}
@@ -2411,18 +2411,64 @@ function registerPlan(state,actor,input){
  e.scadenze=report.rows.map(r=>({data:r.data,importo:r.amount/100}));auditAction(state,'enrollments',e.id,actor,'registrazione piano originale');return {iscrizione:e.id,rate:e.scadenze.length};
 }
 
+// memberships.js
+
+
+const membershipFail=(status,message)=>{throw new OperationError(status,message)};
+const membershipID=()=>globalThis.crypto?.randomUUID?.()||'card-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
+const membershipNumber=value=>String(value??'').trim().toLowerCase();
+function checkMembershipEdit(state,input){
+ const old=state.memberships.find(m=>m.id===input.id);
+ if(input.quota!==undefined&&old?.quota===undefined)membershipFail(409,'La quota viene registrata con la richiesta tessera');
+ if(old?.quota!==undefined&&(input.quota!==old.quota||input.utente!==old.utente||input.campagna!==old.campagna||input.stato!==old.stato))membershipFail(409,'Usa le azioni dedicate alla tessera; quota e collegamenti sono conservati');
+ if(input.numero&&state.memberships.some(m=>m.id!==input.id&&membershipNumber(m.numero)===membershipNumber(input.numero)))membershipFail(409,'Numero tessera già assegnato');
+}
+function validateMembershipPayments(raw,state){
+ if(raw!==undefined&&!Array.isArray(raw))membershipFail(400,'Formato pagamenti tessere non valido');const rows=structuredClone(raw||[]),ids=new Set();
+ for(const row of rows){if(!row||typeof row.id!=='string'||!row.id||ids.has(row.id)||!state.memberships.some(m=>m.id===row.tessera)||euroCents(row.importo)===null||!validDate(row.data))membershipFail(400,'Pagamento tessera o collegamento non valido');ids.add(row.id);}return rows;
+}
+function membershipSummary(state,card,date){
+ const campaign=state.campaigns.find(c=>c.id===card.campagna),quota=card.quota===0?0:euroCents(card.quota),rows=(state.membershipPayments||[]).filter(p=>p.tessera===card.id);
+ const validRows=rows.every(p=>euroCents(p.importo)!==null&&validDate(p.data)),paid=validRows?rows.filter(p=>p.data<=date).reduce((n,p)=>n+euroCents(p.importo),0):0,available=quota!==null&&validRows;
+ return {available,quota,paid,remaining:available?Math.max(0,quota-paid):null,credit:available?Math.max(0,paid-quota):null,settled:available&&paid>=quota,valid:card.stato==='Attiva'&&Boolean(campaign&&validDate(campaign.inizio)&&validDate(campaign.fine)&&campaign.inizio<=date&&date<=campaign.fine),reason:available?'':'Quota o pagamento originale da verificare: nessun importo inventato.'};
+}
+function membershipAction(state,actor,input,date=new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Rome'})){
+ if(actor.ruolo!=='Amministratore')membershipFail(403,'Operazione riservata all’amministratore');
+ const card=state.memberships.find(m=>m.id===input.id);if(!card)membershipFail(404,'Tessera assente');const report=membershipSummary(state,card,date);
+ if(input.action==='payment'){
+  if(!report.available||report.remaining<=0)membershipFail(409,'Quota da verificare o già saldata');
+  if(state.checkouts?.some(c=>c.membership===card.id&&!c.paid&&!c.closed))membershipFail(409,'Pagamento online aperto: attendere o verificare la sessione');
+  if(!['Contanti','Bonifico'].includes(input.metodo)||euroCents(input.importo)!==report.remaining)membershipFail(400,'Registra il residuo esatto con Contanti o Bonifico');
+  state.membershipPayments??=[];state.membershipPayments.push({id:membershipID(),tessera:card.id,importo:report.remaining/100,data:date,metodo:input.metodo,registratoDa:actor.id});
+ }else if(input.action==='activate'){
+  if(!report.settled)membershipFail(409,'Prima verifica e registra il pagamento della quota');
+  const campaign=state.campaigns.find(c=>c.id===card.campagna);if(!campaign||!validDate(campaign.inizio)||!validDate(campaign.fine)||date<campaign.inizio||date>campaign.fine)membershipFail(409,'Campagna fuori validità');
+  const number=String(input.numero||'').trim();if(!number||number.length>80||/[\r\n]/.test(number))membershipFail(400,'Numero tessera obbligatorio, massimo 80 caratteri');
+  if(state.memberships.some(m=>m.id!==card.id&&membershipNumber(m.numero)===number.toLowerCase()))membershipFail(409,'Numero tessera già assegnato');card.numero=number;card.stato='Attiva';
+ }else if(input.action==='suspend'){card.stato='Sospesa';}else membershipFail(400,'Operazione tessera non valida');
+ state.audit??=[];state.audit.push({id:membershipID(),tipo:'tessera-'+input.action,tessera:card.id,registratoDa:actor.id,data:new Date().toISOString()});return {id:card.id};
+}
+function verifyMembership(state,actor,value,date=new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Rome'})){
+ let query=String(value||'').trim();if(!query||query.length>500)membershipFail(400,'Inserisci numero, ID o contenuto del QR');
+ if(query.startsWith('{')){try{const parsed=JSON.parse(query);if(parsed.tipo!=='ARTYOU'||typeof parsed.tessera!=='string')throw Error();query=parsed.tessera;}catch{membershipFail(400,'QR Artyou non valido');}}
+ const cards=state.memberships.filter(m=>m.id===query||membershipNumber(m.numero)===query.toLowerCase());if(cards.length!==1)membershipFail(404,'Tessera non accessibile o identificatore ambiguo');const card=cards[0];
+ const authorized=actor.ruolo==='Amministratore'||actor.id===card.utente||actor.ruolo==='Docente'&&state.enrollments.some(e=>e.utente===card.utente&&!e.sospesa&&state.courses.some(c=>c.id===e.corso&&c.docente===actor.id));if(!authorized)membershipFail(404,'Tessera non accessibile o identificatore ambiguo');
+ const campaign=state.campaigns.find(c=>c.id===card.campagna),summary=membershipSummary(state,card,date);return {numero:card.numero||'Da assegnare',intestatario:state.users.find(u=>u.id===card.utente)?.nome||'Da verificare',campagna:campaign?.nome||'Da verificare',inizio:campaign?.inizio,fine:campaign?.fine,stato:card.stato,valida:summary.valid,verificataIl:date};
+}
+
 // guide.js
 const guideSections=[
  {title:'Accessi e profilo',text:'Usa la tua email presente nell’anagrafica, verifica l’account e recupera la password dal login. L’amministratore assegna i ruoli; ogni area mostra i dati previsti per quel ruolo. Telefono e taglia sono modificabili dal profilo.'},
- {title:'Campagne, tessere e iscrizioni',text:'Richiedi la tessera durante la campagna pubblicata e valida. La richiesta resta in attesa finché viene verificata. Per i corsi che la richiedono serve una tessera attiva alla data d’iscrizione; la capienza e le iscrizioni duplicate vengono controllate.'},
+ {title:'Campagne, tessere e iscrizioni',text:'Richiedi la tessera durante la campagna pubblicata e valida. Le nuove richieste conservano la quota. Puoi pagarla online nell’ambiente Stripe test; l’amministratore registra anche Contanti o Bonifico ricevuti. Dopo il pagamento assegna un numero e attiva la tessera. Le tessere importate mantengono i dati originali senza incassi presunti. Per i corsi che la richiedono serve una tessera attiva alla data d’iscrizione; capienza e duplicati vengono controllati.'},
  {title:'Scadenziario e pagamenti',text:'I versamenti coprono prima le rate più vecchie. Il residuo della rata rimane visibile dopo un pagamento parziale; un’eccedenza è indicata come credito. L’amministratore può inserire le scadenze originali dal dettaglio dell’iscrizione. I piani stimati vanno verificati; iscrizioni sospese o dati incompleti non producono saldi attendibili.'},
  {title:'Calendario e presenze',text:'Il docente opera sui corsi assegnati. Può creare lezioni settimanali senza duplicati, spostare o annullare quelle senza presenze registrate. Le lezioni annullate restano nello storico. Il calendario si può scaricare; l’allievo vede le lezioni dei propri corsi.'},
  {title:'Comunicazioni',text:'L’amministratore seleziona il corso, verifica i destinatari e controlla oggetto e testo prima di creare bozze individuali. Nome e corso possono essere personalizzati. La preparazione delle bozze non invia email: ogni invio richiede il proprio comando.'},
- {title:'Documenti e tessere PDF/QR',text:'La scuola configura i documenti richiesti. Ogni utente carica i propri PDF o immagini; l’amministratore li approva o richiede una correzione. Le tessere attive sono stampabili e salvabili come PDF dal browser. Il QR identifica la tessera e non certifica da solo la sua validità.'},
+ {title:'Documenti e tessere PDF/QR',text:'La scuola configura i documenti richiesti. Ogni utente carica i propri PDF o immagini; l’amministratore li approva o richiede una correzione. Le tessere attive sono stampabili e salvabili come PDF dal browser. Verifica tessera controlla numero, ID o testo del QR nell’archivio riservato: amministratore, proprietario o docente dei corsi dell’allievo. Il QR non concede accesso. La fotocamera non è ancora integrata.'},
  {title:'Tutorial originale e ambiente di prova',text:'Il tutorial descrive funzioni configurabili, email di conferma e promemoria, allegati e comandi di staging. I comandi rapidi e le carte di prova non sono accessi operativi. Nella preview tutti i dati sono fittizi e gli invii sono simulati.'}
 ];
 
 // demo-engine.js
+
 
 
 
@@ -2444,6 +2490,8 @@ function demoSeed(){
  ledger:[{id:'mov1',data:date,utente:'m1',corso:'c1',importo:35,metodo:'Contanti',tipo:'Quota corso · Demo'},{id:'mov2',data:date,utente:'m2',corso:'c1',importo:75,metodo:'Bonifico',tipo:'Quota corso · Demo'},{id:'mov3',data:date,utente:'m3',corso:'c3',importo:90,metodo:'Contanti',tipo:'Quota corso · Demo'}],
  teacherReports:[{id:'report1',docente:'t1',corso:'c1',iscritti:2,incassi:110},{id:'report2',docente:'t2',corso:'c3',iscritti:1,incassi:90}],
  outbox:[{id:'mail1',utente:'m1',email:'m1@example.test',tipo:'promemoria',testo:'Esempio di promemoria: consulta le tue quote nell’area riservata.',stato:'Bozza'}],documentRequirements:[{id:'req1',nome:'Modulo iscrizione · Demo',obbligatorio:true,attivo:true}],documents:[{id:'doc1',utente:'m1',requisito:'req1',nome:'modulo-demo.pdf',mime:'application/pdf',dimensione:1200,stato:'In verifica',creazione:new Date().toISOString(),demo:true}],expenses:[],refunds:[],transfers:[],drafts:[],archives:[],audit:[]};
+ sample.campaigns.push({id:'ca3',nome:'Campagna di prova · nuova richiesta',descrizione:'Esempio fittizio per provare pagamento e attivazione',importo:30,valuta:'EUR',inizio:start,fine:end,stato:'Pubblicata'});
+ sample.memberships.push({id:'card-pending',utente:'m1',campagna:'ca3',numero:'',stato:'In attesa',quota:30});sample.membershipPayments=[];
  for(const e of sample.enrollments)e.scadenze=installmentSchedule(sample,e).rows.map(r=>({data:r.data,importo:r.amount/100}));return sample;
 }
 
@@ -2455,6 +2503,7 @@ function createDemoEngine(initial=demoSeed(),initialRevision=1){
   const actor=state.users.find(u=>u.id===demoRoles[role]);if(!actor)throw Error('Account dimostrativo assente. Ripristina la preview.');
   if(path==='state'){const visible=visibleState(state,actor);return {demo:true,actor:{id:actor.id,nome:actor.nome,ruolo:actor.ruolo},revision,capabilities:{newEnrollments:true},dues:visible.enrollments.map(e=>({id:e.id,...enrollmentDues(state,e,today())})),state:structuredClone(visible)};}
   if(path==='auth/sign-out')return {ok:true};
+  if(path==='card-check')return verifyMembership(state,actor,body.query,today());
   if(path==='operations'){allowed(actor,['Amministratore']);return {services:['Database','Accesso','Email','Documenti privati','Pagamenti di prova','Backup cifrati'].map(nome=>({nome,configurato:false,nota:'Preview locale: servizio simulato, nessuna connessione reale.'}))};}
   if(path==='recovery-backup'){allowed(actor,['Amministratore']);if(!state.recoveryBackup)throw Error('Nessuna copia di recupero disponibile');return {backup:structuredClone(state.recoveryBackup)};}
   if(path==='backup'){allowed(actor,['Amministratore']);if(body?.revision!==revision)throw Error('Aggiorna prima del backup');const id=Model.uid();const saved=structuredClone(state);delete saved.recoveryBackup;backups.set(id,saved);return {backup:{format:'artyou-demo-session',id,createdAt:new Date().toISOString()}};}
@@ -2464,9 +2513,10 @@ function createDemoEngine(initial=demoSeed(),initialRevision=1){
   const next=structuredClone(state);let result;
   const queue=(type,text)=>{next.outbox.push({id:Model.uid(),utente:actor.id,email:actor.email,tipo:type,testo:text,stato:'Bozza'});};
   if(path==='import')throw Error('La preview non importa dati riservati. L’importazione è disponibile nella piattaforma privata.');
-  if(path==='restore'){
+  if(path==='card-action')result=membershipAction(next,actor,body,today());
+  else if(path==='restore'){
    allowed(actor,['Amministratore']);const saved=body.backup?.format==='artyou-demo-session'&&backups.get(body.backup.id);if(!saved||body.token!==body.backup.id)throw Error('Verifica il backup di prova');
-   for(const k of ['payments','expenses','refunds','transfers','ledger'])if(JSON.stringify(state[k]||[])!==JSON.stringify(saved[k]||[]))throw Error('Movimenti cambiati: ripristino bloccato');
+   for(const k of ['payments','membershipPayments','expenses','refunds','transfers','ledger'])if(JSON.stringify(state[k]||[])!==JSON.stringify(saved[k]||[]))throw Error('Movimenti cambiati: ripristino bloccato');
    const checkpoint=Model.uid(),prior=structuredClone(state);delete prior.recoveryBackup;backups.set(checkpoint,prior);
    Object.assign(next,structuredClone(saved),{outbox:structuredClone(state.outbox),documents:structuredClone(state.documents),documentRequirements:structuredClone(state.documentRequirements),audit:structuredClone(state.audit),recoveryBackup:{format:'artyou-demo-session',id:checkpoint,createdAt:new Date().toISOString()}});result={ok:true};
   }
@@ -2479,7 +2529,7 @@ function createDemoEngine(initial=demoSeed(),initialRevision=1){
    const kind=path.slice(8),row=body.record;
    if(!['users','courses','campaigns','memberships','enrollments','lessons'].includes(kind))throw Error('Sezione non modificabile');
    if(kind==='lessons'){checkTeacherCourse(next,actor,row.corso);const old=next.lessons.find(l=>l.id===row.id);if(old){checkTeacherCourse(next,actor,old.corso);if(next.attendance.some(a=>a.lezione===old.id)&&(old.data!==row.data||old.corso!==row.corso||old.stato!==row.stato))throw Error('Lezione con presenze registrate: preservare lo storico');}}else allowed(actor,['Amministratore']);
-   result=Model.save(next,kind,row);
+   if(kind==='memberships')checkMembershipEdit(next,row);result=Model.save(next,kind,row);
   }else if(path==='profile'){
    const telefono=String(body.telefono||'').trim(),taglia=String(body.taglia||'');if(telefono.length>40||!['','XS','S','M','L','XL','XXL'].includes(taglia))throw Error('Telefono o taglia non validi');
    Object.assign(next.users.find(u=>u.id===actor.id),{telefono,taglia});result={ok:true};
@@ -2489,7 +2539,7 @@ function createDemoEngine(initial=demoSeed(),initialRevision=1){
    const proposed={utente:actor.id,corso:c.id,piano:body.piano,inizio:today()<c.inizio?c.inizio:today(),sospesa:false},schedule=installmentSchedule(next,proposed);if(!schedule.available)throw Error(schedule.reason);proposed.scadenze=schedule.rows.map(r=>({data:r.data,importo:r.amount/100}));result=Model.save(next,'enrollments',proposed);queue('iscrizione','Conferma dimostrativa di iscrizione a '+c.nome);
   }else if(path==='membership'){
    const c=next.campaigns.find(c=>c.id===body.campagna&&c.stato==='Pubblicata');if(!c||today()<c.inizio||today()>c.fine||c.importo==null)throw Error('Campagna non disponibile');
-   result=Model.save(next,'memberships',{utente:actor.id,campagna:c.id,numero:'',stato:'In attesa'});queue('tesseramento','Richiesta tessera dimostrativa registrata.');
+   result=Model.save(next,'memberships',{utente:actor.id,campagna:c.id,numero:'',stato:'In attesa',quota:Number(c.importo)});queue('tesseramento','Richiesta tessera dimostrativa registrata.');
   }else if(path==='attendance'){
    const l=next.lessons.find(l=>l.id===body.lezione);if(!l||l.stato==='Annullata')throw Error('Lezione assente o annullata');checkTeacherCourse(next,actor,l.corso);
    const e=next.enrollments.find(e=>e.id===body.iscrizione&&e.corso===l.corso&&!e.sospesa);if(!e)throw Error('Iscrizione non valida');
@@ -2497,7 +2547,7 @@ function createDemoEngine(initial=demoSeed(),initialRevision=1){
   }else if(path==='payment'){
    const e=next.enrollments.find(e=>e.id===body.iscrizione);if(!e)throw Error('Iscrizione assente');checkTeacherCourse(next,actor,e.corso);
    if(!['Contanti','Bonifico'].includes(body.metodo))throw Error('Metodo non consentito');result=Model.save(next,'payments',{iscrizione:e.id,importo:Number(body.importo),data:today(),metodo:body.metodo,registratoDa:actor.id,note:'Simulazione locale'});
-  }else if(path==='checkout')throw Error('Pagamento online non eseguito: questa preview non raccoglie carte e non effettua addebiti. Prova la registrazione manuale dal ruolo docente.');
+  }else if((path==='checkout'||path==='membership-checkout'))throw Error('Pagamento online non eseguito: questa preview non raccoglie carte e non effettua addebiti. Prova la registrazione manuale dal ruolo docente.');
   else if(path==='reminders'){
    allowed(actor,['Amministratore']);let count=0;for(const e of next.enrollments.filter(e=>!e.sospesa)){const report=enrollmentDues(next,e,today()),key=e.id+':'+today();if(report.available&&report.source==='Registrato'&&report.overdue>0&&!next.outbox.some(r=>r.key===key)){const u=next.users.find(u=>u.id===e.utente);next.outbox.push({id:Model.uid(),key,utente:u.id,email:u.email,tipo:'promemoria',testo:'Promemoria dimostrativo: residuo scaduto '+(report.overdue/100).toFixed(2)+' EUR.',stato:'Bozza'});count++;}}result={bozze:count};
   }else if(path==='send-draft'){
@@ -2510,7 +2560,7 @@ function createDemoEngine(initial=demoSeed(),initialRevision=1){
 
 // demo.js
 
-const key='artyou-preview-fittizia-v2';let saved;
+const key='artyou-preview-fittizia-v3';let saved;
 try{saved=JSON.parse(localStorage.getItem(key)||'null');}catch{/* Storage may be unavailable in local file viewers. */}
 let engine=createDemoEngine(saved?.state,saved?.revision);
 let role='Amministratore';try{role=sessionStorage.getItem(key+'-role')||role;}catch{}
@@ -2537,6 +2587,7 @@ globalThis.fetch=async(input,init={})=>{
 
 
 
+
 const $=id=>document.getElementById(id);let snapshot,section='overview',signup=false;const resetToken=new URLSearchParams(location.search).get('token');
 function el(tag,text,parent){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(parent)parent.append(e);return e;}
 function button(label,fn,parent){const b=el('button',label,parent);b.type='button';b.onclick=()=>Promise.resolve(fn()).catch(e=>$('status').textContent=e.message);return b;}
@@ -2546,13 +2597,15 @@ $('auth-form').onsubmit=async e=>{e.preventDefault();const f=new FormData(e.curr
 $('register').onclick=()=>{signup=!signup;$('name-label').hidden=!signup;$('auth-form').querySelector('button').textContent=signup?'Crea accesso':'Accedi';$('register').textContent=signup?'Torna al login':'Crea accesso';};
 $('reset').onclick=async()=>{try{const email=$('auth-form').elements.email.value;await api('auth/request-password-reset',{email,redirectTo:location.origin+'/'});$('auth-status').textContent='Se l’account esiste, riceverai le istruzioni.';}catch(e){$('auth-status').textContent=e.message;}};
 $('logout').onclick=async()=>{await api('auth/sign-out',{});location.reload()};$('close').onclick=()=>$('detail').close();
-const names={overview:'Panoramica',users:'Utenti',courses:'Corsi',memberships:'Tesserati',campaigns:'Campagne',enrollments:'Iscrizioni',lessons:'Calendario',attendance:'Presenze',payments:'Pagamenti',dues:'Scadenziario e saldi',documents:'Documenti',ledger:'Movimenti importati',teacherReports:'Report docenti',finance:'Finanza',communications:'Comunicazioni',operations:'Servizi e ripristino',data:'Importazione e backup',guide:'Guida',profile:'Il mio profilo'};
-function renderNav(){$('nav').replaceChildren();const allowed=snapshot.actor.ruolo==='Amministratore'?Object.keys(names):snapshot.actor.ruolo==='Docente'?['overview','courses','enrollments','lessons','attendance','payments','dues','documents','profile','guide']:['overview','courses','memberships','enrollments','lessons','payments','dues','documents','profile','guide'];if(!allowed.includes(section))section='overview';for(const kind of allowed){const a=el('a',names[kind],$('nav'));a.href='#'+kind;a.onclick=()=>{section=kind;render()};}}
+const names={overview:'Panoramica',users:'Utenti',courses:'Corsi',memberships:'Tesserati',campaigns:'Campagne',enrollments:'Iscrizioni',lessons:'Calendario',attendance:'Presenze',payments:'Pagamenti',dues:'Scadenziario e saldi',documents:'Documenti',ledger:'Movimenti importati',teacherReports:'Report docenti',finance:'Finanza',communications:'Comunicazioni',operations:'Servizi e ripristino',data:'Importazione e backup',cardCheck:'Verifica tessera',guide:'Guida',profile:'Il mio profilo'};
+function renderNav(){$('nav').replaceChildren();const allowed=snapshot.actor.ruolo==='Amministratore'?Object.keys(names):snapshot.actor.ruolo==='Docente'?['overview','courses','enrollments','lessons','attendance','payments','dues','documents','cardCheck','profile','guide']:['overview','courses','memberships','enrollments','lessons','payments','dues','documents','cardCheck','profile','guide'];if(!allowed.includes(section))section='overview';for(const kind of allowed){const a=el('a',names[kind],$('nav'));a.href='#'+kind;a.onclick=()=>{section=kind;render()};}}
 function detail(row){$('detail-title').textContent='Dettaglio · '+names[section];$('detail-body').replaceChildren();const dl=el('dl',undefined,$('detail-body'));dl.className='record-details';for(const [k,v] of Object.entries(row)){el('dt',labels[k]||k,dl);el('dd',formatValue(snapshot.state,k,v),dl)}$('detail').showModal()}
 function ref(k,id){return snapshot.state[k]?.find(r=>r.id===id)?.nome||id;}
 function table(rows){const wrap=el('div',undefined,$('view'));wrap.className='table';const t=el('table',undefined,wrap);const keys=[...new Set(rows.flatMap(r=>Object.keys(r)))].filter(k=>!['id','sourceExports','snapshot'].includes(k)).slice(0,8);const h=el('tr',undefined,t);keys.forEach(k=>el('th',labels[k]||k,h));el('th','Azioni',h);for(const r of rows){const tr=el('tr',undefined,t);for(const k of keys)el('td',formatValue(snapshot.state,k,r[k]),tr);const actions=el('td',undefined,tr);button('Dettaglio',()=>detail(r),actions);if(editable[section]&&(snapshot.actor.ruolo==='Amministratore'||section==='lessons'&&snapshot.actor.ruolo==='Docente'))button('Modifica',()=>editor(section,r),actions);}if(!rows.length)el('p','Nessun dato disponibile.',wrap);}
 async function write(path,body){await api(path,{...body,revision:snapshot.revision});await load();$('status').textContent=snapshot.demo?'Simulazione salvata solo in questa preview. Nessun invio o addebito reale.':'Salvato nel database.';}
 function render(){$('title').textContent=names[section];$('view').replaceChildren();$('toolbar').replaceChildren();for(const a of $('nav').children)a.setAttribute('aria-current',a.hash==='#'+section?'page':'false');
+ if(section==='cardCheck'){renderCardCheck();return;}
+ if(section==='memberships'){renderMemberships();return;}
  if(section==='operations'){renderOperations().catch(e=>$('status').textContent=e.message);return;}
  if(section==='overview'){
  const introductions={Amministratore:'Gestisci anagrafiche, corsi, campagne e comunicazioni della scuola.',Docente:'Consulta i tuoi corsi, registra le presenze e aggiorna i pagamenti degli allievi.',Membro:'Consulta le tue iscrizioni, la tessera, il calendario e i pagamenti.'};el('p',introductions[snapshot.actor.ruolo],$('view'));
@@ -2569,8 +2622,6 @@ function render(){$('title').textContent=names[section];$('view').replaceChildre
  file.onchange=async()=>{pending=undefined;apply.disabled=true;try{const f=file.files[0];if(!f)return;if(f.size>10*1024*1024)throw Error('File oltre 10 MB');const json=JSON.parse(await f.text());const required=['users','courses','campaigns','memberships','enrollments','lessons','attendance','payments'];if(required.some(k=>!Array.isArray(json[k])))throw Error('Formato backup non valido');pending=json;report.textContent=required.map(k=>`${names[k]}: ${json[k].length}`).join('\n');apply.disabled=!backedUp;}catch(e){report.textContent=e.message}};return;
  }
  if(section==='profile'){const me=snapshot.state.users.find(u=>u.id===snapshot.actor.id);if(!me)return;detailProfile(me);return;}
- if(section==='memberships'&&snapshot.actor.ruolo==='Membro'){table(snapshot.state.memberships);for(const m of snapshot.state.memberships.filter(m=>m.stato==='Attiva'))button('Stampa tessera '+m.numero+' / salva PDF',()=>printCard(m),$('view'));for(const c of snapshot.state.campaigns.filter(c=>c.stato==='Pubblicata')){const card=el('article',undefined,$('view'));el('h3',c.nome,card);el('p',`${c.inizio} – ${c.fine} · ${c.importo} €`,card);const b=button('Richiedi tessera',()=>write('membership',{campagna:c.id}),card);const today=new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Rome'});b.disabled=snapshot.state.memberships.some(m=>m.campagna===c.id)||!c.inizio||!c.fine||today<c.inizio||today>c.fine||c.importo==null;}return;}
- if(section==='memberships'&&snapshot.actor.ruolo==='Amministratore'){for(const m of snapshot.state.memberships.filter(m=>m.stato==='Attiva'))button('Stampa · '+ref('users',m.utente)+' · '+m.numero,()=>printCard(m),$('toolbar'));}
  if(section==='dues'){renderDues();return;}
  if(section==='documents'){renderDocuments();return;}
  if(section==='lessons'){renderCalendar();return;}
@@ -2596,6 +2647,32 @@ function editor(kind,row){
 }
 function detailProfile(me){el('p',me.nome+' · '+me.email,$('view'));const form=el('form',undefined,$('view'));const phoneLabel=el('label','Telefono',form),phone=el('input',undefined,phoneLabel);phone.type='tel';phone.value=me.telefono||'';const sizeLabel=el('label','Taglia maglietta',form),size=el('select',undefined,sizeLabel);for(const v of options.taglia){const o=el('option',v||'Non specificata',size);o.value=v;}size.value=me.taglia||'';el('button','Salva profilo',form).type='submit';form.onsubmit=e=>{e.preventDefault();write('profile',{telefono:phone.value,taglia:size.value}).catch(e=>$('status').textContent=e.message)};}
 const money=cents=>(cents/100).toLocaleString('it-IT',{style:'currency',currency:'EUR'});
+function renderCardCheck(){
+ el('p','Inserisci il numero tessera, l’ID o il testo letto dal QR. Il codice identifica la tessera: la validità viene controllata nell’archivio riservato. La lettura con fotocamera non è ancora integrata.',$('view'));
+ const form=el('form',undefined,$('view')),label=el('label','Numero, ID o contenuto QR',form),input=el('textarea',undefined,label);input.required=true;input.maxLength=500;el('button','Verifica tessera',form).type='submit';const report=el('article',undefined,$('view'));report.setAttribute('aria-live','polite');
+ form.onsubmit=async event=>{event.preventDefault();report.replaceChildren();try{const r=await api('card-check',{query:input.value});el('h2',r.valida?'Tessera valida':'Tessera non valida alla data odierna',report);el('p',r.intestatario+' · '+r.numero,report);el('p',r.campagna+' · '+r.inizio+' – '+r.fine,report);el('p','Stato: '+r.stato+' · Verifica del '+r.verificataIl,report);}catch(e){el('p',e.message,report);}};
+}
+function renderMemberships(){
+ const date=new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Rome'}),admin=snapshot.actor.ruolo==='Amministratore';
+ button('Verifica numero o QR',()=>{section='cardCheck';render()},$('toolbar'));
+ if(admin)button('Aggiungi tessera storica',()=>editor('memberships',{}),$('toolbar'));
+ el('p','Le nuove richieste conservano la quota della campagna. Il pagamento non attiva automaticamente la tessera: serve la verifica amministrativa. Le tessere importate non producono incassi presunti.',$('view'));
+ for(const card of snapshot.state.memberships){
+  const report=membershipSummary(snapshot.state,card,date),campaign=snapshot.state.campaigns.find(c=>c.id===card.campagna),root=el('article',undefined,$('view'));
+  el('h2',ref('users',card.utente)+' · '+(card.numero||'Numero da assegnare'),root);el('p',(campaign?.nome||'Campagna da verificare')+' · '+card.stato,root);el('p','Validità: '+(campaign?.inizio||'—')+' – '+(campaign?.fine||'—'),root);
+  el('p',report.available?'Quota '+money(report.quota)+' · Pagato '+money(report.paid)+' · Residuo '+money(report.remaining)+(report.credit?' · Eccedenza '+money(report.credit):''):report.reason,root);
+  for(const payment of (snapshot.state.membershipPayments||[]).filter(p=>p.tessera===card.id))el('p',payment.data+' · '+payment.metodo+' · '+money(Math.round(payment.importo*100)),root);
+  if(card.stato==='Attiva')button('Stampa tessera '+card.numero+' / salva PDF',()=>printCard(card),root);
+  if(admin&&card.quota===undefined)button('Verifica/modifica tessera storica',()=>editor('memberships',card),root);
+  if(!admin&&card.stato==='In attesa'&&report.available&&report.remaining>0)button(snapshot.demo?'Prova pagamento online · nessun addebito':'Paga quota tessera · Stripe test',async()=>{const r=await api('membership-checkout',{tessera:card.id,revision:snapshot.revision});location.assign(r.result.url)},root);
+  if(admin&&card.quota!==undefined){
+   if(report.available&&report.remaining>0){const form=el('form',undefined,root),label=el('label','Pagamento manuale · '+money(report.remaining),form),method=el('select',undefined,label);['Contanti','Bonifico'].forEach(v=>el('option',v,method));el('button','Registra quota ricevuta',form).type='submit';form.onsubmit=event=>{event.preventDefault();write('card-action',{action:'payment',id:card.id,importo:report.remaining/100,metodo:method.value}).catch(e=>$('status').textContent=e.message);};}
+   if(card.stato!=='Attiva'){const form=el('form',undefined,root),label=el('label','Numero tessera da assegnare',form),number=el('input',undefined,label);number.required=true;number.maxLength=80;number.value=card.numero||'';const activate=el('button','Verifica e attiva tessera',form);activate.type='submit';activate.disabled=!report.settled;form.onsubmit=event=>{event.preventDefault();write('card-action',{action:'activate',id:card.id,numero:number.value}).catch(e=>$('status').textContent=e.message);};}
+  }
+  if(admin&&card.stato==='Attiva')button('Sospendi tessera',()=>{if(confirm('Sospendere questa tessera conservando pagamenti e storico?'))return write('card-action',{action:'suspend',id:card.id})},root);
+ }
+ if(!admin)for(const c of snapshot.state.campaigns.filter(c=>c.stato==='Pubblicata')){const root=el('article',undefined,$('view'));el('h2',c.nome,root);el('p',c.inizio+' – '+c.fine+' · '+c.importo+' €',root);const request=button('Richiedi tessera',()=>write('membership',{campagna:c.id}),root);request.disabled=snapshot.state.memberships.some(m=>m.campagna===c.id)||date<c.inizio||date>c.fine||c.importo==null;}
+}
 async function renderOperations(){
  const view=$('view');el('p','I servizi configurati devono essere collaudati con le credenziali dell’ambiente privato. Nessun segreto viene mostrato.',view);
  const result=await api('operations');if(section!=='operations')return;

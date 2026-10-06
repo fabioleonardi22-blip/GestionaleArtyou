@@ -3,7 +3,7 @@ import {HttpError,allowed,actorFor} from './access.js';
 import {importState} from './store.js';
 
 const digest=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
-const financialKeys=['payments','expenses','refunds','transfers','ledger','checkouts','webhookEvents'];
+const financialKeys=['payments','membershipPayments','expenses','refunds','transfers','ledger','checkouts','webhookEvents'];
 const financialDigest=state=>digest(financialKeys.map(k=>[k,state[k]||[]]));
 function key(){const value=process.env.BACKUP_ENCRYPTION_KEY;if(!/^[a-f\d]{64}$/i.test(value||''))throw new HttpError(503,'Imposta una chiave backup di 64 caratteri esadecimali');return Buffer.from(value,'hex');}
 export function readiness(env=process.env){return [
@@ -36,7 +36,7 @@ export function prepareRestore(current,envelope,session){
  if(financialDigest(current)!==financialDigest(payload.state))throw new HttpError(409,'Pagamenti o movimenti sono cambiati: ripristino bloccato per preservare lo storico finanziario');
  // External effects and deduplication must never roll back with an archive.
  for(const k of ['outbox','checkouts','webhookEvents'])restored[k]=structuredClone(current[k]||[]);
- for(const checkout of restored.checkouts)if(!restored.enrollments.some(e=>e.id===checkout.enrollment))throw new HttpError(409,'Il backup rimuove un’iscrizione collegata a un pagamento online');
+ for(const checkout of restored.checkouts)if(checkout.membership?!restored.memberships.some(m=>m.id===checkout.membership):!restored.enrollments.some(e=>e.id===checkout.enrollment))throw new HttpError(409,'Il backup rimuove una tessera o iscrizione collegata a un pagamento online');
  for(const row of restored.outbox)if(!restored.users.some(u=>u.id===row.utente))throw new HttpError(409,'Il backup rimuove un destinatario con comunicazioni registrate');
  // Keep current file metadata: restoring old pointers could lose access to new uploads.
  restored.documents=structuredClone(current.documents||[]);restored.documentRequirements=structuredClone(current.documentRequirements||[]);

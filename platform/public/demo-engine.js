@@ -3,6 +3,8 @@ import {visibleState,allowed,checkTeacherCourse} from './demo-access.js';
 import {enrollmentDues,installmentSchedule} from './dues.js';
 import {calendarAction,composeCommunication,documentAction,documentContext,registerPlan} from './actions.js';
 
+import {membershipAction,verifyMembership,checkMembershipEdit} from './memberships.js';
+
 export const demoRoles={Amministratore:'a',Docente:'t1',Membro:'m1'};
 export const today=()=>new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Rome'});
 export function demoSeed(){
@@ -20,6 +22,8 @@ export function demoSeed(){
  ledger:[{id:'mov1',data:date,utente:'m1',corso:'c1',importo:35,metodo:'Contanti',tipo:'Quota corso · Demo'},{id:'mov2',data:date,utente:'m2',corso:'c1',importo:75,metodo:'Bonifico',tipo:'Quota corso · Demo'},{id:'mov3',data:date,utente:'m3',corso:'c3',importo:90,metodo:'Contanti',tipo:'Quota corso · Demo'}],
  teacherReports:[{id:'report1',docente:'t1',corso:'c1',iscritti:2,incassi:110},{id:'report2',docente:'t2',corso:'c3',iscritti:1,incassi:90}],
  outbox:[{id:'mail1',utente:'m1',email:'m1@example.test',tipo:'promemoria',testo:'Esempio di promemoria: consulta le tue quote nell’area riservata.',stato:'Bozza'}],documentRequirements:[{id:'req1',nome:'Modulo iscrizione · Demo',obbligatorio:true,attivo:true}],documents:[{id:'doc1',utente:'m1',requisito:'req1',nome:'modulo-demo.pdf',mime:'application/pdf',dimensione:1200,stato:'In verifica',creazione:new Date().toISOString(),demo:true}],expenses:[],refunds:[],transfers:[],drafts:[],archives:[],audit:[]};
+ sample.campaigns.push({id:'ca3',nome:'Campagna di prova · nuova richiesta',descrizione:'Esempio fittizio per provare pagamento e attivazione',importo:30,valuta:'EUR',inizio:start,fine:end,stato:'Pubblicata'});
+ sample.memberships.push({id:'card-pending',utente:'m1',campagna:'ca3',numero:'',stato:'In attesa',quota:30});sample.membershipPayments=[];
  for(const e of sample.enrollments)e.scadenze=installmentSchedule(sample,e).rows.map(r=>({data:r.data,importo:r.amount/100}));return sample;
 }
 
@@ -31,6 +35,7 @@ export function createDemoEngine(initial=demoSeed(),initialRevision=1){
   const actor=state.users.find(u=>u.id===demoRoles[role]);if(!actor)throw Error('Account dimostrativo assente. Ripristina la preview.');
   if(path==='state'){const visible=visibleState(state,actor);return {demo:true,actor:{id:actor.id,nome:actor.nome,ruolo:actor.ruolo},revision,capabilities:{newEnrollments:true},dues:visible.enrollments.map(e=>({id:e.id,...enrollmentDues(state,e,today())})),state:structuredClone(visible)};}
   if(path==='auth/sign-out')return {ok:true};
+  if(path==='card-check')return verifyMembership(state,actor,body.query,today());
   if(path==='operations'){allowed(actor,['Amministratore']);return {services:['Database','Accesso','Email','Documenti privati','Pagamenti di prova','Backup cifrati'].map(nome=>({nome,configurato:false,nota:'Preview locale: servizio simulato, nessuna connessione reale.'}))};}
   if(path==='recovery-backup'){allowed(actor,['Amministratore']);if(!state.recoveryBackup)throw Error('Nessuna copia di recupero disponibile');return {backup:structuredClone(state.recoveryBackup)};}
   if(path==='backup'){allowed(actor,['Amministratore']);if(body?.revision!==revision)throw Error('Aggiorna prima del backup');const id=Model.uid();const saved=structuredClone(state);delete saved.recoveryBackup;backups.set(id,saved);return {backup:{format:'artyou-demo-session',id,createdAt:new Date().toISOString()}};}
@@ -40,9 +45,10 @@ export function createDemoEngine(initial=demoSeed(),initialRevision=1){
   const next=structuredClone(state);let result;
   const queue=(type,text)=>{next.outbox.push({id:Model.uid(),utente:actor.id,email:actor.email,tipo:type,testo:text,stato:'Bozza'});};
   if(path==='import')throw Error('La preview non importa dati riservati. L’importazione è disponibile nella piattaforma privata.');
-  if(path==='restore'){
+  if(path==='card-action')result=membershipAction(next,actor,body,today());
+  else if(path==='restore'){
    allowed(actor,['Amministratore']);const saved=body.backup?.format==='artyou-demo-session'&&backups.get(body.backup.id);if(!saved||body.token!==body.backup.id)throw Error('Verifica il backup di prova');
-   for(const k of ['payments','expenses','refunds','transfers','ledger'])if(JSON.stringify(state[k]||[])!==JSON.stringify(saved[k]||[]))throw Error('Movimenti cambiati: ripristino bloccato');
+   for(const k of ['payments','membershipPayments','expenses','refunds','transfers','ledger'])if(JSON.stringify(state[k]||[])!==JSON.stringify(saved[k]||[]))throw Error('Movimenti cambiati: ripristino bloccato');
    const checkpoint=Model.uid(),prior=structuredClone(state);delete prior.recoveryBackup;backups.set(checkpoint,prior);
    Object.assign(next,structuredClone(saved),{outbox:structuredClone(state.outbox),documents:structuredClone(state.documents),documentRequirements:structuredClone(state.documentRequirements),audit:structuredClone(state.audit),recoveryBackup:{format:'artyou-demo-session',id:checkpoint,createdAt:new Date().toISOString()}});result={ok:true};
   }
@@ -55,7 +61,7 @@ export function createDemoEngine(initial=demoSeed(),initialRevision=1){
    const kind=path.slice(8),row=body.record;
    if(!['users','courses','campaigns','memberships','enrollments','lessons'].includes(kind))throw Error('Sezione non modificabile');
    if(kind==='lessons'){checkTeacherCourse(next,actor,row.corso);const old=next.lessons.find(l=>l.id===row.id);if(old){checkTeacherCourse(next,actor,old.corso);if(next.attendance.some(a=>a.lezione===old.id)&&(old.data!==row.data||old.corso!==row.corso||old.stato!==row.stato))throw Error('Lezione con presenze registrate: preservare lo storico');}}else allowed(actor,['Amministratore']);
-   result=Model.save(next,kind,row);
+   if(kind==='memberships')checkMembershipEdit(next,row);result=Model.save(next,kind,row);
   }else if(path==='profile'){
    const telefono=String(body.telefono||'').trim(),taglia=String(body.taglia||'');if(telefono.length>40||!['','XS','S','M','L','XL','XXL'].includes(taglia))throw Error('Telefono o taglia non validi');
    Object.assign(next.users.find(u=>u.id===actor.id),{telefono,taglia});result={ok:true};
@@ -65,7 +71,7 @@ export function createDemoEngine(initial=demoSeed(),initialRevision=1){
    const proposed={utente:actor.id,corso:c.id,piano:body.piano,inizio:today()<c.inizio?c.inizio:today(),sospesa:false},schedule=installmentSchedule(next,proposed);if(!schedule.available)throw Error(schedule.reason);proposed.scadenze=schedule.rows.map(r=>({data:r.data,importo:r.amount/100}));result=Model.save(next,'enrollments',proposed);queue('iscrizione','Conferma dimostrativa di iscrizione a '+c.nome);
   }else if(path==='membership'){
    const c=next.campaigns.find(c=>c.id===body.campagna&&c.stato==='Pubblicata');if(!c||today()<c.inizio||today()>c.fine||c.importo==null)throw Error('Campagna non disponibile');
-   result=Model.save(next,'memberships',{utente:actor.id,campagna:c.id,numero:'',stato:'In attesa'});queue('tesseramento','Richiesta tessera dimostrativa registrata.');
+   result=Model.save(next,'memberships',{utente:actor.id,campagna:c.id,numero:'',stato:'In attesa',quota:Number(c.importo)});queue('tesseramento','Richiesta tessera dimostrativa registrata.');
   }else if(path==='attendance'){
    const l=next.lessons.find(l=>l.id===body.lezione);if(!l||l.stato==='Annullata')throw Error('Lezione assente o annullata');checkTeacherCourse(next,actor,l.corso);
    const e=next.enrollments.find(e=>e.id===body.iscrizione&&e.corso===l.corso&&!e.sospesa);if(!e)throw Error('Iscrizione non valida');
@@ -73,7 +79,7 @@ export function createDemoEngine(initial=demoSeed(),initialRevision=1){
   }else if(path==='payment'){
    const e=next.enrollments.find(e=>e.id===body.iscrizione);if(!e)throw Error('Iscrizione assente');checkTeacherCourse(next,actor,e.corso);
    if(!['Contanti','Bonifico'].includes(body.metodo))throw Error('Metodo non consentito');result=Model.save(next,'payments',{iscrizione:e.id,importo:Number(body.importo),data:today(),metodo:body.metodo,registratoDa:actor.id,note:'Simulazione locale'});
-  }else if(path==='checkout')throw Error('Pagamento online non eseguito: questa preview non raccoglie carte e non effettua addebiti. Prova la registrazione manuale dal ruolo docente.');
+  }else if((path==='checkout'||path==='membership-checkout'))throw Error('Pagamento online non eseguito: questa preview non raccoglie carte e non effettua addebiti. Prova la registrazione manuale dal ruolo docente.');
   else if(path==='reminders'){
    allowed(actor,['Amministratore']);let count=0;for(const e of next.enrollments.filter(e=>!e.sospesa)){const report=enrollmentDues(next,e,today()),key=e.id+':'+today();if(report.available&&report.source==='Registrato'&&report.overdue>0&&!next.outbox.some(r=>r.key===key)){const u=next.users.find(u=>u.id===e.utente);next.outbox.push({id:Model.uid(),key,utente:u.id,email:u.email,tipo:'promemoria',testo:'Promemoria dimostrativo: residuo scaduto '+(report.overdue/100).toFixed(2)+' EUR.',stato:'Bozza'});count++;}}result={bozze:count};
   }else if(path==='send-draft'){

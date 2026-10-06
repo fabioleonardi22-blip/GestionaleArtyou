@@ -44,7 +44,7 @@ Le migrazioni non sono state eseguite: configurazione runtime non disponibile. R
 
 - Configurazione runtime/database/email; migrazioni; test browser su desktop e mobile.
 - Riconciliazione iscrizioni, pagamenti ambigui e importazione presenze complete.
-- Pagamenti tesseramento online, PDF generati dal server e verifica online dei QR; connessione Blob e test dei file originali.
+- Collaudo dei pagamenti tesseramento Stripe test e verifica tessere nell’ambiente privato; PDF generati dal server e lettura QR con fotocamera; connessione Blob e test dei file originali.
 - Contabilizzazione completa di spese/rimborsi/trasferimenti, eventuali sconti/rimborsi delle quote e politiche di sospensione.
 - Coda di invio con retry, invio batch esplicito e verifica dell'idempotenza lato provider.
 - Backup automatici cifrati, archiviazione/ripristino verificati e monitoraggio.
@@ -68,3 +68,11 @@ Impostare `BACKUP_ENCRYPTION_KEY` a 32 byte casuali rappresentati con 64 caratte
 Il ripristino richiede amministratore verificato, anteprima del file, conferma e revisione corrente. Un cambiamento nei movimenti finanziari, checkout o webhook blocca il ripristino. Comunicazioni, deduplicazione dei pagamenti, documenti attuali e audit vengono mantenuti. Una copia cifrata precedente al ripristino resta scaricabile nel pannello; non si annidano copie di recupero nei backup successivi. La preview simula lo stesso percorso solo con backup di prova creati nella sessione corrente: non importa archivi privati.
 
 Gli invii salvano prima una prenotazione nel database, poi contattano il servizio email fuori dalla transazione e registrano l’esito. Un secondo clic non può avviare lo stesso invio. Solo gli errori di configurazione che non hanno contattato il provider possono essere riprovati. Timeout, risposte non verificabili e prenotazioni rimaste “In invio” richiedono verifica nel provider: non vengono reinviati automaticamente. “Inviata” significa accettata dal servizio, non consegna certificata alla casella.
+
+## Nuove richieste tessera
+
+La quota viene conservata al momento della richiesta, separatamente dalla campagna. Le tessere originali senza quota non generano pagamenti o saldi presunti. L’amministratore può registrare il residuo esatto ricevuto in Contanti/Bonifico, assegnare un numero distinto e attivare la tessera durante la validità della campagna. Sospensione e incassi conservano lo storico. Il pagamento non attiva automaticamente la tessera; per le richieste nuove le modifiche generiche non possono aggirare il controllo.
+
+Stripe resta in modalità **test**. Il checkout tessera usa il residuo sul server e salva la prenotazione prima della chiamata al provider. Una sessione aperta viene riutilizzata; una creazione senza risposta verificabile blocca ulteriori tentativi e richiede riconciliazione nel provider. Webhook firmati `checkout.session.completed` e `checkout.session.async_payment_succeeded` registrano una sola volta il pagamento effettivamente saldato e di importo/valuta attesi; `checkout.session.expired` chiude una sessione scaduta. Sono gestiti anche webhook arrivati prima della risposta di creazione. Questi percorsi richiedono ancora collaudo con Stripe e MySQL reali. I pagamenti tesseramento sono in `membershipPayments`, separati dalle quote corsi; sono validati durante import/ripristino e visibili soltanto al proprietario e amministratore.
+
+**Verifica tessera** accetta numero, ID o testo JSON del QR dopo il login. Controlla lo stato e le date sul server. L’amministratore può verificare tutte le tessere; il proprietario la propria e un docente quelle degli allievi iscritti ai suoi corsi. Non mostra email o telefono e non permette verifiche pubbliche anonime. Non è ancora uno scanner con fotocamera. La preview include una richiesta fittizia pronta per pagamento manuale e attivazione; usa una nuova chiave di storage per non riutilizzare le vecchie simulazioni.
