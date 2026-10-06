@@ -18,6 +18,9 @@ Le migrazioni non sono state eseguite: configurazione runtime non disponibile. R
 - Autorizzazione verificata server: membro, docente, amministratore; email unica associata all'anagrafica.
 - Dati JSON in MySQL con transazioni, lock e revisioni; importazione riservata con controlli relazionali.
 - Corsi, utenti, campagne, tessere, iscrizioni, calendario, presenze, pagamenti manuali, movimenti e report importati.
+- Moduli con nomi e selettori relazionali; profilo personale limitato a telefono/taglia; calendario scaricabile ICS con date e orario in descrizione.
+- Modifica delle lezioni riservata ai docenti assegnati; richieste tessera limitate a campagne valide e con importo verificato.
+- Importazione con conteggi prima della conferma e download del backup attuale; iscrizioni disabilitate in UI quando la riconciliazione è incompleta.
 - Stripe test: prezzi decisi dal server, firma webhook e registrazione idempotente; nessuna chiave live accettata.
 - Promemoria: preparazione di bozze deduplicate; invio di una bozza su comando amministratore con Resend configurato.
 - Nessuna email durante importazione, nessun addebito eseguito dai test.
@@ -30,7 +33,7 @@ Le migrazioni non sono state eseguite: configurazione runtime non disponibile. R
 - Scadenziario con pagamenti parziali e contabilizzazione completa di spese/rimborsi/trasferimenti.
 - Invio comunicazioni di gruppo con destinatari verificati, coda con retry e idempotenza lato provider.
 - Backup automatici cifrati, archiviazione/ripristino verificati e monitoraggio.
-- UI dei campi relazionali con selettori anziché ID e istruzioni complete per area.
+- Istruzioni complete per area e verifica visuale con dati reali dopo la configurazione runtime.
 
 ## Tutorial
 
