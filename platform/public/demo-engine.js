@@ -25,17 +25,28 @@ export function demoSeed(){
 
 export function createDemoEngine(initial=demoSeed(),initialRevision=1){
  let state=structuredClone(initial),revision=initialRevision;
+ const backups=new Map();
  const exportState=()=>({state:structuredClone(state),revision});
  function perform(path,body,role){
   const actor=state.users.find(u=>u.id===demoRoles[role]);if(!actor)throw Error('Account dimostrativo assente. Ripristina la preview.');
   if(path==='state'){const visible=visibleState(state,actor);return {demo:true,actor:{id:actor.id,nome:actor.nome,ruolo:actor.ruolo},revision,capabilities:{newEnrollments:true},dues:visible.enrollments.map(e=>({id:e.id,...enrollmentDues(state,e,today())})),state:structuredClone(visible)};}
   if(path==='auth/sign-out')return {ok:true};
+  if(path==='operations'){allowed(actor,['Amministratore']);return {services:['Database','Accesso','Email','Documenti privati','Pagamenti di prova','Backup cifrati'].map(nome=>({nome,configurato:false,nota:'Preview locale: servizio simulato, nessuna connessione reale.'}))};}
+  if(path==='recovery-backup'){allowed(actor,['Amministratore']);if(!state.recoveryBackup)throw Error('Nessuna copia di recupero disponibile');return {backup:structuredClone(state.recoveryBackup)};}
+  if(path==='backup'){allowed(actor,['Amministratore']);if(body?.revision!==revision)throw Error('Aggiorna prima del backup');const id=Model.uid();const saved=structuredClone(state);delete saved.recoveryBackup;backups.set(id,saved);return {backup:{format:'artyou-demo-session',id,createdAt:new Date().toISOString()}};}
+  if(path==='restore-preview'){allowed(actor,['Amministratore']);const saved=body.backup?.format==='artyou-demo-session'&&backups.get(body.backup.id);if(!saved)throw Error('Backup di prova assente: usa un file creato nella sessione corrente');return {token:body.backup.id,createdAt:body.backup.createdAt,counts:Object.fromEntries(['users','courses','enrollments','lessons','attendance','payments'].map(k=>[k,saved[k].length]))};}
   if(path.startsWith('auth/'))throw Error('Questa preview non gestisce password o accessi reali. Usa il selettore dei ruoli.');
   if(body?.revision!==revision)throw Error('Dati modificati. Ricarica prima di salvare.');
   const next=structuredClone(state);let result;
   const queue=(type,text)=>{next.outbox.push({id:Model.uid(),utente:actor.id,email:actor.email,tipo:type,testo:text,stato:'Bozza'});};
   if(path==='import')throw Error('La preview non importa dati riservati. L’importazione è disponibile nella piattaforma privata.');
-  if(path==='plan')result=registerPlan(next,actor,body);
+  if(path==='restore'){
+   allowed(actor,['Amministratore']);const saved=body.backup?.format==='artyou-demo-session'&&backups.get(body.backup.id);if(!saved||body.token!==body.backup.id)throw Error('Verifica il backup di prova');
+   for(const k of ['payments','expenses','refunds','transfers','ledger'])if(JSON.stringify(state[k]||[])!==JSON.stringify(saved[k]||[]))throw Error('Movimenti cambiati: ripristino bloccato');
+   const checkpoint=Model.uid(),prior=structuredClone(state);delete prior.recoveryBackup;backups.set(checkpoint,prior);
+   Object.assign(next,structuredClone(saved),{outbox:structuredClone(state.outbox),documents:structuredClone(state.documents),documentRequirements:structuredClone(state.documentRequirements),audit:structuredClone(state.audit),recoveryBackup:{format:'artyou-demo-session',id:checkpoint,createdAt:new Date().toISOString()}});result={ok:true};
+  }
+  else if(path==='plan')result=registerPlan(next,actor,body);
   else if(path==='calendar')result=calendarAction(next,actor,body);
   else if(path==='compose')result=composeCommunication(next,actor,body);
   else if(path==='documents')result=documentAction(next,actor,body);
@@ -66,7 +77,7 @@ export function createDemoEngine(initial=demoSeed(),initialRevision=1){
   else if(path==='reminders'){
    allowed(actor,['Amministratore']);let count=0;for(const e of next.enrollments.filter(e=>!e.sospesa)){const report=enrollmentDues(next,e,today()),key=e.id+':'+today();if(report.available&&report.source==='Registrato'&&report.overdue>0&&!next.outbox.some(r=>r.key===key)){const u=next.users.find(u=>u.id===e.utente);next.outbox.push({id:Model.uid(),key,utente:u.id,email:u.email,tipo:'promemoria',testo:'Promemoria dimostrativo: residuo scaduto '+(report.overdue/100).toFixed(2)+' EUR.',stato:'Bozza'});count++;}}result={bozze:count};
   }else if(path==='send-draft'){
-   allowed(actor,['Amministratore']);const row=next.outbox.find(r=>r.id===body.id&&r.stato==='Bozza');if(!row)throw Error('Bozza assente');row.stato='Simulata · nessuna email inviata';result={ok:true};
+   allowed(actor,['Amministratore']);const row=next.outbox.find(r=>r.id===body.id&&r.stato==='Bozza');if(!row)throw Error('Bozza assente');row.stato='Simulata · nessuna email inviata';row.tentativi??=[];row.tentativi.push({data:new Date().toISOString(),stato:row.stato,nota:'Simulazione locale'});result={ok:true};
   }else throw Error('Funzione non disponibile nella preview');
   state=next;revision++;return {result,revision};
  }

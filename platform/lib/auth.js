@@ -2,9 +2,10 @@ import {betterAuth} from 'better-auth';
 import {db} from './store.js';
 let instance;
 export async function sendEmail({to,subject,text,id}){
- if(!process.env.RESEND_API_KEY||!process.env.EMAIL_FROM)throw new Error('Invio email non configurato');
- const response=await fetch('https://api.resend.com/emails',{method:'POST',headers:{Authorization:`Bearer ${process.env.RESEND_API_KEY}`,'Content-Type':'application/json',...(id?{'Idempotency-Key':id}:{})},body:JSON.stringify({from:process.env.EMAIL_FROM,to:[to],subject,text})});
+ if(!process.env.RESEND_API_KEY||!process.env.EMAIL_FROM){const error=new Error('Invio email non configurato');error.notAttempted=true;throw error;}
+ const response=await fetch('https://api.resend.com/emails',{method:'POST',signal:AbortSignal.timeout(15000),headers:{Authorization:`Bearer ${process.env.RESEND_API_KEY}`,'Content-Type':'application/json',...(id?{'Idempotency-Key':id}:{})},body:JSON.stringify({from:process.env.EMAIL_FROM,to:[to],subject,text})});
  if(!response.ok)throw new Error('Invio email fallito');
+ const result=await response.json();if(typeof result.id!=='string'||!result.id)throw new Error('Esito email non verificabile');return {id:result.id};
 }
 export function auth(){
  if(!process.env.BETTER_AUTH_SECRET||!process.env.APP_ORIGIN)throw new Error('Autenticazione non configurata');
