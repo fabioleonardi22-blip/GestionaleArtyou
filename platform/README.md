@@ -2,6 +2,14 @@
 
 Versione preparata, non ancora operativa online. Richiede MySQL, origin HTTPS, segreto Better Auth e invio email. I dati reali non sono nel repository.
 
+## Preview senza database
+
+`public/demo.html` è un unico file HTML autonomo, apribile senza MySQL e senza login. Generarlo con `node scripts/build-preview.mjs`. Condivide interfaccia e selettori con la piattaforma; usa soltanto anagrafiche e movimenti fittizi con email `example.test`.
+
+Il selettore in alto permette di passare fra amministratore, docente e allievo. Le modifiche sono simulate nel browser: iscrizioni, presenze, pagamenti manuali, profilo e preparazione di promemoria. Nessuna richiesta raggiunge il backend. Checkout online e importazioni riservate sono bloccati; invii email marcati come simulati. Il selettore non è un meccanismo di autenticazione e non è presente nella piattaforma privata.
+
+Il ripristino riguarda soltanto il contenuto fittizio della preview. I salvataggi persistono localmente dove il browser consente lo storage. La verifica visuale su Safari/iPhone resta da svolgere; Vercel ha segnalato accesso al team non autorizzato durante l'ispezione del progetto, quindi questa preview non è stata pubblicata online.
+
 ## Avvio
 
 1. Configurare le variabili di `.env.example` sul servizio. Per Railway, `DATABASE_URL=${{MySQL.MYSQL_URL}}` usa il collegamento interno senza copiare credenziali. La connessione esterna TLS richiede certificati verificabili.
@@ -42,3 +50,5 @@ La DEMO esistente conserva la guida e la copertura di ogni funzione documentata.
 ## Controlli eseguiti
 
 Test autorizzazione, esclusione dati sensibili nei ruoli membro/docente, CSRF, presenze su corsi non assegnati, importazioni incomplete, importi invalidi. Configurazione Better Auth e sintassi moduli verificate. Nessun test end-to-end con DB reale o email/Stripe è ancora stato eseguito.
+
+19 test automatici superati, inclusi i flussi dimostrativi dei tre ruoli. Il file HTML autonomo è stato verificato anche in un DOM simulato: caricamento, cambio ruolo, iscrizione, presenza, pagamento manuale e invio simulato funzionano senza richieste di rete. Questa verifica non sostituisce il collaudo grafico su desktop e Safari/iPhone.

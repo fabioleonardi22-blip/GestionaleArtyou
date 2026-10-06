@@ -1,0 +1,22 @@
+import {createDemoEngine,demoRoles} from './demo-engine.js';
+const key='artyou-preview-fittizia-v1';let saved;
+try{saved=JSON.parse(localStorage.getItem(key)||'null');}catch{/* Storage may be unavailable in local file viewers. */}
+let engine=createDemoEngine(saved?.state,saved?.revision);
+let role='Amministratore';try{role=sessionStorage.getItem(key+'-role')||role;}catch{}
+if(!demoRoles[role])role='Amministratore';
+const banner=document.createElement('aside');banner.className='demo-banner';banner.setAttribute('aria-label','Controlli preview');
+const text=document.createElement('p');text.textContent='PREVIEW · Dati fittizi · Nessuna email o pagamento reale';banner.append(text);
+const label=document.createElement('label');label.textContent='Esplora come ';const select=document.createElement('select');select.setAttribute('aria-label','Ruolo della preview');
+for(const value of Object.keys(demoRoles)){const o=document.createElement('option');o.value=value;o.textContent=value==='Membro'?'Allievo':value;select.append(o);}select.value=role;label.append(select);banner.append(label);
+select.onchange=()=>{role=select.value;try{sessionStorage.setItem(key+'-role',role);}catch{}window.dispatchEvent(new Event('artyou-demo-role'));};
+const reset=document.createElement('button');reset.type='button';reset.textContent='Ripristina dati demo';reset.onclick=()=>{if(!confirm('Ripristinare soltanto i dati fittizi di questa preview?'))return;engine=createDemoEngine();try{localStorage.removeItem(key);}catch{}window.dispatchEvent(new Event('artyou-demo-role'));};banner.append(reset);
+document.querySelector('header').after(banner);
+const originalFetch=globalThis.fetch;
+globalThis.fetch=async(input,init={})=>{
+ const url=new URL(typeof input==='string'?input:input.url,location.href);
+ if(!url.pathname.startsWith('/api/'))return originalFetch(input,init);
+ try{const body=init.body?JSON.parse(init.body):undefined;const result=engine.perform(url.pathname.slice(5),body,role);if(body&&url.pathname!=='/api/auth/sign-out'){try{localStorage.setItem(key,JSON.stringify(engine.exportState()));}catch{}}
+ return new Response(JSON.stringify(result),{status:200,headers:{'Content-Type':'application/json'}});
+ }catch(error){return new Response(JSON.stringify({error:error.message}),{status:400,headers:{'Content-Type':'application/json'}});}
+};
+await import('./app.js');
