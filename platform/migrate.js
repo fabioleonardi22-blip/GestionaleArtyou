@@ -1,0 +1,7 @@
+import {getMigrations} from 'better-auth/db';
+import {auth} from './lib/auth.js';
+import {db,emptyState} from './lib/store.js';
+const migrations=await getMigrations(auth().options);await migrations.runMigrations();
+await db().execute('CREATE TABLE IF NOT EXISTS ag_state (id INT PRIMARY KEY, revision BIGINT NOT NULL, payload JSON NOT NULL)');
+await db().execute('INSERT IGNORE INTO ag_state(id,revision,payload) VALUES(1,0,?)',[JSON.stringify(emptyState())]);
+console.log('Migrazione completata nelle tabelle ag_*');await db().end();

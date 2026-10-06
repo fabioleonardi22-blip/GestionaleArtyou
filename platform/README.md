@@ -1,0 +1,41 @@
+# Artyou: backend riservato
+
+Versione preparata, non ancora operativa online. Richiede MySQL, origin HTTPS, segreto Better Auth e invio email. I dati reali non sono nel repository.
+
+## Avvio
+
+1. Configurare le variabili di `.env.example` sul servizio. Per Railway, `DATABASE_URL=${{MySQL.MYSQL_URL}}` usa il collegamento interno senza copiare credenziali. La connessione esterna TLS richiede certificati verificabili.
+2. `npm ci`, poi `npm run migrate`: crea solo tabelle `ag_*`. Nessuna modifica alle tabelle del sito esistente.
+3. `npm start` con `PORT` impostata dal servizio.
+4. Creare l'accesso iniziale con l'email `BOOTSTRAP_ADMIN_EMAIL`, verificarla via email e importare il JSON riservato. Dopo l'importazione i ruoli derivano dall'anagrafica importata.
+5. Importare iscrizioni/piani e presenze originali. Non impostare `iscrizioniComplete` senza verifica della riconciliazione.
+
+Le migrazioni non sono state eseguite: configurazione runtime non disponibile. Railway ha rifiutato un nuovo servizio per limite di risorse del piano gratuito.
+
+## Implementato nel codice
+
+- Better Auth: password, verifica email, recupero, sessioni e rate limit su database.
+- Autorizzazione verificata server: membro, docente, amministratore; email unica associata all'anagrafica.
+- Dati JSON in MySQL con transazioni, lock e revisioni; importazione riservata con controlli relazionali.
+- Corsi, utenti, campagne, tessere, iscrizioni, calendario, presenze, pagamenti manuali, movimenti e report importati.
+- Stripe test: prezzi decisi dal server, firma webhook e registrazione idempotente; nessuna chiave live accettata.
+- Promemoria: preparazione di bozze deduplicate; invio di una bozza su comando amministratore con Resend configurato.
+- Nessuna email durante importazione, nessun addebito eseguito dai test.
+
+## Da completare prima dell'uso operativo
+
+- Configurazione runtime/database/email; migrazioni; test browser su desktop e mobile.
+- Riconciliazione iscrizioni, pagamenti ambigui e importazione presenze complete.
+- Pagamenti tesseramento online, PDF/QR, contenuto allegati e connessione Blob privato.
+- Scadenziario con pagamenti parziali e contabilizzazione completa di spese/rimborsi/trasferimenti.
+- Invio comunicazioni di gruppo con destinatari verificati, coda con retry e idempotenza lato provider.
+- Backup automatici cifrati, archiviazione/ripristino verificati e monitoraggio.
+- UI dei campi relazionali con selettori anziché ID e istruzioni complete per area.
+
+## Tutorial
+
+La DEMO esistente conserva la guida e la copertura di ogni funzione documentata. Il tutorial originale è https://artyou.infinitymundi.it/tutorial e descrive anche comandi rapidi di staging e carta di test: quei comandi non sono accessi operativi alla piattaforma privata. Non attivarli sui dati importati.
+
+## Controlli eseguiti
+
+Test autorizzazione, esclusione dati sensibili nei ruoli membro/docente, CSRF, presenze su corsi non assegnati, importazioni incomplete, importi invalidi. Configurazione Better Auth e sintassi moduli verificate. Nessun test end-to-end con DB reale o email/Stripe è ancora stato eseguito.
