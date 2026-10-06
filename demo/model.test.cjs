@@ -11,5 +11,5 @@ assert.equal(M.balance(s).incoming,10500);
 M.save(s,'expenses',{nome:'Sala',tipo:'Per Corso',corsi:['c1'],importo:20,data:'2026-10-01'});
 assert.equal(M.courseBalance(s,'c1').net,5500);assert.equal(M.balance(s).net,10500);
 assert.throws(()=>M.save(s,'payments',{iscrizione:'e1',importo:-1,data:'2026-10-01'}),/positivo/);
-const archive=M.archive(s,'Demo','2027-08-31');assert.equal(s.courses.length,0);assert.equal(archive.snapshot.courses.length,1);assert.equal(archive.snapshot.payments.length,1);
+const courseCount=s.courses.length;const archive=M.archive(s,'Demo','2027-08-31');assert.equal(s.courses.length,0);assert.equal(archive.snapshot.courses.length,courseCount);assert.equal(archive.snapshot.payments.length,1);
 console.log('OK: date, duplicati, rate, ritardi, bilanci in centesimi e fotografia archivio.');
