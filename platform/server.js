@@ -6,6 +6,7 @@ import {actorFor,allowed,visibleState,checkOrigin,HttpError} from './lib/access.
 import {enroll,attendance,cashPayment,membership,saveRecord,updateProfile} from './lib/workflows.js';
 import {stripe,checkoutSpec,reserveMembershipCheckout,finishMembershipCheckout,recordStripeEvent} from './lib/payments.js';
 import {membershipAction,verifyMembership} from './public/memberships.js';
+import {operationalReport} from './public/reports.js';
 import {randomUUID} from 'node:crypto';
 import {enrollmentDues} from './public/dues.js';
 import {calendarAction,composeCommunication,documentAction,canReadDocument,registerPlan,OperationError} from './public/actions.js';
@@ -30,6 +31,7 @@ app.post('/api/restore',async(req,res,next)=>{try{const result=await mutate(req.
 app.post('/api/import',async(req,res,next)=>{try{allowed(req.actor,['Amministratore']);const imported=importState(req.body.state);const result=await mutate(req.body.revision,state=>{allowed(actorFor(state,req.session),['Amministratore']);if(state.outbox?.some(r=>r.stato!=='Bozza')||state.checkouts?.length||state.webhookEvents?.length||state.membershipPayments?.length)throw new HttpError(409,'Importazione sostitutiva bloccata dopo invii o pagamenti online: usa il ripristino protetto');allowed(actorFor(imported,req.session),['Amministratore']);for(const k of Object.keys(state))delete state[k];Object.assign(state,imported)});res.json({ok:true,revision:result.revision});}catch(e){next(e)}});
 app.post('/api/records/:kind',async(req,res,next)=>{try{const result=await mutate(req.body.revision,state=>saveRecord(state,actorFor(state,req.session),req.params.kind,req.body.record));res.json(result);}catch(e){next(e)}});
 app.post('/api/card-check',(req,res,next)=>{try{res.json(verifyMembership(req.snapshot.state,req.actor,req.body.query));}catch(e){next(e)}});
+app.post('/api/reports',(req,res,next)=>{try{res.json(operationalReport(req.snapshot.state,req.actor,req.body));}catch(e){next(e)}});
 app.post('/api/card-action',async(req,res,next)=>{try{res.json(await mutate(req.body.revision,state=>membershipAction(state,actorFor(state,req.session),req.body)));}catch(e){next(e)}});
 app.post('/api/membership-checkout',async(req,res,next)=>{try{
  const client=stripe(),claimed=await mutate(req.body.revision,state=>reserveMembershipCheckout(state,actorFor(state,req.session),req.body));
