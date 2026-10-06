@@ -1,5 +1,5 @@
 'use strict';
-const M=ReplicaModel,key='artyou-replica-demo-v2',$=id=>document.getElementById(id);
+const M=ReplicaModel,key='artyou-replica-demo-v3-corsi',$=id=>document.getElementById(id);
 let state;try{state=JSON.parse(localStorage.getItem(key));if(!state?.users)state=M.seed();}catch{state=M.seed();}
 const user=state.users.find(u=>u.ruolo==='Membro');
 const today=()=>new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Rome'});
