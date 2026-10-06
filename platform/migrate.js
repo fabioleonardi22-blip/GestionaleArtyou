@@ -1,4 +1,4 @@
-import {getMigrations} from 'better-auth/db';
+import {getMigrations} from 'better-auth/db/migration';
 import {auth} from './lib/auth.js';
 import {db,emptyState} from './lib/store.js';
 const migrations=await getMigrations(auth().options);await migrations.runMigrations();
