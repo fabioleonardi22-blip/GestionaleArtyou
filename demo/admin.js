@@ -1,5 +1,5 @@
 'use strict';
-const M=ReplicaModel,$=id=>document.getElementById(id),key='artyou-replica-demo-v3-corsi';
+const M=ReplicaModel,$=id=>document.getElementById(id),key='artyou-replica-demo-v4-22corsi';
 let state;try{state=JSON.parse(localStorage.getItem(key));if(!state||!Array.isArray(state.users))state=M.seed();}catch{state=M.seed();}
 let section='users',query='',sortKey='',ascending=true;
 const names={users:'Utenti',memberships:'Tesserati',campaigns:'Campagne di tesseramento',courses:'Corsi',enrollments:'Iscrizioni',lessons:'Calendario corsi',attendance:'Presenze',payments:'Pagamenti corsi',expenses:'Spese',refunds:'Rimborsi docenti',transfers:'Trasferimenti docenti',finance:'Gestione finanziaria',communications:'Comunicazioni',reports:'Reportistica',archives:'Archivi anno sociale',audit:'Registro modifiche demo'};
