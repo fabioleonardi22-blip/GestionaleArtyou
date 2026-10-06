@@ -1,5 +1,5 @@
 import {createDemoEngine,demoRoles} from './demo-engine.js';
-const key='artyou-preview-fittizia-v1';let saved;
+const key='artyou-preview-fittizia-v2';let saved;
 try{saved=JSON.parse(localStorage.getItem(key)||'null');}catch{/* Storage may be unavailable in local file viewers. */}
 let engine=createDemoEngine(saved?.state,saved?.revision);
 let role='Amministratore';try{role=sessionStorage.getItem(key+'-role')||role;}catch{}

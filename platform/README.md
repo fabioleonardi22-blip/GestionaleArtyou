@@ -6,7 +6,7 @@ Versione preparata, non ancora operativa online. Richiede MySQL, origin HTTPS, s
 
 `public/demo.html` è un unico file HTML autonomo, apribile senza MySQL e senza login. Generarlo con `node scripts/build-preview.mjs`. Condivide interfaccia e selettori con la piattaforma; usa soltanto anagrafiche e movimenti fittizi con email `example.test`.
 
-Il selettore in alto permette di passare fra amministratore, docente e allievo. Le modifiche sono simulate nel browser: iscrizioni, presenze, pagamenti manuali, profilo e preparazione di promemoria. Nessuna richiesta raggiunge il backend. Checkout online e importazioni riservate sono bloccati; invii email marcati come simulati. Il selettore non è un meccanismo di autenticazione e non è presente nella piattaforma privata.
+Il selettore in alto permette di passare fra amministratore, docente e allievo. Le modifiche sono simulate nel browser: iscrizioni, presenze, pagamenti manuali, scadenziario, piani originali, serie settimanali, comunicazioni e documenti. Nessuna richiesta raggiunge il backend. Checkout online e importazioni riservate sono bloccati; invii email e caricamenti file sono simulati. Il selettore non è un meccanismo di autenticazione e non è presente nella piattaforma privata.
 
 Il ripristino riguarda soltanto il contenuto fittizio della preview. I salvataggi persistono localmente dove il browser consente lo storage. La verifica visuale su Safari/iPhone resta da svolgere; Vercel ha segnalato accesso al team non autorizzato durante l'ispezione del progetto, quindi questa preview non è stata pubblicata online.
 
@@ -32,14 +32,21 @@ Le migrazioni non sono state eseguite: configurazione runtime non disponibile. R
 - Stripe test: prezzi decisi dal server, firma webhook e registrazione idempotente; nessuna chiave live accettata.
 - Promemoria: preparazione di bozze deduplicate; invio di una bozza su comando amministratore con Resend configurato.
 - Nessuna email durante importazione, nessun addebito eseguito dai test.
+- Scadenziario in centesimi: pagamenti parziali, residui, arretrati e crediti; allocazione alle rate più vecchie. Pagamenti futuri esclusi dal saldo odierno. Nuove iscrizioni conservano date/importi; l'amministratore può registrare i piani originali. Nessun saldo attendibile su importazioni incomplete, prezzi mancanti o iscrizioni sospese.
+- I piani senza scadenze registrate sono stime: mensile dal giorno d'iscrizione, 3 rate a distanza di 3 mesi, rata unica iniziale. Queste convenzioni devono essere sostituite dai piani originali. Le stime non generano promemoria né checkout.
+- Calendario mensile, serie settimanali senza duplicati, spostamenti e annullamenti conservati nello storico. Le presenze registrate impediscono modifiche che ne alterano il contesto.
+- Comunicazioni per corso o selezione di utenti, email uniche risolte server-side, modelli, anteprima e bozze individuali; invio una bozza alla volta. Nessun invio massivo implicito.
+- Tessere attive stampabili e salvabili in PDF con il dialogo del browser; QR identificativo generato localmente con `qrcode-generator` 2.0.4 (MIT). Il QR non prova validità, non concede accesso e non include email o telefono. Non è un PDF generato dal server.
+- Requisiti documentali configurabili, verifica amministrativa e note di correzione. Upload server di PDF/PNG/JPEG fino a 5 MB con controllo firma/MIME; Blob esclusivamente privato, download autenticato come allegato e autorizzato per proprietario/amministratore. Serve `BLOB_READ_WRITE_TOKEN` del nuovo archivio privato; nessun upload reale è stato eseguito. Il controllo firma non sostituisce una scansione malware.
+- Guida integrata nei tre ruoli e spiegazioni contestuali. La presenza di un documento obbligatorio è segnalata, ma non è stata inventata una regola che blocchi l'iscrizione senza conferma della configurazione originale.
 
 ## Da completare prima dell'uso operativo
 
 - Configurazione runtime/database/email; migrazioni; test browser su desktop e mobile.
 - Riconciliazione iscrizioni, pagamenti ambigui e importazione presenze complete.
-- Pagamenti tesseramento online, PDF/QR, contenuto allegati e connessione Blob privato.
-- Scadenziario con pagamenti parziali e contabilizzazione completa di spese/rimborsi/trasferimenti.
-- Invio comunicazioni di gruppo con destinatari verificati, coda con retry e idempotenza lato provider.
+- Pagamenti tesseramento online, PDF generati dal server e verifica online dei QR; connessione Blob e test dei file originali.
+- Contabilizzazione completa di spese/rimborsi/trasferimenti, eventuali sconti/rimborsi delle quote e politiche di sospensione.
+- Coda di invio con retry, invio batch esplicito e verifica dell'idempotenza lato provider.
 - Backup automatici cifrati, archiviazione/ripristino verificati e monitoraggio.
 - Istruzioni complete per area e verifica visuale con dati reali dopo la configurazione runtime.
 
@@ -51,4 +58,4 @@ La DEMO esistente conserva la guida e la copertura di ogni funzione documentata.
 
 Test autorizzazione, esclusione dati sensibili nei ruoli membro/docente, CSRF, presenze su corsi non assegnati, importazioni incomplete, importi invalidi. Configurazione Better Auth e sintassi moduli verificate. Nessun test end-to-end con DB reale o email/Stripe è ancora stato eseguito.
 
-19 test automatici superati, inclusi i flussi dimostrativi dei tre ruoli. Il file HTML autonomo è stato verificato anche in un DOM simulato: caricamento, cambio ruolo, iscrizione, presenza, pagamento manuale e invio simulato funzionano senza richieste di rete. Questa verifica non sostituisce il collaudo grafico su desktop e Safari/iPhone.
+Test automatici inclusi per calcoli, scadenze a fine mese, piani registrati, crediti, quote parziali, ruoli, duplicati del calendario, gruppi email, documenti e firme dei file. Il file HTML autonomo è stato verificato anche in un DOM simulato: tre ruoli, rate, iscrizione, presenza, pagamento, serie/annullamenti, composizione di gruppo, verifica/caricamento documenti simulato, invocazione della stampa con QR e guida. Questa verifica non sostituisce il collaudo grafico su desktop e Safari/iPhone né prova un PDF stampato o i servizi reali.
