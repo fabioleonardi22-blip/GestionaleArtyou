@@ -13,3 +13,5 @@ assert.equal(M.courseBalance(s,'c1').net,5500);assert.equal(M.balance(s).net,105
 assert.throws(()=>M.save(s,'payments',{iscrizione:'e1',importo:-1,data:'2026-10-01'}),/positivo/);
 const courseCount=s.courses.length;const archive=M.archive(s,'Demo','2027-08-31');assert.equal(s.courses.length,0);assert.equal(archive.snapshot.courses.length,courseCount);assert.equal(archive.snapshot.payments.length,1);
 console.log('OK: date, duplicati, rate, ritardi, bilanci in centesimi e fotografia archivio.');
+
+const imported=M.prepareImport(M.seed());assert.equal(imported.courses.length,22);assert.notEqual(imported.users,M.seed().users);const broken=M.seed();broken.payments.push({id:'bad',iscrizione:'missing',importo:75});assert.throws(()=>M.prepareImport(broken),/Collegamento/);const duplicate=M.seed();duplicate.users.push({...duplicate.users[0]});assert.throws(()=>M.prepareImport(duplicate),/duplicato/);console.log('OK: importazione valida, ID duplicati e collegamenti mancanti.');
