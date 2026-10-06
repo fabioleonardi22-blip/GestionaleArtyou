@@ -5,6 +5,7 @@ import {calendarAction,composeCommunication,documentAction,documentContext,regis
 
 import {membershipAction,verifyMembership,checkMembershipEdit} from './memberships.js';
 import {operationalReport} from './reports.js';
+import {archiveQuality} from './quality.js';
 
 export const demoRoles={Amministratore:'a',Docente:'t1',Membro:'m1'};
 export const today=()=>new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Rome'});
@@ -38,6 +39,7 @@ export function createDemoEngine(initial=demoSeed(),initialRevision=1){
   if(path==='auth/sign-out')return {ok:true};
   if(path==='card-check')return verifyMembership(state,actor,body.query,today());
   if(path==='reports')return operationalReport(state,actor,body,today());
+  if(path==='quality')return archiveQuality(state,actor);
   if(path==='operations'){allowed(actor,['Amministratore']);return {services:['Database','Accesso','Email','Documenti privati','Pagamenti di prova','Backup cifrati'].map(nome=>({nome,configurato:false,nota:'Preview locale: servizio simulato, nessuna connessione reale.'}))};}
   if(path==='recovery-backup'){allowed(actor,['Amministratore']);if(!state.recoveryBackup)throw Error('Nessuna copia di recupero disponibile');return {backup:structuredClone(state.recoveryBackup)};}
   if(path==='backup'){allowed(actor,['Amministratore']);if(body?.revision!==revision)throw Error('Aggiorna prima del backup');const id=Model.uid();const saved=structuredClone(state);delete saved.recoveryBackup;backups.set(id,saved);return {backup:{format:'artyou-demo-session',id,createdAt:new Date().toISOString()}};}

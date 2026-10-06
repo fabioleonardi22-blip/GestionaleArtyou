@@ -2492,6 +2492,39 @@ function reportCSV(report,kind='courses'){
  return '\uFEFF'+[[...metadata,...headers],...rows.map(row=>[report.asOf,coverage,...row])].map(row=>row.map(cell).join(';')).join('\r\n')+'\r\n';
 }
 
+// quality.js
+
+
+function archiveQuality(state,actor){
+ if(actor.ruolo!=='Amministratore')throw new OperationError(403,'Controlli archivio riservati all’amministratore');
+ const issues=[],counts={blocking:0,review:0},collections=['users','courses','campaigns','memberships','enrollments','lessons','attendance','payments','membershipPayments','documents','documentRequirements','ledger','teacherReports'];let total=0;
+ const add=(level,kind,row,code,title,detail)=>{counts[level==='Bloccante'?'blocking':'review']++;total++;const issue={id:code+'-'+kind+'-'+String(row?.id||total),severity:level,kind,recordId:row?.id||'',title,detail};if(issues.length<1000)issues.push(issue);else if(level==='Bloccante'){const replace=issues.findLastIndex(i=>i.severity!=='Bloccante');if(replace>=0)issues[replace]=issue;}};
+ const source=state;state={...source};for(const kind of collections){if(source[kind]!==undefined&&!Array.isArray(source[kind]))add('Bloccante',kind,null,'collection','Collezione non valida','Serve una lista di record verificabile.');state[kind]=Array.isArray(source[kind])?source[kind].filter(row=>{if(!row||typeof row!=='object'||Array.isArray(row)){add('Bloccante',kind,null,'record','Record non valido','Verificare il formato originale senza ricostruire i campi automaticamente.');return false;}return true;}):[];}
+ const maps=Object.fromEntries(collections.map(k=>[k,new Map((state[k]||[]).filter(r=>r&&typeof r==='object').map(r=>[r.id,r]))]));
+ const exists=(kind,id)=>Boolean(id&&maps[kind]?.has(id));
+ const duplicates=(kind,key,code,title)=>{const groups=new Map();for(const row of state[kind]||[]){const value=key(row);if(value){if(!groups.has(value))groups.set(value,[]);groups.get(value).push(row);}}for(const rows of groups.values())if(rows.length>1)add('Bloccante',kind,rows[0],code,title,rows.length+' record condividono lo stesso identificatore; verificare l’originale.');};
+ for(const kind of collections){for(const row of state[kind]||[])if(!row||typeof row.id!=='string'||!row.id.trim())add('Bloccante',kind,row,'id','ID assente o non valido','Non correggere automaticamente: verificare la fonte.');duplicates(kind,r=>r?.id,'duplicate-id','ID duplicato');}
+ if(state.importMetadata){if(state.importMetadata.iscrizioniComplete!==true)add('Bloccante','enrollments',null,'partial-enrollments','Iscrizioni originali da riconciliare','Le nuove iscrizioni e i saldi restano limitati. Questo controllo non certifica l’importazione e non cambia il blocco.');if(state.importMetadata.presenzeComplete!==true)add('Da verificare','attendance',null,'partial-attendance','Presenze originali non certificate complete','Un registro vuoto o parziale non equivale ad assenze.');}
+ for(const row of state.users||[]){if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(row.email||'')))add('Bloccante','users',row,'email','Email da verificare','L’accesso richiede un’email valida e univoca.');if(!['Membro','Docente','Amministratore'].includes(row.ruolo))add('Bloccante','users',row,'role','Ruolo non riconosciuto','Verificare l’anagrafica prima di assegnare autorizzazioni.');}
+ duplicates('users',r=>String(r?.email||'').trim().toLowerCase(),'duplicate-email','Email condivisa da più utenti');
+ const relations=[['courses','docente','users',true],['memberships','utente','users'],['memberships','campagna','campaigns'],['enrollments','utente','users'],['enrollments','corso','courses'],['lessons','corso','courses'],['attendance','lezione','lessons'],['attendance','iscrizione','enrollments'],['payments','iscrizione','enrollments'],['membershipPayments','tessera','memberships'],['documents','utente','users'],['documents','requisito','documentRequirements']];
+ for(const [kind,key,target,optional] of relations)for(const row of state[kind]||[])if(row&&!(optional&&!row[key])&&!exists(target,row[key]))add('Bloccante',kind,row,'relation-'+key,'Collegamento mancante: '+key,'Il riferimento non è presente in '+target+'.');
+ for(const row of state.courses||[]){if(!Number.isInteger(row.posti)||row.posti<1)add('Bloccante','courses',row,'capacity','Capienza non valida','Verificare il numero di posti della fonte.');if(!validDate(row.inizio)||!validDate(row.fine)||row.inizio>row.fine)add('Bloccante','courses',row,'dates','Periodo del corso non valido','Servono date originali valide e ordinate.');if(!row.docente)add('Da verificare','courses',row,'teacher','Docente non assegnato','Il corso non sarà accessibile a un docente finché non viene assegnato.');else if(maps.users.get(row.docente)?.ruolo!=='Docente')add('Bloccante','courses',row,'teacher-role','Assegnazione docente da verificare','L’anagrafica assegnata non ha il ruolo Docente.');if((state.enrollments||[]).filter(e=>e.corso===row.id&&!e.sospesa).length>row.posti)add('Bloccante','courses',row,'overcapacity','Iscrizioni oltre la capienza','Non eliminare iscrizioni: verificare capienza e sospensioni originali.');}
+ duplicates('enrollments',r=>r?.utente&&r.corso?r.utente+'|'+r.corso:null,'duplicate-enrollment','Iscrizione ripetuta per utente e corso');
+ for(const row of state.enrollments||[]){if(!validDate(row.inizio))add('Da verificare','enrollments',row,'start','Data d’iscrizione da verificare','La copertura delle presenze non può essere ricostruita senza data originale.');if(row.scadenze===undefined)add('Da verificare','enrollments',row,'plan','Piano originale non registrato','Non trasformare una stima in debito o richiesta di pagamento.');else if(!Array.isArray(row.scadenze)||!row.scadenze.length||row.scadenze.some(r=>!r||!validDate(r.data)||euroCents(r.importo)===null)||new Set(row.scadenze.map(r=>r?.data)).size!==row.scadenze.length)add('Bloccante','enrollments',row,'plan-invalid','Scadenze non valide','Verificare date, importi positivi e duplicati nel piano originale.');}
+ duplicates('lessons',r=>r?.corso&&r.data?r.corso+'|'+r.data:null,'duplicate-lesson','Lezione duplicata');
+ for(const row of state.lessons||[]){const c=maps.courses.get(row.corso);if(!validDate(row.data)||c&&(row.data<c.inizio||row.data>c.fine))add('Bloccante','lessons',row,'lesson-date','Data lezione fuori periodo o non valida','Non spostare lezioni con presenze senza preservare lo storico.');}
+ duplicates('attendance',r=>r?.lezione&&r.iscrizione?r.lezione+'|'+r.iscrizione:null,'duplicate-mark','Presenza duplicata');
+ for(const row of state.attendance||[]){const l=maps.lessons.get(row.lezione),e=maps.enrollments.get(row.iscrizione);if(typeof row.presente!=='boolean'||l&&e&&(l.corso!==e.corso||l.stato==='Annullata'||validDate(e.inizio)&&e.inizio>l.data))add('Bloccante','attendance',row,'mark','Registrazione di presenza incoerente','Verificare corso, data, annullamento e valore della registrazione.');}
+ for(const kind of ['payments','membershipPayments'])for(const row of state[kind]||[])if(!validDate(row.data)||euroCents(row.importo)===null)add('Bloccante',kind,row,'payment','Data o importo del pagamento non valido','Non modificare incassi automaticamente: confrontare il documento originale.');
+ duplicates('memberships',r=>String(r?.numero||'').trim().toLowerCase(),'duplicate-card-number','Numero tessera condiviso');
+ for(const row of state.memberships||[])if(row.quota===undefined)add('Da verificare','memberships',row,'legacy-quota','Quota tessera originale non registrata','La tessera storica non viene trasformata in incasso presunto.');
+ const normalize=value=>String(value||'').trim().toLowerCase();
+ for(const row of state.ledger||[]){if(/riconciliare|ambigu/i.test(row.collegamentoCorso||''))add('Da verificare','ledger',row,'ledger-course','Movimento con corso ambiguo','Confrontare sede e identificativo originali; nessun pagamento viene generato da questa segnalazione.');else if(row.corso&&!exists('courses',row.corso)){const matches=(state.courses||[]).filter(c=>normalize(c.nome)===normalize(row.corso));if(matches.length!==1)add('Da verificare','ledger',row,'ledger-course','Collegamento corso del movimento da verificare',matches.length>1?'Più corsi condividono il nome: serve la sede originale.':'Il corso originale non è identificato in modo univoco.');}}
+ return {generatedAt:new Date().toISOString(),counts,total,truncated:total>issues.length,issues:issues.sort((a,b)=>(a.severity==='Bloccante'?0:1)-(b.severity==='Bloccante'?0:1)||a.kind.localeCompare(b.kind)||a.id.localeCompare(b.id)),completeCertified:false};
+}
+function qualityCSV(report){const cell=v=>'"'+String(v??'').replace(/^[\s\u0000-\u001f]*[=+@-]/,"'$&").replaceAll('"','""')+'"';const rows=[['Controllo del','Copertura risultati','Priorità','Area','ID record','Problema','Indicazione'],...report.issues.map(i=>[report.generatedAt,report.truncated?'Massimo 1000 risultati; priorità ai problemi tecnici':'Controlli automatici; completezza non certificata',i.severity,i.kind,i.recordId,i.title,i.detail])];return '\uFEFF'+rows.map(row=>row.map(cell).join(';')).join('\r\n')+'\r\n';}
+
 // guide.js
 const guideSections=[
  {title:'Accessi e profilo',text:'Usa la tua email presente nell’anagrafica, verifica l’account e recupera la password dal login. L’amministratore assegna i ruoli; ogni area mostra i dati previsti per quel ruolo. Telefono e taglia sono modificabili dal profilo.'},
@@ -2504,6 +2537,7 @@ const guideSections=[
 ];
 
 // demo-engine.js
+
 
 
 
@@ -2542,6 +2576,7 @@ function createDemoEngine(initial=demoSeed(),initialRevision=1){
   if(path==='auth/sign-out')return {ok:true};
   if(path==='card-check')return verifyMembership(state,actor,body.query,today());
   if(path==='reports')return operationalReport(state,actor,body,today());
+  if(path==='quality')return archiveQuality(state,actor);
   if(path==='operations'){allowed(actor,['Amministratore']);return {services:['Database','Accesso','Email','Documenti privati','Pagamenti di prova','Backup cifrati'].map(nome=>({nome,configurato:false,nota:'Preview locale: servizio simulato, nessuna connessione reale.'}))};}
   if(path==='recovery-backup'){allowed(actor,['Amministratore']);if(!state.recoveryBackup)throw Error('Nessuna copia di recupero disponibile');return {backup:structuredClone(state.recoveryBackup)};}
   if(path==='backup'){allowed(actor,['Amministratore']);if(body?.revision!==revision)throw Error('Aggiorna prima del backup');const id=Model.uid();const saved=structuredClone(state);delete saved.recoveryBackup;backups.set(id,saved);return {backup:{format:'artyou-demo-session',id,createdAt:new Date().toISOString()}};}
@@ -2627,6 +2662,7 @@ globalThis.fetch=async(input,init={})=>{
 
 
 
+
 const $=id=>document.getElementById(id);let snapshot,section='overview',signup=false;const resetToken=new URLSearchParams(location.search).get('token');
 function el(tag,text,parent){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(parent)parent.append(e);return e;}
 function button(label,fn,parent){const b=el('button',label,parent);b.type='button';b.onclick=()=>Promise.resolve(fn()).catch(e=>$('status').textContent=e.message);return b;}
@@ -2636,13 +2672,14 @@ $('auth-form').onsubmit=async e=>{e.preventDefault();const f=new FormData(e.curr
 $('register').onclick=()=>{signup=!signup;$('name-label').hidden=!signup;$('auth-form').querySelector('button').textContent=signup?'Crea accesso':'Accedi';$('register').textContent=signup?'Torna al login':'Crea accesso';};
 $('reset').onclick=async()=>{try{const email=$('auth-form').elements.email.value;await api('auth/request-password-reset',{email,redirectTo:location.origin+'/'});$('auth-status').textContent='Se l’account esiste, riceverai le istruzioni.';}catch(e){$('auth-status').textContent=e.message;}};
 $('logout').onclick=async()=>{await api('auth/sign-out',{});location.reload()};$('close').onclick=()=>$('detail').close();
-const names={overview:'Panoramica',users:'Utenti',courses:'Corsi',memberships:'Tesserati',campaigns:'Campagne',enrollments:'Iscrizioni',lessons:'Calendario',attendance:'Presenze',payments:'Pagamenti',dues:'Scadenziario e saldi',documents:'Documenti',ledger:'Movimenti importati',reports:'Report operativi',teacherReports:'Report docenti importati',finance:'Finanza',communications:'Comunicazioni',operations:'Servizi e ripristino',data:'Importazione e backup',cardCheck:'Verifica tessera',guide:'Guida',profile:'Il mio profilo'};
+const names={overview:'Panoramica',users:'Utenti',courses:'Corsi',memberships:'Tesserati',campaigns:'Campagne',enrollments:'Iscrizioni',lessons:'Calendario',attendance:'Presenze',payments:'Pagamenti',dues:'Scadenziario e saldi',documents:'Documenti',ledger:'Movimenti importati',reports:'Report operativi',teacherReports:'Report docenti importati',finance:'Finanza',communications:'Comunicazioni',operations:'Servizi e ripristino',quality:'Controlli archivio',data:'Importazione e backup',cardCheck:'Verifica tessera',guide:'Guida',profile:'Il mio profilo'};
 function renderNav(){$('nav').replaceChildren();const allowed=snapshot.actor.ruolo==='Amministratore'?Object.keys(names):snapshot.actor.ruolo==='Docente'?['overview','courses','enrollments','lessons','attendance','payments','reports','dues','documents','cardCheck','profile','guide']:['overview','courses','memberships','enrollments','lessons','payments','dues','documents','cardCheck','profile','guide'];if(!allowed.includes(section))section='overview';for(const kind of allowed){const a=el('a',names[kind],$('nav'));a.href='#'+kind;a.onclick=()=>{section=kind;render()};}}
 function detail(row){$('detail-title').textContent='Dettaglio · '+names[section];$('detail-body').replaceChildren();const dl=el('dl',undefined,$('detail-body'));dl.className='record-details';for(const [k,v] of Object.entries(row)){el('dt',labels[k]||k,dl);el('dd',formatValue(snapshot.state,k,v),dl)}$('detail').showModal()}
 function ref(k,id){return snapshot.state[k]?.find(r=>r.id===id)?.nome||id;}
 function table(rows){const wrap=el('div',undefined,$('view'));wrap.className='table';const t=el('table',undefined,wrap);const keys=[...new Set(rows.flatMap(r=>Object.keys(r)))].filter(k=>!['id','sourceExports','snapshot'].includes(k)).slice(0,8);const h=el('tr',undefined,t);keys.forEach(k=>el('th',labels[k]||k,h));el('th','Azioni',h);for(const r of rows){const tr=el('tr',undefined,t);for(const k of keys)el('td',formatValue(snapshot.state,k,r[k]),tr);const actions=el('td',undefined,tr);button('Dettaglio',()=>detail(r),actions);if(editable[section]&&(snapshot.actor.ruolo==='Amministratore'||section==='lessons'&&snapshot.actor.ruolo==='Docente'))button('Modifica',()=>editor(section,r),actions);}if(!rows.length)el('p','Nessun dato disponibile.',wrap);}
 async function write(path,body){await api(path,{...body,revision:snapshot.revision});await load();$('status').textContent=snapshot.demo?'Simulazione salvata solo in questa preview. Nessun invio o addebito reale.':'Salvato nel database.';}
 function render(){$('title').textContent=names[section];$('view').replaceChildren();$('toolbar').replaceChildren();for(const a of $('nav').children)a.setAttribute('aria-current',a.hash==='#'+section?'page':'false');
+ if(section==='quality'){renderQuality().catch(e=>$('status').textContent=e.message);return;}
  if(section==='reports'){renderReports();return;}
  if(section==='cardCheck'){renderCardCheck();return;}
  if(section==='memberships'){renderMemberships();return;}
@@ -2687,6 +2724,20 @@ function editor(kind,row){
 }
 function detailProfile(me){el('p',me.nome+' · '+me.email,$('view'));const form=el('form',undefined,$('view'));const phoneLabel=el('label','Telefono',form),phone=el('input',undefined,phoneLabel);phone.type='tel';phone.value=me.telefono||'';const sizeLabel=el('label','Taglia maglietta',form),size=el('select',undefined,sizeLabel);for(const v of options.taglia){const o=el('option',v||'Non specificata',size);o.value=v;}size.value=me.taglia||'';el('button','Salva profilo',form).type='submit';form.onsubmit=e=>{e.preventDefault();write('profile',{telefono:phone.value,taglia:size.value}).catch(e=>$('status').textContent=e.message)};}
 const money=cents=>(cents/100).toLocaleString('it-IT',{style:'currency',currency:'EUR'});
+async function renderQuality(){
+ const view=$('view');el('p','Controlli automatici in sola lettura: nessuna correzione, riconciliazione o riapertura delle iscrizioni. “Bloccante” indica un problema tecnico da verificare, non un nuovo blocco applicato da questo pannello.',view);
+ const result=await api('quality');if(section!=='quality'||snapshot.actor.ruolo!=='Amministratore')return;
+ const stats=el('div',undefined,view);stats.className='stats';for(const [name,value] of [['Segnalazioni',result.total],['Problemi tecnici',result.counts.blocking],['Da verificare',result.counts.review]]){const card=el('article',undefined,stats);el('span',name,card);el('strong',String(value),card);}
+ el('p','Controllo del '+result.generatedAt+'. La completezza dei dati originali non è certificata.',view);if(result.truncated)el('p','Visualizzazione e CSV limitati a 1000 segnalazioni con priorità ai problemi tecnici; i conteggi includono tutte quelle rilevate.',view).className='notice';
+ button('Scarica segnalazioni CSV',()=>downloadText(qualityCSV(result),'artyou-controlli-archivio.csv','text/csv;charset=utf-8'),$('toolbar'));
+ const filters=el('div',undefined,view);filters.className='report-filters';const searchLabel=el('label','Cerca problema o ID',filters),search=el('input',undefined,searchLabel);search.type='search';const priorityLabel=el('label','Priorità',filters),priority=el('select',undefined,priorityLabel);['Tutte','Bloccante','Da verificare'].forEach(v=>el('option',v,priority));const areaLabel=el('label','Area',filters),area=el('select',undefined,areaLabel);el('option','Tutte',area).value='';for(const kind of [...new Set(result.issues.map(i=>i.kind))].sort()){const o=el('option',names[kind]||kind,area);o.value=kind;}
+ const content=el('div',undefined,view);content.setAttribute('aria-live','polite');let page=0;
+ const draw=()=>{content.replaceChildren();const rows=result.issues.filter(i=>(priority.value==='Tutte'||i.severity===priority.value)&&(!area.value||i.kind===area.value)&&[i.title,i.detail,i.recordId,names[i.kind]||i.kind].join(' ').toLowerCase().includes(search.value.toLowerCase()));page=Math.min(page,Math.max(0,Math.ceil(rows.length/50)-1));el('p',rows.length+' segnalazioni nei risultati disponibili · Pagina '+(page+1)+' di '+Math.max(1,Math.ceil(rows.length/50)),content);
+  for(const i of rows.slice(page*50,page*50+50)){const card=el('article',undefined,content);el('h2',i.title,card);el('p',i.severity+' · '+(names[i.kind]||i.kind)+(i.recordId?' · ID: '+i.recordId:''),card);el('p',i.detail,card);if(names[i.kind])button('Consulta '+names[i.kind],()=>{section=i.kind;render();$('status').textContent=i.recordId?'Record da verificare: '+i.recordId:'Consulta i dati originali di quest’area.';},card);}
+  if(!rows.length)el('p',result.total?'Nessuna segnalazione per questi filtri.':'Nessuna anomalia rilevata dai controlli disponibili; questo non certifica la completezza.',content);
+  const actions=el('div',undefined,content);actions.className='actions';const back=button('Pagina precedente',()=>{page--;draw()},actions),next=button('Pagina successiva',()=>{page++;draw()},actions);back.disabled=page===0;next.disabled=(page+1)*50>=rows.length;
+ };for(const input of [search,priority,area])input.oninput=()=>{page=0;draw()};draw();
+}
 function renderReports(){
  const role=snapshot.actor.ruolo,todayDate=new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Rome'}),view=$('view');let request=0,report;
  el('p','Report sui dati registrati: movimenti storici importati e quote tessere restano separati. Le iscrizioni attive indicano la situazione attuale; lezioni, presenze e incassi seguono l’intervallo scelto. I pagamenti Stripe test non sono incassi reali.',view);
