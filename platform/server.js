@@ -1,6 +1,6 @@
 import express from 'express';
 import {toNodeHandler,fromNodeHeaders} from 'better-auth/node';
-import {auth} from './lib/auth.js';
+import {auth,emailEnabled} from './lib/auth.js';
 import {db,readState,mutate,importState} from './lib/store.js';
 import {actorFor,allowed,visibleState,checkOrigin,HttpError} from './lib/access.js';
 import {enroll,attendance,cashPayment,membership,saveRecord,updateProfile} from './lib/workflows.js';
@@ -19,6 +19,7 @@ import {readiness,encryptBackup,prepareRestore,claimDraft,settleDraft} from './l
 const app=express();app.disable('x-powered-by');
 app.use((req,res,next)=>{res.set('X-Content-Type-Options','nosniff');res.set('X-Frame-Options','DENY');res.set('Referrer-Policy','same-origin');res.set('X-Robots-Tag','noindex, nofollow');res.set('Cache-Control','no-store');next();});
 app.get('/health',(_req,res)=>res.json({ok:true,configured:Boolean(process.env.DATABASE_URL&&process.env.BETTER_AUTH_SECRET&&process.env.APP_ORIGIN)}));
+app.get('/api/access-settings',(_req,res)=>res.json({emailEnabled:emailEnabled()}));
 app.all('/api/auth/*splat',(req,res,next)=>{try{return toNodeHandler(auth())(req,res)}catch(e){next(e)}});
 app.post('/api/stripe-webhook',express.raw({type:'application/json',limit:'1mb'}),async(req,res,next)=>{try{if(!process.env.STRIPE_WEBHOOK_SECRET)throw new HttpError(503,'Webhook non configurato');const event=stripe().webhooks.constructEvent(req.body,req.headers['stripe-signature'],process.env.STRIPE_WEBHOOK_SECRET);await mutate(undefined,state=>recordStripeEvent(state,event));res.json({received:true});}catch(e){next(e)}});
 app.use(express.json({limit:'25mb'}));
