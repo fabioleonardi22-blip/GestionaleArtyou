@@ -2681,11 +2681,18 @@ function readOfflineBackup(backup){
 
 
 const memberCategories=[['all','Tutti i corsi'],['special','Workshop e Festival'],['1','1° Anno'],['2','2° Anno'],['3','3° Anno'],['post','Post Triennio']];
-function memberCourseCategory(course){const year=String(course.anno||'').trim();return ['1','2','3'].includes(year)?year:Number(year)>=4?'post':'special';}
+function memberCourseCategory(course){const text=String(course.anno||'').trim().toLocaleLowerCase('it-IT');if(/post|oltre|dopo/.test(text))return 'post';const year=text.match(/(?:^|\b)([1-9]\d*)/)?.[1];return ['1','2','3'].includes(year)?year:Number(year)>=4?'post':'special';}
 function memberCatalog(state,{category='all',query=''}={}){const term=query.trim().toLocaleLowerCase('it-IT');return state.courses.filter(c=>c.stato==='Pubblicato'&&!c.cestinato&&(category==='all'||memberCourseCategory(c)===category)&&[c.nome,c.sede,c.docenteNome,c.docenteFonte,c.giorni].join(' ').toLocaleLowerCase('it-IT').includes(term));}
 function memberEnrollments(state,actorId,{hideEnded=false,date}={}){return state.enrollments.filter(e=>e.utente===actorId).map(enrollment=>({enrollment,course:state.courses.find(c=>c.id===enrollment.corso)})).filter(({course})=>!hideEnded||!validDate(course?.fine)||course.fine>=date);}
 function memberAttendance(state,enrollment){const rows=state.lessons.filter(l=>l.corso===enrollment.corso).map(lesson=>({lesson,mark:state.attendance.find(a=>a.lezione===lesson.id&&a.iscrizione===enrollment.id)})).sort((a,b)=>String(b.lesson.data).localeCompare(String(a.lesson.data)));return rows;}
 function memberAvailability(course){const value=course.disponibilita;return value&&Number.isInteger(value.rimanenti)&&value.rimanenti>=0?{remaining:value.rimanenti,source:value.fonte}:null;}
+function memberPaymentRows(state,actorId){
+ const enrollments=new Map(state.enrollments.filter(e=>e.utente===actorId).map(e=>[e.id,e]));
+ const cards=new Map(state.memberships.filter(m=>m.utente===actorId).map(m=>[m.id,m]));
+ const courseRows=state.payments.filter(p=>enrollments.has(p.iscrizione)).map(p=>({...p,kind:'Corso',title:state.courses.find(c=>c.id===enrollments.get(p.iscrizione).corso)?.nome||'Corso da verificare'}));
+ const cardRows=(state.membershipPayments||[]).filter(p=>cards.has(p.tessera)).map(p=>({...p,kind:'Tessera',title:state.campaigns.find(c=>c.id===cards.get(p.tessera).campagna)?.nome||'Tesseramento'}));
+ return [...courseRows,...cardRows].sort((a,b)=>String(b.data||'').localeCompare(String(a.data||'')));
+}
 let memberCategory='all',memberSearch='',memberHideEnded=false;
 function renderMemberPage(snapshot,section,ctx){
  if(snapshot.actor.ruolo!=='Membro')return false;
@@ -2697,7 +2704,8 @@ function renderMemberPage(snapshot,section,ctx){
  const info=(parent,label,value)=>{const box=el('div',undefined,parent);el('dt',label,box);el('dd',value==null||value===''?'Non disponibile':String(value),box);};
  const courseInfo=(course,parent)=>{const dl=el('dl',undefined,parent);dl.className='member-info';for(const [label,value] of [['Sede',course.sede],['Docente',course.docenteNome||course.docenteFonte||'Da assegnare'],['Giorni e orario',[course.giorni,course.orario].filter(Boolean).join(' · ')],['Periodo',[course.inizio,course.fine].filter(Boolean).join(' → ')]])info(dl,label,value);};
  const attendance=(enrollment,parent)=>{const rows=memberAttendance(state,enrollment),details=el('details',undefined,parent);details.className='member-attendance';el('summary','Lezioni e presenze ('+rows.length+')',details);if(!rows.length)el('p','Nessuna lezione importata per questo corso. Le presenze mancanti non sono assenze.',details);for(const {lesson,mark} of rows){const row=el('div',undefined,details);row.className='member-attendance-row';el('span',lesson.data||'Data da verificare',row);badge(lesson.stato==='Annullata'?'Annullata':mark?.presente===true?'Presente':mark?.presente===false?'Assente':'Non compilata',row,mark?.presente===true?'green':'');}};
- if(!['overview','courses','enrollments','profile','trials'].includes(section))return false;
+ if(!['overview','courses','enrollments','profile','trials','payments'].includes(section))return false;
+ if(section==='payments'&&!snapshot.capabilities?.consultation)return false;
  view.classList.add('member-page');
  if(snapshot.capabilities?.consultation){const coverage=state.sourceCoverage;const note=el('p',coverage?.updatedAt?'Dati dell’ultimo import: '+new Date(coverage.updatedAt).toLocaleString('it-IT',{timeZone:'Europe/Rome'})+'.':'Copia consultabile dei dati importati.',view);note.className='muted';if(coverage?.enrollmentsComplete===false)note.textContent+=' Iscrizioni e presenze possono essere incomplete: nessun saldo viene ricostruito senza verifica.';}
  if(section==='overview'){
@@ -2728,6 +2736,15 @@ function renderMemberPage(snapshot,section,ctx){
   if(me){const records=el('dl',undefined,personal);records.className='member-info';for(const [label,key] of [['Privacy firmata','privacyFirmata'],['Statuto firmato','statutoFirmato'],['Liberatoria foto','liberatoriaFoto']])info(records,label,typeof me[key]==='boolean'?me[key]?'Sì':'No':'Non importata');}
   if(!snapshot.capabilities?.consultation&&me)editProfile(me,personal);
   const aside=el('article',undefined,grid);aside.className='member-panel';el('h2','Tesseramento',aside);el('p',cardValid?'Tessera attiva · '+(cardValid.numero||'Numero da verificare'):'Nessun tesseramento attivo.',aside);quick('memberships','Le mie tessere',aside);el('h2','Azioni rapide',aside);for(const [kind,label] of [['courses','Elenco Corsi'],['enrollments','Le mie iscrizioni'],['lessons','Mio calendario'],['documents','I miei documenti']])quick(kind,label,aside);return true;
+ }
+ if(section==='payments'){
+  el('p','Storico dei pagamenti personali presenti nella copia. I movimenti non ancora associati alla tua iscrizione non compaiono qui.',view).className='notice';
+  const rows=memberPaymentRows(state,actor.id),history=el('div',undefined,view);history.className='member-payment-grid';
+  if(!rows.length)empty('Nessun pagamento personale importato','Il dato può essere incompleto: verifica lo storico originale prima di considerare una quota non pagata.',history);
+  for(const p of rows){const box=el('article',undefined,history);box.className='member-panel';badge(p.kind,box);el('h2',p.title,box);const dl=el('dl',undefined,box);dl.className='member-info';info(dl,'Data',p.data);info(dl,'Importo',typeof p.importo==='number'&&Number.isFinite(p.importo)?money(Math.round(p.importo*100)):'Da verificare');info(dl,'Metodo',p.metodo);if(/test|demo/i.test(p.metodo||''))badge('Pagamento di prova',box);if(p.data>date)badge('Data futura',box);}
+  el('h2','Rate e saldi dei miei corsi',view);if(!own.length)el('p','Nessuna iscrizione personale importata.',view);
+  for(const {enrollment:e,course:c} of own){const box=el('article',undefined,view);box.className='member-panel';el('h3',c?.nome||'Corso da verificare',box);const due=snapshot.dues?.find(d=>d.id===e.id);if(!due?.available){el('p',due?.reason||'Piano originale da verificare.',box);continue;}el('p','Versato '+money(due.totalPaid)+' · Residuo '+money(due.remaining),box);if(due.source!=='Registrato')el('p','Scadenze stimate, da confrontare con il piano originale.',box);for(const rate of due.rows||[])el('p',rate.data+' · '+money(rate.amount??Math.round(Number(rate.importo||0)*100))+' · Residuo '+money(rate.remaining??0),box);}
+  return true;
  }
  if(section==='trials'){
   empty('Lezioni di Prova','Le lezioni di prova gratuite non richiedono tessera associativa. Il calendario delle prove non è incluso negli export importati: consulta le disponibilità sulla piattaforma originale.');const link=el('a','Consulta le lezioni di prova su InfinityMundi',view);link.href='https://artyou.infinitymundi.it/trial-lessons';link.target='_blank';link.rel='noopener noreferrer';link.className='member-original-link';return true;
@@ -3360,14 +3377,24 @@ function planEditor(e,r){
 let teacherCourseId=null;
 let adminCourseId=null;
 let adminCourseFocus='';
+let memberCalendarCourse='';
 let calendarMonth=new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Rome'}).slice(0,7);
 function renderCalendar(){
  if(snapshot.actor.ruolo==='Membro'&&!snapshot.state.enrollments.length){el('p','Non sei iscritto a nessun corso nella copia. Consulta il catalogo per vedere i percorsi disponibili.',$('view'));button('Vai ai Corsi',()=>goTo('courses'),$('view'));return;}
+ let calendarLessons=snapshot.state.lessons;
+ if(snapshot.actor.ruolo==='Membro'){
+  const ownIds=new Set(snapshot.state.enrollments.filter(e=>e.utente===snapshot.actor.id).map(e=>e.corso));
+  if(memberCalendarCourse&&!ownIds.has(memberCalendarCourse))memberCalendarCourse='';
+  const filter=el('select',undefined,$('toolbar'));filter.setAttribute('aria-label','Filtra calendario per corso');el('option','Tutti i miei corsi',filter).value='';for(const c of snapshot.state.courses.filter(c=>ownIds.has(c.id)))el('option',c.nome+' · '+(c.sede||''),filter).value=c.id;filter.value=memberCalendarCourse;filter.onchange=()=>{memberCalendarCourse=filter.value;render();};
+  calendarLessons=calendarLessons.filter(l=>ownIds.has(l.corso)&&(!memberCalendarCourse||l.corso===memberCalendarCourse));
+  button('Oggi',()=>{calendarMonth=new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Rome'}).slice(0,7);render();},$('toolbar'));
+  if(snapshot.state.sourceCoverage?.attendanceComplete===false)el('p','Le presenze importate possono essere incomplete. “Non compilata” non significa assenza.',$('view')).className='notice';
+ }
  const [year,month]=calendarMonth.split('-').map(Number),date=new Date(Date.UTC(year,month-1,1,12)),staff=snapshot.actor.ruolo!=='Membro';
- const change=step=>{const d=new Date(Date.UTC(year,month-1+step,1,12));calendarMonth=d.toISOString().slice(0,7);render()};button('← Mese precedente',()=>change(-1),$('toolbar'));el('strong',date.toLocaleDateString('it-IT',{month:'long',year:'numeric',timeZone:'UTC'}),$('toolbar'));button('Mese successivo →',()=>change(1),$('toolbar'));button('Scarica calendario',()=>downloadText(calendarFile(snapshot.state.lessons.filter(l=>l.stato!=='Annullata'),snapshot.state.courses),'artyou-calendario.ics','text/calendar'),$('toolbar'));
- if(staff){button('Aggiungi lezione',()=>editor('lessons',{}),$('toolbar'));button('Crea serie settimanale',()=>seriesEditor(),$('toolbar'));}el('p','Le lezioni annullate restano visibili nello storico. Le presenze registrate impediscono spostamenti o annullamenti accidentali.',$('view'));
- const grid=el('div',undefined,$('view'));grid.className='calendar-grid';for(const day of ['Lun','Mar','Mer','Gio','Ven','Sab','Dom']){const d=el('div',day,grid);d.className='calendar-weekday';}for(let i=0;i<(date.getUTCDay()+6)%7;i++)el('div','',grid);const count=new Date(Date.UTC(year,month,0)).getUTCDate();for(let i=1;i<=count;i++){const key=calendarMonth+'-'+String(i).padStart(2,'0'),cell=el('div',undefined,grid);cell.className='calendar-day';el('strong',String(i),cell);for(const l of snapshot.state.lessons.filter(l=>l.data===key)){const b=button(ref('courses',l.corso)+(l.stato==='Annullata'?' · Annullata':''),()=>lessonDetail(l),cell);b.className=l.stato==='Annullata'?'calendar-event cancelled':'calendar-event';}}
- const agenda=el('div',undefined,$('view'));agenda.className='calendar-agenda';const monthLessons=snapshot.state.lessons.filter(l=>l.data.startsWith(calendarMonth)).sort((x,y)=>x.data.localeCompare(y.data)||ref('courses',x.corso).localeCompare(ref('courses',y.corso)));if(!monthLessons.length)el('p','Nessuna lezione in questo mese.',agenda);for(const l of monthLessons){const item=button('',()=>lessonDetail(l),agenda);item.className='calendar-agenda-item'+(l.stato==='Annullata'?' cancelled':'');el('strong',new Date(l.data+'T12:00:00Z').toLocaleDateString('it-IT',{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'}),item);el('span',ref('courses',l.corso),item);if(l.stato==='Annullata')el('small','Annullata',item);}
+ const change=step=>{const d=new Date(Date.UTC(year,month-1+step,1,12));calendarMonth=d.toISOString().slice(0,7);render()};button('← Mese precedente',()=>change(-1),$('toolbar'));el('strong',date.toLocaleDateString('it-IT',{month:'long',year:'numeric',timeZone:'UTC'}),$('toolbar'));button('Mese successivo →',()=>change(1),$('toolbar'));button('Scarica calendario',()=>downloadText(calendarFile(calendarLessons.filter(l=>l.stato!=='Annullata'),snapshot.state.courses),'artyou-calendario.ics','text/calendar'),$('toolbar'));
+ if(staff){button('Aggiungi lezione',()=>editor('lessons',{}),$('toolbar'));button('Crea serie settimanale',()=>seriesEditor(),$('toolbar'));}el('p',staff?'Le lezioni annullate restano visibili nello storico. Le presenze registrate impediscono spostamenti o annullamenti accidentali.':'Lezioni dei tuoi corsi. Apri una data per consultare sede, orario e presenza registrata.',$('view'));
+ const grid=el('div',undefined,$('view'));grid.className='calendar-grid';for(const day of ['Lun','Mar','Mer','Gio','Ven','Sab','Dom']){const d=el('div',day,grid);d.className='calendar-weekday';}for(let i=0;i<(date.getUTCDay()+6)%7;i++)el('div','',grid);const count=new Date(Date.UTC(year,month,0)).getUTCDate();for(let i=1;i<=count;i++){const key=calendarMonth+'-'+String(i).padStart(2,'0'),cell=el('div',undefined,grid);cell.className='calendar-day';el('strong',String(i),cell);for(const l of calendarLessons.filter(l=>l.data===key)){const b=button(ref('courses',l.corso)+(l.stato==='Annullata'?' · Annullata':''),()=>lessonDetail(l),cell);b.className=l.stato==='Annullata'?'calendar-event cancelled':'calendar-event';}}
+ const agenda=el('div',undefined,$('view'));agenda.className='calendar-agenda';const monthLessons=calendarLessons.filter(l=>l.data.startsWith(calendarMonth)).sort((x,y)=>x.data.localeCompare(y.data)||ref('courses',x.corso).localeCompare(ref('courses',y.corso)));if(!monthLessons.length)el('p','Nessuna lezione in questo mese.',agenda);for(const l of monthLessons){const item=button('',()=>lessonDetail(l),agenda);item.className='calendar-agenda-item'+(l.stato==='Annullata'?' cancelled':'');el('strong',new Date(l.data+'T12:00:00Z').toLocaleDateString('it-IT',{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'}),item);el('span',ref('courses',l.corso),item);if(l.stato==='Annullata')el('small','Annullata',item);}
 }
 
 function renderTeacherCourses(){
