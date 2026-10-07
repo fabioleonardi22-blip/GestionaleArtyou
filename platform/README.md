@@ -91,7 +91,7 @@ Non modifica l’archivio, non crea collegamenti o incassi, non certifica la com
 
 ## Avvio con email sospese
 
-Gli invii sono bloccati per impostazione predefinita (`EMAIL_DELIVERY_ENABLED=false`): conferme, recupero password e comunicazioni non contattano il provider. La registrazione crea un account non verificato e non apre una sessione. L’attivazione manuale è riservata al proprietario del database dopo aver verificato l’identità del titolare; richiede un’azione esplicita su quel singolo account e non modifica il requisito di verifica per gli altri. La preview pubblica usa esclusivamente dati fittizi.
+Gli invii sono bloccati per impostazione predefinita (`EMAIL_DELIVERY_ENABLED=false`): conferme, recupero password e comunicazioni non contattano il provider. Nell’interfaccia privata la creazione di nuovi account e il recupero password restano disabilitati finché gli invii email non vengono riattivati, evitando account non verificati e inutilizzabili. Gli account già verificati continuano a poter accedere. La preview pubblica usa esclusivamente dati fittizi.
 
 ## Accesso tramite Vercel
 
