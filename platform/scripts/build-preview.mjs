@@ -5,7 +5,7 @@ import {resolve,join} from 'node:path';
 const root=fileURLToPath(new URL('../',import.meta.url));
 const publicDir=join(root,'public');
 const parts=[];
-for(const name of ['vendor/qrcode.mjs','consultation.js','demo-model.js','demo-access.js','fields.js','dues.js','actions.js','memberships.js','reports.js','mirror-comparison.js','quality.js','guide.js','imported-finance.js','offline-finance.js','offline-backup.js','demo-engine.js','demo.js','app.js']){
+for(const name of ['vendor/qrcode.mjs','consultation.js','demo-model.js','demo-access.js','fields.js','dues.js','actions.js','memberships.js','reports.js','mirror-comparison.js','quality.js','guide.js','imported-finance.js','offline-finance.js','offline-backup.js','member-portal.js','demo-engine.js','demo.js','app.js']){
  let code=await readFile(join(publicDir,name),'utf8');
  code=code.replace(/^import .*?;\s*$/gm,'').replace('export default ReplicaModel;','const Model=ReplicaModel;').replace(/^export default qrcode;?\s*$/gm,'').replace(/^export (?=(?:const|function|class)\b)/gm,'').replace("await import('./app.js');",'');
  parts.push('// '+name+'\n'+code);
