@@ -10,6 +10,8 @@ const label=document.createElement('label');label.textContent='Esplora come ';co
 for(const value of Object.keys(demoRoles)){const o=document.createElement('option');o.value=value;o.textContent=value==='Membro'?'Allievo':value;select.append(o);}select.value=role;label.append(select);banner.append(label);
 select.onchange=()=>{role=select.value;try{sessionStorage.setItem(key+'-role',role);}catch{}window.dispatchEvent(new Event('artyou-demo-role'));};
 const reset=document.createElement('button');reset.type='button';reset.textContent='Ripristina dati demo';reset.onclick=()=>{if(!confirm('Ripristinare soltanto i dati fittizi di questa preview?'))return;engine=createDemoEngine();try{localStorage.removeItem(key);}catch{}window.dispatchEvent(new Event('artyou-demo-role'));};banner.append(reset);
+const routes=document.createElement('div');routes.className='demo-routes';routes.setAttribute('aria-label','Percorsi rapidi');
+for(const [title,targetRole,targetSection] of [['Gestisci la scuola','Amministratore','users'],['Prova lezioni e presenze','Docente','attendance'],['Prova iscrizioni e quote','Membro','courses']]){const b=document.createElement('button');b.type='button';b.textContent=title;b.onclick=()=>{role=targetRole;select.value=role;try{sessionStorage.setItem(key+'-role',role);}catch{}window.dispatchEvent(new CustomEvent('artyou-demo-role',{detail:{section:targetSection}}));};routes.append(b);}banner.append(routes);
 document.querySelector('header').after(banner);
 const storageWarning=()=>{text.textContent='OFFLINE · Dati fittizi · Salvataggio nel browser non disponibile: scarica il backup prima di chiudere.';};
 try{localStorage.setItem(key+'-test','1');localStorage.removeItem(key+'-test');}catch{storageWarning();}
