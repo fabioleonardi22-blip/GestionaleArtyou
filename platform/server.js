@@ -32,6 +32,58 @@ app.use(express.json({limit:'25mb'}));
 app.use('/api',async(req,res,next)=>{try{checkOrigin(req,applicationOrigins());const session=await auth().api.getSession({headers:fromNodeHeaders(req.headers)});const snapshot=await readState();req.session=session;req.actor=actorFor(snapshot.state,session);req.snapshot=snapshot;next();}catch(e){next(e)}});
 app.get('/api/state',(req,res)=>{const visible=visibleState(req.snapshot.state,req.actor),date=new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Rome'});res.json({actor:{id:req.actor.id,nome:req.actor.nome,ruolo:req.actor.ruolo},revision:req.snapshot.revision,capabilities:{consultation:consultationMode,newEnrollments:!consultationMode&&(!req.snapshot.state.importMetadata||req.snapshot.state.importMetadata.iscrizioniComplete===true)},dues:visible.enrollments.map(e=>({id:e.id,...enrollmentDues(req.snapshot.state,e,date)})),state:visible});});
 app.get('/api/operations',(req,res,next)=>{try{allowed(req.actor,['Amministratore']);res.json({services:readiness(),revision:req.snapshot.revision});}catch(e){next(e)}});
+app.post('/api/student-test-access',async(req,res,next)=>{try{
+ allowed(req.actor,['Amministratore']);
+ const cleanup=async(email,authUserId)=>{
+  if(authUserId){
+   await db().execute('DELETE FROM ag_auth_session WHERE userId=?',[authUserId]);
+   await db().execute('DELETE FROM ag_auth_account WHERE userId=?',[authUserId]);
+   await db().execute('DELETE FROM ag_auth_user WHERE id=?',[authUserId]);
+  }else if(email){
+   const [rows]=await db().execute('SELECT id FROM ag_auth_user WHERE email=?',[email]);
+   for(const row of rows){
+    await db().execute('DELETE FROM ag_auth_session WHERE userId=?',[row.id]);
+    await db().execute('DELETE FROM ag_auth_account WHERE userId=?',[row.id]);
+    await db().execute('DELETE FROM ag_auth_user WHERE id=?',[row.id]);
+   }
+  }
+ };
+ const current=req.snapshot.state.testAccess;
+ if(req.body.action==='delete'){
+  if(current)await cleanup(current.email,current.authUserId);
+  const result=await mutate(req.body.revision,state=>{
+   const ids=new Set((state.users||[]).filter(u=>u.testAccount===true).map(u=>u.id));
+   state.users=(state.users||[]).filter(u=>!ids.has(u.id));
+   state.enrollments=(state.enrollments||[]).filter(e=>!ids.has(e.utente));
+   state.memberships=(state.memberships||[]).filter(m=>!ids.has(m.utente));
+   delete state.testAccess;
+   return {deleted:true};
+  });
+  return res.json({ok:true,revision:result.revision,deleted:true});
+ }
+ if(current)await cleanup(current.email,current.authUserId);
+ const suffix=randomUUID().replaceAll('-','').slice(0,10);
+ const email='studente-test-'+suffix+'@example.com';
+ const password='Artyou!'+randomUUID().replaceAll('-','').slice(0,14)+'9a';
+ const signup=await auth().api.signUpEmail({body:{name:'Studente Test Artyou',email,password}});
+ const authUserId=signup?.user?.id;
+ if(!authUserId)throw new HttpError(500,'Creazione account test non riuscita');
+ await db().execute('UPDATE ag_auth_user SET emailVerified=1 WHERE id=?',[authUserId]);
+ let result;
+ try{
+  result=await mutate(req.body.revision,state=>{
+   const oldIds=new Set((state.users||[]).filter(u=>u.testAccount===true).map(u=>u.id));
+   state.users=(state.users||[]).filter(u=>!oldIds.has(u.id));
+   state.enrollments=(state.enrollments||[]).filter(e=>!oldIds.has(e.utente));
+   state.memberships=(state.memberships||[]).filter(m=>!oldIds.has(m.utente));
+   const id='student-test-'+suffix;
+   state.users.push({id,nome:'Studente Test Artyou',email,ruolo:'Membro',anno:'1',telefono:'',taglia:'',testAccount:true,fonte:'Account di collaudo'});
+   state.testAccess={userId:id,authUserId,email,createdAt:new Date().toISOString()};
+   return {userId:id};
+  });
+ }catch(error){await cleanup(email,authUserId);throw error;}
+ res.json({ok:true,revision:result.revision,email,password});
+}catch(e){next(e)}});
 app.post('/api/backup',(req,res,next)=>{try{allowed(req.actor,['Amministratore']);if(req.body.revision!==req.snapshot.revision)throw new HttpError(409,'Aggiorna la pagina prima del backup');res.json({backup:encryptBackup(req.snapshot.state,req.snapshot.revision)});}catch(e){next(e)}});
 app.post('/api/restore-preview',(req,res,next)=>{try{const plan=prepareRestore(req.snapshot.state,req.body.backup,req.session);res.json({token:plan.token,createdAt:plan.createdAt,counts:plan.counts});}catch(e){next(e)}});
 app.get('/api/recovery-backup',async(req,res,next)=>{try{allowed(req.actor,['Amministratore']);const [rows]=await db().execute('SELECT payload FROM ag_backups ORDER BY revision DESC,created_at DESC LIMIT 1');if(!rows.length)throw new HttpError(404,'Nessuna copia di recupero disponibile');res.json({backup:typeof rows[0].payload==='string'?JSON.parse(rows[0].payload):rows[0].payload});}catch(e){next(e)}});
