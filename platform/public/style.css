@@ -923,3 +923,15 @@ section,#login,dialog{background:white;border-color:var(--line)}.table{border-co
 .manual-payment-toggle{flex-direction:row!important;align-items:center;gap:8px!important}.manual-payment-toggle input{min-height:0;width:auto}
 .manual-course-payment-form textarea{min-height:78px}.manual-course-payment-form small{font-size:9px;color:#777}
 .manual-payment-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:3px}
+
+/* Recognizable course actions: consistent vector icons and semantic colors. */
+.admin-course-table .course-actions{display:table-cell;vertical-align:middle;white-space:nowrap;min-width:174px}
+.admin-course-table .course-actions .course-action{width:32px;height:34px;min-height:34px;border:1px solid transparent!important;border-radius:6px;background:transparent!important;vertical-align:middle}
+.admin-course-table .course-action svg{display:block;width:22px;height:22px;flex-shrink:0}
+.admin-course-table .course-actions .course-action-edit{color:#28533e!important}
+.admin-course-table .course-actions .course-action-duplicate,.admin-course-table .course-actions .course-action-trash{color:#c7353d!important}
+.admin-course-table .course-actions .course-action-calendar{color:#1388d3!important}
+.admin-course-table .course-actions .course-action-participant{color:#528d2e!important}
+.admin-course-table .course-actions .course-action:hover:not(:disabled){background:#e9eee9!important;border-color:currentColor!important}
+.admin-course-table .course-actions .course-action:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+.admin-course-table .course-actions .course-action:disabled{opacity:.45;cursor:not-allowed}

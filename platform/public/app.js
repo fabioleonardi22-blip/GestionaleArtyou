@@ -186,6 +186,20 @@ function courseDetail(course){
  if(snapshot.actor.ruolo==='Amministratore')button('Modifica corso',()=>{ $('detail').close();editor('courses',course); },root).className='course-detail-edit';
  $('detail').showModal();
 }
+const courseActionPaths={
+ edit:'M16 3l5 5M3 21l5-1L21 7a2.12 2.12 0 0 0-3-3L5 17l-2 4Z',
+ duplicate:'M9 9h12v12H9zM5 15H3V3h12v2',
+ calendar:'M4 5h16v16H4zM8 3v4M16 3v4M4 10h16M8 14h2M14 14h2M8 18h2',
+ participant:'M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0M2 21v-2a7 7 0 0 1 14 0v2M19 8v6M16 11h6',
+ trash:'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7'
+};
+function courseActionButton(kind,label,fn,parent){
+ const action=button(label,fn,parent);action.replaceChildren();action.className='course-action course-action-'+kind;
+ action.setAttribute('aria-label',label);action.title=label+(action.disabled?' · '+consultationMessage:'');
+ const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+ for(const [name,value] of Object.entries({viewBox:'0 0 24 24',fill:'none',stroke:'currentColor','stroke-width':'2','stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true',focusable:'false'}))svg.setAttribute(name,value);
+ const path=document.createElementNS(svg.namespaceURI,'path');path.setAttribute('d',courseActionPaths[kind]);svg.append(path);action.append(svg);return action;
+}
 function adminCoursesTable(rows){
  const view=$('view');
  const legend=el('div',undefined,view);legend.className='course-legend';
@@ -206,11 +220,11 @@ function adminCoursesTable(rows){
   const state=el('td',undefined,tr);const stateBadge=el('span',row.stato||'—',state);stateBadge.className='course-state '+String(row.stato||'').toLowerCase().replace(/\s+/g,'-');
   el('td',row.giorni||'—',tr);
   const actions=el('td',undefined,tr);actions.className='course-actions';
-  const edit=button('✎',()=>editor('courses',row),actions);edit.title='Modifica Corso';edit.setAttribute('aria-label','Modifica Corso');
-  const duplicate=button('▣',()=>courseDuplicate(row),actions);duplicate.title='Duplica Corso';duplicate.setAttribute('aria-label','Duplica Corso');
-  const calendar=button('▦',()=>openAdminCourse(row,'calendar'),actions);calendar.title='Calendario Corso';calendar.setAttribute('aria-label','Calendario Corso');
-  const add=button('♟+',()=>addCourseParticipant(row),actions);add.title='Aggiungi Partecipante al Corso';add.setAttribute('aria-label','Aggiungi Partecipante al Corso');
-  const trash=button('🗑',()=>courseTrash(row),actions);trash.title='Cestina Corso';trash.setAttribute('aria-label','Cestina Corso');trash.className='danger-course-action';
+  courseActionButton('edit','Modifica corso',()=>editor('courses',row),actions);
+  courseActionButton('duplicate','Duplica corso',()=>courseDuplicate(row),actions);
+  courseActionButton('calendar','Calendario corso',()=>openAdminCourse(row,'calendar'),actions);
+  courseActionButton('participant','Aggiungi partecipante al corso',()=>addCourseParticipant(row),actions);
+  courseActionButton('trash','Cestina corso',()=>courseTrash(row),actions);
  }
  if(!rows.length)el('p','Nessun corso disponibile.',wrap);
 }
