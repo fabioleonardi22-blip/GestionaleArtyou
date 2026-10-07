@@ -612,6 +612,118 @@ section,#login,dialog{background:white;border-color:var(--line)}.table{border-co
 @media(max-width:900px){
   .membership-grid{grid-template-columns:1fr}
 }
+
+
+/* Admin courses visual categories */
+.course-legend{
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px;
+  margin:0 0 14px;
+  padding:10px 12px;
+  background:#fff;
+  border:1px solid #dfe5ea;
+  border-radius:12px;
+}
+.course-legend-item{
+  display:inline-flex;
+  align-items:center;
+  gap:7px;
+  padding:6px 9px;
+  border-radius:999px;
+  font-size:11.5px;
+  font-weight:700;
+  color:#334155;
+  background:#f8fafc;
+  border:1px solid #e5eaf0;
+}
+.course-legend-item i{
+  width:9px;height:9px;border-radius:50%;display:block;background:#94a3b8
+}
+.course-legend-item.improv-1 i,.course-type-badge.improv-1{background:#dbeafe;color:#1d4ed8}
+.course-legend-item.improv-1 i{background:#3b82f6}
+.course-legend-item.improv-2 i,.course-type-badge.improv-2{background:#dcfce7;color:#15803d}
+.course-legend-item.improv-2 i{background:#22c55e}
+.course-legend-item.improv-3 i,.course-type-badge.improv-3{background:#ede9fe;color:#6d28d9}
+.course-legend-item.improv-3 i{background:#8b5cf6}
+.course-legend-item.amatori i,.course-type-badge.amatori{background:#ffedd5;color:#c2410c}
+.course-legend-item.amatori i{background:#f97316}
+.course-legend-item.teatro i,.course-type-badge.teatro{background:#ffe4e6;color:#be123c}
+.course-legend-item.teatro i{background:#f43f5e}
+.course-legend-item.altri i,.course-type-badge.altri{background:#e2e8f0;color:#475569}
+.course-legend-item.altri i{background:#64748b}
+
+.admin-course-table{
+  border-radius:14px;
+  overflow:auto;
+  background:#fff;
+}
+.admin-course-table table{min-width:1050px}
+.admin-course-table th{
+  background:#f6f8fa;
+  font-size:12px;
+  color:#475569;
+  padding:11px 12px;
+}
+.admin-course-table td{
+  padding:11px 12px;
+  font-size:12.5px;
+  vertical-align:middle;
+}
+.admin-course-table tbody tr{
+  border-left:4px solid transparent;
+  transition:background .15s ease;
+}
+.admin-course-table tbody tr.course-row.improv-1{background:#f8fbff;border-left-color:#3b82f6}
+.admin-course-table tbody tr.course-row.improv-2{background:#f7fcf8;border-left-color:#22c55e}
+.admin-course-table tbody tr.course-row.improv-3{background:#faf8ff;border-left-color:#8b5cf6}
+.admin-course-table tbody tr.course-row.amatori{background:#fffaf5;border-left-color:#f97316}
+.admin-course-table tbody tr.course-row.teatro{background:#fff8f9;border-left-color:#f43f5e}
+.admin-course-table tbody tr.course-row.altri{background:#fafbfc;border-left-color:#94a3b8}
+.admin-course-table tbody tr:hover{filter:brightness(.985)}
+.admin-course-table td strong{display:block;font-size:13px;color:#172536}
+.admin-course-table td small{display:block;margin-top:3px;color:#8a97a3;font-size:10.5px}
+.course-type-badge{
+  display:inline-flex;
+  align-items:center;
+  min-height:24px;
+  padding:4px 8px;
+  border-radius:999px;
+  font-size:10.5px;
+  font-weight:800;
+  white-space:nowrap;
+}
+.course-state{
+  display:inline-flex;
+  align-items:center;
+  min-height:24px;
+  padding:4px 8px;
+  border-radius:999px;
+  font-size:10.5px;
+  font-weight:800;
+  background:#eef2f5;
+  color:#52606d;
+}
+.course-state.pubblicato,.course-state.pubblicata{background:#e9f7ee;color:#216b3d}
+.course-state.bozza{background:#fff4d6;color:#946300}
+.course-state.chiuso,.course-state.chiusa{background:#f2f2f2;color:#6b7280}
+.course-actions{white-space:nowrap}
+.course-actions button{
+  min-height:31px;
+  padding:6px 9px;
+  margin:0 4px 0 0;
+  border-radius:8px;
+  font-size:11px;
+}
+.course-actions .course-edit-button{
+  background:#eef2f5;
+  color:#52606d;
+}
+.course-actions .course-edit-button:hover{background:#dde5eb}
+@media(max-width:800px){
+  .course-legend{gap:6px;padding:8px}
+  .course-legend-item{font-size:10.5px;padding:5px 7px}
+}
 </style></head><body><header><strong>ARTYOU <span>Gestionale · Preview</span></strong><button id="logout" hidden aria-label="Ricarica la preview">Ricarica</button></header><main id="login"><h1>Accedi ad Artyou</h1><p>Accedi per consultare corsi e utenti importati nel database della scuola. Usa la password creata per questa piattaforma: le password di InfinityMundi non sono state importate.</p><p id="auth-notice" class="muted"></p><form id="auth-form"><label>Email<input name="email" type="email" autocomplete="username" required></label><label>Password<input name="password" type="password" autocomplete="current-password" minlength="12" required></label><label id="name-label" hidden>Nome<input name="name" autocomplete="name"></label><button type="submit">Accedi</button></form><div class="actions"><button id="register">Crea accesso</button><button id="reset">Recupera password</button></div><p id="auth-status" role="status"></p><p><a href="./demo.html">Esplora subito la preview con dati fittizi</a></p></main><div class="layout" id="workspace" hidden><nav id="nav" aria-label="Sezioni gestionali"></nav><main><p id="identity"></p><h1 id="title">Gestionale</h1><p id="status" role="status"></p><div id="toolbar"></div><section id="view"></section></main></div><dialog id="detail"><h2 id="detail-title">Dettaglio</h2><div id="detail-body"></div><button id="close">Chiudi</button></dialog><script type="module">// vendor/qrcode.mjs
 //---------------------------------------------------------------------
 //
