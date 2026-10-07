@@ -16,4 +16,4 @@ test('Document scope excludes other owners and private storage pointers',()=>{co
 
 test('Admin user edits keep email unique and preserve administrator access',()=>{const s=state();assert.throws(()=>saveRecord(s,s.users[0],'users',{...s.users[2],email:'A@Test.Test'}),/Email già/);assert.throws(()=>saveRecord(s,s.users[0],'users',{...s.users[0],ruolo:'Membro'}),/almeno un amministratore|tua email o il tuo ruolo/);assert.throws(()=>saveRecord(s,s.users[0],'users',{...s.users[0],email:'new-admin@test.test'}),/tua email o il tuo ruolo/);});
 
-test('Enrollment validation errors remain actionable client errors',()=>{const x=state();x.courses[0].posti=1;const err=assert.throws(()=>enroll(x,x.users[3],{corso:'c',piano:'Mensile'}));assert.equal(err.status,409);assert.match(err.message,/Corso completo/);});
+test('Enrollment validation errors remain actionable client errors',()=>{const x=state();x.courses[0].posti=1;assert.throws(()=>enroll(x,x.users[3],{corso:'c',piano:'Mensile'}),err=>err?.status===409&&/Corso completo/.test(err.message));});
