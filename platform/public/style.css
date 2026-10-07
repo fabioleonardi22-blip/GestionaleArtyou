@@ -287,3 +287,30 @@ section,#login,dialog{background:white;border-color:var(--line)}.table{border-co
   .membership-card form select,.membership-card form input{width:100%}
   .membership-card button{width:auto;max-width:100%}
 }
+
+
+/* Student and staff mobile flow cards */
+.student-course-card,.payment-card{
+  margin:14px 0;
+  padding:18px;
+  border:1px solid #dce4ed;
+  border-radius:16px;
+  background:#fff;
+  box-shadow:0 4px 16px #17253608;
+}
+.student-course-card h3,.payment-card h3{margin:0 0 8px;font-size:20px}
+.student-course-card p,.payment-card p{margin:7px 0}
+.student-course-card select{width:100%;margin-top:10px}
+.student-course-card>button,.payment-card>button{margin-top:10px}
+.course-status{font-size:13px;color:#68737d}
+.payment-entry-form{display:grid;grid-template-columns:minmax(0,2fr) minmax(120px,1fr) minmax(130px,1fr) auto;gap:10px;align-items:end}
+.payment-entry-form>*{min-width:0}
+@media(max-width:700px){
+  .student-course-card,.payment-card{padding:15px;border-radius:14px;margin:10px 0}
+  .student-course-card h3,.payment-card h3{font-size:18px}
+  .student-course-card p,.payment-card p{font-size:14px;line-height:1.4}
+  .student-course-card>button,.payment-card>button{width:100%;min-height:44px}
+  .student-course-card select{min-height:44px}
+  .payment-entry-form{display:flex;flex-direction:column;align-items:stretch}
+  .payment-entry-form select,.payment-entry-form input,.payment-entry-form button{width:100%;max-width:none;min-height:44px}
+}
