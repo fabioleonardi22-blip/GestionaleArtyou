@@ -71,12 +71,13 @@ function adminCoursesTable(rows){
  for(const [key,label] of categories){const item=el('span',undefined,legend);item.className='course-legend-item '+key;el('i','',item);el('span',label,item);}
  const wrap=el('div',undefined,view);wrap.className='table admin-course-table';
  const t=el('table',undefined,wrap),thead=el('thead',undefined,t),h=el('tr',undefined,thead);
- for(const title of ['Categoria','Corso','Sede','Fine','Capienza','Stato','Giorni','Azioni'])el('th',title,h);
+ for(const title of ['Categoria','Corso','Docente','Sede','Fine','Capienza','Stato','Giorni','Azioni'])el('th',title,h);
  const body=el('tbody',undefined,t);
  for(const row of rows){
   const cat=courseVisualCategory(row),tr=el('tr',undefined,body);tr.className='course-row '+cat.key;
   const typeCell=el('td',undefined,tr);const badge=el('span',cat.label,typeCell);badge.className='course-type-badge '+cat.key;
   const name=el('td',undefined,tr);el('strong',row.nome||'Corso senza nome',name);if(row.fonte)el('small',row.fonte,name);
+  const teacher=el('td',undefined,tr);const teacherName=row.docente?ref('users',row.docente):'Da assegnare';const teacherBadge=el('span',teacherName,teacher);teacherBadge.className='course-teacher-badge'+(row.docente?'':' unassigned');
   el('td',row.sede||'—',tr);
   el('td',row.fine||'—',tr);
   el('td',String(row.posti??'—'),tr);
