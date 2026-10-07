@@ -1,9 +1,10 @@
 import {createCipheriv,createDecipheriv,randomBytes,createHash} from 'node:crypto';
+import {automaticBackupsEnabled} from './automatic-backups.js';
 import {HttpError,allowed,actorFor} from './access.js';
 import {importState} from './store.js';
 
 const digest=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
-const financialKeys=['payments','membershipPayments','expenses','refunds','transfers','ledger','checkouts','webhookEvents'];
+const financialKeys=['payments','membershipPayments','expenses','refunds','transfers','ledger','checkouts','webhookEvents','financialDecisions'];
 const financialDigest=state=>digest(financialKeys.map(k=>[k,state[k]||[]]));
 function key(){const value=process.env.BACKUP_ENCRYPTION_KEY;if(!/^[a-f\d]{64}$/i.test(value||''))throw new HttpError(503,'Imposta una chiave backup di 64 caratteri esadecimali');return Buffer.from(value,'hex');}
 export function readiness(env=process.env){return [
@@ -12,6 +13,7 @@ export function readiness(env=process.env){return [
  ['Email',Boolean(env.EMAIL_DELIVERY_ENABLED==='true'&&env.RESEND_API_KEY&&env.EMAIL_FROM),env.EMAIL_DELIVERY_ENABLED==='true'?'Configurazione presente; consegna e dominio mittente da collaudare.':'Invio sospeso dall’amministratore, comprese registrazioni e recupero password.'],
  ['Documenti privati',Boolean(env.BLOB_READ_WRITE_TOKEN),'Configurazione presente; caricamento e lettura da collaudare.'],
  ['Pagamenti di prova',Boolean(env.STRIPE_SECRET_KEY?.startsWith('sk_test_')&&env.STRIPE_WEBHOOK_SECRET),'Solo modalità test; webhook da collaudare.'],
+ ['Checkpoint automatici',automaticBackupsEnabled(env),'Prima della prima modifica di ogni ora, nella stessa transazione MySQL. Richiede una chiave backup; non include password o file allegati.'],
  ['Backup cifrati',/^[a-f\d]{64}$/i.test(env.BACKUP_ENCRYPTION_KEY||''),'Copia dell’archivio gestionale; esclusi password e contenuto degli allegati.']
 ].map(([nome,configurato,nota])=>({nome,configurato,nota}));}
 export function encryptBackup(state,revision){
