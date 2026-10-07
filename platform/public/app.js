@@ -54,7 +54,42 @@ function renderGuide(){
 }
 function detail(row){$('detail-title').textContent='Dettaglio · '+names[section];$('detail-body').replaceChildren();const dl=el('dl',undefined,$('detail-body'));dl.className='record-details';for(const [k,v] of Object.entries(row)){el('dt',labels[k]||k,dl);el('dd',formatValue(snapshot.state,k,v),dl)}$('detail').showModal()}
 function ref(k,id){return snapshot.state[k]?.find(r=>r.id===id)?.nome||id;}
-function table(rows){if(section==='users'&&snapshot.actor.ruolo==='Amministratore'){adminUsersTable(rows);return;}const wrap=el('div',undefined,$('view'));wrap.className='table';const t=el('table',undefined,wrap);const keys=[...new Set(rows.flatMap(r=>Object.keys(r)))].filter(k=>!['id','sourceExports','snapshot'].includes(k)).slice(0,8);const h=el('tr',undefined,t);keys.forEach(k=>el('th',labels[k]||k,h));el('th','Azioni',h);for(const r of rows){const tr=el('tr',undefined,t);for(const k of keys)el('td',formatValue(snapshot.state,k,r[k]),tr);const actions=el('td',undefined,tr);button('Dettaglio',()=>detail(r),actions);if(editable[section]&&(snapshot.actor.ruolo==='Amministratore'||section==='lessons'&&snapshot.actor.ruolo==='Docente'))button('Modifica',()=>editor(section,r),actions);}if(!rows.length)el('p','Nessun dato disponibile.',wrap);}
+
+function courseVisualCategory(course){
+ const name=String(course.nome||'').toLowerCase(),year=String(course.anno||'').trim();
+ if(name.includes('amatori')||Number(year)>3)return {key:'amatori',label:'Amatori / Post triennio'};
+ if(name.includes('teatro')||name.includes('testo'))return {key:'teatro',label:'Teatro'};
+ if(year==='1'||name.includes('1 anno')||name.includes('1°'))return {key:'improv-1',label:'Improvvisazione · 1° anno'};
+ if(year==='2'||name.includes('2 anno')||name.includes('2°'))return {key:'improv-2',label:'Improvvisazione · 2° anno'};
+ if(year==='3'||name.includes('3 anno')||name.includes('3°'))return {key:'improv-3',label:'Improvvisazione · 3° anno'};
+ return {key:'altri',label:'Altri corsi'};
+}
+function adminCoursesTable(rows){
+ const view=$('view');
+ const legend=el('div',undefined,view);legend.className='course-legend';
+ const categories=[['improv-1','Improvvisazione · 1° anno'],['improv-2','Improvvisazione · 2° anno'],['improv-3','Improvvisazione · 3° anno'],['amatori','Amatori / Post triennio'],['teatro','Teatro'],['altri','Altri corsi']];
+ for(const [key,label] of categories){const item=el('span',undefined,legend);item.className='course-legend-item '+key;el('i','',item);el('span',label,item);}
+ const wrap=el('div',undefined,view);wrap.className='table admin-course-table';
+ const t=el('table',undefined,wrap),thead=el('thead',undefined,t),h=el('tr',undefined,thead);
+ for(const title of ['Tipo','Anno','Corso','Sede','Fine','Capienza','Stato','Giorni','Azioni'])el('th',title,h);
+ const body=el('tbody',undefined,t);
+ for(const row of rows){
+  const cat=courseVisualCategory(row),tr=el('tr',undefined,body);tr.className='course-row '+cat.key;
+  const typeCell=el('td',undefined,tr);const badge=el('span',cat.label,typeCell);badge.className='course-type-badge '+cat.key;
+  el('td',row.anno||'—',tr);
+  const name=el('td',undefined,tr);el('strong',row.nome||'Corso senza nome',name);if(row.fonte)el('small',row.fonte,name);
+  el('td',row.sede||'—',tr);
+  el('td',row.fine||'—',tr);
+  el('td',String(row.posti??'—'),tr);
+  const state=el('td',undefined,tr);const stateBadge=el('span',row.stato||'—',state);stateBadge.className='course-state '+String(row.stato||'').toLowerCase().replace(/\s+/g,'-');
+  el('td',row.giorni||'—',tr);
+  const actions=el('td',undefined,tr);actions.className='course-actions';
+  button('Dettaglio',()=>detail(row),actions);
+  button('Modifica',()=>editor('courses',row),actions).className='course-edit-button';
+ }
+ if(!rows.length)el('p','Nessun corso disponibile.',wrap);
+}
+function table(rows){if(section==='users'&&snapshot.actor.ruolo==='Amministratore'){adminUsersTable(rows);return;}if(section==='courses'&&snapshot.actor.ruolo==='Amministratore'){adminCoursesTable(rows);return;}const wrap=el('div',undefined,$('view'));wrap.className='table';const t=el('table',undefined,wrap);const keys=[...new Set(rows.flatMap(r=>Object.keys(r)))].filter(k=>!['id','sourceExports','snapshot'].includes(k)).slice(0,8);const h=el('tr',undefined,t);keys.forEach(k=>el('th',labels[k]||k,h));el('th','Azioni',h);for(const r of rows){const tr=el('tr',undefined,t);for(const k of keys)el('td',formatValue(snapshot.state,k,r[k]),tr);const actions=el('td',undefined,tr);button('Dettaglio',()=>detail(r),actions);if(editable[section]&&(snapshot.actor.ruolo==='Amministratore'||section==='lessons'&&snapshot.actor.ruolo==='Docente'))button('Modifica',()=>editor(section,r),actions);}if(!rows.length)el('p','Nessun dato disponibile.',wrap);}
 async function write(path,body){await api(path,{...body,revision:snapshot.revision});await load();$('status').textContent=snapshot.demo?'Simulazione salvata solo in questa preview. Nessun invio o addebito reale.':'Salvato nel database.';}
 function renderContent(){$('view').classList.remove('tutorial-view');renderAdminShell();$('title').textContent=section==='guide'?'Tutorial della piattaforma':snapshot.actor.ruolo==='Amministratore'?'Gestione '+names[section]:names[section];$('view').replaceChildren();$('toolbar').replaceChildren();for(const a of $('nav').querySelectorAll('a'))a.setAttribute('aria-current',a.hash==='#'+section?'page':'false');
  if(section==='quality'){renderQuality().catch(e=>$('status').textContent=e.message);return;}
