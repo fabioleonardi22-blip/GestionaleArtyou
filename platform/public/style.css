@@ -742,3 +742,96 @@ section,#login,dialog{background:white;border-color:var(--line)}.table{border-co
   border-color:#f2d39b;
   color:#9a5b00;
 }
+
+
+/* Clickable course names and course sheet */
+.course-name-link{
+  min-height:0!important;
+  padding:0!important;
+  margin:0!important;
+  border:0!important;
+  background:transparent!important;
+  color:#172536!important;
+  box-shadow:none!important;
+  font:700 13px/1.35 Arial,Helvetica,sans-serif!important;
+  text-align:left;
+  cursor:pointer;
+  text-decoration:none;
+}
+.course-name-link:hover{
+  color:#0b74e5!important;
+  text-decoration:underline;
+  background:transparent!important;
+}
+.course-detail-hero{
+  display:flex;
+  align-items:flex-start;
+  justify-content:space-between;
+  gap:18px;
+  padding:16px;
+  border-radius:14px;
+  background:#f7f9fb;
+  border:1px solid #e1e7ec;
+  margin-bottom:14px;
+}
+.course-detail-hero h2{margin:0 0 5px;font-size:22px}
+.course-detail-hero p{margin:0;color:#6d7983;font-size:13px}
+.course-detail-teacher{
+  min-width:180px;
+  padding:10px 12px;
+  border-radius:12px;
+  background:#eef5ff;
+  border:1px solid #d8e7fa;
+  color:#245f9c;
+}
+.course-detail-teacher span,
+.course-detail-teacher strong{display:block}
+.course-detail-teacher span{font-size:10.5px;text-transform:uppercase;letter-spacing:.04em;margin-bottom:3px}
+.course-detail-teacher strong{font-size:14px}
+.course-detail-grid{
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:8px;
+}
+.course-detail-grid>div{
+  padding:10px 11px;
+  border:1px solid #e2e7ec;
+  border-radius:10px;
+  background:#fff;
+}
+.course-detail-grid span,
+.course-detail-grid strong{display:block}
+.course-detail-grid span{font-size:10.5px;color:#7b8791;margin-bottom:3px}
+.course-detail-grid strong{font-size:13px;color:#26313a}
+.course-detail-description{
+  margin-top:12px;
+  padding:12px;
+  border-radius:10px;
+  background:#fafbfc;
+  border:1px solid #e5e9ed;
+}
+.course-detail-description h3{margin:0 0 5px;font-size:15px}
+.course-detail-description p{margin:0;font-size:13px;color:#596774}
+.course-detail-stats{
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:8px;
+  margin-top:12px;
+}
+.course-detail-stats>div{
+  padding:10px 12px;
+  border-radius:10px;
+  background:#f8fafc;
+  border:1px solid #e4e9ee;
+}
+.course-detail-stats strong,
+.course-detail-stats span{display:block}
+.course-detail-stats strong{font-size:18px;color:#172536}
+.course-detail-stats span{font-size:10.5px;color:#75818c;margin-top:2px}
+.course-detail-edit{margin-top:14px}
+@media(max-width:700px){
+  .course-detail-hero{flex-direction:column}
+  .course-detail-teacher{min-width:0;width:100%}
+  .course-detail-grid{grid-template-columns:1fr 1fr}
+  .course-detail-stats{grid-template-columns:1fr}
+}
