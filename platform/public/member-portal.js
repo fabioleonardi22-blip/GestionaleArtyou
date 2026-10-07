@@ -2,11 +2,18 @@
 import {validDate} from './dues.js';
 import {membershipSummary} from './memberships.js';
 export const memberCategories=[['all','Tutti i corsi'],['special','Workshop e Festival'],['1','1° Anno'],['2','2° Anno'],['3','3° Anno'],['post','Post Triennio']];
-export function memberCourseCategory(course){const year=String(course.anno||'').trim();return ['1','2','3'].includes(year)?year:Number(year)>=4?'post':'special';}
+export function memberCourseCategory(course){const text=String(course.anno||'').trim().toLocaleLowerCase('it-IT');if(/post|oltre|dopo/.test(text))return 'post';const year=text.match(/(?:^|\b)([1-9]\d*)/)?.[1];return ['1','2','3'].includes(year)?year:Number(year)>=4?'post':'special';}
 export function memberCatalog(state,{category='all',query=''}={}){const term=query.trim().toLocaleLowerCase('it-IT');return state.courses.filter(c=>c.stato==='Pubblicato'&&!c.cestinato&&(category==='all'||memberCourseCategory(c)===category)&&[c.nome,c.sede,c.docenteNome,c.docenteFonte,c.giorni].join(' ').toLocaleLowerCase('it-IT').includes(term));}
 export function memberEnrollments(state,actorId,{hideEnded=false,date}={}){return state.enrollments.filter(e=>e.utente===actorId).map(enrollment=>({enrollment,course:state.courses.find(c=>c.id===enrollment.corso)})).filter(({course})=>!hideEnded||!validDate(course?.fine)||course.fine>=date);}
 export function memberAttendance(state,enrollment){const rows=state.lessons.filter(l=>l.corso===enrollment.corso).map(lesson=>({lesson,mark:state.attendance.find(a=>a.lezione===lesson.id&&a.iscrizione===enrollment.id)})).sort((a,b)=>String(b.lesson.data).localeCompare(String(a.lesson.data)));return rows;}
 export function memberAvailability(course){const value=course.disponibilita;return value&&Number.isInteger(value.rimanenti)&&value.rimanenti>=0?{remaining:value.rimanenti,source:value.fonte}:null;}
+export function memberPaymentRows(state,actorId){
+ const enrollments=new Map(state.enrollments.filter(e=>e.utente===actorId).map(e=>[e.id,e]));
+ const cards=new Map(state.memberships.filter(m=>m.utente===actorId).map(m=>[m.id,m]));
+ const courseRows=state.payments.filter(p=>enrollments.has(p.iscrizione)).map(p=>({...p,kind:'Corso',title:state.courses.find(c=>c.id===enrollments.get(p.iscrizione).corso)?.nome||'Corso da verificare'}));
+ const cardRows=(state.membershipPayments||[]).filter(p=>cards.has(p.tessera)).map(p=>({...p,kind:'Tessera',title:state.campaigns.find(c=>c.id===cards.get(p.tessera).campagna)?.nome||'Tesseramento'}));
+ return [...courseRows,...cardRows].sort((a,b)=>String(b.data||'').localeCompare(String(a.data||'')));
+}
 let memberCategory='all',memberSearch='',memberHideEnded=false;
 export function renderMemberPage(snapshot,section,ctx){
  if(snapshot.actor.ruolo!=='Membro')return false;
@@ -18,7 +25,8 @@ export function renderMemberPage(snapshot,section,ctx){
  const info=(parent,label,value)=>{const box=el('div',undefined,parent);el('dt',label,box);el('dd',value==null||value===''?'Non disponibile':String(value),box);};
  const courseInfo=(course,parent)=>{const dl=el('dl',undefined,parent);dl.className='member-info';for(const [label,value] of [['Sede',course.sede],['Docente',course.docenteNome||course.docenteFonte||'Da assegnare'],['Giorni e orario',[course.giorni,course.orario].filter(Boolean).join(' · ')],['Periodo',[course.inizio,course.fine].filter(Boolean).join(' → ')]])info(dl,label,value);};
  const attendance=(enrollment,parent)=>{const rows=memberAttendance(state,enrollment),details=el('details',undefined,parent);details.className='member-attendance';el('summary','Lezioni e presenze ('+rows.length+')',details);if(!rows.length)el('p','Nessuna lezione importata per questo corso. Le presenze mancanti non sono assenze.',details);for(const {lesson,mark} of rows){const row=el('div',undefined,details);row.className='member-attendance-row';el('span',lesson.data||'Data da verificare',row);badge(lesson.stato==='Annullata'?'Annullata':mark?.presente===true?'Presente':mark?.presente===false?'Assente':'Non compilata',row,mark?.presente===true?'green':'');}};
- if(!['overview','courses','enrollments','profile','trials'].includes(section))return false;
+ if(!['overview','courses','enrollments','profile','trials','payments'].includes(section))return false;
+ if(section==='payments'&&!snapshot.capabilities?.consultation)return false;
  view.classList.add('member-page');
  if(snapshot.capabilities?.consultation){const coverage=state.sourceCoverage;const note=el('p',coverage?.updatedAt?'Dati dell’ultimo import: '+new Date(coverage.updatedAt).toLocaleString('it-IT',{timeZone:'Europe/Rome'})+'.':'Copia consultabile dei dati importati.',view);note.className='muted';if(coverage?.enrollmentsComplete===false)note.textContent+=' Iscrizioni e presenze possono essere incomplete: nessun saldo viene ricostruito senza verifica.';}
  if(section==='overview'){
@@ -49,6 +57,15 @@ export function renderMemberPage(snapshot,section,ctx){
   if(me){const records=el('dl',undefined,personal);records.className='member-info';for(const [label,key] of [['Privacy firmata','privacyFirmata'],['Statuto firmato','statutoFirmato'],['Liberatoria foto','liberatoriaFoto']])info(records,label,typeof me[key]==='boolean'?me[key]?'Sì':'No':'Non importata');}
   if(!snapshot.capabilities?.consultation&&me)editProfile(me,personal);
   const aside=el('article',undefined,grid);aside.className='member-panel';el('h2','Tesseramento',aside);el('p',cardValid?'Tessera attiva · '+(cardValid.numero||'Numero da verificare'):'Nessun tesseramento attivo.',aside);quick('memberships','Le mie tessere',aside);el('h2','Azioni rapide',aside);for(const [kind,label] of [['courses','Elenco Corsi'],['enrollments','Le mie iscrizioni'],['lessons','Mio calendario'],['documents','I miei documenti']])quick(kind,label,aside);return true;
+ }
+ if(section==='payments'){
+  el('p','Storico dei pagamenti personali presenti nella copia. I movimenti non ancora associati alla tua iscrizione non compaiono qui.',view).className='notice';
+  const rows=memberPaymentRows(state,actor.id),history=el('div',undefined,view);history.className='member-payment-grid';
+  if(!rows.length)empty('Nessun pagamento personale importato','Il dato può essere incompleto: verifica lo storico originale prima di considerare una quota non pagata.',history);
+  for(const p of rows){const box=el('article',undefined,history);box.className='member-panel';badge(p.kind,box);el('h2',p.title,box);const dl=el('dl',undefined,box);dl.className='member-info';info(dl,'Data',p.data);info(dl,'Importo',typeof p.importo==='number'&&Number.isFinite(p.importo)?money(Math.round(p.importo*100)):'Da verificare');info(dl,'Metodo',p.metodo);if(/test|demo/i.test(p.metodo||''))badge('Pagamento di prova',box);if(p.data>date)badge('Data futura',box);}
+  el('h2','Rate e saldi dei miei corsi',view);if(!own.length)el('p','Nessuna iscrizione personale importata.',view);
+  for(const {enrollment:e,course:c} of own){const box=el('article',undefined,view);box.className='member-panel';el('h3',c?.nome||'Corso da verificare',box);const due=snapshot.dues?.find(d=>d.id===e.id);if(!due?.available){el('p',due?.reason||'Piano originale da verificare.',box);continue;}el('p','Versato '+money(due.totalPaid)+' · Residuo '+money(due.remaining),box);if(due.source!=='Registrato')el('p','Scadenze stimate, da confrontare con il piano originale.',box);for(const rate of due.rows||[])el('p',rate.data+' · '+money(rate.amount??Math.round(Number(rate.importo||0)*100))+' · Residuo '+money(rate.remaining??0),box);}
+  return true;
  }
  if(section==='trials'){
   empty('Lezioni di Prova','Le lezioni di prova gratuite non richiedono tessera associativa. Il calendario delle prove non è incluso negli export importati: consulta le disponibilità sulla piattaforma originale.');const link=el('a','Consulta le lezioni di prova su InfinityMundi',view);link.href='https://artyou.infinitymundi.it/trial-lessons';link.target='_blank';link.rel='noopener noreferrer';link.className='member-original-link';return true;
