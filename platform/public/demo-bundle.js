@@ -2281,7 +2281,6 @@ const ReplicaModel=(()=>{
 })();
 const Model=ReplicaModel;
 
-
 // demo-access.js
 class HttpError extends Error {constructor(status,message){super(message);this.status=status;}}
 const fail=(status,message)=>{throw new HttpError(status,message)};
@@ -2306,7 +2305,6 @@ function visibleState(state,actor){
 function checkTeacherCourse(state,actor,courseId){allowed(actor,['Docente','Amministratore']);if(actor.ruolo==='Docente'&&!state.courses.some(c=>c.id===courseId&&c.docente===actor.id))fail(403,'Corso non assegnato al docente');}
 function checkOrigin(req,expected){if(!['GET','HEAD','OPTIONS'].includes(req.method)&&req.headers.origin!==expected)fail(403,'Origine richiesta non consentita');}
 
-
 // fields.js
 const labels={nome:'Nome completo',email:'Email',ruolo:'Ruolo',anno:'Anno di corso',telefono:'Telefono',taglia:'Taglia maglietta',sede:'Sede',posti:'Capienza',tessera:'Richiede tessera',descrizione:'Descrizione',inizio:'Data inizio',fine:'Data fine',orario:'Orario',mensile:'Prezzo mensile (€)',treRate:'Importo di ciascuna delle 3 rate (€)',annuale:'Prezzo annuale (€)',giorni:'Giorni',stato:'Stato',docente:'Docente',importo:'Importo (€)',valuta:'Valuta',utente:'Allievo',campagna:'Campagna',numero:'Numero tessera',corso:'Corso',piano:'Piano di pagamento',sospesa:'Iscrizione sospesa',data:'Data lezione',metodo:'Metodo',registratoDa:'Registrato da',iscrizione:'Iscrizione',occupatiFonte:'Iscritti nell’export'};
 const options={ruolo:['Membro','Docente','Amministratore'],taglia:['','XS','S','M','L','XL','XXL'],piano:['Mensile','Annuale (3 rate)','Annuale (1 rata)'],valuta:['EUR']};
@@ -2314,7 +2312,6 @@ const relationKinds={utente:'users',docente:'users',corso:'courses',campagna:'ca
 function referenceOptions(state,key){const kind=relationKinds[key];return (state[kind]||[]).filter(r=>key!=='docente'||r.ruolo==='Docente').map(r=>({value:r.id,label:kind==='courses'?`${r.nome} · ${r.sede}`:kind==='enrollments'?`${state.users.find(u=>u.id===r.utente)?.nome||r.utente} · ${state.courses.find(c=>c.id===r.corso)?.nome||r.corso}`:kind==='lessons'?`${state.courses.find(c=>c.id===r.corso)?.nome||r.corso} · ${r.data}`:r.nome||r.id}));}
 function formatValue(state,key,value){if(value===null||value===undefined)return 'Da verificare';if(relationKinds[key])return referenceOptions(state,key).find(r=>r.value===value)?.label||value||'Da assegnare';if(typeof value==='boolean')return value?'Sì':'No';if(typeof value==='object')return JSON.stringify(value,null,2);return String(value);}
 function calendarFile(lessons,courses){const escape=s=>String(s||'').replaceAll('\\','\\\\').replaceAll('\n','\\n').replaceAll('\r','').replaceAll(',','\\,').replaceAll(';','\\;');const lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Artyou//Calendario//IT'];for(const l of lessons){const c=courses.find(c=>c.id===l.corso);if(!/^\d{4}-\d{2}-\d{2}$/.test(l.data)||!c||Number.isNaN(Date.parse(l.data+'T12:00:00Z'))||new Date(l.data+'T12:00:00Z').toISOString().slice(0,10)!==l.data)continue;lines.push('BEGIN:VEVENT','UID:'+escape(l.id)+'@artyou','DTSTAMP:'+new Date().toISOString().replace(/[-:]/g,'').replace(/\.\d{3}/,''),'DTSTART;VALUE=DATE:'+l.data.replaceAll('-',''),'SUMMARY:'+escape(c.nome),'LOCATION:'+escape(c.sede),'DESCRIPTION:'+escape('Orario del corso: '+(c.orario||'da verificare')),'END:VEVENT');}lines.push('END:VCALENDAR');return lines.join('\r\n')+'\r\n';}
-
 
 // dues.js
 // Shared by the server and UI. All calculations use integer euro cents.
@@ -2344,7 +2341,6 @@ function enrollmentDues(state,enrollment,asOf){
  const expected=rows.reduce((n,r)=>n+r.amount,0),remaining=rows.reduce((n,r)=>n+r.remaining,0),overdue=rows.filter(r=>r.late).reduce((n,r)=>n+r.remaining,0),due=rows.filter(r=>r.data<=asOf).reduce((n,r)=>n+r.amount,0);
  return {available:true,source:schedule.source,rows,expected,totalPaid,remaining,overdue,due,credit:budget,next:rows.find(r=>r.remaining>0)||null};
 }
-
 
 // actions.js
 
@@ -2402,7 +2398,6 @@ function registerPlan(state,actor,input){
  e.scadenze=report.rows.map(r=>({data:r.data,importo:r.amount/100}));auditAction(state,'enrollments',e.id,actor,'registrazione piano originale');return {iscrizione:e.id,rate:e.scadenze.length};
 }
 
-
 // memberships.js
 
 
@@ -2448,7 +2443,6 @@ function verifyMembership(state,actor,value,date=new Date().toLocaleDateString('
  const campaign=state.campaigns.find(c=>c.id===card.campagna),summary=membershipSummary(state,card,date);return {numero:card.numero||'Da assegnare',intestatario:state.users.find(u=>u.id===card.utente)?.nome||'Da verificare',campagna:campaign?.nome||'Da verificare',inizio:campaign?.inizio,fine:campaign?.fine,stato:card.stato,valida:summary.valid,verificataIl:date};
 }
 
-
 // reports.js
 
 
@@ -2482,7 +2476,6 @@ function reportCSV(report,kind='courses'){
  const metadata=['Dati fino al','Copertura archivio'];const coverage=report.partial?'Parziale: importazione da riconciliare':'Dati registrati: completezza presenze da verificare';
  return '\uFEFF'+[[...metadata,...headers],...rows.map(row=>[report.asOf,coverage,...row])].map(row=>row.map(cell).join(';')).join('\r\n')+'\r\n';
 }
-
 
 // mirror-comparison.js
 const excluded=email=>String(email||'').trim().toLowerCase()==='giggioz@gmail.com';
@@ -2552,7 +2545,6 @@ const guideSections=[
  {title:'Documenti e tessere PDF/QR',text:'La scuola configura i documenti richiesti. Ogni utente carica i propri PDF o immagini; l’amministratore li approva o richiede una correzione. Le tessere attive sono stampabili e salvabili come PDF dal browser. Verifica tessera controlla numero, ID o testo del QR nell’archivio riservato: amministratore, proprietario o docente dei corsi dell’allievo. Il QR non concede accesso. La fotocamera non è ancora integrata.'},
  {title:'Tutorial originale e ambiente di prova',text:'Il tutorial descrive funzioni configurabili, email di conferma e promemoria, allegati e comandi di staging. I comandi rapidi e le carte di prova non sono accessi operativi. Nella preview tutti i dati sono fittizi e gli invii sono simulati.'}
 ];
-
 
 // imported-finance.js
 
@@ -2631,7 +2623,6 @@ function importedFinance(state,filter={}){
  return report;
 }
 
-
 // offline-finance.js
 
 
@@ -2662,7 +2653,6 @@ function offlineFinanceAction(state,actor,body){
 }
 function offlineFinanceCSV(report){const quote=value=>'"'+String(value??'').replace(/^[=+@\-\t\r]/,"'$&").replaceAll('"','""')+'"';const rows=[['Data','Categoria','Tipo','Importo EUR','Metodo','Descrizione','ID'],...report.rows.map(r=>[r.data,r.category,r.direction,(r.amount/100).toFixed(2),r.metodo,r.note,r.id])];return '\uFEFF'+rows.map(r=>r.map(quote).join(';')).join('\r\n');}
 
-
 // offline-backup.js
 
 
@@ -2678,7 +2668,6 @@ function readOfflineBackup(backup){
  for(const d of parsed.documents)if(d.blobPath||d.url||d.demo!==true)throw Error('Allegati esterni non ammessi nel backup offline');
  offlineFinance(parsed,{ruolo:'Amministratore'});return parsed;
 }
-
 
 // demo-engine.js
 
@@ -2790,7 +2779,6 @@ function createDemoEngine(initial=demoSeed(),initialRevision=1){
  return {perform,exportState};
 }
 
-
 // demo.js
 
 const key='artyou-preview-offline-v4';let saved;
@@ -2816,7 +2804,6 @@ globalThis.fetch=async(input,init={})=>{
  return new Response(JSON.stringify(result),{status:200,headers:{'Content-Type':'application/json'}});
  }catch(error){return new Response(JSON.stringify({error:error.message}),{status:400,headers:{'Content-Type':'application/json'}});}
 };
-
 
 
 // app.js
