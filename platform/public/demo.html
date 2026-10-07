@@ -514,6 +514,53 @@ section,#login,dialog{background:white;border-color:var(--line)}.table{border-co
   .tutorial-view .tutorial-card li{font-size:12px}
   .tutorial-view .tutorial-card .tutorial-read{min-height:30px;padding:6px 9px;font-size:11.5px}
 }
+
+
+/* Teacher course hub unified view */
+.course-hub-intro{margin:4px 0 16px;color:#61707b}
+.teacher-course-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.teacher-course-summary{margin:0!important;padding:16px!important;border-radius:16px!important;background:#fff;border:1px solid #dce4ed!important;box-shadow:0 4px 14px rgba(19,41,71,.05)!important}
+.teacher-course-summary-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.teacher-course-summary h2{margin:0 0 4px;font-size:19px}
+.teacher-course-summary p{margin:0;color:#62707b;font-size:13px}
+.course-badge{display:inline-flex;align-items:center;min-height:26px;padding:4px 9px;border-radius:999px;background:#eaf7ef;color:#2f6b3d;font-size:11px;font-weight:800}
+.teacher-course-mini-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:14px 0}
+.teacher-course-mini-stats>div{background:#f7f9fb;border:1px solid #e5ebf0;border-radius:10px;padding:9px 10px;display:flex;flex-direction:column;gap:2px}
+.teacher-course-mini-stats strong{font-size:18px;color:#172536}.teacher-course-mini-stats span{font-size:11px;color:#75818c}
+.course-open-button{min-height:34px;padding:7px 11px;font-size:12px;border-radius:9px}
+.course-detail-topbar{display:flex;align-items:center;gap:14px;margin-bottom:14px}
+.course-detail-topbar>div{min-width:0}.course-detail-topbar h2{margin:0;font-size:24px}.course-detail-topbar p{margin:4px 0 0;color:#687784;font-size:13px}
+.secondary-course-button{background:#eef2f5!important;color:#26313a!important;min-height:34px;padding:7px 11px;font-size:12px;box-shadow:none!important}
+.course-info-panel,.course-register-panel,.course-payments-panel{margin:12px 0!important;padding:16px!important;border-radius:16px!important}
+.course-info-panel{border-top:4px solid #3b82f6!important;background:linear-gradient(180deg,#f7fbff 0,#fff 46%)}
+.course-register-panel{border-top:4px solid #8b5cf6!important}
+.course-payments-panel{border-top:4px solid #f59e0b!important}
+.course-section-heading{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:12px}
+.course-section-heading h3{margin:0;font-size:18px}.course-section-heading p{margin:3px 0 0;color:#6b7884;font-size:12.5px}
+.course-info-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.course-info-grid>div{padding:10px 12px;border-radius:10px;background:#fff;border:1px solid #e3eaf0;display:flex;flex-direction:column;gap:3px}
+.course-info-grid span{font-size:11px;color:#7a8791}.course-info-grid strong{font-size:14px;color:#26313a}
+.course-kpi-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:12px 0}
+.course-kpi{margin:0!important;padding:12px!important;border-radius:13px!important;background:#fff;border:1px solid #e2e7ec!important;box-shadow:none!important}
+.course-kpi span{display:block;font-size:11px;color:#6f7b85}.course-kpi strong{display:block;margin-top:4px;font-size:20px}
+.course-kpi.blue{border-top:3px solid #3b82f6!important}.course-kpi.purple{border-top:3px solid #8b5cf6!important}.course-kpi.green{border-top:3px solid #22c55e!important}.course-kpi.orange{border-top:3px solid #f59e0b!important}
+.compact-action{min-height:32px;padding:6px 10px;border-radius:8px;font-size:12px}
+.attendance-matrix-wrap{overflow-x:auto;border:1px solid #e1e7ec;border-radius:12px;background:#fff}
+.attendance-matrix{min-width:max-content;width:100%;border-collapse:separate;border-spacing:0}
+.attendance-matrix th,.attendance-matrix td{min-width:72px;max-width:none;padding:8px;text-align:center;vertical-align:middle;border-bottom:1px solid #edf1f4;font-size:12px}
+.attendance-matrix thead th{background:#f6f8fa;position:sticky;top:0;z-index:1}
+.attendance-matrix thead th:first-child,.attendance-matrix tbody th{position:sticky;left:0;z-index:2;background:#fff;text-align:left;min-width:180px}
+.attendance-matrix thead th:first-child{z-index:3;background:#f6f8fa}
+.attendance-matrix th strong,.attendance-matrix th small{display:block}.attendance-matrix th small{font-size:10px;color:#8a949c;font-weight:400;margin-top:2px}
+.attendance-compact-select{min-width:50px;min-height:30px;padding:4px 6px;border-radius:8px;font-size:12px;text-align:center;background:#f5f7f9}
+.attendance-compact-select.present{background:#e9f8ef;border-color:#7acb96;color:#216c3a}.attendance-compact-select.absent{background:#fff0f0;border-color:#e5a1a1;color:#9d2c2c}
+.course-payment-list{display:flex;flex-direction:column;gap:8px}
+.course-payment-row{display:grid;grid-template-columns:minmax(170px,1.1fr) minmax(180px,.9fr) auto;gap:12px;align-items:center;padding:10px 12px;border:1px solid #e4e9ed;border-radius:11px;background:#fff}
+.course-payment-row strong,.course-payment-row small{display:block}.course-payment-row small{margin-top:2px;color:#7b8791;font-size:11px}
+.course-payment-figures{display:flex;gap:8px;flex-wrap:wrap}.course-payment-figures span{font-size:11px;background:#f5f7f9;border-radius:999px;padding:5px 8px}
+.course-inline-payment{display:flex;gap:6px;align-items:center}.course-inline-payment input{width:78px}.course-inline-payment select{width:105px}.course-inline-payment input,.course-inline-payment select{min-height:32px;padding:5px 7px;font-size:12px;border-radius:8px}.course-inline-payment button{min-height:32px;padding:6px 9px;font-size:11.5px;border-radius:8px}
+@media(max-width:900px){.teacher-course-grid{grid-template-columns:1fr}.course-kpi-grid{grid-template-columns:repeat(2,1fr)}.course-info-grid{grid-template-columns:repeat(2,1fr)}.course-payment-row{grid-template-columns:1fr 1fr}.course-inline-payment{grid-column:1/-1}}
+@media(max-width:700px){.course-detail-topbar{align-items:flex-start;flex-direction:column}.course-info-grid{grid-template-columns:1fr 1fr}.course-kpi-grid{grid-template-columns:1fr 1fr}.course-register-panel,.course-info-panel,.course-payments-panel{padding:12px!important}.course-section-heading{align-items:flex-start}.course-payment-row{grid-template-columns:1fr}.course-inline-payment{grid-column:auto;flex-wrap:wrap}.attendance-matrix thead th:first-child,.attendance-matrix tbody th{min-width:145px}.teacher-course-summary{padding:13px!important}}
 </style></head><body><header><strong>ARTYOU <span>Gestionale · Preview</span></strong><button id="logout" hidden aria-label="Ricarica la preview">Ricarica</button></header><main id="login"><h1>Accedi ad Artyou</h1><p>Accedi per consultare corsi e utenti importati nel database della scuola. Usa la password creata per questa piattaforma: le password di InfinityMundi non sono state importate.</p><p id="auth-notice" class="muted"></p><form id="auth-form"><label>Email<input name="email" type="email" autocomplete="username" required></label><label>Password<input name="password" type="password" autocomplete="current-password" minlength="12" required></label><label id="name-label" hidden>Nome<input name="name" autocomplete="name"></label><button type="submit">Accedi</button></form><div class="actions"><button id="register">Crea accesso</button><button id="reset">Recupera password</button></div><p id="auth-status" role="status"></p><p><a href="./demo.html">Esplora subito la preview con dati fittizi</a></p></main><div class="layout" id="workspace" hidden><nav id="nav" aria-label="Sezioni gestionali"></nav><main><p id="identity"></p><h1 id="title">Gestionale</h1><p id="status" role="status"></p><div id="toolbar"></div><section id="view"></section></main></div><dialog id="detail"><h2 id="detail-title">Dettaglio</h2><div id="detail-body"></div><button id="close">Chiudi</button></dialog><script type="module">// vendor/qrcode.mjs
 //---------------------------------------------------------------------
 //
