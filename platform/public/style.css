@@ -1549,3 +1549,36 @@ button.ifm-euro-action:disabled{
  .reconcile-course-actions{grid-column:1;grid-row:auto;flex-direction:row}
 }
 
+
+
+/* Student login test controls */
+.student-test-card{
+  padding:14px 16px;
+  border:1px solid #dce3e7;
+  border-left:4px solid #4a8b5d;
+  border-radius:8px;
+  background:#fff;
+  margin-bottom:18px;
+}
+.student-test-card>p{margin:0 0 10px;color:#66727b;font-size:12px}
+.student-test-creds{
+  display:flex;
+  flex-direction:column;
+  gap:5px;
+  padding:10px 12px;
+  margin:8px 0 10px;
+  border-radius:7px;
+  background:#f7faf8;
+  border:1px solid #dbe8df;
+}
+.student-test-creds strong{font-size:13px}
+.student-test-creds code{
+  display:block;
+  padding:7px 9px;
+  border-radius:6px;
+  background:#eef4f0;
+  font-size:13px;
+  overflow-wrap:anywhere;
+}
+.student-test-creds small{font-size:10.5px;color:#6a7770}
+.student-test-card button{margin-right:7px}
