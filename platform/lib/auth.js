@@ -1,8 +1,9 @@
+import {consultationMode} from '../public/consultation.js';
 import {betterAuth} from 'better-auth';
 import {db} from './store.js';
 import {applicationOrigins} from './access.js';
 let instance;
-export function emailEnabled(env=process.env){return env.EMAIL_DELIVERY_ENABLED==='true';}
+export function emailEnabled(env=process.env){return !consultationMode&&env.EMAIL_DELIVERY_ENABLED==='true';}
 export async function sendEmail({to,subject,text,id}){
  if(!emailEnabled()){const error=new Error('Invio email sospeso dall’amministratore');error.notAttempted=true;throw error;}
  if(!process.env.RESEND_API_KEY||!process.env.EMAIL_FROM){const error=new Error('Invio email non configurato');error.notAttempted=true;throw error;}

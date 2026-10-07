@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {sendEmail,emailEnabled} from '../lib/auth.js';
 import {readiness} from '../lib/operations.js';
 
-test('Email delivery requires explicit opt in even with provider credentials',async()=>{
+test('Consultation prevents email delivery even with opt in and provider credentials',async()=>{
  const previous={key:process.env.RESEND_API_KEY,from:process.env.EMAIL_FROM,enabled:process.env.EMAIL_DELIVERY_ENABLED,fetch:globalThis.fetch};
  let calls=0;
  try{
@@ -12,7 +12,7 @@ test('Email delivery requires explicit opt in even with provider credentials',as
   await assert.rejects(sendEmail({to:'recipient@example.test',subject:'Disabled',text:'Disabled'}),error=>error.notAttempted===true);
   process.env.EMAIL_DELIVERY_ENABLED='false';
   await assert.rejects(sendEmail({to:'recipient@example.test',subject:'Disabled',text:'Disabled'}),/sospeso/);
-  assert.equal(calls,0);assert.equal(emailEnabled({EMAIL_DELIVERY_ENABLED:'TRUE'}),false);assert.equal(emailEnabled({EMAIL_DELIVERY_ENABLED:'true'}),true);
+  assert.equal(calls,0);assert.equal(emailEnabled({EMAIL_DELIVERY_ENABLED:'TRUE'}),false);process.env.EMAIL_DELIVERY_ENABLED='true';await assert.rejects(sendEmail({to:'recipient@example.test',subject:'Disabled',text:'Disabled'}),error=>error.notAttempted===true);assert.equal(calls,0);assert.equal(emailEnabled({EMAIL_DELIVERY_ENABLED:'true'}),false);
   assert.equal(readiness(process.env).find(s=>s.nome==='Email').configurato,false);
  }finally{
   globalThis.fetch=previous.fetch;
