@@ -898,3 +898,28 @@ section,#login,dialog{background:white;border-color:var(--line)}.table{border-co
 .admin-course-table .course-actions button:nth-child(4){color:#5f9636!important}
 .admin-course-table .course-actions .danger-course-action{color:#c63d3d!important}
 @media(max-width:700px){.ifm-info-grid{grid-template-columns:1fr}.ifm-course-head{align-items:flex-start;flex-wrap:wrap}.ifm-course-head .ifm-teacher-name{margin-left:0;width:100%}}
+
+
+/* Course payment detail and manual payment modal */
+.ifm-payment-visual .due-month{background:#e56a6d!important;color:#a53035;font-size:12px;font-weight:800}
+.ifm-payment-actions{display:flex;align-items:center;justify-content:center;gap:8px}
+.ifm-payment-actions button{min-width:26px;min-height:26px;padding:0;border-radius:6px;background:transparent!important;color:#2b3d36!important;box-shadow:none!important}
+.ifm-payment-actions button:hover{background:#ece9e4!important}
+.ifm-euro-action{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:6px;color:#4d993a!important;font-size:18px;font-weight:700}
+.ifm-euro-action.disabled{color:#b6b6b6!important}
+.course-enrollment-person{padding:4px 0 12px;border-bottom:1px solid #ddd}
+.course-enrollment-person strong,.course-enrollment-person span{display:block}.course-enrollment-person strong{font-size:14px}.course-enrollment-person span{font-size:12px;color:#777;margin-top:4px}
+.course-payment-summary{margin:12px 0;padding:11px;border:1px solid #e0e2e4;border-radius:7px;background:#fbfbfb}.course-payment-summary>strong{font-size:11px}
+.course-payment-summary-badges{display:flex;gap:8px;margin-top:8px}.ifm-pay-status.late{background:#c54646;color:#fff}
+.course-enrollment-detail-grid{border-top:1px solid #ddd}
+.course-enrollment-detail-grid>div{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:7px 10px;border-bottom:1px solid #ddd;font-size:11px}
+.course-enrollment-detail-grid>div span{color:#555}.course-enrollment-detail-grid>div strong{text-align:left}
+.course-payment-history{display:flex;flex-direction:column;gap:7px}
+.course-payment-history>div{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px;border-radius:7px;background:#f4efe9}
+.course-payment-history strong,.course-payment-history small{display:block}.course-payment-history strong{font-size:11px}.course-payment-history small{font-size:10px;color:#777;margin-top:2px}
+.payment-method-badge{display:inline-flex;padding:4px 7px;border-radius:999px;background:#6a9b4e;color:#fff;font-size:9px;font-weight:700}
+.manual-payment-intro p{margin:5px 0;font-size:12px}
+.manual-course-payment-form{display:grid;gap:12px;margin-top:12px}.manual-course-payment-form label{display:flex;flex-direction:column;gap:5px;font-size:11px}
+.manual-payment-toggle{flex-direction:row!important;align-items:center;gap:8px!important}.manual-payment-toggle input{min-height:0;width:auto}
+.manual-course-payment-form textarea{min-height:78px}.manual-course-payment-form small{font-size:9px;color:#777}
+.manual-payment-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:3px}
