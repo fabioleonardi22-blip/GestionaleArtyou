@@ -5,7 +5,13 @@ on:
     branches:
       - piattaforma-funzionale
     paths:
+      - 'platform/public/**'
+      - 'platform/scripts/build-preview.mjs'
       - '.github/workflows/refresh-demo-preview.yml'
+
+concurrency:
+  group: refresh-demo-preview
+  cancel-in-progress: true
 
 permissions:
   contents: write
