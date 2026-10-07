@@ -1,3 +1,4 @@
+import {consultationMode} from '../public/consultation.js';
 import {createCipheriv,createDecipheriv,randomBytes,createHash} from 'node:crypto';
 import {automaticBackupsEnabled} from './automatic-backups.js';
 import {HttpError,allowed,actorFor} from './access.js';
@@ -10,9 +11,9 @@ function key(){const value=process.env.BACKUP_ENCRYPTION_KEY;if(!/^[a-f\d]{64}$/
 export function readiness(env=process.env){return [
  ['Database',Boolean(env.DATABASE_URL),'Configurazione presente; la lettura dell’archivio è riuscita per questa sessione.'],
  ['Accesso',Boolean(env.BETTER_AUTH_SECRET&&env.APP_ORIGIN),'Autenticazione e origine applicazione.'],
- ['Email',Boolean(env.EMAIL_DELIVERY_ENABLED==='true'&&env.RESEND_API_KEY&&env.EMAIL_FROM),env.EMAIL_DELIVERY_ENABLED==='true'?'Configurazione presente; consegna e dominio mittente da collaudare.':'Invio sospeso dall’amministratore, comprese registrazioni e recupero password.'],
+ ['Email',Boolean(!consultationMode&&env.EMAIL_DELIVERY_ENABLED==='true'&&env.RESEND_API_KEY&&env.EMAIL_FROM),consultationMode?'Invio disattivato in modalità consultazione.':env.EMAIL_DELIVERY_ENABLED==='true'?'Configurazione presente; consegna e dominio mittente da collaudare.':'Invio sospeso dall’amministratore, comprese registrazioni e recupero password.'],
  ['Documenti privati',Boolean(env.BLOB_READ_WRITE_TOKEN),'Configurazione presente; caricamento e lettura da collaudare.'],
- ['Pagamenti di prova',Boolean(env.STRIPE_SECRET_KEY?.startsWith('sk_test_')&&env.STRIPE_WEBHOOK_SECRET),'Solo modalità test; webhook da collaudare.'],
+ ['Pagamenti di prova',Boolean(!consultationMode&&env.STRIPE_SECRET_KEY?.startsWith('sk_test_')&&env.STRIPE_WEBHOOK_SECRET),consultationMode?'Pagamenti e webhook disattivati in modalità consultazione.':'Solo modalità test; webhook da collaudare.'],
  ['Checkpoint automatici',automaticBackupsEnabled(env),'Prima della prima modifica di ogni ora, nella stessa transazione MySQL. Richiede una chiave backup; non include password o file allegati.'],
  ['Backup cifrati',/^[a-f\d]{64}$/i.test(env.BACKUP_ENCRYPTION_KEY||''),'Copia dell’archivio gestionale; esclusi password e contenuto degli allegati.']
 ].map(([nome,configurato,nota])=>({nome,configurato,nota}));}
