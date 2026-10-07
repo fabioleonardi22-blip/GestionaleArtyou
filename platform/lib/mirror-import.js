@@ -77,3 +77,29 @@ export function reconcileMirrorMovement(state,input){
  const di=state.mirrorDecisions.findIndex(d=>d.id===decision.id);if(di>=0)state.mirrorDecisions[di]=decision;else state.mirrorDecisions.push(decision);
  return {movementId:movement.id,courseId:course.id,enrollmentId:enrollment.id};
 }
+
+
+export function reconcileMirrorRoster(state,input){
+ const course=(state.courses||[]).find(c=>c.id===input.courseId);
+ if(!course)throw Error('Corso non trovato');
+ const names=Array.isArray(input.names)?input.names.map(v=>String(v||'').trim()).filter(Boolean):[];
+ if(!names.length)throw Error('Inserisci almeno un nominativo');
+ state.users=Array.isArray(state.users)?state.users:[];
+ state.enrollments=Array.isArray(state.enrollments)?state.enrollments:[];
+ state.mirrorDecisions=Array.isArray(state.mirrorDecisions)?state.mirrorDecisions:[];
+ const created=[],linked=[],duplicates=[];
+ for(const full of names){
+  const key=personKey(full);
+  let user=(state.users||[]).find(u=>personKey(u.nome)===key);
+  if(!user){
+   user={id:stable('im-user-name-',key),nome:full,email:'',ruolo:'Membro',anno:course.anno||'',telefono:'',taglia:'',fonte:'InfinityMundi · roster manuale',readOnly:true,contattoDaVerificare:true};
+   state.users.push(user);created.push(user.id);
+  }
+  const existing=state.enrollments.find(e=>e.utente===user.id&&e.corso===course.id);
+  if(existing){duplicates.push(full);continue;}
+  const enrollment={id:stable('im-enroll-',user.id+'|'+course.id),utente:user.id,corso:course.id,piano:'Da verificare',inizio:course.inizio||'',sospesa:false,fonte:'InfinityMundi · roster manuale',confidence:'manuale',readOnly:true,scadenze:[]};
+  state.enrollments.push(enrollment);linked.push(enrollment.id);
+  state.mirrorDecisions.push({id:'roster:'+course.id+':'+user.id,courseId:course.id,userId:user.id,nome:full,data:new Date().toISOString(),actor:input.actorId||'',source:'manual-roster'});
+ }
+ return {courseId:course.id,createdUsers:created.length,linked:linked.length,duplicates};
+}
