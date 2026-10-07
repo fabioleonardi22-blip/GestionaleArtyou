@@ -63,3 +63,9 @@ jobs:
           test "$code" = "200"
           grep -q '"ok":true' /tmp/vercel-health.json
           grep -q '"database":true' /tmp/vercel-health.json
+          curl -fsS -L -D /tmp/vercel-headers -o /tmp/vercel-home "$url/"
+          grep -qi '^x-frame-options: DENY' /tmp/vercel-headers
+          grep -qi '^x-content-type-options: nosniff' /tmp/vercel-headers
+          grep -qi '^content-security-policy:' /tmp/vercel-headers
+          state_code=$(curl -sS -L -o /tmp/vercel-state -w "%{http_code}" --max-time 15 "$url/api/state" || true)
+          case "$state_code" in 401|403) ;; *) echo "Expected Vercel unauthenticated API denial, got $state_code"; cat /tmp/vercel-state; exit 1;; esac
