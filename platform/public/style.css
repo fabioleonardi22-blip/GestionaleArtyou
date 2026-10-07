@@ -133,3 +133,82 @@ section,#login,dialog{background:white;border-color:var(--line)}.table{border-co
     padding:8px 10px;
   }
 }
+
+
+/* Membership cards: compact mobile layout */
+.membership-card{
+  margin:16px 0;
+  padding:20px;
+  border:1px solid #dce4ed;
+  border-radius:16px;
+  background:#fff;
+  box-shadow:0 4px 16px #1725360a;
+}
+.membership-card h2{
+  margin:0 0 12px;
+  font-size:22px;
+  line-height:1.2;
+  overflow-wrap:anywhere;
+}
+.membership-card p{
+  margin:8px 0;
+  line-height:1.45;
+}
+.membership-card>button,
+.membership-card>form{
+  margin-top:10px;
+}
+.membership-card>button{
+  width:auto;
+  max-width:100%;
+}
+@media(max-width:700px){
+  .admin-screen #view{overflow:visible}
+  .membership-card{
+    margin:12px 0;
+    padding:16px;
+    border-radius:14px;
+  }
+  .membership-card h2{
+    font-size:20px;
+    line-height:1.15;
+    margin-bottom:10px;
+  }
+  .membership-card p{
+    font-size:14px;
+    line-height:1.4;
+    margin:6px 0;
+    overflow-wrap:anywhere;
+  }
+  .membership-card>button{
+    display:block;
+    width:100%;
+    min-height:44px;
+    margin:8px 0 0;
+    padding:11px 12px;
+    border-radius:10px;
+    font-size:14px;
+    line-height:1.2;
+    text-align:center;
+    white-space:normal;
+  }
+  .membership-card>button:nth-of-type(1){background:#176db0}
+  .membership-card>button:nth-of-type(2){background:#2b3d36}
+  .membership-card>button:nth-of-type(3){background:#9b1237}
+  .membership-card>form{
+    margin-top:10px;
+    padding-top:10px;
+    border-top:1px solid #e5e9ed;
+  }
+  .membership-card>form label{
+    margin:0;
+    font-size:13px;
+  }
+  .membership-card>form input,
+  .membership-card>form select,
+  .membership-card>form button{
+    width:100%;
+    max-width:none;
+    margin-top:8px;
+  }
+}
