@@ -212,3 +212,78 @@ section,#login,dialog{background:white;border-color:var(--line)}.table{border-co
     margin-top:8px;
   }
 }
+
+
+/* Membership cards · compact layout */
+#toolbar{gap:8px;margin:10px 0 14px}
+#toolbar button{min-height:34px;padding:7px 11px;border-radius:8px;font-size:12px}
+.membership-card{
+  margin:10px 0!important;
+  padding:14px 16px!important;
+  border:1px solid #dde4e8!important;
+  border-radius:14px!important;
+  background:#fff;
+  box-shadow:0 2px 8px #1329470a!important;
+  display:grid;
+  grid-template-columns:minmax(220px,1.35fr) minmax(180px,.9fr);
+  gap:6px 16px;
+  align-items:center;
+}
+.membership-card:hover{border-color:#c8d5dc!important;box-shadow:0 4px 14px #13294710!important}
+.membership-card h2{
+  grid-column:1/-1;
+  margin:0 0 3px;
+  font-size:18px;
+  line-height:1.25;
+  letter-spacing:-.02em;
+}
+.membership-card p{
+  margin:0;
+  font-size:13px;
+  line-height:1.4;
+  color:#566472;
+}
+.membership-card p:nth-of-type(1){font-weight:700;color:#26313a}
+.membership-card form{
+  margin:4px 0 0;
+  display:flex;
+  align-items:flex-end;
+  gap:8px;
+  flex-wrap:wrap;
+}
+.membership-card form label{
+  margin:0;
+  min-width:150px;
+  font-size:12px;
+  line-height:1.25;
+}
+.membership-card form select,
+.membership-card form input{
+  min-height:34px;
+  margin-top:5px;
+  padding:6px 9px;
+  border-radius:8px;
+  font-size:13px;
+}
+.membership-card button{
+  justify-self:start;
+  min-height:34px;
+  padding:7px 11px;
+  margin:4px 6px 0 0;
+  border-radius:8px;
+  font-size:12px;
+  line-height:1.2;
+}
+.membership-card button:disabled{opacity:.62}
+.admin-screen .membership-card{max-width:1100px}
+@media(max-width:760px){
+  #toolbar{gap:6px}
+  #toolbar button{flex:1 1 auto}
+  .membership-card{grid-template-columns:1fr;padding:12px!important;gap:5px}
+  .membership-card h2{font-size:17px}
+  .membership-card p{font-size:12.5px}
+  .membership-card form{display:grid;grid-template-columns:1fr auto;width:100%;align-items:end}
+  .membership-card form label{min-width:0}
+  .membership-card form select,.membership-card form input{width:100%}
+  .membership-card button{width:auto;max-width:100%}
+}
