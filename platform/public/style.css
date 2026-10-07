@@ -342,3 +342,48 @@ section,#login,dialog{background:white;border-color:var(--line)}.table{border-co
   .calendar-agenda-item small{grid-column:2;color:#943833;font-weight:700}
   .calendar-agenda-item.cancelled{background:#f8eeee;color:#6f2d2d}
 }
+
+
+/* Compact role navigation on mobile */
+#role-more{display:none}
+@media(max-width:700px){
+  body:not(.admin-screen) #nav{
+    display:grid;
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:8px;
+    padding:10px;
+  }
+  body:not(.admin-screen) #nav a.role-primary-tab{
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    min-height:48px;
+    padding:10px 9px;
+    border:1px solid #dce3e8;
+    border-radius:11px;
+    background:#fff;
+    color:#26313a;
+    text-align:center;
+    font-size:13px;
+    font-weight:650;
+  }
+  body:not(.admin-screen) #nav a.role-primary-tab[aria-current=page]{
+    background:#0b74e5;
+    color:#fff;
+    border-color:#0b74e5;
+  }
+  body:not(.admin-screen) #nav a.role-secondary-tab{display:none}
+  body:not(.admin-screen) #role-more{
+    display:block;
+    grid-column:1/-1;
+    width:100%;
+    max-width:none;
+    min-height:44px;
+    margin:0;
+    padding:9px 10px;
+    border:1px solid #dce3e8;
+    border-radius:10px;
+    background:#f8fafb;
+    color:#26313a;
+  }
+}
