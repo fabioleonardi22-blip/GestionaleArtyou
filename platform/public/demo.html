@@ -45,6 +45,475 @@ section,#login,dialog{background:white;border-color:var(--line)}.table{border-co
 :root{--ink:#13181d;--muted:#68737d;--green:#0b74e5;--line:#dce3e8;--artyou-forest:#13181d;--artyou-cream:#f3f6f8;--artyou-olive:#0b74e5;background:#f3f6f8;color:#13181d}body,.admin-screen{background:#f3f6f8;--ink:#13181d;--green:#0b74e5;--line:#dce3e8}.admin-screen header,header{background:#13181d;border-top:4px solid #9b1237}.admin-screen button,button,.button{background:#0b74e5;color:white}.admin-screen button:hover,button:hover,.button:hover{background:#075fbf}button:disabled{background:#e5e8eb;color:#68737d}nav a[aria-current=page]{background:linear-gradient(90deg,#0f7bdc,#1696e4);color:white}nav a:hover{background:#edf5fc;color:#0b74e5}a{color:#0b74e5}input:focus,select:focus,textarea:focus{outline-color:#0b74e566}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline-color:#0b74e5}td button{background:#e9f3ff;color:#0b74e5}td button:hover{background:#d8eaff}.stats article{border-top-color:#0b74e5}.stats article:nth-child(2){border-top-color:#0faf62}.stats article:nth-child(3){border-top-color:#f09000}.notice{background:#edf6fb;border-color:#dce3e8;border-left-color:#0b74e5;color:#155a7a}.dates span{background:#e9f3ff;border-color:#b4d1ee;color:#155a7a}.calendar-event{background:#0b74e5}.demo-banner{background:#edf3f8;border-bottom-color:#dce3e8}.admin-screen .layout{background:#f8fafb}.admin-screen #nav a[aria-current=page]{color:#0b74e5;border-bottom-color:#0b74e5}.admin-screen #nav a:hover{background:#edf5fc;color:#0b74e5}.admin-screen #toolbar button{border-color:#b7c8d8;color:#0b74e5}.admin-screen .table,.admin-screen th,.admin-screen td{background:#f3f6f8}.admin-screen table tr:hover td{background:#eaf2fa}.admin-screen .user-actions button{background:transparent;color:#0b74e5}.admin-screen .user-actions button:hover{background:#dceaff}.admin-tile.forest svg{color:#13181d}.admin-tile.olive svg{color:#0b74e5}#header-links .profile-avatar{background:#0b74e5}.tutorial-icon,.tutorial-view ul li:before,.tutorial-role ol li:before{background:#13181d}.tutorial-section>summary{color:#13181d}.tutorial-avatar{background:#edf3f8;border-color:#0b74e5;color:#0b74e5}.tutorial-card .tutorial-read{background:transparent;border-color:#b7c8d8;color:#0b74e5}.tutorial-card .tutorial-read:hover{background:#edf5fc}.tutorial-view .tutorial-footer{background:#edf3f8}.tutorial-section>summary:focus-visible{outline-color:#0b74e5}@media(max-width:700px){:root{background:#f3f6f8}nav a{background:#eef2f5}nav a[aria-current=page]{background:#0b74e5}}
 
 .demo-routes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;width:100%}.demo-routes button{background:white;color:#0b74e5;border:1px solid #b7c8d8;text-align:center}.demo-routes button:hover{background:#e9f3ff}#toolbar{flex-wrap:wrap;gap:10px}#view .dates{align-items:end}#view .dates label{display:flex;flex-direction:column;gap:6px;margin:0}#view .dates input{min-width:0}#view .dates button{align-self:end}@media(max-width:700px){.demo-routes{grid-template-columns:1fr}.demo-banner .demo-routes button{margin:0}.admin-screen #toolbar{display:flex;flex-direction:column;align-items:stretch}.admin-screen #toolbar button{width:100%;margin:0}#view .dates{display:grid;grid-template-columns:1fr 1fr;width:100%}#view .dates button{grid-column:1/-1;width:100%}#view .dates label{min-width:0}#view .dates input{width:100%}#view .stats{grid-template-columns:1fr}#view article select{width:100%;margin:6px 0}#view article{overflow-wrap:anywhere}#view article button{max-width:100%}}
+
+
+/* Admin primary navigation cards: colorful, touch-friendly, responsive */
+.admin-screen #nav a.primary-admin-tab{
+  display:flex;
+  align-items:center;
+  gap:9px;
+  border:1px solid transparent;
+  border-radius:12px;
+  margin:8px 4px;
+  padding:12px 14px;
+  font-weight:650;
+  line-height:1.2;
+  transition:transform .15s ease,box-shadow .15s ease,background .15s ease,border-color .15s ease;
+}
+.admin-screen #nav a.primary-admin-tab svg{
+  width:21px;
+  height:21px;
+  flex:0 0 21px;
+  fill:none;
+  stroke:currentColor;
+  stroke-width:2;
+  stroke-linecap:round;
+  stroke-linejoin:round;
+}
+.admin-screen #nav a.primary-admin-tab:hover{
+  transform:translateY(-1px);
+  box-shadow:0 4px 12px #17253612;
+}
+.admin-screen #nav a[href="#users"].primary-admin-tab{background:#edf6ff;border-color:#cfe5fb;color:#176db0}
+.admin-screen #nav a[href="#memberships"].primary-admin-tab{background:#ecfbf8;border-color:#c6eee7;color:#178a80}
+.admin-screen #nav a[href="#campaigns"].primary-admin-tab{background:#fff4e9;border-color:#f6ddc4;color:#c65b0d}
+.admin-screen #nav a[href="#courses"].primary-admin-tab{background:#f1f2ff;border-color:#d9dcff;color:#4a56b2}
+.admin-screen #nav a[href="#payments"].primary-admin-tab{background:#eef9ec;border-color:#d2ebcd;color:#21873b}
+.admin-screen #nav a[href="#profile"].primary-admin-tab{background:#fff0f4;border-color:#f1ced8;color:#9b1237}
+.admin-screen #nav a.primary-admin-tab[aria-current=page]{
+  background:linear-gradient(135deg,#9b1237,#c41447);
+  border-color:#9b1237;
+  color:#fff;
+  box-shadow:0 5px 14px #9b12372b;
+}
+.admin-screen #nav a.primary-admin-tab[aria-current=page]:hover{background:linear-gradient(135deg,#86102f,#b81240);color:#fff}
+.admin-screen #nav .admin-nav-label{min-width:0;white-space:normal;overflow-wrap:anywhere}
+@media(max-width:700px){
+  .admin-screen .layout{overflow:visible}
+  .admin-screen #nav{
+    display:grid;
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:10px;
+    padding:12px;
+    background:#fff;
+    border-bottom:1px solid #e1e5e8;
+  }
+  .admin-screen #nav a.primary-admin-tab{
+    margin:0;
+    min-height:86px;
+    padding:14px 12px;
+    border-radius:15px;
+    font-size:14px;
+    justify-content:flex-start;
+    position:relative;
+    box-shadow:0 2px 7px #1725360a;
+  }
+  .admin-screen #nav a.primary-admin-tab svg{
+    width:27px;
+    height:27px;
+    flex-basis:27px;
+  }
+  .admin-screen #nav a.primary-admin-tab::after{
+    content:'›';
+    margin-left:auto;
+    font-size:25px;
+    line-height:1;
+    opacity:.72;
+  }
+  .admin-screen #nav a[href="#campaigns"].primary-admin-tab{font-size:13px}
+  .admin-screen #admin-more{
+    grid-column:1/-1;
+    width:100%;
+    max-width:none;
+    margin:2px 0 0;
+    min-height:40px;
+    border:1px solid #dce3e8;
+    border-radius:10px;
+    background:#f8fafb;
+    padding:8px 10px;
+  }
+}
+
+
+/* Membership cards: compact mobile layout */
+.membership-card{
+  margin:16px 0;
+  padding:20px;
+  border:1px solid #dce4ed;
+  border-radius:16px;
+  background:#fff;
+  box-shadow:0 4px 16px #1725360a;
+}
+.membership-card h2{
+  margin:0 0 12px;
+  font-size:22px;
+  line-height:1.2;
+  overflow-wrap:anywhere;
+}
+.membership-card p{
+  margin:8px 0;
+  line-height:1.45;
+}
+.membership-card>button,
+.membership-card>form{
+  margin-top:10px;
+}
+.membership-card>button{
+  width:auto;
+  max-width:100%;
+}
+@media(max-width:700px){
+  .admin-screen #view{overflow:visible}
+  .membership-card{
+    margin:12px 0;
+    padding:16px;
+    border-radius:14px;
+  }
+  .membership-card h2{
+    font-size:20px;
+    line-height:1.15;
+    margin-bottom:10px;
+  }
+  .membership-card p{
+    font-size:14px;
+    line-height:1.4;
+    margin:6px 0;
+    overflow-wrap:anywhere;
+  }
+  .membership-card>button{
+    display:block;
+    width:100%;
+    min-height:44px;
+    margin:8px 0 0;
+    padding:11px 12px;
+    border-radius:10px;
+    font-size:14px;
+    line-height:1.2;
+    text-align:center;
+    white-space:normal;
+  }
+  .membership-card>button:nth-of-type(1){background:#176db0}
+  .membership-card>button:nth-of-type(2){background:#2b3d36}
+  .membership-card>button:nth-of-type(3){background:#9b1237}
+  .membership-card>form{
+    margin-top:10px;
+    padding-top:10px;
+    border-top:1px solid #e5e9ed;
+  }
+  .membership-card>form label{
+    margin:0;
+    font-size:13px;
+  }
+  .membership-card>form input,
+  .membership-card>form select,
+  .membership-card>form button{
+    width:100%;
+    max-width:none;
+    margin-top:8px;
+  }
+}
+
+
+/* Membership cards · compact layout */
+#toolbar{gap:8px;margin:10px 0 14px}
+#toolbar button{min-height:34px;padding:7px 11px;border-radius:8px;font-size:12px}
+.membership-card{
+  margin:10px 0!important;
+  padding:14px 16px!important;
+  border:1px solid #dde4e8!important;
+  border-radius:14px!important;
+  background:#fff;
+  box-shadow:0 2px 8px #1329470a!important;
+  display:grid;
+  grid-template-columns:minmax(220px,1.35fr) minmax(180px,.9fr);
+  gap:6px 16px;
+  align-items:center;
+}
+.membership-card:hover{border-color:#c8d5dc!important;box-shadow:0 4px 14px #13294710!important}
+.membership-card h2{
+  grid-column:1/-1;
+  margin:0 0 3px;
+  font-size:18px;
+  line-height:1.25;
+  letter-spacing:-.02em;
+}
+.membership-card p{
+  margin:0;
+  font-size:13px;
+  line-height:1.4;
+  color:#566472;
+}
+.membership-card p:nth-of-type(1){font-weight:700;color:#26313a}
+.membership-card form{
+  margin:4px 0 0;
+  display:flex;
+  align-items:flex-end;
+  gap:8px;
+  flex-wrap:wrap;
+}
+.membership-card form label{
+  margin:0;
+  min-width:150px;
+  font-size:12px;
+  line-height:1.25;
+}
+.membership-card form select,
+.membership-card form input{
+  min-height:34px;
+  margin-top:5px;
+  padding:6px 9px;
+  border-radius:8px;
+  font-size:13px;
+}
+.membership-card button{
+  justify-self:start;
+  min-height:34px;
+  padding:7px 11px;
+  margin:4px 6px 0 0;
+  border-radius:8px;
+  font-size:12px;
+  line-height:1.2;
+}
+.membership-card button:disabled{opacity:.62}
+.admin-screen .membership-card{max-width:1100px}
+@media(max-width:760px){
+  #toolbar{gap:6px}
+  #toolbar button{flex:1 1 auto}
+  .membership-card{grid-template-columns:1fr;padding:12px!important;gap:5px}
+  .membership-card h2{font-size:17px}
+  .membership-card p{font-size:12.5px}
+  .membership-card form{display:grid;grid-template-columns:1fr auto;width:100%;align-items:end}
+  .membership-card form label{min-width:0}
+  .membership-card form select,.membership-card form input{width:100%}
+  .membership-card button{width:auto;max-width:100%}
+}
+
+
+/* Student and staff mobile flow cards */
+.student-course-card,.payment-card{
+  margin:14px 0;
+  padding:18px;
+  border:1px solid #dce4ed;
+  border-radius:16px;
+  background:#fff;
+  box-shadow:0 4px 16px #17253608;
+}
+.student-course-card h3,.payment-card h3{margin:0 0 8px;font-size:20px}
+.student-course-card p,.payment-card p{margin:7px 0}
+.student-course-card select{width:100%;margin-top:10px}
+.student-course-card>button,.payment-card>button{margin-top:10px}
+.course-status{font-size:13px;color:#68737d}
+.payment-entry-form{display:grid;grid-template-columns:minmax(0,2fr) minmax(120px,1fr) minmax(130px,1fr) auto;gap:10px;align-items:end}
+.payment-entry-form>*{min-width:0}
+@media(max-width:700px){
+  .student-course-card,.payment-card{padding:15px;border-radius:14px;margin:10px 0}
+  .student-course-card h3,.payment-card h3{font-size:18px}
+  .student-course-card p,.payment-card p{font-size:14px;line-height:1.4}
+  .student-course-card>button,.payment-card>button{width:100%;min-height:44px}
+  .student-course-card select{min-height:44px}
+  .payment-entry-form{display:flex;flex-direction:column;align-items:stretch}
+  .payment-entry-form select,.payment-entry-form input,.payment-entry-form button{width:100%;max-width:none;min-height:44px}
+}
+
+
+/* Attendance tri-state controls */
+.attendance-card{margin:14px 0;padding:18px;border:1px solid var(--line);border-radius:14px;background:#fff}
+.attendance-card h3{margin:0 0 12px}
+.attendance-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(150px,220px);align-items:center;gap:12px;padding:9px 0;border-top:1px solid #e7ebee}
+.attendance-row:first-of-type{border-top:0}
+.attendance-row span{font-weight:600;overflow-wrap:anywhere}
+.attendance-row select{width:100%;margin:0}
+@media(max-width:700px){
+  .attendance-card{padding:14px}
+  .attendance-row{grid-template-columns:1fr;gap:6px;padding:11px 0}
+  .attendance-row select{min-height:44px}
+}
+
+
+/* Mobile calendar agenda */
+.calendar-agenda{display:none}
+@media(max-width:700px){
+  .calendar-grid{display:none}
+  .calendar-agenda{display:flex;flex-direction:column;gap:9px;margin-top:12px}
+  .calendar-agenda-item{display:grid;grid-template-columns:92px minmax(0,1fr);gap:10px;align-items:center;width:100%;min-height:58px;padding:11px 12px;text-align:left;border-radius:12px;background:#fff;color:#172536;border:1px solid #dce4ed;box-shadow:none}
+  .calendar-agenda-item:hover{background:#f5f8fa}
+  .calendar-agenda-item strong{font-size:13px;text-transform:capitalize}
+  .calendar-agenda-item span{font-size:14px;font-weight:650;overflow-wrap:anywhere}
+  .calendar-agenda-item small{grid-column:2;color:#943833;font-weight:700}
+  .calendar-agenda-item.cancelled{background:#f8eeee;color:#6f2d2d}
+}
+
+
+/* Compact role navigation on mobile */
+#role-more{display:none}
+@media(max-width:700px){
+  body:not(.admin-screen) #nav{
+    display:grid;
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:8px;
+    padding:10px;
+  }
+  body:not(.admin-screen) #nav a.role-primary-tab{
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    min-height:48px;
+    padding:10px 9px;
+    border:1px solid #dce3e8;
+    border-radius:11px;
+    background:#fff;
+    color:#26313a;
+    text-align:center;
+    font-size:13px;
+    font-weight:650;
+  }
+  body:not(.admin-screen) #nav a.role-primary-tab[aria-current=page]{
+    background:#0b74e5;
+    color:#fff;
+    border-color:#0b74e5;
+  }
+  body:not(.admin-screen) #nav a.role-secondary-tab{display:none}
+  body:not(.admin-screen) #role-more{
+    display:block;
+    grid-column:1/-1;
+    width:100%;
+    max-width:none;
+    min-height:44px;
+    margin:0;
+    padding:9px 10px;
+    border:1px solid #dce3e8;
+    border-radius:10px;
+    background:#f8fafb;
+    color:#26313a;
+  }
+}
+
+
+/* GUIDE compact colorful cards v2 */
+.tutorial-view .tutorial-grid{
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:12px;
+}
+.tutorial-view .tutorial-card{
+  margin:0;
+  padding:14px 14px 12px;
+  border-radius:15px;
+  border:1px solid #dfe5e8;
+  border-top-width:4px;
+  box-shadow:0 3px 10px rgba(20,34,45,.05);
+  transition:transform .16s ease,box-shadow .16s ease,border-color .16s ease;
+}
+.tutorial-view .tutorial-card:hover{
+  transform:translateY(-2px);
+  box-shadow:0 7px 16px rgba(20,34,45,.08);
+}
+.tutorial-view .tutorial-card .tutorial-heading{
+  gap:10px;
+  margin-bottom:2px;
+}
+.tutorial-view .tutorial-card .tutorial-icon{
+  width:36px;
+  height:36px;
+  min-width:36px;
+  border-radius:10px;
+  font-size:15px;
+  color:#fff;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+}
+.tutorial-view .tutorial-card h3{
+  margin:0;
+  font-size:16px;
+  line-height:1.2;
+}
+.tutorial-view .tutorial-card p{
+  margin:7px 0 0;
+  font-size:12.5px;
+  line-height:1.42;
+  color:#55636e;
+}
+.tutorial-view .tutorial-card ul{
+  margin:10px 0 0;
+  padding-left:18px;
+}
+.tutorial-view .tutorial-card li{
+  margin:0 0 6px;
+  font-size:12.5px;
+  line-height:1.38;
+}
+.tutorial-view .tutorial-card .tutorial-read{
+  margin-top:8px;
+  min-height:32px;
+  padding:6px 10px;
+  border-radius:8px;
+  font-size:12px;
+  font-weight:700;
+  background:#fff;
+  border:1px solid currentColor;
+  box-shadow:none;
+}
+.tutorial-view .tutorial-card:nth-child(1){
+  background:#f4f8ff;
+  border-top-color:#3b82f6;
+}
+.tutorial-view .tutorial-card:nth-child(1) .tutorial-icon{background:#3b82f6}
+.tutorial-view .tutorial-card:nth-child(1) .tutorial-read{color:#2563eb}
+.tutorial-view .tutorial-card:nth-child(1) .tutorial-read:hover{background:#2563eb;color:#fff}
+
+.tutorial-view .tutorial-card:nth-child(2){
+  background:#f2fbf5;
+  border-top-color:#22c55e;
+}
+.tutorial-view .tutorial-card:nth-child(2) .tutorial-icon{background:#22c55e}
+.tutorial-view .tutorial-card:nth-child(2) .tutorial-read{color:#15803d}
+.tutorial-view .tutorial-card:nth-child(2) .tutorial-read:hover{background:#15803d;color:#fff}
+
+.tutorial-view .tutorial-card:nth-child(3){
+  background:#fff8ef;
+  border-top-color:#f59e0b;
+}
+.tutorial-view .tutorial-card:nth-child(3) .tutorial-icon{background:#f59e0b}
+.tutorial-view .tutorial-card:nth-child(3) .tutorial-read{color:#c76d00}
+.tutorial-view .tutorial-card:nth-child(3) .tutorial-read:hover{background:#c76d00;color:#fff}
+
+.tutorial-view .tutorial-card:nth-child(4){
+  background:#f7f4ff;
+  border-top-color:#8b5cf6;
+}
+.tutorial-view .tutorial-card:nth-child(4) .tutorial-icon{background:#8b5cf6}
+.tutorial-view .tutorial-card:nth-child(4) .tutorial-read{color:#7c3aed}
+.tutorial-view .tutorial-card:nth-child(4) .tutorial-read:hover{background:#7c3aed;color:#fff}
+
+.tutorial-view .tutorial-card:nth-child(5){
+  background:#fff5f5;
+  border-top-color:#ef4444;
+}
+.tutorial-view .tutorial-card:nth-child(5) .tutorial-icon{background:#ef4444}
+.tutorial-view .tutorial-card:nth-child(5) .tutorial-read{color:#dc2626}
+.tutorial-view .tutorial-card:nth-child(5) .tutorial-read:hover{background:#dc2626;color:#fff}
+
+.tutorial-view .tutorial-card:nth-child(6){
+  background:#f1fcfa;
+  border-top-color:#14b8a6;
+}
+.tutorial-view .tutorial-card:nth-child(6) .tutorial-icon{background:#14b8a6}
+.tutorial-view .tutorial-card:nth-child(6) .tutorial-read{color:#0f766e}
+.tutorial-view .tutorial-card:nth-child(6) .tutorial-read:hover{background:#0f766e;color:#fff}
+
+@media(max-width:1050px){
+  .tutorial-view .tutorial-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:700px){
+  .tutorial-view .tutorial-grid{grid-template-columns:1fr;gap:10px}
+  .tutorial-view .tutorial-card{padding:12px;border-radius:13px}
+  .tutorial-view .tutorial-card .tutorial-icon{width:32px;height:32px;min-width:32px;border-radius:9px;font-size:14px}
+  .tutorial-view .tutorial-card h3{font-size:15px}
+  .tutorial-view .tutorial-card p,
+  .tutorial-view .tutorial-card li{font-size:12px}
+  .tutorial-view .tutorial-card .tutorial-read{min-height:30px;padding:6px 9px;font-size:11.5px}
+}
 </style></head><body><header><strong>ARTYOU <span>Gestionale · Preview</span></strong><button id="logout" hidden aria-label="Ricarica la preview">Ricarica</button></header><main id="login"><h1>Accedi ad Artyou</h1><p>Accedi per consultare corsi e utenti importati nel database della scuola. Usa la password creata per questa piattaforma: le password di InfinityMundi non sono state importate.</p><p id="auth-notice" class="muted"></p><form id="auth-form"><label>Email<input name="email" type="email" autocomplete="username" required></label><label>Password<input name="password" type="password" autocomplete="current-password" minlength="12" required></label><label id="name-label" hidden>Nome<input name="name" autocomplete="name"></label><button type="submit">Accedi</button></form><div class="actions"><button id="register">Crea accesso</button><button id="reset">Recupera password</button></div><p id="auth-status" role="status"></p><p><a href="./demo.html">Esplora subito la preview con dati fittizi</a></p></main><div class="layout" id="workspace" hidden><nav id="nav" aria-label="Sezioni gestionali"></nav><main><p id="identity"></p><h1 id="title">Gestionale</h1><p id="status" role="status"></p><div id="toolbar"></div><section id="view"></section></main></div><dialog id="detail"><h2 id="detail-title">Dettaglio</h2><div id="detail-body"></div><button id="close">Chiudi</button></dialog><script type="module">// vendor/qrcode.mjs
 //---------------------------------------------------------------------
 //
@@ -2752,16 +3221,16 @@ globalThis.fetch=async(input,init={})=>{
 const $=id=>document.getElementById(id);let snapshot,section=location.hash.slice(1)||'overview',signup=false,emailDelivery=false;const resetToken=new URLSearchParams(location.search).get('token');
 function el(tag,text,parent){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(parent)parent.append(e);return e;}
 function button(label,fn,parent){const b=el('button',label,parent);b.type='button';b.onclick=async()=>{const disabled=b.disabled;b.disabled=true;try{await fn();}catch(e){$('status').textContent=e.message;}finally{if(b.isConnected)b.disabled=disabled;}};return b;}
-async function api(path,body){const r=await fetch('/api/'+path,{method:body?'POST':'GET',headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined});const data=await r.json();if(!r.ok)throw Error(data.error?.message||data.error||data.message||'Operazione non riuscita');return data;}
+async function api(path,body){let r;try{r=await fetch('/api/'+path,{method:body?'POST':'GET',headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined});}catch{throw Error('Connessione al gestionale non disponibile. Riprova tra poco.');}const raw=await r.text();let data;try{data=raw?JSON.parse(raw):{};}catch{data={};}if(!r.ok)throw Error(data.error?.message||data.error||data.message||(r.status>=500?'Servizio temporaneamente non disponibile. Riprova tra poco.':'Operazione non riuscita'));return data;}
 async function load(){snapshot=await api('state');$('login').hidden=true;$('workspace').hidden=false;$('logout').hidden=false;$('identity').textContent=snapshot.actor.nome+' · '+snapshot.actor.ruolo;renderNav();if(snapshot.actor.ruolo==='Amministratore'&&section==='overview')section='users';render();}
-$('auth-form').onsubmit=async e=>{e.preventDefault();const f=new FormData(e.currentTarget);try{if(resetToken){await api('auth/reset-password',{token:resetToken,newPassword:f.get('password')});$('auth-status').textContent='Password aggiornata. Riapri la pagina senza il link di recupero e accedi.';return;}await api(signup?'auth/sign-up/email':'auth/sign-in/email',{email:f.get('email'),password:f.get('password'),...(signup?{name:f.get('name')}:{}),callbackURL:location.origin});if(signup){$('auth-status').textContent=emailDelivery?'Controlla l’email per verificare l’account.':'Richiesta di accesso registrata. Nessuna email inviata: l’account attende l’attivazione manuale dell’amministratore.';signup=false;$('name-label').hidden=true;$('auth-form').querySelector('button').textContent='Accedi';$('register').textContent='Crea accesso';$('auth-form').elements.password.value='';}else await load();}catch(err){$('auth-status').textContent=err.message==='Invalid email or password'?'Email o password non valide. Usa le credenziali create per questa piattaforma.':err.message;}};
+$('auth-form').onsubmit=async e=>{e.preventDefault();const f=new FormData(e.currentTarget);try{if(resetToken){await api('auth/reset-password',{token:resetToken,newPassword:f.get('password')});$('auth-status').textContent='Password aggiornata. Riapri la pagina senza il link di recupero e accedi.';return;}await api(signup?'auth/sign-up/email':'auth/sign-in/email',{email:f.get('email'),password:f.get('password'),...(signup?{name:f.get('name')}:{}),callbackURL:location.origin});if(signup){$('auth-status').textContent=emailDelivery?'Controlla l’email per verificare l’account.':'Creazione accesso sospesa finché gli invii email sono disattivati.';signup=false;$('name-label').hidden=true;$('auth-form').querySelector('button').textContent='Accedi';$('register').textContent='Crea accesso';$('auth-form').elements.password.value='';}else await load();}catch(err){$('auth-status').textContent=err.message==='Invalid email or password'?'Email o password non valide. Usa le credenziali create per questa piattaforma.':err.message;}};
 $('register').onclick=()=>{signup=!signup;$('name-label').hidden=!signup;$('auth-form').querySelector('button').textContent=signup?'Crea accesso':'Accedi';$('register').textContent=signup?'Torna al login':'Crea accesso';};
 $('reset').onclick=async()=>{if(!emailDelivery){$('auth-status').textContent='Recupero password sospeso: gli invii email sono disattivati.';return;}try{const email=$('auth-form').elements.email.value;await api('auth/request-password-reset',{email,redirectTo:location.origin+'/'});$('auth-status').textContent='Se l’account esiste, riceverai le istruzioni.';}catch(e){$('auth-status').textContent=e.message;}};
-api('access-settings').then(settings=>{emailDelivery=settings.emailEnabled===true;$('reset').disabled=!emailDelivery;if(!emailDelivery)$('auth-notice').textContent='Email sospese. Puoi richiedere un accesso; l’account deve essere attivato manualmente prima del login.';}).catch(()=>{});
+api('access-settings').then(settings=>{emailDelivery=settings.emailEnabled===true;$('reset').disabled=!emailDelivery;$('register').disabled=!emailDelivery;if(!emailDelivery){$('auth-notice').textContent='Invii email sospesi: creazione account e recupero password sono temporaneamente disabilitati. Un amministratore deve riattivare gli invii prima di creare nuovi accessi.';$('register').title='Creazione account sospesa finché le email sono disattivate';}}).catch(()=>{});
 $('logout').onclick=async()=>{await api('auth/sign-out',{});location.reload()};$('close').onclick=()=>$('detail').close();
 const names={overview:'Panoramica',users:'Utenti',courses:'Corsi',memberships:'Tesserati',campaigns:'Campagne',enrollments:'Iscrizioni',lessons:'Calendario',attendance:'Presenze',payments:'Pagamenti',dues:'Scadenziario e saldi',documents:'Documenti',ledger:'Movimenti importati',reports:'Report operativi',teacherReports:'Report docenti importati',finance:'Finanza',communications:'Comunicazioni',operations:'Servizi e ripristino',quality:'Controlli archivio',data:'Importazione e backup',cardCheck:'Verifica tessera',guide:'Tutorial',profile:'Il mio profilo'};
-function renderNav(){$('nav').replaceChildren();const allowed=snapshot.actor.ruolo==='Amministratore'?Object.keys(names):snapshot.actor.ruolo==='Docente'?['overview','courses','enrollments','lessons','attendance','payments','reports','dues','documents','cardCheck','profile','guide']:['overview','courses','memberships','enrollments','lessons','payments','dues','documents','cardCheck','profile','guide'];if(!allowed.includes(section))section='overview';for(const kind of allowed){const a=el('a',names[kind],$('nav'));a.href='#'+kind;a.onclick=()=>{section=kind;render()};}}
-const adminIcons={users:'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M16 3a4 4 0 0 1 0 8M22 21v-2a4 4 0 0 0-3-3.87M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0',memberships:'M9 6V2h6v4M3 6h18v16H3zM7 11h3M7 16h3M14 11h4M14 16h4',courses:'m2 9 10-6 10 6-10 6zM5 11v7l7 4 7-4v-7M22 9v9',payments:'M3 4h18v16H3zM3 9h18',finance:'m2 7 10-5 10 5zM5 10v9M10 10v9M15 10v9M20 10v9M2 22h20',communications:'M3 3h18v15H8l-5 4zM7 7h10M7 11h10',reports:'M3 3h18v18H3zM7 16v-5M12 16V7M17 16v-3',operations:'M3 6h18M3 12h18M3 18h18M8 3v6M16 9v6M10 15v6'};
+function renderNav(){$('nav').replaceChildren();const role=snapshot.actor.ruolo,allowed=role==='Amministratore'?Object.keys(names):role==='Docente'?['overview','courses','enrollments','lessons','attendance','payments','reports','dues','documents','cardCheck','profile','guide']:['overview','courses','memberships','enrollments','lessons','payments','dues','documents','cardCheck','profile','guide'];if(!allowed.includes(section))section='overview';const primary=role==='Docente'?['overview','courses','lessons','attendance','payments','profile']:role==='Membro'?['overview','courses','enrollments','memberships','payments','profile']:allowed;for(const kind of allowed){const link=el('a',names[kind],$('nav'));link.href='#'+kind;link.dataset.kind=kind;link.classList.toggle('role-primary-tab',role!=='Amministratore'&&primary.includes(kind));link.classList.toggle('role-secondary-tab',role!=='Amministratore'&&!primary.includes(kind));link.onclick=()=>{section=kind;location.hash=kind;render()};}if(role!=='Amministratore'){const more=el('select',undefined,$('nav'));more.id='role-more';more.setAttribute('aria-label','Altre funzioni');const first=el('option','Altre funzioni…',more);first.value='';for(const kind of allowed.filter(k=>!primary.includes(k))){const option=el('option',names[kind],more);option.value=kind;}more.value=primary.includes(section)?'':section;more.onchange=()=>{if(more.value){section=more.value;location.hash=section;render();}};}}
+const adminIcons={users:'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M16 3a4 4 0 0 1 0 8M22 21v-2a4 4 0 0 0-3-3.87M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0',memberships:'M9 6V2h6v4M3 6h18v16H3zM7 11h3M7 16h3M14 11h4M14 16h4',campaigns:'M6 2h9l3 3v17H6zM14 2v4h4M9 11h6M9 15h6',courses:'m2 9 10-6 10 6-10 6zM5 11v7l7 4 7-4v-7M22 9v9',payments:'M3 4h18v16H3zM3 9h18',profile:'M20 21a8 8 0 0 0-16 0M12 13a4 4 0 1 0 0-8 4 4 0 0 0 0 8',finance:'m2 7 10-5 10 5zM5 10v9M10 10v9M15 10v9M20 10v9M2 22h20',communications:'M3 3h18v15H8l-5 4zM7 7h10M7 11h10',reports:'M3 3h18v18H3zM7 16v-5M12 16V7M17 16v-3',operations:'M3 6h18M3 12h18M3 18h18M8 3v6M16 9v6M10 15v6'};
 function adminIcon(kind,parent){const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');const path=document.createElementNS(svg.namespaceURI,'path');path.setAttribute('d',adminIcons[kind]||adminIcons.operations);svg.append(path);parent.append(svg);}
 function goTo(kind){section=kind;location.hash=kind;render();}
 function renderAdminShell(){
@@ -2771,7 +3240,7 @@ function renderAdminShell(){
  if(admin){button('Tutorial',()=>goTo('guide'),links);button('Amministrazione',()=>goTo('users'),links);const profile=button(snapshot.actor.nome.split(' ').map(v=>v[0]).slice(0,2).join(''),()=>goTo('profile'),links);profile.className='profile-avatar';profile.setAttribute('aria-label','Il mio profilo');
  el('h1','Pannello Amministrazione',dashboard);const grid=el('div',undefined,dashboard);grid.className='admin-tiles';
  const state=snapshot.state;for(const [kind,label,value,tone] of [['users','Utenti',state.users.length,'forest'],['memberships','Tesserati',state.memberships.length,'olive'],['courses','Corsi',state.courses.length,'red'],['payments','Pagamenti',state.payments.length,'orange'],['finance','Gestione Finanziaria',null,'forest'],['communications','Comunicazioni',null,'red'],['reports','Reportistica',null,'olive'],['operations','Avanzate',null,'orange']]){const tile=button('',()=>goTo(kind),grid);tile.className='admin-tile '+tone+(value===null?' feature-tile':'');tile.setAttribute('aria-label',label+(value===null?'':': '+value));adminIcon(kind,tile);const content=el('span',undefined,tile);if(value!==null)el('strong',String(value),content);el('span',label,content);}
- const primary=['users','memberships','campaigns','courses','payments'];for(const a of $('nav').querySelectorAll('a')){a.style.order=String(primary.includes(a.hash.slice(1))?primary.indexOf(a.hash.slice(1)):10);a.classList.toggle('secondary-tab',!primary.includes(a.hash.slice(1)));if(a.hash==='#campaigns')a.textContent='Campagne di Tesseramento';if(a.hash==='#payments')a.textContent='Pagamenti Corsi';}let more=$('admin-more');if(more)more.remove();more=el('select',undefined,$('nav'));more.id='admin-more';more.setAttribute('aria-label','Altre funzioni amministrative');el('option','Altre funzioni…',more).value='';for(const kind of Object.keys(names).filter(k=>!primary.includes(k))){const o=el('option',names[kind],more);o.value=kind;}more.value=primary.includes(section)?'':section;more.onchange=()=>{if(more.value)goTo(more.value);};
+ const primary=['users','memberships','campaigns','courses','payments','profile'];for(const a of $('nav').querySelectorAll('a')){const kind=a.hash.slice(1);a.style.order=String(primary.includes(kind)?primary.indexOf(kind):10);a.classList.toggle('secondary-tab',!primary.includes(kind));a.classList.toggle('primary-admin-tab',primary.includes(kind));let label=names[kind]||a.textContent;if(kind==='campaigns')label='Campagne di Tesseramento';if(kind==='payments')label='Pagamenti Corsi';if(primary.includes(kind)){a.replaceChildren();adminIcon(kind,a);const span=el('span',label,a);span.className='admin-nav-label';a.setAttribute('aria-label',label);}else a.textContent=label;}let more=$('admin-more');if(more)more.remove();more=el('select',undefined,$('nav'));more.id='admin-more';more.setAttribute('aria-label','Altre funzioni amministrative');el('option','Altre funzioni…',more).value='';for(const kind of Object.keys(names).filter(k=>!primary.includes(k))){const o=el('option',names[kind],more);o.value=kind;}more.value=primary.includes(section)?'':section;more.onchange=()=>{if(more.value)goTo(more.value);};
  }
 }
 function adminUsersTable(rows){
@@ -2785,19 +3254,19 @@ function renderGuide(){
  const welcome=el('article',undefined,view);welcome.className='tutorial-welcome';const heading=el('div',undefined,welcome);heading.className='tutorial-heading';el('span','i',heading).className='tutorial-icon';el('h2','Esplorazione della Piattaforma',heading);el('p','Benvenuto su Artyou',welcome);
  const tips=el('ul',undefined,welcome);for(const text of [snapshot.demo?'Questa preview contiene solo dati di esempio.':'Questa area riservata consulta i dati della scuola salvati nel database.',snapshot.demo?'Puoi provare le funzioni senza email o addebiti reali.':'Le funzioni disponibili dipendono dal tuo ruolo.',snapshot.demo?'Usa “Esplora come” per passare tra allievo, docente e amministratore.':'Usa il menu per aprire corsi, tessere, calendario e documenti.'])el('li',text,tips);
  const features=el('details',undefined,view);features.className='tutorial-section';features.open=true;const summary=el('summary',undefined,features);el('span','⚙',summary).className='tutorial-icon';el('span','Funzionalità',summary);const grid=el('div',undefined,features);grid.className='tutorial-grid';
- const icons=['●','▣','€','▦','✉','▤','i'];for(const [i,g] of (snapshot.demo?guideSections.map((g,i)=>({...g,text:i===0?'Scegli Allievo, Docente o Amministratore dal selettore Esplora come. Non servono password o login. I dati sono fittizi, salvati nel browser. Scarica un backup completo prima di cambiare computer.':i===1?g.text.replace('Puoi pagarla online nell’ambiente Stripe test;','Puoi simularne il pagamento offline senza addebiti;'):i===5?g.text.replace('Ogni utente carica i propri PDF o immagini;','I documenti sono esempi fittizi, con caricamento simulato;'):g.text})):guideSections).entries()){const card=el('article',undefined,grid);card.className='tutorial-card';const top=el('div',undefined,card);top.className='tutorial-heading';el('span',icons[i],top).className='tutorial-icon';el('h3',g.title,top);const parts=g.text.match(/[^.!?]+[.!?]+|[^.!?]+$/g)||[g.text];el('p',parts[0].trim(),card);const list=el('ul',undefined,card);for(const text of parts.slice(1,4))el('li',text.trim(),list);button('Leggi tutte le regole',()=>{ $('detail-title').textContent='Tutorial · '+g.title;$('detail-body').replaceChildren();el('p',g.text,$('detail-body'));if(!snapshot.demo&&(i===0||i===4))el('p','Gli invii email sono attualmente sospesi. Gli account nuovi richiedono attivazione manuale; il recupero password via email è disattivato.',$('detail-body')).className='notice';$('detail').showModal();},card).className='tutorial-read';}
+ const icons=['●','▣','€','▦','✉','▤','i'];for(const [i,g] of (snapshot.demo?guideSections.map((g,i)=>({...g,text:i===0?'Scegli Allievo, Docente o Amministratore dal selettore Esplora come. Non servono password o login. I dati sono fittizi, salvati nel browser. Scarica un backup completo prima di cambiare computer.':i===1?g.text.replace('Puoi pagarla online nell’ambiente Stripe test;','Puoi simularne il pagamento offline senza addebiti;'):i===5?g.text.replace('Ogni utente carica i propri PDF o immagini;','I documenti sono esempi fittizi, con caricamento simulato;'):g.text})):guideSections).entries()){const card=el('article',undefined,grid);card.className='tutorial-card';const top=el('div',undefined,card);top.className='tutorial-heading';el('span',icons[i],top).className='tutorial-icon';el('h3',g.title,top);const parts=g.text.match(/[^.!?]+[.!?]+|[^.!?]+$/g)||[g.text];el('p',parts[0].trim(),card);const list=el('ul',undefined,card);for(const text of parts.slice(1,4))el('li',text.trim(),list);button('Leggi tutte le regole',()=>{ $('detail-title').textContent='Tutorial · '+g.title;$('detail-body').replaceChildren();el('p',g.text,$('detail-body'));if(!snapshot.demo&&(i===0||i===4))el('p','Gli invii email sono attualmente sospesi. La creazione di nuovi account e il recupero password sono sospesi finché gli invii email restano disattivati.',$('detail-body')).className='notice';$('detail').showModal();},card).className='tutorial-read';}
  const usage=el('details',undefined,view);usage.className='tutorial-section';usage.open=true;const usageSummary=el('summary',undefined,usage);el('span','●',usageSummary).className='tutorial-icon';el('span','Usa la Piattaforma',usageSummary);
- const notice=el('div',undefined,usage);notice.className='tutorial-payment-note';el('strong','Accessi, email e pagamenti',notice);el('p',snapshot.demo?'Usa il selettore dei ruoli senza password. Tutte le operazioni restano locali, i pagamenti sono simulati e nessuna email viene inviata. Scarica un backup completo dalla sezione Importazione e backup.':'Accedi con la password creata per questa piattaforma. Le password di InfinityMundi non sono state importate. Gli invii email sono sospesi; i nuovi accessi vengono attivati manualmente. I pagamenti online richiedono un servizio configurato: la preview li simula e non effettua addebiti.',notice);
+ const notice=el('div',undefined,usage);notice.className='tutorial-payment-note';el('strong','Accessi, email e pagamenti',notice);el('p',snapshot.demo?'Usa il selettore dei ruoli senza password. Tutte le operazioni restano locali, i pagamenti sono simulati e nessuna email viene inviata. Scarica un backup completo dalla sezione Importazione e backup.':'Accedi con la password creata per questa piattaforma. Le password di InfinityMundi non sono state importate. Gli invii email sono sospesi; la creazione di nuovi accessi e il recupero password sono temporaneamente disabilitati. I pagamenti online richiedono un servizio configurato: la preview li simula e non effettua addebiti.',notice);
  const roleGrid=el('div',undefined,usage);roleGrid.className='tutorial-grid tutorial-roles';
  const roles=[{title:'Allievo',subtitle:'Profilo, tessera e iscrizioni',steps:[['Accesso e profilo','Accedi con la tua email e consulta i dati personali; aggiorna telefono e taglia.'],['Tesseramento','Consulta la tessera e le campagne disponibili. Richiedi il tesseramento quando la campagna è attiva.'],['Corsi e calendario','Consulta corsi, iscrizioni, lezioni e pagamenti. Le nuove iscrizioni possono essere sospese se i dati importati sono incompleti.']]},{title:'Docente',subtitle:'Corsi e allievi assegnati',steps:[['Accesso','Accedi con il tuo account docente; puoi vedere soltanto i dati previsti per il tuo ruolo.'],['Calendario e presenze','Apri i corsi assegnati, crea le lezioni e registra le presenze degli iscritti.'],['Report e pagamenti','Consulta i report dei tuoi corsi e registra i pagamenti consentiti. Le assenze esplicite sono distinte dalle presenze non compilate.']]},{title:'Amministratore',subtitle:'Gestione della scuola',steps:[['Pannelli di gestione','Apri Utenti, Tesserati, Campagne di Tesseramento, Corsi e Pagamenti.'],['Archivio e controlli','Usa Altre funzioni per consultare iscrizioni, documenti, movimenti, controlli archivio e backup.'],['Comunicazioni','Seleziona i destinatari e prepara le bozze. Finché le email sono sospese, nessun invio reale viene eseguito.']]}];
  for(const role of roles){const card=el('article',undefined,roleGrid);card.className='tutorial-card tutorial-role';const top=el('div',undefined,card);top.className='tutorial-heading';el('span',role.title.slice(0,1),top).className='tutorial-avatar';const title=el('div',undefined,top);el('h3',role.title,title);el('small',role.subtitle,title);const steps=el('ol',undefined,card);for(const [title,text] of role.steps){const step=el('li',undefined,steps);el('h4',title,step);el('p',text,step);}}
- const footer=el('article',undefined,view);footer.className='tutorial-footer';el('p','Le regole configurate della scuola e i piani originali prevalgono sulle stime della demo.',footer);const original=el('a','Consulta il tutorial originale',footer);original.href='https://artyou.infinitymundi.it/tutorial';original.target='_blank';original.rel='noopener';
+
 }
 function detail(row){$('detail-title').textContent='Dettaglio · '+names[section];$('detail-body').replaceChildren();const dl=el('dl',undefined,$('detail-body'));dl.className='record-details';for(const [k,v] of Object.entries(row)){el('dt',labels[k]||k,dl);el('dd',formatValue(snapshot.state,k,v),dl)}$('detail').showModal()}
 function ref(k,id){return snapshot.state[k]?.find(r=>r.id===id)?.nome||id;}
 function table(rows){if(section==='users'&&snapshot.actor.ruolo==='Amministratore'){adminUsersTable(rows);return;}const wrap=el('div',undefined,$('view'));wrap.className='table';const t=el('table',undefined,wrap);const keys=[...new Set(rows.flatMap(r=>Object.keys(r)))].filter(k=>!['id','sourceExports','snapshot'].includes(k)).slice(0,8);const h=el('tr',undefined,t);keys.forEach(k=>el('th',labels[k]||k,h));el('th','Azioni',h);for(const r of rows){const tr=el('tr',undefined,t);for(const k of keys)el('td',formatValue(snapshot.state,k,r[k]),tr);const actions=el('td',undefined,tr);button('Dettaglio',()=>detail(r),actions);if(editable[section]&&(snapshot.actor.ruolo==='Amministratore'||section==='lessons'&&snapshot.actor.ruolo==='Docente'))button('Modifica',()=>editor(section,r),actions);}if(!rows.length)el('p','Nessun dato disponibile.',wrap);}
 async function write(path,body){await api(path,{...body,revision:snapshot.revision});await load();$('status').textContent=snapshot.demo?'Simulazione salvata solo in questa preview. Nessun invio o addebito reale.':'Salvato nel database.';}
-function render(){$('view').classList.remove('tutorial-view');renderAdminShell();$('title').textContent=section==='guide'?'Tutorial della piattaforma':snapshot.actor.ruolo==='Amministratore'?'Gestione '+names[section]:names[section];$('view').replaceChildren();$('toolbar').replaceChildren();for(const a of $('nav').children)a.setAttribute('aria-current',a.hash==='#'+section?'page':'false');
+function render(){$('view').classList.remove('tutorial-view');renderAdminShell();$('title').textContent=section==='guide'?'Tutorial della piattaforma':snapshot.actor.ruolo==='Amministratore'?'Gestione '+names[section]:names[section];$('view').replaceChildren();$('toolbar').replaceChildren();for(const a of $('nav').querySelectorAll('a'))a.setAttribute('aria-current',a.hash==='#'+section?'page':'false');
  if(section==='quality'){renderQuality().catch(e=>$('status').textContent=e.message);return;}
  if(section==='reports'){renderReports();return;}
  if(section==='cardCheck'){renderCardCheck();return;}
@@ -2824,10 +3293,10 @@ function render(){$('view').classList.remove('tutorial-view');renderAdminShell()
  if(section==='guide'){renderGuide();return;}
  if(section==='finance'){if(snapshot.demo){renderOfflineFinance().catch(e=>$('status').textContent=e.message);return;}const total=(snapshot.state.ledger||[]).reduce((a,r)=>a+Math.round(r.importo*100),0)/100;el('p',`Totale movimenti esportati: ${total.toLocaleString('it-IT',{style:'currency',currency:'EUR'})}`,$('view'));table(snapshot.state.ledger||[]);return;}
  if(section==='communications'){renderComposer();button('Prepara promemoria dei piani registrati',()=>write('reminders',{}),$('view'));el('p','Le rate stimate non generano promemoria. Nessuna email viene inviata durante la preparazione delle bozze. Gli invii con esito incerto richiedono una verifica nel servizio email.',$('view'));for(const row of snapshot.state.outbox||[]){const card=el('article',undefined,$('view'));el('h3',(row.oggetto||row.tipo)+' · '+row.stato,card);el('p','Destinatario: '+row.email,card);el('p',row.testo,card);for(const attempt of row.tentativi||[])el('p',attempt.data+' · '+attempt.stato+' · '+(attempt.nota||''),card);if(['Bozza','Errore configurazione'].includes(row.stato))button(snapshot.demo?'Simula invio · nessuna email':row.stato==='Bozza'?'Invia questa bozza':'Riprova dopo la configurazione',async()=>{await write('send-draft',{id:row.id});const latest=snapshot.state.outbox.find(r=>r.id===row.id);$('status').textContent=latest?.stato||'Stato aggiornato';},card);}return;}
- if(section==='courses'&&snapshot.actor.ruolo==='Membro'){if(!snapshot.capabilities.newEnrollments)el('p','Nuove iscrizioni sospese fino alla riconciliazione delle iscrizioni importate.',$('view'));for(const c of snapshot.state.courses){el('h3',c.nome,$('view'));el('p',c.sede+' · '+c.giorni+' '+c.orario,$('view'));const select=el('select',undefined,$('view'));for(const [label,amount] of [['Mensile',c.mensile],['Annuale (3 rate)',c.treRate],['Annuale (1 rata)',c.annuale]])if(amount>0){const o=el('option',label+' · '+amount+' €',select);o.value=label;}select.setAttribute('aria-label','Piano per '+c.nome);const join=button('Iscriviti',()=>write('enroll',{corso:c.id,piano:select.value}),$('view'));join.disabled=!snapshot.capabilities.newEnrollments||!select.options.length||snapshot.state.enrollments.some(e=>e.corso===c.id);}return;}
+ if(section==='courses'&&snapshot.actor.ruolo==='Membro'){if(!snapshot.capabilities.newEnrollments)el('p','Nuove iscrizioni sospese fino alla riconciliazione delle iscrizioni importate.',$('view')).className='notice';const today=new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Rome'});for(const c of snapshot.state.courses){const card=el('article',undefined,$('view'));card.className='student-course-card';el('h3',c.nome,card);el('p',[c.sede,c.giorni,c.orario].filter(Boolean).join(' · '),card);const existing=snapshot.state.enrollments.some(e=>e.corso===c.id);const start=today<c.inizio?c.inizio:today;const hasCard=!c.tessera||snapshot.state.memberships.some(m=>m.stato==='Attiva'&&snapshot.state.campaigns.some(cp=>cp.id===m.campagna&&cp.inizio<=start&&cp.fine>=start));const select=el('select',undefined,card);for(const [label,amount] of [['Mensile',c.mensile],['Annuale (3 rate)',c.treRate],['Annuale (1 rata)',c.annuale]])if(Number(amount)>0){const o=el('option',label+' · '+Number(amount).toLocaleString('it-IT',{style:'currency',currency:'EUR'}),select);o.value=label;}select.setAttribute('aria-label','Piano per '+c.nome);if(existing){select.disabled=true;el('p','Sei già iscritto a questo corso.',card).className='course-status';}else if(c.tessera&&!hasCard){select.disabled=true;el('p','Per questo corso serve una tessera attiva alla data di iscrizione.',card).className='course-status';}else if(!select.options.length){el('p','Quote da verificare: iscrizione online non disponibile.',card).className='course-status';}const join=button(existing?'Già iscritto':c.tessera&&!hasCard?'Tessera richiesta':'Iscriviti',()=>write('enroll',{corso:c.id,piano:select.value}),card);join.disabled=existing||!snapshot.capabilities.newEnrollments||!select.options.length||!hasCard;}return;}
  if(section==='payments'&&snapshot.demo&&snapshot.actor.ruolo==='Membro'){renderOfflinePayments();return;}
- if(section==='payments'){table(snapshot.state.payments);if(snapshot.actor.ruolo==='Membro'){for(const e of snapshot.state.enrollments)button((snapshot.demo?'Simula pagamento · ':'Paga ')+ref('courses',e.corso),async()=>{if(snapshot.demo){await write('offline-payment',{iscrizione:e.id});return;}const r=await api('checkout',{iscrizione:e.id,revision:snapshot.revision});location.assign(r.result.url)},$('view'));}else{const form=el('form',undefined,$('view')),en=el('select',undefined,form);en.setAttribute('aria-label','Iscrizione da saldare');for(const e of snapshot.state.enrollments){const o=el('option',ref('users',e.utente)+' · '+ref('courses',e.corso),en);o.value=e.id;}const amount=el('input',undefined,form);amount.type='number';amount.step='0.01';amount.min='0.01';amount.required=true;amount.setAttribute('aria-label','Importo pagamento');const method=el('select',undefined,form);method.setAttribute('aria-label','Metodo di pagamento');['Contanti','Bonifico'].forEach(m=>el('option',m,method));el('button','Registra pagamento',form).type='submit';form.onsubmit=e=>{e.preventDefault();write('payment',{iscrizione:en.value,importo:Number(amount.value),metodo:method.value}).catch(e=>$('status').textContent=e.message)}}return;}
- if(section==='attendance'){for(const l of snapshot.state.lessons.filter(l=>l.stato!=='Annullata')){el('h3',ref('courses',l.corso)+' · '+l.data,$('view'));for(const e of snapshot.state.enrollments.filter(e=>e.corso===l.corso&&!e.sospesa)){const label=el('label',ref('users',e.utente),$('view'));const checkbox=el('input',undefined,label);checkbox.type='checkbox';checkbox.checked=Boolean(snapshot.state.attendance.find(a=>a.lezione===l.id&&a.iscrizione===e.id)?.presente);checkbox.onchange=()=>write('attendance',{lezione:l.id,iscrizione:e.id,presente:checkbox.checked}).catch(err=>$('status').textContent=err.message)}}return;}
+ if(section==='payments'){if(snapshot.state.payments.length){el('h2','Storico pagamenti',$('view'));table(snapshot.state.payments);}else el('p','Nessun pagamento registrato.',$('view'));if(snapshot.actor.ruolo==='Membro'){el('h2','Rate da pagare',$('view'));for(const e of snapshot.state.enrollments){const due=snapshot.dues.find(r=>r.id===e.id),card=el('article',undefined,$('view'));card.className='payment-card';el('h3',ref('courses',e.corso),card);if(!due?.available){el('p',due?.reason||'Piano da verificare.',card);continue;}el('p','Versato '+money(due.totalPaid)+' · Residuo '+money(due.remaining),card);if(due.next&&due.source==='Registrato'&&due.next.remaining>0){el('p','Prossima rata '+due.next.data+' · '+money(due.next.remaining),card);button('Paga '+money(due.next.remaining),async()=>{const r=await api('checkout',{iscrizione:e.id,revision:snapshot.revision});location.assign(r.result.url)},card);}else el('p',due.remaining===0?'Piano completamente saldato.':'Il piano deve essere verificato prima del pagamento online.',card);}return;}if(!snapshot.state.enrollments.length){el('p','Nessuna iscrizione disponibile per registrare un pagamento.',$('view'));return;}const form=el('form',undefined,$('view'));form.className='payment-entry-form';const en=el('select',undefined,form);en.setAttribute('aria-label','Iscrizione da saldare');for(const e of snapshot.state.enrollments){const o=el('option',ref('users',e.utente)+' · '+ref('courses',e.corso),en);o.value=e.id;}const amount=el('input',undefined,form);amount.type='number';amount.step='0.01';amount.min='0.01';amount.required=true;amount.setAttribute('aria-label','Importo pagamento');amount.placeholder='Importo €';const method=el('select',undefined,form);method.setAttribute('aria-label','Metodo di pagamento');['Contanti','Bonifico'].forEach(m=>el('option',m,method));el('button','Registra pagamento',form).type='submit';form.onsubmit=e=>{e.preventDefault();write('payment',{iscrizione:en.value,importo:Number(amount.value),metodo:method.value}).catch(e=>$('status').textContent=e.message)};return;}
+ if(section==='attendance'){el('p','Per ogni allievo scegli Presente, Assente oppure Non compilata. “Non compilata” non viene conteggiata come assenza.',$('view')).className='notice';for(const l of snapshot.state.lessons.filter(l=>l.stato!=='Annullata')){const card=el('article',undefined,$('view'));card.className='attendance-card';el('h3',ref('courses',l.corso)+' · '+l.data,card);for(const e of snapshot.state.enrollments.filter(e=>e.corso===l.corso&&!e.sospesa)){const row=el('div',undefined,card);row.className='attendance-row';el('span',ref('users',e.utente),row);const select=el('select',undefined,row);select.setAttribute('aria-label','Presenza di '+ref('users',e.utente)+' il '+l.data);for(const [value,label] of [['','Non compilata'],['true','Presente'],['false','Assente']]){const option=el('option',label,select);option.value=value;}const mark=snapshot.state.attendance.find(x=>x.lezione===l.id&&x.iscrizione===e.id);select.value=mark===undefined?'':mark.presente?'true':'false';select.onchange=()=>write('attendance',{lezione:l.id,iscrizione:e.id,presente:select.value===''?null:select.value==='true'}).catch(err=>$('status').textContent=err.message);}}return;}
  if(editable[section]&&(snapshot.actor.ruolo==='Amministratore'||section==='lessons'&&snapshot.actor.ruolo==='Docente'))button('Aggiungi',()=>editor(section,{}),$('toolbar'));
  const search=el('input',undefined,$('toolbar'));search.type='search';search.placeholder='Cerca in tutti i campi';search.setAttribute('aria-label','Cerca');const draw=()=>{$('view').replaceChildren();table((snapshot.state[section]||[]).filter(r=>Object.entries(r).map(([k,v])=>formatValue(snapshot.state,k,v)).join(' ').toLowerCase().includes(search.value.toLowerCase())))};search.oninput=draw;if(snapshot.actor.ruolo==='Amministratore'&&section==='users')button('↓ Esporta CSV',()=>{const rows=snapshot.state.users.filter(r=>Object.entries(r).map(([k,v])=>formatValue(snapshot.state,k,v)).join(' ').toLowerCase().includes(search.value.toLowerCase()));const keys=['nome','email','ruolo','anno','telefono','taglia'];const cell=v=>'"'+String(v??'').replace(/^[=+@-]/,"'$&").replaceAll('"','""')+'"';downloadText('\uFEFF'+[keys.map(k=>labels[k]||k).map(cell).join(';'),...rows.map(r=>keys.map(k=>cell(r[k])).join(';'))].join('\r\n'),'artyou-utenti.csv','text/csv;charset=utf-8');},$('toolbar'));draw();
 }
@@ -2890,7 +3359,7 @@ function renderMemberships(){
  if(admin)button('Aggiungi tessera storica',()=>editor('memberships',{}),$('toolbar'));
  el('p','Le nuove richieste conservano la quota della campagna. Il pagamento non attiva automaticamente la tessera: serve la verifica amministrativa. Le tessere importate non producono incassi presunti.',$('view'));
  for(const card of snapshot.state.memberships){
-  const report=membershipSummary(snapshot.state,card,date),campaign=snapshot.state.campaigns.find(c=>c.id===card.campagna),root=el('article',undefined,$('view'));
+  const report=membershipSummary(snapshot.state,card,date),campaign=snapshot.state.campaigns.find(c=>c.id===card.campagna),root=el('article',undefined,$('view'));root.className='membership-card';
   el('h2',ref('users',card.utente)+' · '+(card.numero||'Numero da assegnare'),root);el('p',(campaign?.nome||'Campagna da verificare')+' · '+card.stato,root);el('p','Validità: '+(campaign?.inizio||'—')+' – '+(campaign?.fine||'—'),root);
   el('p',report.available?'Quota '+money(report.quota)+' · Pagato '+money(report.paid)+' · Residuo '+money(report.remaining)+(report.credit?' · Eccedenza '+money(report.credit):''):report.reason,root);
   for(const payment of (snapshot.state.membershipPayments||[]).filter(p=>p.tessera===card.id))el('p',payment.data+' · '+payment.metodo+' · '+money(Math.round(payment.importo*100)),root);
@@ -2938,6 +3407,7 @@ function renderCalendar(){
  const change=step=>{const d=new Date(Date.UTC(year,month-1+step,1,12));calendarMonth=d.toISOString().slice(0,7);render()};button('← Mese precedente',()=>change(-1),$('toolbar'));el('strong',date.toLocaleDateString('it-IT',{month:'long',year:'numeric',timeZone:'UTC'}),$('toolbar'));button('Mese successivo →',()=>change(1),$('toolbar'));button('Scarica calendario',()=>downloadText(calendarFile(snapshot.state.lessons.filter(l=>l.stato!=='Annullata'),snapshot.state.courses),'artyou-calendario.ics','text/calendar'),$('toolbar'));
  if(staff){button('Aggiungi lezione',()=>editor('lessons',{}),$('toolbar'));button('Crea serie settimanale',()=>seriesEditor(),$('toolbar'));}el('p','Le lezioni annullate restano visibili nello storico. Le presenze registrate impediscono spostamenti o annullamenti accidentali.',$('view'));
  const grid=el('div',undefined,$('view'));grid.className='calendar-grid';for(const day of ['Lun','Mar','Mer','Gio','Ven','Sab','Dom']){const d=el('div',day,grid);d.className='calendar-weekday';}for(let i=0;i<(date.getUTCDay()+6)%7;i++)el('div','',grid);const count=new Date(Date.UTC(year,month,0)).getUTCDate();for(let i=1;i<=count;i++){const key=calendarMonth+'-'+String(i).padStart(2,'0'),cell=el('div',undefined,grid);cell.className='calendar-day';el('strong',String(i),cell);for(const l of snapshot.state.lessons.filter(l=>l.data===key)){const b=button(ref('courses',l.corso)+(l.stato==='Annullata'?' · Annullata':''),()=>lessonDetail(l),cell);b.className=l.stato==='Annullata'?'calendar-event cancelled':'calendar-event';}}
+ const agenda=el('div',undefined,$('view'));agenda.className='calendar-agenda';const monthLessons=snapshot.state.lessons.filter(l=>l.data.startsWith(calendarMonth)).sort((x,y)=>x.data.localeCompare(y.data)||ref('courses',x.corso).localeCompare(ref('courses',y.corso)));if(!monthLessons.length)el('p','Nessuna lezione in questo mese.',agenda);for(const l of monthLessons){const item=button('',()=>lessonDetail(l),agenda);item.className='calendar-agenda-item'+(l.stato==='Annullata'?' cancelled':'');el('strong',new Date(l.data+'T12:00:00Z').toLocaleDateString('it-IT',{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'}),item);el('span',ref('courses',l.corso),item);if(l.stato==='Annullata')el('small','Annullata',item);}
 }
 function formInput(form,label,type,value){const l=el('label',label,form),input=el(type==='textarea'?'textarea':'input',undefined,l);if(type!=='textarea')input.type=type;input.value=value||'';input.required=true;return input;}
 function seriesEditor(){
