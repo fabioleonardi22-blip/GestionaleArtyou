@@ -42,4 +42,5 @@ jobs:
             exit 0
           fi
           git commit -m "Regenerate standalone demo preview"
+          git pull --rebase origin piattaforma-funzionale
           git push origin HEAD:piattaforma-funzionale
