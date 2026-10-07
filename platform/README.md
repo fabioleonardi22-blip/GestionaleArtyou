@@ -92,3 +92,7 @@ Non modifica l’archivio, non crea collegamenti o incassi, non certifica la com
 ## Avvio con email sospese
 
 Gli invii sono bloccati per impostazione predefinita (`EMAIL_DELIVERY_ENABLED=false`): conferme, recupero password e comunicazioni non contattano il provider. La registrazione crea un account non verificato e non apre una sessione. L’attivazione manuale è riservata al proprietario del database dopo aver verificato l’identità del titolare; richiede un’azione esplicita su quel singolo account e non modifica il requisito di verifica per gli altri. La preview pubblica usa esclusivamente dati fittizi.
+
+## Accesso tramite Vercel
+
+Impostare la root Vercel a `platform/vercel-portal`, framework Other, senza build o installazione. Il portale inoltra le richieste al backend Railway esistente e non contiene dati privati né credenziali MySQL. A deploy READY, inserire in Railway `ADDITIONAL_APP_ORIGINS` soltanto l’origine HTTPS esatta del dominio Vercel usato per il login, poi applicare la modifica. Non autorizzare wildcard o domini di preview arbitrari. `APP_ORIGIN` resta il dominio Railway: i due ingressi mantengono sessioni separate e usano lo stesso archivio. Controllare health, access-settings e il rifiuto di state senza login dal nuovo dominio; completare anche un login del titolare prima della consegna definitiva.

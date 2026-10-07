@@ -19,4 +19,11 @@ export function visibleState(state,actor){
  return {membershipPayments:(state.membershipPayments||[]).filter(p=>state.memberships.some(m=>m.id===p.tessera&&m.utente===actor.id)),users:state.users.filter(u=>studentIds.has(u.id)).map(u=>u.id===actor.id?{...u}:{id:u.id,nome:u.nome,ruolo:u.ruolo,anno:u.anno}),courses,enrollments,lessons,attendance:state.attendance.filter(a=>lessonIds.has(a.lezione)&&enrollmentIds.has(a.iscrizione)),payments:state.payments.filter(p=>enrollmentIds.has(p.iscrizione)),memberships:state.memberships.filter(m=>m.utente===actor.id),campaigns:state.campaigns.filter(c=>c.stato==='Pubblicata'||state.memberships.some(m=>m.utente===actor.id&&m.campagna===c.id)),documentRequirements:(state.documentRequirements||[]).filter(r=>r.attivo!==false),documents:(state.documents||[]).filter(d=>d.utente===actor.id).map(({blobPath,...d})=>d)};
 }
 export function checkTeacherCourse(state,actor,courseId){allowed(actor,['Docente','Amministratore']);if(actor.ruolo==='Docente'&&!state.courses.some(c=>c.id===courseId&&c.docente===actor.id))fail(403,'Corso non assegnato al docente');}
-export function checkOrigin(req,expected){if(!['GET','HEAD','OPTIONS'].includes(req.method)&&req.headers.origin!==expected)fail(403,'Origine richiesta non consentita');}
+export function applicationOrigins(env=process.env){
+ const values=[env.APP_ORIGIN,...(env.ADDITIONAL_APP_ORIGINS||'').split(',')].filter(Boolean).map(v=>v.trim()).filter(Boolean);
+ for(const value of values){let url;try{url=new URL(value);}catch{fail(503,'Origini applicazione non valide');}
+  if(value.includes('*')||url.origin!==value||!(url.protocol==='https:'||url.protocol==='http:'&&['localhost','127.0.0.1'].includes(url.hostname)))fail(503,'Origini applicazione non valide');
+ }
+ return [...new Set(values)];
+}
+export function checkOrigin(req,expected){const origins=Array.isArray(expected)?expected:[expected];if(!['GET','HEAD','OPTIONS'].includes(req.method)&&(!req.headers.origin||!origins.includes(req.headers.origin)))fail(403,'Origine richiesta non consentita');}

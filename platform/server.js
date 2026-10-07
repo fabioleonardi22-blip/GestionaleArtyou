@@ -2,7 +2,7 @@ import express from 'express';
 import {toNodeHandler,fromNodeHeaders} from 'better-auth/node';
 import {auth,emailEnabled} from './lib/auth.js';
 import {db,readState,mutate,importState} from './lib/store.js';
-import {actorFor,allowed,visibleState,checkOrigin,HttpError} from './lib/access.js';
+import {actorFor,allowed,visibleState,checkOrigin,applicationOrigins,HttpError} from './lib/access.js';
 import {enroll,attendance,cashPayment,membership,saveRecord,updateProfile} from './lib/workflows.js';
 import {stripe,checkoutSpec,reserveMembershipCheckout,finishMembershipCheckout,recordStripeEvent} from './lib/payments.js';
 import {membershipAction,verifyMembership} from './public/memberships.js';
@@ -23,7 +23,7 @@ app.get('/api/access-settings',(_req,res)=>res.json({emailEnabled:emailEnabled()
 app.all('/api/auth/*splat',(req,res,next)=>{try{return toNodeHandler(auth())(req,res)}catch(e){next(e)}});
 app.post('/api/stripe-webhook',express.raw({type:'application/json',limit:'1mb'}),async(req,res,next)=>{try{if(!process.env.STRIPE_WEBHOOK_SECRET)throw new HttpError(503,'Webhook non configurato');const event=stripe().webhooks.constructEvent(req.body,req.headers['stripe-signature'],process.env.STRIPE_WEBHOOK_SECRET);await mutate(undefined,state=>recordStripeEvent(state,event));res.json({received:true});}catch(e){next(e)}});
 app.use(express.json({limit:'25mb'}));
-app.use('/api',async(req,res,next)=>{try{checkOrigin(req,process.env.APP_ORIGIN);const session=await auth().api.getSession({headers:fromNodeHeaders(req.headers)});const snapshot=await readState();req.session=session;req.actor=actorFor(snapshot.state,session);req.snapshot=snapshot;next();}catch(e){next(e)}});
+app.use('/api',async(req,res,next)=>{try{checkOrigin(req,applicationOrigins());const session=await auth().api.getSession({headers:fromNodeHeaders(req.headers)});const snapshot=await readState();req.session=session;req.actor=actorFor(snapshot.state,session);req.snapshot=snapshot;next();}catch(e){next(e)}});
 app.get('/api/state',(req,res)=>{const visible=visibleState(req.snapshot.state,req.actor),date=new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Rome'});res.json({actor:{id:req.actor.id,nome:req.actor.nome,ruolo:req.actor.ruolo},revision:req.snapshot.revision,capabilities:{newEnrollments:!req.snapshot.state.importMetadata||req.snapshot.state.importMetadata.iscrizioniComplete===true},dues:visible.enrollments.map(e=>({id:e.id,...enrollmentDues(req.snapshot.state,e,date)})),state:visible});});
 app.get('/api/operations',(req,res,next)=>{try{allowed(req.actor,['Amministratore']);res.json({services:readiness(),revision:req.snapshot.revision});}catch(e){next(e)}});
 app.post('/api/backup',(req,res,next)=>{try{allowed(req.actor,['Amministratore']);if(req.body.revision!==req.snapshot.revision)throw new HttpError(409,'Aggiorna la pagina prima del backup');res.json({backup:encryptBackup(req.snapshot.state,req.snapshot.revision)});}catch(e){next(e)}});
