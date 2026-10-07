@@ -2837,6 +2837,35 @@ function courseVisualCategory(course){
  if(year==='3'||name.includes('3 anno')||name.includes('3°'))return {key:'improv-3',label:'Improvvisazione · 3° anno'};
  return {key:'altri',label:'Altri corsi'};
 }
+
+function courseDetail(course){
+ $('detail-title').textContent=course.nome||'Scheda corso';
+ $('detail-body').replaceChildren();
+ const root=$('detail-body');
+ const teacherName=course.docente?ref('users',course.docente):'Da assegnare';
+ const hero=el('div',undefined,root);hero.className='course-detail-hero';
+ const heroText=el('div',undefined,hero);el('h2',course.nome||'Corso',heroText);el('p',[course.sede,course.giorni,course.orario].filter(Boolean).join(' · '),heroText);
+ const teacher=el('div',undefined,hero);teacher.className='course-detail-teacher';el('span','Docente',teacher);el('strong',teacherName,teacher);
+ const grid=el('div',undefined,root);grid.className='course-detail-grid';
+ for(const [label,value] of [
+  ['Categoria',courseVisualCategory(course).label],
+  ['Anno di corso',course.anno||'—'],
+  ['Sede',course.sede||'—'],
+  ['Data inizio',course.inizio||'—'],
+  ['Data fine',course.fine||'—'],
+  ['Giorni',course.giorni||'—'],
+  ['Orario',course.orario||'—'],
+  ['Capienza',course.posti??'—'],
+  ['Stato',course.stato||'—']
+ ]){const item=el('div',undefined,grid);el('span',label,item);el('strong',String(value),item);}
+ if(course.descrizione){const desc=el('div',undefined,root);desc.className='course-detail-description';el('h3','Descrizione',desc);el('p',course.descrizione,desc);}
+ const enrolled=snapshot.state.enrollments.filter(e=>e.corso===course.id&&!e.sospesa).length;
+ const lessons=snapshot.state.lessons.filter(l=>l.corso===course.id&&l.stato!=='Annullata').length;
+ const stats=el('div',undefined,root);stats.className='course-detail-stats';
+ for(const [label,value] of [['Iscritti attivi',enrolled],['Lezioni',lessons],['Posti disponibili',Math.max(0,Number(course.posti||0)-enrolled)]]){const card=el('div',undefined,stats);el('strong',String(value),card);el('span',label,card);}
+ if(snapshot.actor.ruolo==='Amministratore')button('Modifica corso',()=>{ $('detail').close();editor('courses',course); },root).className='course-detail-edit';
+ $('detail').showModal();
+}
 function adminCoursesTable(rows){
  const view=$('view');
  const legend=el('div',undefined,view);legend.className='course-legend';
@@ -2849,7 +2878,7 @@ function adminCoursesTable(rows){
  for(const row of rows){
   const cat=courseVisualCategory(row),tr=el('tr',undefined,body);tr.className='course-row '+cat.key;
   const typeCell=el('td',undefined,tr);const badge=el('span',cat.label,typeCell);badge.className='course-type-badge '+cat.key;
-  const name=el('td',undefined,tr);el('strong',row.nome||'Corso senza nome',name);if(row.fonte)el('small',row.fonte,name);
+  const name=el('td',undefined,tr);const courseLink=button(row.nome||'Corso senza nome',()=>courseDetail(row),name);courseLink.className='course-name-link';courseLink.setAttribute('aria-label','Apri scheda corso '+(row.nome||''));if(row.fonte)el('small',row.fonte,name);
   const teacher=el('td',undefined,tr);const teacherName=row.docente?ref('users',row.docente):'Da assegnare';const teacherBadge=el('span',teacherName,teacher);teacherBadge.className='course-teacher-badge'+(row.docente?'':' unassigned');
   el('td',row.sede||'—',tr);
   el('td',row.fine||'—',tr);
@@ -2857,7 +2886,7 @@ function adminCoursesTable(rows){
   const state=el('td',undefined,tr);const stateBadge=el('span',row.stato||'—',state);stateBadge.className='course-state '+String(row.stato||'').toLowerCase().replace(/\s+/g,'-');
   el('td',row.giorni||'—',tr);
   const actions=el('td',undefined,tr);actions.className='course-actions';
-  button('Dettaglio',()=>detail(row),actions);
+  button('Dettaglio',()=>courseDetail(row),actions);
   button('Modifica',()=>editor('courses',row),actions).className='course-edit-button';
  }
  if(!rows.length)el('p','Nessun corso disponibile.',wrap);
