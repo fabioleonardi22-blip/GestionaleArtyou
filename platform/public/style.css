@@ -629,36 +629,30 @@ section,#login,dialog{background:white;border-color:var(--line)}.table{border-co
   display:inline-flex;
   align-items:center;
   gap:7px;
-  padding:6px 9px;
+  min-height:30px;
+  padding:6px 11px;
   border-radius:999px;
   font-size:11.5px;
   font-weight:700;
-  color:#334155;
-  background:#f8fafc;
-  border:1px solid #e5eaf0;
+  border:1px solid transparent;
+  white-space:nowrap;
 }
-.course-legend-item i{
-  width:9px;height:9px;border-radius:50%;display:block;background:#94a3b8
-}
-.course-legend-item.improv-1 i,.course-type-badge.improv-1{background:#dbeafe;color:#1d4ed8}
-.course-legend-item.improv-1 i{background:#3b82f6}
-.course-legend-item.improv-2 i,.course-type-badge.improv-2{background:#dcfce7;color:#15803d}
-.course-legend-item.improv-2 i{background:#22c55e}
-.course-legend-item.improv-3 i,.course-type-badge.improv-3{background:#ede9fe;color:#6d28d9}
-.course-legend-item.improv-3 i{background:#8b5cf6}
-.course-legend-item.amatori i,.course-type-badge.amatori{background:#ffedd5;color:#c2410c}
-.course-legend-item.amatori i{background:#f97316}
-.course-legend-item.teatro i,.course-type-badge.teatro{background:#ffe4e6;color:#be123c}
-.course-legend-item.teatro i{background:#f43f5e}
-.course-legend-item.altri i,.course-type-badge.altri{background:#e2e8f0;color:#475569}
-.course-legend-item.altri i{background:#64748b}
+.course-legend-item i{display:none}
+
+/* stessa palette dei pulsanti del menu amministratore */
+.course-legend-item.improv-1,.course-type-badge.improv-1{background:#edf6ff;border-color:#cfe5fb;color:#176db0}
+.course-legend-item.improv-2,.course-type-badge.improv-2{background:#ecfbf8;border-color:#c6eee7;color:#178a80}
+.course-legend-item.improv-3,.course-type-badge.improv-3{background:#fff4e9;border-color:#f6ddc4;color:#c65b0d}
+.course-legend-item.amatori,.course-type-badge.amatori{background:#f8e8ee;border-color:#e8bfd0;color:#9b1237}
+.course-legend-item.teatro,.course-type-badge.teatro{background:#eef9ec;border-color:#d2ebcd;color:#21873b}
+.course-legend-item.altri,.course-type-badge.altri{background:#fff0f4;border-color:#f1ced8;color:#9b1237}
 
 .admin-course-table{
   border-radius:14px;
   overflow:auto;
   background:#fff;
 }
-.admin-course-table table{min-width:1050px}
+.admin-course-table table{min-width:980px}
 .admin-course-table th{
   background:#f6f8fa;
   font-size:12px;
@@ -674,24 +668,27 @@ section,#login,dialog{background:white;border-color:var(--line)}.table{border-co
   border-left:4px solid transparent;
   transition:background .15s ease;
 }
-.admin-course-table tbody tr.course-row.improv-1{background:#f8fbff;border-left-color:#3b82f6}
-.admin-course-table tbody tr.course-row.improv-2{background:#f7fcf8;border-left-color:#22c55e}
-.admin-course-table tbody tr.course-row.improv-3{background:#faf8ff;border-left-color:#8b5cf6}
-.admin-course-table tbody tr.course-row.amatori{background:#fffaf5;border-left-color:#f97316}
-.admin-course-table tbody tr.course-row.teatro{background:#fff8f9;border-left-color:#f43f5e}
-.admin-course-table tbody tr.course-row.altri{background:#fafbfc;border-left-color:#94a3b8}
+.admin-course-table tbody tr.course-row.improv-1{background:#f9fcff;border-left-color:#176db0}
+.admin-course-table tbody tr.course-row.improv-2{background:#f8fdfc;border-left-color:#178a80}
+.admin-course-table tbody tr.course-row.improv-3{background:#fffaf5;border-left-color:#c65b0d}
+.admin-course-table tbody tr.course-row.amatori{background:#fff8fa;border-left-color:#9b1237}
+.admin-course-table tbody tr.course-row.teatro{background:#f8fcf7;border-left-color:#21873b}
+.admin-course-table tbody tr.course-row.altri{background:#fff9fb;border-left-color:#9b1237}
 .admin-course-table tbody tr:hover{filter:brightness(.985)}
 .admin-course-table td strong{display:block;font-size:13px;color:#172536}
 .admin-course-table td small{display:block;margin-top:3px;color:#8a97a3;font-size:10.5px}
 .course-type-badge{
   display:inline-flex;
   align-items:center;
-  min-height:24px;
-  padding:4px 8px;
+  justify-content:center;
+  min-height:28px;
+  padding:5px 10px;
   border-radius:999px;
-  font-size:10.5px;
-  font-weight:800;
+  font-size:11px;
+  font-weight:750;
+  line-height:1;
   white-space:nowrap;
+  border:1px solid transparent;
 }
 .course-state{
   display:inline-flex;
@@ -722,5 +719,5 @@ section,#login,dialog{background:white;border-color:var(--line)}.table{border-co
 .course-actions .course-edit-button:hover{background:#dde5eb}
 @media(max-width:800px){
   .course-legend{gap:6px;padding:8px}
-  .course-legend-item{font-size:10.5px;padding:5px 7px}
+  .course-legend-item{font-size:10.5px;padding:5px 8px}
 }
