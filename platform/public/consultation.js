@@ -1,6 +1,6 @@
 export const consultationMode=true;
 export const consultationMessage='Modalità consultazione: i dati si aggiornano tramite importazione. Modifiche, pagamenti e invio email sono disattivati.';
-const permittedPosts=new Set(['/api/auth/sign-in/email','/api/auth/sign-out','/api/import','/api/backup','/api/restore-preview','/api/card-check','/api/reports']);
+const permittedPosts=new Set(['/api/auth/sign-in/email','/api/auth/sign-out','/api/import','/api/mirror-import','/api/backup','/api/restore-preview','/api/card-check','/api/reports']);
 export function consultationRequestAllowed(method,path){
  const verb=String(method).toUpperCase();
  if(!path.startsWith('/api/'))return true;
