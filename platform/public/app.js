@@ -309,7 +309,7 @@ function renderMirrorImport(){
 }
 function renderContent(){$('view').classList.remove('tutorial-view','ifm-course-page','member-page');$('title').hidden=false;renderAdminShell();$('title').textContent=section==='guide'?'Tutorial della piattaforma':snapshot.actor.ruolo==='Amministratore'?'Gestione '+names[section]:names[section];$('view').replaceChildren();$('toolbar').replaceChildren();for(const a of $('nav').querySelectorAll('a'))a.setAttribute('aria-current',a.hash==='#'+section?'page':'false');
  if(snapshot.actor.ruolo==='Membro'){
-  document.body.classList.add('member-screen');
+  document.body.classList.add('member-screen');document.body.dataset.memberTopic=section;
   const titles={overview:'Area socio',courses:'Elenco Corsi',enrollments:'Le Mie Iscrizioni',profile:'Profilo Utente',lessons:'Il Mio Calendario',memberships:'Tesseramento',payments:'I miei pagamenti'};$('title').textContent=titles[section]||names[section];
   if(renderMemberPage(snapshot,section,{view:$('view'),toolbar:$('toolbar'),el,button,goTo,money,courseAction:memberCourseAction,editProfile:(me,parent)=>detailProfile(me,parent)}))return;
  }else document.body.classList.remove('member-screen');
