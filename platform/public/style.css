@@ -935,3 +935,307 @@ section,#login,dialog{background:white;border-color:var(--line)}.table{border-co
 .admin-course-table .course-actions .course-action:hover:not(:disabled){background:#e9eee9!important;border-color:currentColor!important}
 .admin-course-table .course-actions .course-action:focus-visible{outline:2px solid currentColor;outline-offset:2px}
 .admin-course-table .course-actions .course-action:disabled{opacity:.45;cursor:not-allowed}
+
+
+/* InfinityMundi exact compact course layout v2 */
+.admin-screen #view.ifm-course-page{
+  max-width:1120px;
+  margin:0 auto;
+  padding:0!important;
+  font-family:Arial,Helvetica,sans-serif;
+}
+.ifm-course-page .ifm-course-head{
+  display:grid;
+  grid-template-columns:auto 1fr auto;
+  align-items:center;
+  gap:10px;
+  margin:0 0 8px;
+}
+.ifm-course-page .ifm-course-head .ifm-back{
+  grid-column:1;
+  grid-row:1;
+  min-height:28px;
+  padding:5px 9px;
+  border-radius:6px;
+  font-size:11px;
+  background:#2b3d36!important;
+  color:#fff!important;
+  border:0!important;
+}
+.ifm-course-page .ifm-course-head>div{
+  grid-column:1/3;
+  grid-row:2;
+}
+.ifm-course-page .ifm-course-head h2{
+  margin:0;
+  font-size:17px;
+  line-height:1.15;
+  font-weight:500;
+  letter-spacing:0;
+  color:#171717;
+}
+.ifm-course-page .ifm-course-head .ifm-teacher-name{
+  grid-column:3;
+  grid-row:2;
+  align-self:center;
+  margin:0;
+  font-size:10px;
+  color:#7b675b;
+  white-space:nowrap;
+}
+
+.ifm-course-page .ifm-panel{
+  margin:0 0 9px!important;
+  padding:10px 12px!important;
+  background:#fff!important;
+  border:1px solid #d8d2ca!important;
+  border-radius:7px!important;
+  box-shadow:0 1px 3px rgba(30,25,20,.08)!important;
+}
+.ifm-course-page .ifm-panel.info{
+  border-top:4px solid #2f97e8!important;
+  padding-top:9px!important;
+}
+.ifm-course-page .ifm-panel-title{
+  display:flex;
+  align-items:center;
+  gap:6px;
+  margin:0 0 8px;
+  min-height:18px;
+  font-size:11px;
+  line-height:1.1;
+  color:#222;
+}
+.ifm-course-page .ifm-panel-title strong{
+  font-size:11px;
+  font-weight:700;
+}
+.ifm-course-page .course-state{
+  min-height:18px;
+  padding:2px 6px;
+  border-radius:999px;
+  font-size:8px;
+  font-weight:700;
+}
+.ifm-course-page .ifm-info-grid{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:6px 38px;
+  align-items:start;
+}
+.ifm-course-page .ifm-info-grid>div{
+  display:grid;
+  grid-template-columns:16px auto;
+  align-items:center;
+  gap:4px;
+}
+.ifm-course-page .ifm-info-icon{
+  width:16px;
+  font-size:10px;
+  text-align:center;
+  color:#31433a;
+}
+.ifm-course-page .ifm-info-grid small{
+  display:inline;
+  margin-right:3px;
+  font-size:9px;
+  color:#222;
+}
+.ifm-course-page .ifm-info-grid strong{
+  display:inline;
+  font-size:9.5px;
+  color:#111;
+  font-weight:500;
+}
+.ifm-course-page .ifm-info-grid>div>div{
+  line-height:1.25;
+}
+
+/* Tabelle, proporzioni come riferimento InfinityMundi */
+.ifm-course-page .ifm-scroll-table{
+  overflow-x:auto;
+  overflow-y:hidden;
+  border:0;
+  border-radius:0;
+}
+.ifm-course-page .ifm-attendance,
+.ifm-course-page .ifm-payment-visual,
+.ifm-course-page .ifm-payment-management{
+  width:100%;
+  min-width:900px;
+  border-collapse:collapse;
+  table-layout:auto;
+}
+.ifm-course-page .ifm-attendance th,
+.ifm-course-page .ifm-attendance td,
+.ifm-course-page .ifm-payment-visual th,
+.ifm-course-page .ifm-payment-visual td,
+.ifm-course-page .ifm-payment-management th,
+.ifm-course-page .ifm-payment-management td{
+  height:28px;
+  padding:4px 7px;
+  border-bottom:1px solid #ddd7d0;
+  background:#fff!important;
+  font-size:9px;
+  line-height:1.15;
+  color:#272727;
+}
+.ifm-course-page .ifm-attendance thead th,
+.ifm-course-page .ifm-payment-visual thead th,
+.ifm-course-page .ifm-payment-management thead th{
+  background:#f5f0e9!important;
+  font-weight:600;
+}
+.ifm-course-page .ifm-attendance thead th{
+  min-width:60px;
+  text-align:center;
+}
+.ifm-course-page .ifm-attendance thead th:first-child,
+.ifm-course-page .ifm-attendance tbody th{
+  min-width:145px;
+  width:145px;
+  text-align:left;
+  position:sticky;
+  left:0;
+  z-index:2;
+  background:#fff!important;
+  border-right:1px solid #d7d2cc;
+}
+.ifm-course-page .ifm-attendance thead th:first-child{
+  background:#f5f0e9!important;
+  z-index:3;
+}
+.ifm-course-page .ifm-attendance thead th small,
+.ifm-course-page .ifm-attendance thead th strong{
+  display:block;
+  text-align:center;
+}
+.ifm-course-page .ifm-attendance thead th small:first-child{
+  color:#c94742;
+  font-size:8px;
+  line-height:1;
+  margin-bottom:2px;
+}
+.ifm-course-page .ifm-attendance thead th strong{
+  font-size:9px;
+}
+.ifm-course-page .ifm-attendance thead th small:last-child{
+  font-size:7.5px;
+  color:#777;
+  margin-top:2px;
+}
+.ifm-course-page .ifm-attendance input[type=checkbox]{
+  display:block;
+  width:12px;
+  height:12px;
+  min-height:0;
+  margin:0 auto;
+  accent-color:#2b3d36;
+}
+.ifm-course-page .ifm-add-date{
+  margin-top:8px;
+  min-height:27px;
+  padding:5px 9px;
+  border-radius:5px;
+  font-size:9px;
+  background:#2b3d36!important;
+  color:#fff!important;
+}
+
+/* visuale pagamenti */
+.ifm-course-page .ifm-payment-visual{
+  width:auto;
+  min-width:540px;
+  max-width:100%;
+}
+.ifm-course-page .ifm-payment-visual th:first-child,
+.ifm-course-page .ifm-payment-visual td:first-child{
+  min-width:145px;
+  text-align:left;
+  border-right:1px solid #d7d2cc;
+}
+.ifm-course-page .ifm-payment-visual th:not(:first-child),
+.ifm-course-page .ifm-payment-visual td:not(:first-child){
+  min-width:54px;
+  text-align:center;
+}
+.ifm-course-page .ifm-payment-visual .paid-month{
+  background:#8fbe69!important;
+  color:#5d8e3e!important;
+  font-size:12px;
+  font-weight:800;
+}
+.ifm-course-page .ifm-payment-visual .due-month{
+  background:#e4676a!important;
+  color:#ae2f34!important;
+  font-size:12px;
+  font-weight:800;
+}
+
+/* gestione pagamenti */
+.ifm-course-page .ifm-payment-management{
+  min-width:760px;
+}
+.ifm-course-page .ifm-payment-management th{
+  text-align:left;
+}
+.ifm-course-page .ifm-payment-management td:nth-child(3),
+.ifm-course-page .ifm-payment-management td:nth-child(4),
+.ifm-course-page .ifm-payment-management td:nth-child(5){
+  text-align:left;
+}
+.ifm-course-page .ifm-pay-status{
+  min-height:16px;
+  padding:2px 6px;
+  font-size:8px;
+}
+.ifm-course-page .ifm-payment-actions{
+  justify-content:flex-start;
+  gap:4px;
+}
+.ifm-course-page .ifm-payment-actions button,
+.ifm-course-page .ifm-euro-action{
+  width:20px;
+  height:20px;
+  min-width:20px;
+  min-height:20px;
+  padding:0!important;
+  font-size:12px;
+  border-radius:4px;
+}
+.ifm-course-page .ifm-euro-action{
+  color:#5f9636!important;
+}
+.ifm-course-page .ifm-euro-action.disabled{
+  color:#bbb!important;
+}
+
+/* stati vuoti molto compatti */
+.ifm-course-page .ifm-panel>p{
+  margin:6px 0 4px;
+  padding:6px 0;
+  font-size:10px;
+  color:#6f6f6f;
+}
+
+/* niente grandi spazi generati dal layout amministratore */
+.admin-screen .layout main:has(.ifm-course-page){
+  padding-top:14px;
+}
+.admin-screen #toolbar:has(+ #view.ifm-course-page){
+  display:none;
+}
+
+@media(max-width:900px){
+  .admin-screen #view.ifm-course-page{max-width:none}
+}
+@media(max-width:700px){
+  .ifm-course-page .ifm-course-head{grid-template-columns:auto 1fr}
+  .ifm-course-page .ifm-course-head .ifm-teacher-name{
+    grid-column:2;
+    grid-row:2;
+    justify-self:end;
+  }
+  .ifm-course-page .ifm-info-grid{grid-template-columns:1fr}
+  .ifm-course-page .ifm-panel{padding:9px!important}
+}
