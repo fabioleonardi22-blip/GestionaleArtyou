@@ -19,3 +19,13 @@ test('Admin user edits keep email unique and preserve administrator access',()=>
 test('Enrollment validation errors remain actionable client errors',()=>{const x=state();x.courses[0].posti=1;assert.throws(()=>enroll(x,x.users[3],{corso:'c',piano:'Mensile'}),err=>err?.status===409&&/Corso completo/.test(err.message));});
 
 test('Attendance can distinguish unmarked, present and absent states',()=>{const x=state();attendance(x,x.users[1],{lezione:'l',iscrizione:'e',presente:false});assert.equal(x.attendance[0].presente,false);attendance(x,x.users[1],{lezione:'l',iscrizione:'e',presente:true});assert.equal(x.attendance[0].presente,true);attendance(x,x.users[1],{lezione:'l',iscrizione:'e',presente:null});assert.equal(x.attendance.length,0);assert.throws(()=>attendance(x,x.users[1],{lezione:'l',iscrizione:'e',presente:'yes'}));});
+
+test('Admin record validation rejects malformed core data',()=>{
+ const x=state(),admin=x.users[0];
+ assert.throws(()=>saveRecord(x,admin,'courses',{...x.courses[0],stato:'Live'}),/Stato corso/);
+ assert.throws(()=>saveRecord(x,admin,'courses',{...x.courses[0],mensile:-1}),/Prezzo corso/);
+ assert.throws(()=>saveRecord(x,admin,'courses',{...x.courses[0],docente:'missing'}),/Docente/);
+ x.campaigns=[{id:'ca',nome:'Campagna',descrizione:'',importo:30,valuta:'EUR',inizio:'2026-01-01',fine:'2026-12-31',stato:'Pubblicata'}];
+ assert.throws(()=>saveRecord(x,admin,'campaigns',{...x.campaigns[0],importo:-1}),/Periodo o importo/);
+ assert.throws(()=>saveRecord(x,admin,'enrollments',{...x.enrollments[0],piano:'Inventato',inizio:'2026-10-01'}),/Piano iscrizione/);
+});
