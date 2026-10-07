@@ -150,8 +150,9 @@ function renderMemberships(){
  button('Verifica numero o QR',()=>{section='cardCheck';render()},$('toolbar'));
  if(admin)button('Aggiungi tessera storica',()=>editor('memberships',{}),$('toolbar'));
  el('p','Le nuove richieste conservano la quota della campagna. Il pagamento non attiva automaticamente la tessera: serve la verifica amministrativa. Le tessere importate non producono incassi presunti.',$('view'));
+ const membershipGrid=el('div',undefined,$('view'));membershipGrid.className='membership-grid';
  for(const card of snapshot.state.memberships){
-  const report=membershipSummary(snapshot.state,card,date),campaign=snapshot.state.campaigns.find(c=>c.id===card.campagna),root=el('article',undefined,$('view'));root.className='membership-card';
+  const report=membershipSummary(snapshot.state,card,date),campaign=snapshot.state.campaigns.find(c=>c.id===card.campagna),root=el('article',undefined,membershipGrid);root.className='membership-card';
   el('h2',ref('users',card.utente)+' · '+(card.numero||'Numero da assegnare'),root);el('p',(campaign?.nome||'Campagna da verificare')+' · '+card.stato,root);el('p','Validità: '+(campaign?.inizio||'—')+' – '+(campaign?.fine||'—'),root);
   el('p',report.available?'Quota '+money(report.quota)+' · Pagato '+money(report.paid)+' · Residuo '+money(report.remaining)+(report.credit?' · Eccedenza '+money(report.credit):''):report.reason,root);
   for(const payment of (snapshot.state.membershipPayments||[]).filter(p=>p.tessera===card.id))el('p',payment.data+' · '+payment.metodo+' · '+money(Math.round(payment.importo*100)),root);
@@ -164,7 +165,7 @@ function renderMemberships(){
   }
   if(admin&&card.stato==='Attiva')button('Sospendi tessera',()=>{if(confirm('Sospendere questa tessera conservando pagamenti e storico?'))return write('card-action',{action:'suspend',id:card.id})},root);
  }
- if(!admin)for(const c of snapshot.state.campaigns.filter(c=>c.stato==='Pubblicata')){const root=el('article',undefined,$('view'));el('h2',c.nome,root);el('p',c.inizio+' – '+c.fine+' · '+c.importo+' €',root);const request=button('Richiedi tessera',()=>write('membership',{campagna:c.id}),root);request.disabled=snapshot.state.memberships.some(m=>m.campagna===c.id)||date<c.inizio||date>c.fine||c.importo==null;}
+ if(!admin)for(const c of snapshot.state.campaigns.filter(c=>c.stato==='Pubblicata')){const root=el('article',undefined,membershipGrid);root.className='membership-card membership-campaign-card';el('h2',c.nome,root);el('p',c.inizio+' – '+c.fine+' · '+c.importo+' €',root);const request=button('Richiedi tessera',()=>write('membership',{campagna:c.id}),root);request.disabled=snapshot.state.memberships.some(m=>m.campagna===c.id)||date<c.inizio||date>c.fine||c.importo==null;}
 }
 async function renderOperations(){
  if(snapshot.demo){renderOfflineStorage();return;}
