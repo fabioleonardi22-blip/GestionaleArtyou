@@ -29,7 +29,7 @@ test('Membership checkout derives residual on server and reuses open session',()
  const s=pending(),m=s.users.find(u=>u.id==='m1');assert.equal(membershipCheckoutSpec(s,m,{tessera:'card0',amount:1}).amount,3000);assert.throws(()=>membershipCheckoutSpec(s,s.users.find(u=>u.id==='m2'),{tessera:'card0'}));s.checkouts=[{stripeSession:'card-session',membership:'card0',amount:3000,url:'https://checkout.example.test',paid:false}];assert(membershipCheckoutSpec(s,m,{tessera:'card0'}).pending);assert.throws(()=>membershipAction(s,s.users[0],{action:'payment',id:'card0',importo:30,metodo:'Contanti'}),/aperto/);
 });
 test('Durable reservation blocks duplicate creation and reconciles a webhook before checkout response',()=>{
- const s=pending(),m=s.users.find(u=>u.id==='m1'),claim=reserveMembershipCheckout(s,m,{tessera:'card0'});assert.throws(()=>reserveMembershipCheckout(s,m,{tessera:'card0'}),/da verificare/);
+ const s=pending(),m=s.users.find(u=>u.id==='m1'),claim=reserveMembershipCheckout(s,m,{tessera:'card0'}),resume=reserveMembershipCheckout(s,m,{tessera:'card0'});assert.equal(resume.reservation.id,claim.reservation.id);assert.equal(resume.resumed,true);
  const event=paidEvent();event.data.object.metadata={membership:'card0'};event.data.object.client_reference_id='card0';assert.equal(recordStripeEvent(s,event),true);finishMembershipCheckout(s,claim.reservation.id,{id:'card-session',url:'https://checkout.example.test'});assert.equal(s.checkouts[0].paid,true);assert.equal(s.membershipPayments.length,1);assert.throws(()=>finishMembershipCheckout(s,claim.reservation.id,{id:'other',url:'https://checkout.example.test'}));
 });
 test('Membership webhook reconciles once, handles delayed payment and does not activate',()=>{
