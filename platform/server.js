@@ -5,7 +5,7 @@ import {toNodeHandler,fromNodeHeaders} from 'better-auth/node';
 import {auth,emailEnabled} from './lib/auth.js';
 import {db,readState,mutate,importState} from './lib/store.js';
 import {actorFor,allowed,visibleState,checkOrigin,applicationOrigins,HttpError} from './lib/access.js';
-import {enroll,attendance,cashPayment,membership,saveRecord,updateProfile} from './lib/workflows.js';
+import {enroll,attendance,cashPayment,membership,saveRecord,courseAction,updateProfile} from './lib/workflows.js';
 import {stripe,reserveMembershipCheckout,finishMembershipCheckout,reserveEnrollmentCheckout,finishEnrollmentCheckout,recordStripeEvent} from './lib/payments.js';
 import {membershipAction,verifyMembership} from './public/memberships.js';
 import {operationalReport} from './public/reports.js';
@@ -36,6 +36,7 @@ app.get('/api/recovery-backup',async(req,res,next)=>{try{allowed(req.actor,['Amm
 app.post('/api/restore',async(req,res,next)=>{try{const result=await mutate(req.body.revision,async(state,{connection,revision})=>{const plan=prepareRestore(state,req.body.backup,req.session);if(req.body.token!==plan.token)throw new HttpError(409,'Verifica nuovamente il backup');const checkpoint=encryptBackup(state,revision);await connection.execute('INSERT INTO ag_backups(id,revision,payload) VALUES(?,?,?)',[randomUUID(),revision,JSON.stringify(checkpoint)]);for(const k of Object.keys(state))delete state[k];Object.assign(state,plan.state);state.audit.push({id:randomUUID(),tipo:'ripristino',data:new Date().toISOString(),registratoDa:actorFor(state,req.session).id});return {ok:true};});res.json(result);}catch(e){next(e)}});
 app.post('/api/import',async(req,res,next)=>{try{allowed(req.actor,['Amministratore']);const imported=importState(req.body.state);const result=await mutate(req.body.revision,state=>{allowed(actorFor(state,req.session),['Amministratore']);if(state.outbox?.some(r=>r.stato!=='Bozza')||state.checkouts?.length||state.webhookEvents?.length||state.membershipPayments?.length)throw new HttpError(409,'Importazione sostitutiva bloccata dopo invii o pagamenti online: usa il ripristino protetto');allowed(actorFor(imported,req.session),['Amministratore']);for(const k of Object.keys(state))delete state[k];Object.assign(state,imported)});res.json({ok:true,revision:result.revision});}catch(e){next(e)}});
 app.post('/api/records/:kind',async(req,res,next)=>{try{const result=await mutate(req.body.revision,state=>saveRecord(state,actorFor(state,req.session),req.params.kind,req.body.record));res.json(result);}catch(e){next(e)}});
+app.post('/api/course-action',async(req,res,next)=>{try{const result=await mutate(req.body.revision,state=>courseAction(state,actorFor(state,req.session),req.body));res.json(result);}catch(e){next(e)}});
 app.post('/api/card-check',(req,res,next)=>{try{res.json(verifyMembership(req.snapshot.state,req.actor,req.body.query));}catch(e){next(e)}});
 app.post('/api/reports',(req,res,next)=>{try{res.json(operationalReport(req.snapshot.state,req.actor,req.body));}catch(e){next(e)}});
 app.get('/api/quality',(req,res,next)=>{try{res.json(archiveQuality(req.snapshot.state,req.actor));}catch(e){next(e)}});
