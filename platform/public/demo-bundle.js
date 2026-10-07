@@ -2239,7 +2239,7 @@ const stringToBytes = qrcode.stringToBytes;
 // consultation.js
 const consultationMode=true;
 const consultationMessage='Modalità consultazione: i dati si aggiornano tramite importazione. Modifiche, pagamenti e invio email sono disattivati.';
-const permittedPosts=new Set(['/api/auth/sign-in/email','/api/auth/sign-out','/api/import','/api/mirror-import','/api/mirror-reconcile','/api/mirror-roster','/api/backup','/api/restore-preview','/api/card-check','/api/reports']);
+const permittedPosts=new Set(['/api/auth/sign-in/email','/api/auth/sign-out','/api/import','/api/mirror-import','/api/mirror-reconcile','/api/mirror-roster','/api/student-test-access','/api/backup','/api/restore-preview','/api/card-check','/api/reports']);
 function consultationRequestAllowed(method,path){
  const verb=String(method).toUpperCase();
  if(!path.startsWith('/api/'))return true;
