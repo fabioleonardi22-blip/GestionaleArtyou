@@ -314,3 +314,17 @@ section,#login,dialog{background:white;border-color:var(--line)}.table{border-co
   .payment-entry-form{display:flex;flex-direction:column;align-items:stretch}
   .payment-entry-form select,.payment-entry-form input,.payment-entry-form button{width:100%;max-width:none;min-height:44px}
 }
+
+
+/* Attendance tri-state controls */
+.attendance-card{margin:14px 0;padding:18px;border:1px solid var(--line);border-radius:14px;background:#fff}
+.attendance-card h3{margin:0 0 12px}
+.attendance-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(150px,220px);align-items:center;gap:12px;padding:9px 0;border-top:1px solid #e7ebee}
+.attendance-row:first-of-type{border-top:0}
+.attendance-row span{font-weight:600;overflow-wrap:anywhere}
+.attendance-row select{width:100%;margin:0}
+@media(max-width:700px){
+  .attendance-card{padding:14px}
+  .attendance-row{grid-template-columns:1fr;gap:6px;padding:11px 0}
+  .attendance-row select{min-height:44px}
+}
