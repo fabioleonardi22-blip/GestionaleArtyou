@@ -47,3 +47,33 @@ export function mirrorImport(state,coursesRows=[],financeRows=[]){
  for(const c of next.courses.filter(c=>Number.isInteger(c.postiOccupatiFonte))){const actual=next.enrollments.filter(e=>e.corso===c.id&&!e.sospesa).length;if(actual!==c.postiOccupatiFonte)issues.push(c.nome+' · '+c.sede+': '+actual+' iscritti ricostruiti / '+c.postiOccupatiFonte+' dichiarati');}
  return {state:next,stats,issues};
 }
+
+
+export function reconcileMirrorMovement(state,input){
+ const movement=(state.ledger||[]).find(r=>r.id===input.ledgerId);
+ if(!movement||movement.origin!=='InfinityMundi')throw Error('Movimento InfinityMundi non trovato');
+ const course=(state.courses||[]).find(c=>c.id===input.courseId);
+ if(!course)throw Error('Corso non trovato');
+ if(norm(course.nome)!==norm(movement.nome))throw Error('Il corso selezionato non corrisponde alla causale del movimento');
+ const user=(state.users||[]).find(u=>u.id===movement.utente);
+ if(!user)throw Error('Utente del movimento non trovato');
+ movement.corso=course.id;
+ movement.collegamentoCorso='Riconciliato manualmente';
+ movement.reconciledAt=new Date().toISOString();
+ movement.reconciledBy=input.actorId||'';
+ let enrollment=(state.enrollments||[]).find(e=>e.utente===user.id&&e.corso===course.id);
+ if(!enrollment){
+  enrollment={id:stable('im-enroll-',user.id+'|'+course.id),utente:user.id,corso:course.id,piano:planFor(course,movement.importo),inizio:course.inizio||movement.data,sospesa:false,fonte:'InfinityMundi · riconciliazione manuale',confidence:'manuale',readOnly:true};
+  state.enrollments.push(enrollment);
+ }
+ if(Number(movement.importo)>0&&movement.data){
+  const pid=movement.stripeID?'im-pay-'+movement.stripeID:stable('im-pay-',enrollment.id+'|'+movement.data+'|'+movement.importo+'|'+movement.metodo);
+  const payment={id:pid,iscrizione:enrollment.id,importo:Number(movement.importo),metodo:movement.metodo||'Importato',data:movement.data,stripeID:movement.stripeID||'',fonte:'InfinityMundi · mirror',readOnly:true};
+  const i=(state.payments||[]).findIndex(p=>p.id===pid);
+  if(i>=0)state.payments[i]=payment;else state.payments.push(payment);
+ }
+ state.mirrorDecisions=Array.isArray(state.mirrorDecisions)?state.mirrorDecisions:[];
+ const decision={id:'course:'+movement.id,ledgerId:movement.id,courseId:course.id,userId:user.id,data:new Date().toISOString(),actor:input.actorId||'',source:'manual'};
+ const di=state.mirrorDecisions.findIndex(d=>d.id===decision.id);if(di>=0)state.mirrorDecisions[di]=decision;else state.mirrorDecisions.push(decision);
+ return {movementId:movement.id,courseId:course.id,enrollmentId:enrollment.id};
+}
