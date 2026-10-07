@@ -239,6 +239,18 @@ function parseMirrorCsv(text){
  const headers=rows.shift().map((v,i)=>i===0?v.replace(/^\uFEFF/,'').trim():v.trim());
  return rows.map(cols=>Object.fromEntries(headers.map((h,i)=>[h,String(cols[i]??'').trim()])));
 }
+function openRosterReconciliation(course){
+ const dialog=$('detail');dialog.replaceChildren();el('h2','Completa iscritti · '+course.nome,dialog);
+ el('p',[course.docente?ref('users',course.docente):course.docenteFonte||'Docente da verificare',course.sede,course.giorni,course.orario].filter(Boolean).join(' · '),dialog);
+ const current=(snapshot.state.enrollments||[]).filter(e=>e.corso===course.id&&!e.sospesa).length,expected=Number.isInteger(course.postiOccupatiFonte)?course.postiOccupatiFonte:null;
+ if(expected!==null)el('p','Attualmente '+current+' iscritti ricostruiti su '+expected+' dichiarati da InfinityMundi.',dialog).className='notice';
+ const label=el('label',undefined,dialog);el('strong','Nominativi mancanti',label);el('span','Inserisci una persona per riga. Se il nome esiste già, verrà collegato senza duplicarlo.',label);
+ const area=el('textarea',undefined,label);area.rows=9;area.placeholder='Mario Rossi\nGiulia Bianchi\n...';area.className='roster-textarea';
+ const hint=el('small','I nuovi nominativi restano dati mirror in sola lettura. Email e piano economico restano da verificare finché non arrivano dalla fonte.',dialog);
+ const actions=el('div',undefined,dialog);actions.className='dialog-actions';button('Annulla',()=>dialog.close(),actions);
+ const save=button('Aggiungi al corso',async()=>{const names=area.value.split(/\r?\n/).map(v=>v.trim()).filter(Boolean);if(!names.length){hint.textContent='Inserisci almeno un nominativo.';return;}const r=await api('mirror-roster',{courseId:course.id,names,revision:snapshot.revision});dialog.close();$('status').textContent='Aggiunti '+r.result.linked+' iscritti al mirror'+(r.result.duplicates.length?' · '+r.result.duplicates.length+' già presenti':'')+'.';await load();section='reconcile';location.hash='reconcile';render();},actions);save.className='primary';
+ dialog.showModal();
+}
 function renderMirrorReconciliation(){
  const view=$('view'),normText=v=>String(v||'').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,' ').trim();
  const intro=el('div',undefined,view);intro.className='reconcile-intro';
@@ -273,7 +285,7 @@ function renderMirrorReconciliation(){
   const title=el('div',undefined,card);el('strong',x.course.nome,title);el('span',[x.course.docente?ref('users',x.course.docente):x.course.docenteFonte||'Docente da verificare',x.course.sede].filter(Boolean).join(' · '),title);
   const count=el('strong',x.actual+' / '+x.expected,card);count.className=x.actual<x.expected?'reconcile-count missing':'reconcile-count excess';
   el('small',x.actual<x.expected?'Mancano '+(x.expected-x.actual)+' iscritti':'Ci sono '+(x.actual-x.expected)+' iscritti in più',card);
-  const open=button('Apri corso',()=>openAdminCourse(x.course),card);open.className='reconcile-open';
+  const actions=el('div',undefined,card);actions.className='reconcile-course-actions';const fill=button('Completa iscritti',()=>openRosterReconciliation(x.course),actions);fill.className='reconcile-fill';const open=button('Apri corso',()=>openAdminCourse(x.course),actions);open.className='reconcile-open';
  }
 }
 function renderMirrorImport(){
