@@ -18,7 +18,7 @@ import {Readable} from 'node:stream';
 import {sendEmail} from './lib/auth.js';
 import {fileURLToPath} from 'node:url';
 import {readiness,encryptBackup,prepareRestore,claimDraft,settleDraft} from './lib/operations.js';
-import {mirrorImport} from './lib/mirror-import.js';
+import {mirrorImport,reconcileMirrorMovement} from './lib/mirror-import.js';
 const app=express();app.disable('x-powered-by');
 const returnOrigin=req=>{const origin=String(req.headers.origin||'');const allowedOrigins=applicationOrigins();return allowedOrigins.includes(origin)?origin:process.env.APP_ORIGIN;};
 app.use((req,res,next)=>{res.set('X-Content-Type-Options','nosniff');res.set('X-Frame-Options','DENY');res.set('Referrer-Policy','same-origin');res.set('X-Robots-Tag','noindex, nofollow');res.set('Cache-Control','no-store');res.set('Content-Security-Policy',"default-src 'self'; base-uri 'self'; frame-ancestors 'none'; object-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; form-action 'self'");res.set('Permissions-Policy','camera=(self), microphone=(), geolocation=()');res.set('Strict-Transport-Security','max-age=31536000; includeSubDomains');next();});
@@ -35,6 +35,11 @@ app.post('/api/backup',(req,res,next)=>{try{allowed(req.actor,['Amministratore']
 app.post('/api/restore-preview',(req,res,next)=>{try{const plan=prepareRestore(req.snapshot.state,req.body.backup,req.session);res.json({token:plan.token,createdAt:plan.createdAt,counts:plan.counts});}catch(e){next(e)}});
 app.get('/api/recovery-backup',async(req,res,next)=>{try{allowed(req.actor,['Amministratore']);const [rows]=await db().execute('SELECT payload FROM ag_backups ORDER BY revision DESC,created_at DESC LIMIT 1');if(!rows.length)throw new HttpError(404,'Nessuna copia di recupero disponibile');res.json({backup:typeof rows[0].payload==='string'?JSON.parse(rows[0].payload):rows[0].payload});}catch(e){next(e)}});
 app.post('/api/restore',async(req,res,next)=>{try{const result=await mutate(req.body.revision,async(state,{connection,revision})=>{const plan=prepareRestore(state,req.body.backup,req.session);if(req.body.token!==plan.token)throw new HttpError(409,'Verifica nuovamente il backup');const checkpoint=encryptBackup(state,revision);await connection.execute('INSERT INTO ag_backups(id,revision,payload) VALUES(?,?,?)',[randomUUID(),revision,JSON.stringify(checkpoint)]);for(const k of Object.keys(state))delete state[k];Object.assign(state,plan.state);state.audit.push({id:randomUUID(),tipo:'ripristino',data:new Date().toISOString(),registratoDa:actorFor(state,req.session).id});return {ok:true};});res.json(result);}catch(e){next(e)}});
+app.post('/api/mirror-reconcile',async(req,res,next)=>{try{
+ allowed(req.actor,['Amministratore']);
+ const result=await mutate(req.body.revision,state=>reconcileMirrorMovement(state,{ledgerId:req.body.ledgerId,courseId:req.body.courseId,actorId:req.actor.id}));
+ res.json({ok:true,revision:result.revision,result:result.result});
+}catch(e){next(e)}});
 app.post('/api/mirror-import',async(req,res,next)=>{try{
  allowed(req.actor,['Amministratore']);
  const courses=Array.isArray(req.body.courses)?req.body.courses:[],finance=Array.isArray(req.body.finance)?req.body.finance:[];
