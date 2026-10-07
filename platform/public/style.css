@@ -721,3 +721,24 @@ section,#login,dialog{background:white;border-color:var(--line)}.table{border-co
   .course-legend{gap:6px;padding:8px}
   .course-legend-item{font-size:10.5px;padding:5px 8px}
 }
+
+
+/* Course teacher badges */
+.course-teacher-badge{
+  display:inline-flex;
+  align-items:center;
+  min-height:26px;
+  padding:5px 9px;
+  border-radius:999px;
+  background:#eef5ff;
+  border:1px solid #d7e7fb;
+  color:#245f9c;
+  font-size:10.8px;
+  font-weight:700;
+  white-space:nowrap;
+}
+.course-teacher-badge.unassigned{
+  background:#fff3dd;
+  border-color:#f2d39b;
+  color:#9a5b00;
+}
