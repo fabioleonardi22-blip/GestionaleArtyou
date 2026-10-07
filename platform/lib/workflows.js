@@ -39,4 +39,27 @@ if(['refunds','transfers'].includes(kind)&&!state.users.some(u=>u.id===input.doc
 if(kind==='transfers'&&!['Associazione → Docente','Docente → Associazione'].includes(input.direzione))fail(400,'Direzione trasferimento non valida');
 return modelSave(state,kind,input);}
 
+
+export function courseAction(state,actor,input){
+ allowed(actor,['Amministratore']);
+ const course=state.courses.find(c=>c.id===input.id);if(!course)fail(404,'Corso non trovato');
+ if(input.action==='duplicate'){
+  const copy={...course};
+  delete copy.id;delete copy.cestinato;delete copy.dataCestino;
+  copy.nome='COPIA - '+course.nome;
+  copy.stato='Bozza';
+  copy.fonte='Duplicato da '+course.nome;
+  return modelSave(state,'courses',copy);
+ }
+ if(input.action==='trash'){
+  course.cestinato=true;
+  course.dataCestino=new Date().toISOString();
+  course.stato='Chiuso';
+  state.audit??=[];
+  state.audit.push({data:new Date().toISOString(),azione:'cestino',tipo:'courses',id:course.id,attore:actor.id});
+  return {id:course.id,cestinato:true};
+ }
+ fail(400,'Azione corso non valida');
+}
+
 export function updateProfile(state,actor,input){const row=state.users.find(u=>u.id===actor.id);if(!row)fail(404,'Profilo non presente');const telefono=String(input.telefono||'').trim();const taglia=String(input.taglia||'');if(telefono.length>40||!['','XS','S','M','L','XL','XXL'].includes(taglia))fail(400,'Telefono o taglia non validi');row.telefono=telefono;row.taglia=taglia;return {id:row.id,telefono,taglia};}
