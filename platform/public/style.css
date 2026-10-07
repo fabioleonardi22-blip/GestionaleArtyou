@@ -328,3 +328,17 @@ section,#login,dialog{background:white;border-color:var(--line)}.table{border-co
   .attendance-row{grid-template-columns:1fr;gap:6px;padding:11px 0}
   .attendance-row select{min-height:44px}
 }
+
+
+/* Mobile calendar agenda */
+.calendar-agenda{display:none}
+@media(max-width:700px){
+  .calendar-grid{display:none}
+  .calendar-agenda{display:flex;flex-direction:column;gap:9px;margin-top:12px}
+  .calendar-agenda-item{display:grid;grid-template-columns:92px minmax(0,1fr);gap:10px;align-items:center;width:100%;min-height:58px;padding:11px 12px;text-align:left;border-radius:12px;background:#fff;color:#172536;border:1px solid #dce4ed;box-shadow:none}
+  .calendar-agenda-item:hover{background:#f5f8fa}
+  .calendar-agenda-item strong{font-size:13px;text-transform:capitalize}
+  .calendar-agenda-item span{font-size:14px;font-weight:650;overflow-wrap:anywhere}
+  .calendar-agenda-item small{grid-column:2;color:#943833;font-weight:700}
+  .calendar-agenda-item.cancelled{background:#f8eeee;color:#6f2d2d}
+}
