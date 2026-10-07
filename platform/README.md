@@ -1,6 +1,6 @@
 # Artyou: backend riservato
 
-Versione preparata, non ancora operativa online. Richiede MySQL, origin HTTPS, segreto Better Auth e invio email. I dati reali non sono nel repository.
+Backend pubblicato su Railway con MySQL e accesso tramite portale Vercel. Le email restano disattivate. I dati reali non sono nel repository. La demo offline usa esclusivamente dati fittizi.
 
 ## Preview senza database
 
@@ -18,7 +18,7 @@ Il ripristino riguarda soltanto il contenuto fittizio della preview. I salvatagg
 4. Creare l'accesso iniziale con l'email `BOOTSTRAP_ADMIN_EMAIL`, verificarla via email e importare il JSON riservato. Dopo l'importazione i ruoli derivano dall'anagrafica importata.
 5. Importare iscrizioni/piani e presenze originali. Non impostare `iscrizioniComplete` senza verifica della riconciliazione.
 
-Le migrazioni non sono state eseguite: configurazione runtime non disponibile. Railway ha rifiutato un nuovo servizio per limite di risorse del piano gratuito.
+Le migrazioni e la prima importazione privata sono state eseguite. Le iscrizioni e lo storico presenze originali richiedono ancora riconciliazione.
 
 ## Implementato nel codice
 
@@ -96,3 +96,15 @@ Gli invii sono bloccati per impostazione predefinita (`EMAIL_DELIVERY_ENABLED=fa
 ## Accesso tramite Vercel
 
 Impostare la root Vercel a `platform/vercel-portal`, framework Other, senza build o installazione. Il portale inoltra le richieste al backend Railway esistente e non contiene dati privati né credenziali MySQL. A deploy READY, inserire in Railway `ADDITIONAL_APP_ORIGINS` soltanto l’origine HTTPS esatta del dominio Vercel usato per il login, poi applicare la modifica. Non autorizzare wildcard o domini di preview arbitrari. `APP_ORIGIN` resta il dominio Railway: i due ingressi mantengono sessioni separate e usano lo stesso archivio. Controllare health, access-settings e il rifiuto di state senza login dal nuovo dominio; completare anche un login del titolare prima della consegna definitiva.
+
+## Versione offline completa dei flussi dimostrativi
+
+Il file `public/demo.html` contiene CSS, codice e QR incorporati. Non effettua richieste a database, provider o API esterne. Ruoli selezionabili, dati fittizi e storage separato dalla precedente preview. Le modifiche vengono conservate nel browser; se lo storage è indisponibile compare un avviso.
+
+- Pagamenti allievo simulati: saldo del residuo della rata registrata e della quota tessera, senza carte o addebiti. L’attivazione della tessera resta amministrativa.
+- Contabilità locale: quote corsi, quote tessere, spese, rimborsi docenti e compensi, filtri di periodo, saldo, risultato per corso e CSV. Tutti i calcoli sono in centesimi; una tessera attiva non è un incasso.
+- Riconciliazione esplicita dello storico: collega un movimento a un pagamento con lo stesso importo, escludilo o includilo separatamente. I movimenti non verificati sono esclusi; collegamenti duplicati sono rifiutati. Le spese generali non sono attribuite arbitrariamente ai corsi.
+- Backup JSON portabile di dati fittizi, riapribile in una nuova sessione. Validazione delle relazioni e degli importi, anteprima dei conteggi, copia prima del ripristino completo. Nessun import di account reali nella demo pubblica.
+- Iscrizioni con piano conservato, calendario e presenze, bozze senza invii, documenti fittizi, stampa PDF/QR e calendario ICS restano disponibili offline. Nessun autentico login, checkout, upload privato o invio email è simulato come un servizio realmente attivo.
+
+Queste aggiunte non attivano provider e non riconciliano i dati riservati del backend. Test automatici specifici coprono duplicati contabili, rate residue, permessi e backup tra sessioni.

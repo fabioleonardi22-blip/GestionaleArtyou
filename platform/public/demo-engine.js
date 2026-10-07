@@ -6,6 +6,9 @@ import {calendarAction,composeCommunication,documentAction,documentContext,regis
 import {membershipAction,verifyMembership,checkMembershipEdit} from './memberships.js';
 import {operationalReport} from './reports.js';
 import {archiveQuality} from './quality.js';
+import {offlineFinance,offlineFinanceAction} from './offline-finance.js';
+import {offlineBackup,readOfflineBackup} from './offline-backup.js';
+import {membershipSummary} from './memberships.js';
 
 export const demoRoles={Amministratore:'a',Docente:'t1',Membro:'m1'};
 export const today=()=>new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Rome'});
@@ -26,6 +29,7 @@ export function demoSeed(){
  outbox:[{id:'mail1',utente:'m1',email:'m1@example.test',tipo:'promemoria',testo:'Esempio di promemoria: consulta le tue quote nell’area riservata.',stato:'Bozza'}],documentRequirements:[{id:'req1',nome:'Modulo iscrizione · Demo',obbligatorio:true,attivo:true}],documents:[{id:'doc1',utente:'m1',requisito:'req1',nome:'modulo-demo.pdf',mime:'application/pdf',dimensione:1200,stato:'In verifica',creazione:new Date().toISOString(),demo:true}],expenses:[],refunds:[],transfers:[],drafts:[],archives:[],audit:[]};
  sample.campaigns.push({id:'ca3',nome:'Campagna di prova · nuova richiesta',descrizione:'Esempio fittizio per provare pagamento e attivazione',importo:30,valuta:'EUR',inizio:start,fine:end,stato:'Pubblicata'});
  sample.memberships.push({id:'card-pending',utente:'m1',campagna:'ca3',numero:'',stato:'In attesa',quota:30});sample.membershipPayments=[];
+ sample.ledgerDecisions=sample.ledger.map((row,i)=>({id:row.id,mode:'linked',collection:'payments',target:sample.payments[i].id}));
  for(const e of sample.enrollments)e.scadenze=installmentSchedule(sample,e).rows.map(r=>({data:r.data,importo:r.amount/100}));return sample;
 }
 
@@ -36,6 +40,10 @@ export function createDemoEngine(initial=demoSeed(),initialRevision=1){
  function perform(path,body,role){
   const actor=state.users.find(u=>u.id===demoRoles[role]);if(!actor)throw Error('Account dimostrativo assente. Ripristina la preview.');
   if(path==='state'){const visible=visibleState(state,actor);return {demo:true,actor:{id:actor.id,nome:actor.nome,ruolo:actor.ruolo},revision,capabilities:{newEnrollments:true},dues:visible.enrollments.map(e=>({id:e.id,...enrollmentDues(state,e,today())})),state:structuredClone(visible)};}
+  if(path==='access-settings')return {emailEnabled:false};
+  if(path==='offline-finance')return offlineFinance(state,actor,body);
+  if(path==='offline-backup'){allowed(actor,['Amministratore']);return {backup:offlineBackup(state)};}
+  if(path==='offline-restore-preview'){allowed(actor,['Amministratore']);const parsed=readOfflineBackup(body.backup);return {counts:Object.fromEntries(['users','courses','enrollments','payments','expenses','refunds','transfers'].map(k=>[k,parsed[k].length]))};}
   if(path==='auth/sign-out')return {ok:true};
   if(path==='card-check')return verifyMembership(state,actor,body.query,today());
   if(path==='reports')return operationalReport(state,actor,body,today());
@@ -49,7 +57,14 @@ export function createDemoEngine(initial=demoSeed(),initialRevision=1){
   const next=structuredClone(state);let result;
   const queue=(type,text)=>{next.outbox.push({id:Model.uid(),utente:actor.id,email:actor.email,tipo:type,testo:text,stato:'Bozza'});};
   if(path==='import')throw Error('La preview non importa dati riservati. L’importazione è disponibile nella piattaforma privata.');
-  if(path==='card-action')result=membershipAction(next,actor,body,today());
+  if(path==='offline-finance-action')result=offlineFinanceAction(next,actor,body);
+  else if(path==='offline-restore'){allowed(actor,['Amministratore']);const parsed=readOfflineBackup(body.backup);for(const k of Object.keys(next))delete next[k];Object.assign(next,parsed);result={ok:true};}
+  else if(path==='offline-payment'){
+   if(actor.ruolo!=='Membro')throw Error('Simulazione riservata al proprio account allievo');
+   if(body.tessera){const card=next.memberships.find(m=>m.id===body.tessera&&m.utente===actor.id&&m.stato==='In attesa');if(!card)throw Error('Richiesta tessera non accessibile');const r=membershipSummary(next,card,today());if(!r.available||r.remaining<=0)throw Error('Quota già saldata o da verificare');result={id:Model.uid(),tessera:card.id,importo:r.remaining/100,data:today(),metodo:'Offline demo'};next.membershipPayments??=[];next.membershipPayments.push(result);}
+   else {const e=next.enrollments.find(e=>e.id===body.iscrizione&&e.utente===actor.id&&!e.sospesa);if(!e)throw Error('Iscrizione non accessibile');const r=enrollmentDues(next,e,today());if(!r.available||r.source!=='Registrato'||!r.next)throw Error('Piano da verificare o già saldato');result=Model.save(next,'payments',{iscrizione:e.id,importo:r.next.remaining/100,data:today(),metodo:'Offline demo',registratoDa:actor.id,note:'Pagamento simulato senza addebito'});}
+  }
+  else if(path==='card-action')result=membershipAction(next,actor,body,today());
   else if(path==='restore'){
    allowed(actor,['Amministratore']);const saved=body.backup?.format==='artyou-demo-session'&&backups.get(body.backup.id);if(!saved||body.token!==body.backup.id)throw Error('Verifica il backup di prova');
    for(const k of ['payments','membershipPayments','expenses','refunds','transfers','ledger'])if(JSON.stringify(state[k]||[])!==JSON.stringify(saved[k]||[]))throw Error('Movimenti cambiati: ripristino bloccato');
@@ -65,7 +80,7 @@ export function createDemoEngine(initial=demoSeed(),initialRevision=1){
    const kind=path.slice(8),row=body.record;
    if(!['users','courses','campaigns','memberships','enrollments','lessons'].includes(kind))throw Error('Sezione non modificabile');
    if(kind==='lessons'){checkTeacherCourse(next,actor,row.corso);const old=next.lessons.find(l=>l.id===row.id);if(old){checkTeacherCourse(next,actor,old.corso);if(next.attendance.some(a=>a.lezione===old.id)&&(old.data!==row.data||old.corso!==row.corso||old.stato!==row.stato))throw Error('Lezione con presenze registrate: preservare lo storico');}}else allowed(actor,['Amministratore']);
-   if(kind==='memberships')checkMembershipEdit(next,row);result=Model.save(next,kind,row);
+   if(kind==='memberships')checkMembershipEdit(next,row);result=Model.save(next,kind,row);if(kind==='enrollments'&&!result.scadenze){const plan=installmentSchedule(next,result);if(!plan.available)throw Error(plan.reason);result.scadenze=plan.rows.map(r=>({data:r.data,importo:r.amount/100}));}
   }else if(path==='profile'){
    const telefono=String(body.telefono||'').trim(),taglia=String(body.taglia||'');if(telefono.length>40||!['','XS','S','M','L','XL','XXL'].includes(taglia))throw Error('Telefono o taglia non validi');
    Object.assign(next.users.find(u=>u.id===actor.id),{telefono,taglia});result={ok:true};
@@ -89,7 +104,7 @@ export function createDemoEngine(initial=demoSeed(),initialRevision=1){
   }else if(path==='send-draft'){
    allowed(actor,['Amministratore']);const row=next.outbox.find(r=>r.id===body.id&&r.stato==='Bozza');if(!row)throw Error('Bozza assente');row.stato='Simulata · nessuna email inviata';row.tentativi??=[];row.tentativi.push({data:new Date().toISOString(),stato:row.stato,nota:'Simulazione locale'});result={ok:true};
   }else throw Error('Funzione non disponibile nella preview');
-  state=next;revision++;return {result,revision};
+  next.audit??=[];next.audit.push({data:new Date().toISOString(),azione:path,utente:actor.id});state=next;revision++;return {result,revision};
  }
  return {perform,exportState};
 }
