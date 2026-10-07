@@ -387,3 +387,130 @@ section,#login,dialog{background:white;border-color:var(--line)}.table{border-co
     color:#26313a;
   }
 }
+
+
+/* GUIDE compact colorful cards v2 */
+.tutorial-view .tutorial-grid{
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:12px;
+}
+.tutorial-view .tutorial-card{
+  margin:0;
+  padding:14px 14px 12px;
+  border-radius:15px;
+  border:1px solid #dfe5e8;
+  border-top-width:4px;
+  box-shadow:0 3px 10px rgba(20,34,45,.05);
+  transition:transform .16s ease,box-shadow .16s ease,border-color .16s ease;
+}
+.tutorial-view .tutorial-card:hover{
+  transform:translateY(-2px);
+  box-shadow:0 7px 16px rgba(20,34,45,.08);
+}
+.tutorial-view .tutorial-card .tutorial-heading{
+  gap:10px;
+  margin-bottom:2px;
+}
+.tutorial-view .tutorial-card .tutorial-icon{
+  width:36px;
+  height:36px;
+  min-width:36px;
+  border-radius:10px;
+  font-size:15px;
+  color:#fff;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+}
+.tutorial-view .tutorial-card h3{
+  margin:0;
+  font-size:16px;
+  line-height:1.2;
+}
+.tutorial-view .tutorial-card p{
+  margin:7px 0 0;
+  font-size:12.5px;
+  line-height:1.42;
+  color:#55636e;
+}
+.tutorial-view .tutorial-card ul{
+  margin:10px 0 0;
+  padding-left:18px;
+}
+.tutorial-view .tutorial-card li{
+  margin:0 0 6px;
+  font-size:12.5px;
+  line-height:1.38;
+}
+.tutorial-view .tutorial-card .tutorial-read{
+  margin-top:8px;
+  min-height:32px;
+  padding:6px 10px;
+  border-radius:8px;
+  font-size:12px;
+  font-weight:700;
+  background:#fff;
+  border:1px solid currentColor;
+  box-shadow:none;
+}
+.tutorial-view .tutorial-card:nth-child(1){
+  background:#f4f8ff;
+  border-top-color:#3b82f6;
+}
+.tutorial-view .tutorial-card:nth-child(1) .tutorial-icon{background:#3b82f6}
+.tutorial-view .tutorial-card:nth-child(1) .tutorial-read{color:#2563eb}
+.tutorial-view .tutorial-card:nth-child(1) .tutorial-read:hover{background:#2563eb;color:#fff}
+
+.tutorial-view .tutorial-card:nth-child(2){
+  background:#f2fbf5;
+  border-top-color:#22c55e;
+}
+.tutorial-view .tutorial-card:nth-child(2) .tutorial-icon{background:#22c55e}
+.tutorial-view .tutorial-card:nth-child(2) .tutorial-read{color:#15803d}
+.tutorial-view .tutorial-card:nth-child(2) .tutorial-read:hover{background:#15803d;color:#fff}
+
+.tutorial-view .tutorial-card:nth-child(3){
+  background:#fff8ef;
+  border-top-color:#f59e0b;
+}
+.tutorial-view .tutorial-card:nth-child(3) .tutorial-icon{background:#f59e0b}
+.tutorial-view .tutorial-card:nth-child(3) .tutorial-read{color:#c76d00}
+.tutorial-view .tutorial-card:nth-child(3) .tutorial-read:hover{background:#c76d00;color:#fff}
+
+.tutorial-view .tutorial-card:nth-child(4){
+  background:#f7f4ff;
+  border-top-color:#8b5cf6;
+}
+.tutorial-view .tutorial-card:nth-child(4) .tutorial-icon{background:#8b5cf6}
+.tutorial-view .tutorial-card:nth-child(4) .tutorial-read{color:#7c3aed}
+.tutorial-view .tutorial-card:nth-child(4) .tutorial-read:hover{background:#7c3aed;color:#fff}
+
+.tutorial-view .tutorial-card:nth-child(5){
+  background:#fff5f5;
+  border-top-color:#ef4444;
+}
+.tutorial-view .tutorial-card:nth-child(5) .tutorial-icon{background:#ef4444}
+.tutorial-view .tutorial-card:nth-child(5) .tutorial-read{color:#dc2626}
+.tutorial-view .tutorial-card:nth-child(5) .tutorial-read:hover{background:#dc2626;color:#fff}
+
+.tutorial-view .tutorial-card:nth-child(6){
+  background:#f1fcfa;
+  border-top-color:#14b8a6;
+}
+.tutorial-view .tutorial-card:nth-child(6) .tutorial-icon{background:#14b8a6}
+.tutorial-view .tutorial-card:nth-child(6) .tutorial-read{color:#0f766e}
+.tutorial-view .tutorial-card:nth-child(6) .tutorial-read:hover{background:#0f766e;color:#fff}
+
+@media(max-width:1050px){
+  .tutorial-view .tutorial-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:700px){
+  .tutorial-view .tutorial-grid{grid-template-columns:1fr;gap:10px}
+  .tutorial-view .tutorial-card{padding:12px;border-radius:13px}
+  .tutorial-view .tutorial-card .tutorial-icon{width:32px;height:32px;min-width:32px;border-radius:9px;font-size:14px}
+  .tutorial-view .tutorial-card h3{font-size:15px}
+  .tutorial-view .tutorial-card p,
+  .tutorial-view .tutorial-card li{font-size:12px}
+  .tutorial-view .tutorial-card .tutorial-read{min-height:30px;padding:6px 9px;font-size:11.5px}
+}
