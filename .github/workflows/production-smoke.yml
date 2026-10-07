@@ -1,0 +1,64 @@
+name: Production Smoke
+
+on:
+  push:
+    branches:
+      - piattaforma-funzionale
+    paths:
+      - 'platform/**'
+      - '.github/workflows/production-smoke.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-smoke
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Wait for Railway deployment and verify health
+        shell: bash
+        run: |
+          set -euo pipefail
+          url="https://comfortable-celebration-production-1b2c.up.railway.app"
+          ok=""
+          for i in $(seq 1 24); do
+            code=$(curl -sS -o /tmp/health.json -w "%{http_code}" --max-time 12 "$url/health" || true)
+            if [ "$code" = "200" ] && grep -q '"ok":true' /tmp/health.json && grep -q '"database":true' /tmp/health.json; then
+              ok=1
+              break
+            fi
+            sleep 5
+          done
+          test -n "$ok"
+          cat /tmp/health.json
+      - name: Verify public safety boundaries and headers on Railway
+        shell: bash
+        run: |
+          set -euo pipefail
+          url="https://comfortable-celebration-production-1b2c.up.railway.app"
+          curl -fsS -D /tmp/headers -o /tmp/home "$url/"
+          grep -qi '^x-frame-options: DENY' /tmp/headers
+          grep -qi '^x-content-type-options: nosniff' /tmp/headers
+          grep -qi '^content-security-policy:' /tmp/headers
+          grep -qi '^strict-transport-security:' /tmp/headers
+          code=$(curl -sS -o /tmp/state -w "%{http_code}" --max-time 12 "$url/api/state" || true)
+          case "$code" in 401|403) ;; *) echo "Expected unauthenticated API denial, got $code"; cat /tmp/state; exit 1;; esac
+          curl -fsS "$url/api/access-settings" >/tmp/access-settings.json
+      - name: Verify Vercel portal forwards health when publicly reachable
+        shell: bash
+        run: |
+          set -euo pipefail
+          url="https://gestionaleartyou.vercel.app"
+          code=$(curl -sS -L -o /tmp/vercel-health.json -w "%{http_code}" --max-time 15 "$url/health" || true)
+          if [ "$code" = "401" ] || [ "$code" = "403" ]; then
+            echo "Vercel deployment protection is enabled; Railway checks remain authoritative."
+            exit 0
+          fi
+          test "$code" = "200"
+          grep -q '"ok":true' /tmp/vercel-health.json
+          grep -q '"database":true' /tmp/vercel-health.json
