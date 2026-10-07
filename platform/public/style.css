@@ -1396,3 +1396,68 @@ button.ifm-euro-action:disabled{
 .ifm-course-page .ifm-euro-action{
   font-size:14px!important;
 }
+
+
+/* Course page readability bump v4 */
+.ifm-course-page .ifm-course-head h2{
+  font-size:28px!important;
+  line-height:1.2!important;
+}
+.ifm-course-page .ifm-course-head .ifm-teacher-name{
+  font-size:15px!important;
+}
+.ifm-course-page .mirror-readonly-badge{
+  font-size:12px!important;
+}
+.ifm-course-page .ifm-panel-title,
+.ifm-course-page .ifm-panel-title strong{
+  font-size:17px!important;
+}
+.ifm-course-page .ifm-info-grid small{
+  font-size:14px!important;
+}
+.ifm-course-page .ifm-info-grid strong{
+  font-size:15.5px!important;
+}
+.ifm-course-page .ifm-info-icon{
+  font-size:14px!important;
+}
+.ifm-course-page .ifm-attendance th,
+.ifm-course-page .ifm-attendance td,
+.ifm-course-page .ifm-payment-visual th,
+.ifm-course-page .ifm-payment-visual td,
+.ifm-course-page .ifm-payment-management th,
+.ifm-course-page .ifm-payment-management td{
+  font-size:15px!important;
+  line-height:1.4!important;
+}
+.ifm-course-page .ifm-attendance thead th strong{
+  font-size:15px!important;
+}
+.ifm-course-page .ifm-attendance thead th small:first-child{
+  font-size:11px!important;
+}
+.ifm-course-page .ifm-attendance thead th small:last-child{
+  font-size:11px!important;
+}
+.ifm-course-page .ifm-pay-status,
+.ifm-course-page .course-state{
+  font-size:12px!important;
+}
+.ifm-course-page .ifm-add-date,
+.ifm-course-page .ifm-back{
+  font-size:14px!important;
+}
+.ifm-course-page .mirror-data-note{
+  font-size:12px!important;
+}
+.ifm-course-page .ifm-empty-state strong{
+  font-size:16px!important;
+}
+.ifm-course-page .ifm-empty-state span{
+  font-size:14px!important;
+}
+.ifm-course-page .ifm-payment-actions button,
+.ifm-course-page .ifm-euro-action{
+  font-size:16px!important;
+}
