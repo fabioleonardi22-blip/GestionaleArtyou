@@ -1266,3 +1266,47 @@ section,#login,dialog{background:white;border-color:var(--line)}.table{border-co
 }
 .ifm-empty-state strong{font-size:12px;color:#2b3135}
 .ifm-empty-state span{font-size:10.5px;color:#778089}
+
+
+/* Mirror read-only finance state */
+.mirror-readonly-badge{
+  grid-column:3;
+  grid-row:1;
+  justify-self:end;
+  display:inline-flex;
+  align-items:center;
+  min-height:24px;
+  padding:4px 9px;
+  border-radius:999px;
+  background:#eef2f5;
+  border:1px solid #d6dde3;
+  color:#52606d;
+  font-size:9.5px;
+  font-weight:700;
+  white-space:nowrap;
+}
+.mirror-data-note{
+  margin-left:auto;
+  font-size:9px;
+  color:#7a8791;
+  font-weight:500;
+}
+.ifm-euro-action.disabled,
+button.ifm-euro-action:disabled{
+  color:#b9b9b9!important;
+  background:transparent!important;
+  cursor:not-allowed!important;
+  opacity:.75;
+}
+@media(max-width:700px){
+  .mirror-readonly-badge{
+    grid-column:2;
+    grid-row:1;
+    font-size:8.5px;
+  }
+  .mirror-data-note{
+    width:100%;
+    margin-left:0;
+    margin-top:2px;
+  }
+}
