@@ -1331,3 +1331,68 @@ button.ifm-euro-action:disabled{
 .mirror-import-result ul{max-height:190px;overflow:auto;margin:0;padding-left:20px;font-size:11px}
 .mirror-import-separator{margin:24px 0;border:0;border-top:1px solid #e1e5e8}
 @media(max-width:760px){.mirror-import-grid,.mirror-import-stats{grid-template-columns:1fr 1fr}}
+
+
+/* Course page readability bump v3 */
+.ifm-course-page .ifm-course-head h2{
+  font-size:24px!important;
+  line-height:1.2!important;
+}
+.ifm-course-page .ifm-course-head .ifm-teacher-name{
+  font-size:13px!important;
+}
+.ifm-course-page .mirror-readonly-badge{
+  font-size:11px!important;
+}
+.ifm-course-page .ifm-panel-title,
+.ifm-course-page .ifm-panel-title strong{
+  font-size:15px!important;
+}
+.ifm-course-page .ifm-info-grid small{
+  font-size:12px!important;
+}
+.ifm-course-page .ifm-info-grid strong{
+  font-size:13.5px!important;
+}
+.ifm-course-page .ifm-info-icon{
+  font-size:12px!important;
+}
+.ifm-course-page .ifm-attendance th,
+.ifm-course-page .ifm-attendance td,
+.ifm-course-page .ifm-payment-visual th,
+.ifm-course-page .ifm-payment-visual td,
+.ifm-course-page .ifm-payment-management th,
+.ifm-course-page .ifm-payment-management td{
+  font-size:13px!important;
+  line-height:1.35!important;
+}
+.ifm-course-page .ifm-attendance thead th strong{
+  font-size:13px!important;
+}
+.ifm-course-page .ifm-attendance thead th small:first-child{
+  font-size:10px!important;
+}
+.ifm-course-page .ifm-attendance thead th small:last-child{
+  font-size:10px!important;
+}
+.ifm-course-page .ifm-pay-status,
+.ifm-course-page .course-state{
+  font-size:11px!important;
+}
+.ifm-course-page .ifm-add-date,
+.ifm-course-page .ifm-back{
+  font-size:12px!important;
+}
+.ifm-course-page .mirror-data-note{
+  font-size:11px!important;
+}
+.ifm-course-page .ifm-empty-state strong{
+  font-size:14px!important;
+}
+.ifm-course-page .ifm-empty-state span{
+  font-size:12px!important;
+}
+.ifm-course-page .ifm-payment-actions button,
+.ifm-course-page .ifm-euro-action{
+  font-size:14px!important;
+}
