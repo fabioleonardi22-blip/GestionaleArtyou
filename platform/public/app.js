@@ -356,7 +356,7 @@ function renderImportedFinance(ledgerOnly=false){
  }
  if(report.issues.length)el('p',report.issues.length+' movimenti esclusi per dati invalidi, duplicati o tipo da classificare.',root).className='notice';
  const movements=section('Movimenti importati','card','green');const toolbar=el('div',undefined,movements);toolbar.className='finance-movement-toolbar';const searchBox=el('div',undefined,toolbar);searchBox.className='finance-search';financeIcon('search',searchBox);const search=el('input',undefined,searchBox);search.type='search';search.placeholder='Cerca allievo, corso o metodo';search.setAttribute('aria-label','Cerca movimenti finanziari');
- const list=el('div',undefined,movements),count=el('p',undefined,toolbar);count.className='finance-count';const choices=el('div',undefined,movements);choices.className='finance-filter-row';
+ const list=el('div',undefined,movements),count=el('p',undefined,toolbar);count.className='finance-count';const choices=el('div',undefined,movements);choices.className='finance-filter-row';movements.insertBefore(choices,list);
  const makeChoice=(label,entries)=>{const field=el('label',label,choices),input=el('select',undefined,field);input.setAttribute('aria-label',label);for(const [value,name]of entries)el('option',name,input).value=value;return input;};
  const typeFilter=makeChoice('Tipo movimento',[['','Tutti i tipi'],...Array.from(new Set(report.rows.map(r=>r.tipo))).sort().map(x=>[x,x])]);
  const methodFilter=makeChoice('Metodo pagamento',[['','Tutti i metodi'],...Array.from(new Set(report.rows.map(r=>r.metodo))).sort().map(x=>[x,x])]);
