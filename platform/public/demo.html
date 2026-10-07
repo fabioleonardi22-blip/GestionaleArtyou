@@ -2469,6 +2469,7 @@ function reportCSV(report,kind='courses'){
 // quality.js
 
 
+
 function archiveQuality(state,actor){
  if(actor.ruolo!=='Amministratore')throw new OperationError(403,'Controlli archivio riservati all’amministratore');
  const issues=[],counts={blocking:0,review:0},collections=['users','courses','campaigns','memberships','enrollments','lessons','attendance','payments','membershipPayments','documents','documentRequirements','ledger','teacherReports'];let total=0;
@@ -2495,9 +2496,11 @@ function archiveQuality(state,actor){
  for(const row of state.memberships||[])if(row.quota===undefined)add('Da verificare','memberships',row,'legacy-quota','Quota tessera originale non registrata','La tessera storica non viene trasformata in incasso presunto.');
  const normalize=value=>String(value||'').trim().toLowerCase();
  for(const row of state.ledger||[]){if(/riconciliare|ambigu/i.test(row.collegamentoCorso||''))add('Da verificare','ledger',row,'ledger-course','Movimento con corso ambiguo','Confrontare sede e identificativo originali; nessun pagamento viene generato da questa segnalazione.');else if(row.corso&&!exists('courses',row.corso)){const matches=(state.courses||[]).filter(c=>normalize(c.nome)===normalize(row.corso));if(matches.length!==1)add('Da verificare','ledger',row,'ledger-course','Collegamento corso del movimento da verificare',matches.length>1?'Più corsi condividono il nome: serve la sede originale.':'Il corso originale non è identificato in modo univoco.');}}
- return {generatedAt:new Date().toISOString(),counts,total,truncated:total>issues.length,issues:issues.sort((a,b)=>(a.severity==='Bloccante'?0:1)-(b.severity==='Bloccante'?0:1)||a.kind.localeCompare(b.kind)||a.id.localeCompare(b.id)),completeCertified:false};
+ return {generatedAt:new Date().toISOString(),comparison:mirrorComparison(state),counts,total,truncated:total>issues.length,issues:issues.sort((a,b)=>(a.severity==='Bloccante'?0:1)-(b.severity==='Bloccante'?0:1)||a.kind.localeCompare(b.kind)||a.id.localeCompare(b.id)),completeCertified:false};
 }
 function qualityCSV(report){const cell=v=>'"'+String(v??'').replace(/^[\s\u0000-\u001f]*[=+@-]/,"'$&").replaceAll('"','""')+'"';const rows=[['Controllo del','Copertura risultati','Priorità','Area','ID record','Problema','Indicazione'],...report.issues.map(i=>[report.generatedAt,report.truncated?'Massimo 1000 risultati; priorità ai problemi tecnici':'Controlli automatici; completezza non certificata',i.severity,i.kind,i.recordId,i.title,i.detail])];return '\uFEFF'+rows.map(row=>row.map(cell).join(';')).join('\r\n')+'\r\n';}
+
+
 
 // guide.js
 const guideSections=[
@@ -3064,16 +3067,18 @@ function renderMirrorReconciliation(){
 function renderMirrorImport(){
  const view=$('view');const card=el('article',undefined,view);card.className='mirror-import-card';
  el('h2','Specchio InfinityMundi',card);
- el('p','Importa corsi e movimenti economici come dati di sola lettura. Prima viene eseguita un’anteprima: nessun pagamento o invio email viene attivato.',card);
+ el('p','Importa utenti, corsi e movimenti economici come dati di sola lettura. Controlla l’anteprima prima di salvare. Le autorizzazioni esistenti vengono conservate.',card);
  const grid=el('div',undefined,card);grid.className='mirror-import-grid';
+ const usersBox=el('label',undefined,grid);el('strong','CSV Utenti',usersBox);el('span','Aggiorna anagrafiche e aggiunge utenti senza duplicare i collegamenti.',usersBox);const usersInput=el('input',undefined,usersBox);usersInput.type='file';usersInput.accept='.csv,text/csv';usersInput.setAttribute('aria-label','CSV Utenti');
  const courseBox=el('label',undefined,grid);el('strong','CSV Corsi',courseBox);el('span','Esporta l’elenco corsi da InfinityMundi.',courseBox);const coursesInput=el('input',undefined,courseBox);coursesInput.type='file';coursesInput.accept='.csv,text/csv';
  const financeBox=el('label',undefined,grid);el('strong','CSV Finanze',financeBox);el('span','Esporta movimenti, pagamenti e tesseramenti.',financeBox);const financeInput=el('input',undefined,financeBox);financeInput.type='file';financeInput.accept='.csv,text/csv';
  const result=el('div',undefined,card);result.className='mirror-import-result';
  let prepared=null;
- const readFiles=async()=>{const courses=coursesInput.files[0]?parseMirrorCsv(await coursesInput.files[0].text()):[],finance=financeInput.files[0]?parseMirrorCsv(await financeInput.files[0].text()):[];return {courses,finance};};
- const preview=el('button','Analizza importazione',card);preview.type='button';preview.onclick=async()=>{preview.disabled=true;try{prepared=await readFiles();const r=await api('mirror-import',{...prepared,preview:true});result.replaceChildren();const stats=el('div',undefined,result);stats.className='mirror-import-stats';for(const [label,value] of [['Corsi nuovi',r.stats.coursesCreated],['Corsi aggiornati',r.stats.coursesUpdated],['Nuovi utenti',r.stats.usersCreated],['Iscrizioni ricostruite',r.stats.enrollmentsCreated],['Pagamenti collegati',r.stats.paymentsImported],['Movimenti importati',r.stats.ledgerImported],['Pagamenti ambigui',r.stats.ambiguousCoursePayments]]){const box=el('div',undefined,stats);el('strong',String(value),box);el('span',label,box);}if(r.issueCount){el('h3','Da riconciliare: '+r.issueCount,result);const list=el('ul',undefined,result);r.issues.slice(0,20).forEach(x=>el('li',x,list));}
+ const readFiles=async()=>{for(const input of [usersInput,coursesInput,financeInput])if(input.files[0]?.size>10*1024*1024)throw Error('CSV oltre 10 MB');const users=usersInput.files[0]?parseMirrorCsv(await usersInput.files[0].text()):[],courses=coursesInput.files[0]?parseMirrorCsv(await coursesInput.files[0].text()):[],finance=financeInput.files[0]?parseMirrorCsv(await financeInput.files[0].text()):[];return {users,usersFilename:usersInput.files[0]?.name,courses,finance};};
+ const preview=el('button','Analizza importazione',card);preview.type='button';preview.onclick=async()=>{preview.disabled=true;try{prepared=await readFiles();const r=await api('mirror-import',{...prepared,preview:true});result.replaceChildren();const stats=el('div',undefined,result);stats.className='mirror-import-stats';for(const [label,value] of [['Corsi nuovi',r.stats.coursesCreated],['Corsi aggiornati',r.stats.coursesUpdated],['Nuovi utenti',r.stats.usersCreated],['Utenti aggiornati',r.stats.usersUpdated||0],['Utenti invariati',r.stats.usersUnchanged||0],['Utenti esclusi',r.stats.usersExcluded||0],['Iscrizioni ricostruite',r.stats.enrollmentsCreated],['Pagamenti collegati',r.stats.paymentsImported],['Movimenti importati',r.stats.ledgerImported],['Pagamenti ambigui',r.stats.ambiguousCoursePayments]]){const box=el('div',undefined,stats);el('strong',String(value),box);el('span',label,box);}if(r.issueCount){el('h3','Da riconciliare: '+r.issueCount,result);const list=el('ul',undefined,result);r.issues.slice(0,20).forEach(x=>el('li',x,list));}
  apply.hidden=false;apply.disabled=false;}catch(e){result.textContent=e.message;prepared=null;}finally{preview.disabled=false;}};
- const apply=el('button','Importa specchio InfinityMundi',card);apply.type='button';apply.hidden=true;apply.disabled=true;apply.onclick=async()=>{if(!prepared)return;apply.disabled=true;try{const r=await api('mirror-import',{...prepared,preview:false,revision:snapshot.revision});$('status').textContent='Specchio aggiornato: '+r.stats.enrollmentsCreated+' iscrizioni ricostruite, '+r.issueCount+' elementi da riconciliare.';await load();}catch(e){$('status').textContent=e.message;apply.disabled=false;}};
+ const apply=el('button','Importa specchio InfinityMundi',card);apply.type='button';apply.hidden=true;apply.disabled=true;apply.onclick=async()=>{if(!prepared)return;apply.disabled=true;try{const r=await api('mirror-import',{...prepared,preview:false,revision:snapshot.revision});$('status').textContent='Specchio aggiornato: '+(r.stats.usersUpdated||0)+' utenti aggiornati, '+r.stats.usersCreated+' nuovi utenti, '+r.stats.enrollmentsCreated+' iscrizioni ricostruite, '+r.issueCount+' elementi da riconciliare.';await load();}catch(e){$('status').textContent=e.message;apply.disabled=false;}};
+ for(const input of [usersInput,coursesInput,financeInput])input.onchange=()=>{prepared=null;apply.hidden=true;apply.disabled=true;result.replaceChildren();};
 }
 function renderContent(){$('view').classList.remove('tutorial-view','ifm-course-page');$('title').hidden=false;renderAdminShell();$('title').textContent=section==='guide'?'Tutorial della piattaforma':snapshot.actor.ruolo==='Amministratore'?'Gestione '+names[section]:names[section];$('view').replaceChildren();$('toolbar').replaceChildren();for(const a of $('nav').querySelectorAll('a'))a.setAttribute('aria-current',a.hash==='#'+section?'page':'false');
  if(section==='quality'){renderQuality().catch(e=>$('status').textContent=e.message);return;}
@@ -3131,6 +3136,12 @@ const money=cents=>(cents/100).toLocaleString('it-IT',{style:'currency',currency
 async function renderQuality(){
  const view=$('view');el('p','Controlli automatici in sola lettura: nessuna correzione, riconciliazione o riapertura delle iscrizioni. “Bloccante” indica un problema tecnico da verificare, non un nuovo blocco applicato da questo pannello.',view);
  const result=await api('quality');if(section!=='quality'||snapshot.actor.ruolo!=='Amministratore')return;
+ if(result.comparison){
+  const card=el('article',undefined,view);card.className='mirror-comparison';el('h2','Confronto fonte e copia',card);el('p','Confrontiamo gli export archiviati, non i dati live di InfinityMundi. “Non disponibile” indica una fonte assente o non confrontabile.',card);
+  const wrap=el('div',undefined,card);wrap.className='table';const table=el('table',undefined,wrap),head=el('tr',undefined,el('thead',undefined,table));for(const label of ['Dato','Fonte','Copia','Differenza','Come leggerlo'])el('th',label,head);
+  const body=el('tbody',undefined,table);for(const row of result.comparison.comparisons){const tr=el('tr',undefined,body);for(const value of [row.label,row.source??'Non disponibile',row.copied,row.difference===null?'—':row.difference>0?'+'+row.difference:row.difference,row.note])el('td',String(value),tr);tr.className=row.difference===null?'comparison-unknown':row.difference===0?'comparison-match':'comparison-review';}
+  const coverage=el('details',undefined,card);el('summary','Confronto degli iscritti per sede e corso',coverage);for(const row of result.comparison.courseCoverage){const line=el('p',row.nome+' · '+row.sede+' — Fonte: '+row.source+' · Copia: '+row.copied,coverage);line.className=row.source===row.copied?'comparison-match':'comparison-review';}if(!result.comparison.courseCoverage.length)el('p','Il numero di iscritti dichiarato dalla fonte non è disponibile.',coverage);
+ }
  const stats=el('div',undefined,view);stats.className='stats';for(const [name,value] of [['Segnalazioni',result.total],['Problemi tecnici',result.counts.blocking],['Da verificare',result.counts.review]]){const card=el('article',undefined,stats);el('span',name,card);el('strong',String(value),card);}
  el('p','Controllo del '+result.generatedAt+'. La completezza dei dati originali non è certificata.',view);if(result.truncated)el('p','Visualizzazione e CSV limitati a 1000 segnalazioni con priorità ai problemi tecnici; i conteggi includono tutte quelle rilevate.',view).className='notice';
  button('Scarica segnalazioni CSV',()=>downloadText(qualityCSV(result),'artyou-controlli-archivio.csv','text/csv;charset=utf-8'),$('toolbar'));
@@ -3440,4 +3451,5 @@ function render(){try{renderContent();}finally{applyConsultationControls();}}
 const consultationNotice=el('aside',consultationMessage);consultationNotice.id='consultation-notice';consultationNotice.className='consultation-notice';consultationNotice.setAttribute('role','note');$('workspace').before(consultationNotice);
 const consultationObserver=new MutationObserver(applyConsultationControls);
 for(const root of [$('view'),$('toolbar'),$('detail-body')])consultationObserver.observe(root,{childList:true,subtree:true});
+
 </script></body></html>
