@@ -19,6 +19,7 @@ import {sendEmail} from './lib/auth.js';
 import {fileURLToPath} from 'node:url';
 import {readiness,encryptBackup,prepareRestore,claimDraft,settleDraft} from './lib/operations.js';
 import {mirrorImport,reconcileMirrorMovement,reconcileMirrorRoster} from './lib/mirror-import.js';
+import {mergeMirrorUsers} from './lib/mirror-users.js';
 const app=express();app.disable('x-powered-by');
 const returnOrigin=req=>{const origin=String(req.headers.origin||'');const allowedOrigins=applicationOrigins();return allowedOrigins.includes(origin)?origin:process.env.APP_ORIGIN;};
 app.use((req,res,next)=>{res.set('X-Content-Type-Options','nosniff');res.set('X-Frame-Options','DENY');res.set('Referrer-Policy','same-origin');res.set('X-Robots-Tag','noindex, nofollow');res.set('Cache-Control','no-store');res.set('Content-Security-Policy',"default-src 'self'; base-uri 'self'; frame-ancestors 'none'; object-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; form-action 'self'");res.set('Permissions-Policy','camera=(self), microphone=(), geolocation=()');res.set('Strict-Transport-Security','max-age=31536000; includeSubDomains');next();});
@@ -47,11 +48,13 @@ app.post('/api/mirror-reconcile',async(req,res,next)=>{try{
 }catch(e){next(e)}});
 app.post('/api/mirror-import',async(req,res,next)=>{try{
  allowed(req.actor,['Amministratore']);
- const courses=Array.isArray(req.body.courses)?req.body.courses:[],finance=Array.isArray(req.body.finance)?req.body.finance:[];
- if(!courses.length&&!finance.length)throw new HttpError(400,'Carica almeno un CSV InfinityMundi');
+ const courses=Array.isArray(req.body.courses)?req.body.courses:[],finance=Array.isArray(req.body.finance)?req.body.finance:[],users=Array.isArray(req.body.users)?req.body.users:[];
+ if(!courses.length&&!finance.length&&!users.length)throw new HttpError(400,'Carica almeno un CSV InfinityMundi');
+ if(users.length>5000)throw new HttpError(413,'CSV utenti troppo grande');
+ const planFor=state=>{const userPlan=users.length?mergeMirrorUsers(state,users,req.body.usersFilename):null;const plan=courses.length||finance.length?mirrorImport(userPlan?.state||state,courses,finance):{state:userPlan.state,stats:{coursesCreated:0,coursesUpdated:0,usersCreated:0,enrollmentsCreated:0,paymentsImported:0,ledgerImported:0,ambiguousCoursePayments:0},issues:[]};if(userPlan){plan.stats={...plan.stats,...userPlan.stats,usersCreated:plan.stats.usersCreated+userPlan.stats.usersCreated};plan.issues.unshift(...userPlan.issues);}return plan;};
  if(courses.length>5000||finance.length>50000)throw new HttpError(413,'Importazione troppo grande');
- if(req.body.preview){const plan=mirrorImport(req.snapshot.state,courses,finance);return res.json({ok:true,preview:true,stats:plan.stats,issues:plan.issues.slice(0,200),issueCount:plan.issues.length});}
- const result=await mutate(req.body.revision,state=>{const plan=mirrorImport(state,courses,finance);for(const k of Object.keys(state))delete state[k];Object.assign(state,plan.state);return {stats:plan.stats,issues:plan.issues.slice(0,200),issueCount:plan.issues.length};});
+ if(req.body.preview){const plan=planFor(req.snapshot.state);return res.json({ok:true,preview:true,stats:plan.stats,issues:plan.issues.slice(0,200),issueCount:plan.issues.length});}
+ const result=await mutate(req.body.revision,state=>{allowed(actorFor(state,req.session),['Amministratore']);const plan=planFor(state);for(const k of Object.keys(state))delete state[k];Object.assign(state,plan.state);return {stats:plan.stats,issues:plan.issues.slice(0,200),issueCount:plan.issues.length};});
  res.json({ok:true,revision:result.revision,...result.result});
 }catch(e){next(e)}});
 app.post('/api/import',async(req,res,next)=>{try{allowed(req.actor,['Amministratore']);const imported=importState(req.body.state);const result=await mutate(req.body.revision,state=>{allowed(actorFor(state,req.session),['Amministratore']);if(state.outbox?.some(r=>r.stato!=='Bozza')||state.checkouts?.length||state.webhookEvents?.length||state.membershipPayments?.length)throw new HttpError(409,'Importazione sostitutiva bloccata dopo invii o pagamenti online: usa il ripristino protetto');allowed(actorFor(imported,req.session),['Amministratore']);for(const k of Object.keys(state))delete state[k];Object.assign(state,imported)});res.json({ok:true,revision:result.revision});}catch(e){next(e)}});
@@ -84,3 +87,5 @@ app.use(express.static(fileURLToPath(new URL('./public',import.meta.url)),{index
 app.use((err,_req,res,_next)=>{const known=err instanceof HttpError||err instanceof OperationError;res.status(known?err.status:503).json({error:known?err.message:'Servizio non configurato o temporaneamente indisponibile'});});
 if(process.env.PORT)app.listen(Number(process.env.PORT));
 export default app;
+
+

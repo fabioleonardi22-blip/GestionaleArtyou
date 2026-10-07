@@ -1,5 +1,6 @@
 import {OperationError} from './actions.js';
 import {validDate,euroCents} from './dues.js';
+import {mirrorComparison} from './mirror-comparison.js';
 export function archiveQuality(state,actor){
  if(actor.ruolo!=='Amministratore')throw new OperationError(403,'Controlli archivio riservati all’amministratore');
  const issues=[],counts={blocking:0,review:0},collections=['users','courses','campaigns','memberships','enrollments','lessons','attendance','payments','membershipPayments','documents','documentRequirements','ledger','teacherReports'];let total=0;
@@ -26,6 +27,8 @@ export function archiveQuality(state,actor){
  for(const row of state.memberships||[])if(row.quota===undefined)add('Da verificare','memberships',row,'legacy-quota','Quota tessera originale non registrata','La tessera storica non viene trasformata in incasso presunto.');
  const normalize=value=>String(value||'').trim().toLowerCase();
  for(const row of state.ledger||[]){if(/riconciliare|ambigu/i.test(row.collegamentoCorso||''))add('Da verificare','ledger',row,'ledger-course','Movimento con corso ambiguo','Confrontare sede e identificativo originali; nessun pagamento viene generato da questa segnalazione.');else if(row.corso&&!exists('courses',row.corso)){const matches=(state.courses||[]).filter(c=>normalize(c.nome)===normalize(row.corso));if(matches.length!==1)add('Da verificare','ledger',row,'ledger-course','Collegamento corso del movimento da verificare',matches.length>1?'Più corsi condividono il nome: serve la sede originale.':'Il corso originale non è identificato in modo univoco.');}}
- return {generatedAt:new Date().toISOString(),counts,total,truncated:total>issues.length,issues:issues.sort((a,b)=>(a.severity==='Bloccante'?0:1)-(b.severity==='Bloccante'?0:1)||a.kind.localeCompare(b.kind)||a.id.localeCompare(b.id)),completeCertified:false};
+ return {generatedAt:new Date().toISOString(),comparison:mirrorComparison(state),counts,total,truncated:total>issues.length,issues:issues.sort((a,b)=>(a.severity==='Bloccante'?0:1)-(b.severity==='Bloccante'?0:1)||a.kind.localeCompare(b.kind)||a.id.localeCompare(b.id)),completeCertified:false};
 }
 export function qualityCSV(report){const cell=v=>'"'+String(v??'').replace(/^[\s\u0000-\u001f]*[=+@-]/,"'$&").replaceAll('"','""')+'"';const rows=[['Controllo del','Copertura risultati','Priorità','Area','ID record','Problema','Indicazione'],...report.issues.map(i=>[report.generatedAt,report.truncated?'Massimo 1000 risultati; priorità ai problemi tecnici':'Controlli automatici; completezza non certificata',i.severity,i.kind,i.recordId,i.title,i.detail])];return '\uFEFF'+rows.map(row=>row.map(cell).join(';')).join('\r\n')+'\r\n';}
+
+

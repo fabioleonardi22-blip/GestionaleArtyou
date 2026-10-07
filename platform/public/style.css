@@ -1506,6 +1506,19 @@ button.ifm-euro-action:disabled{
  .reconcile-cause{white-space:normal}
 }
 
+/* Read-only comparison of archived source counts and copied records. */
+.mirror-comparison{border:1px solid #dce3e8;border-radius:12px;background:#fff;padding:16px;margin-bottom:18px}
+.mirror-comparison h2{font-size:20px;margin-top:0}.mirror-comparison>p{font-size:13px;color:#586573}
+.mirror-comparison .table{overflow:auto}.mirror-comparison table{min-width:720px;width:100%}
+.mirror-comparison th,.mirror-comparison td{padding:10px;font-size:12px;white-space:normal;vertical-align:top}
+.mirror-comparison tr.comparison-match td:nth-child(4){color:#217448;font-weight:700;background:#eef8f1}
+.mirror-comparison tr.comparison-review td:nth-child(4){color:#94580e;font-weight:700;background:#fff4dc}
+.mirror-comparison tr.comparison-unknown td:nth-child(4){color:#667582;background:#f0f3f6}
+.mirror-comparison details{margin-top:12px}.mirror-comparison summary{cursor:pointer;font-weight:600;font-size:13px}
+.mirror-comparison details p{font-size:12px;padding:7px;border-left:3px solid #e3af48;background:#fff9ec}
+.mirror-comparison details p.comparison-match{border-left-color:#4b9a71;background:#f0f8f3}
+.mirror-import-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media(max-width:760px){.mirror-import-grid{grid-template-columns:1fr}.mirror-comparison{padding:12px}}
 
 /* Manual roster completion */
 .reconcile-course-actions{
@@ -1535,3 +1548,4 @@ button.ifm-euro-action:disabled{
 @media(max-width:780px){
  .reconcile-course-actions{grid-column:1;grid-row:auto;flex-direction:row}
 }
+

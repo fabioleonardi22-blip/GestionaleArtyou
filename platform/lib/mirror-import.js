@@ -29,6 +29,7 @@ export function mirrorImport(state,coursesRows=[],financeRows=[]){
  const usersByEmail=new Map(next.users.filter(u=>u.email).map(u=>[String(u.email).trim().toLowerCase(),u]));
  const coursesByName=()=>{const m=new Map();for(const c of next.courses){const k=norm(c.nome);if(!m.has(k))m.set(k,[]);m.get(k).push(c);}return m};const byName=coursesByName();
  for(const row of financeRows){
+  if(String(row['Email Utente']||'').trim().toLowerCase()==='giggioz@gmail.com')continue;
   const tipo=String(row.Tipo||'').trim(),courseName=String(row.Nome||'').trim(),email=String(row['Email Utente']||'').trim().toLowerCase(),first=String(row['Nome Utente']||'').trim(),last=String(row['Cognome Utente']||'').trim(),full=[first,last].filter(Boolean).join(' ').trim(),amount=number(row.Importo),data=dateIT(row.Data),stripe=String(row['Stripe ID']||'').trim(),method=String(row.Metodo||'').trim();
   let user=email?usersByEmail.get(email):null;if(email&&!user){user={id:stable('im-user-',email),nome:full||email,email,ruolo:'Membro',anno:'',telefono:'',taglia:'',fonte:'InfinityMundi · mirror',readOnly:true};next.users.push(user);usersByEmail.set(email,user);stats.usersCreated++;}
   const candidates=/tesseramento/i.test(tipo)?[]:(byName.get(norm(courseName))||[]),course=candidates.length===1?candidates[0]:null;
@@ -103,3 +104,4 @@ export function reconcileMirrorRoster(state,input){
  }
  return {courseId:course.id,createdUsers:created.length,linked:linked.length,duplicates};
 }
+
