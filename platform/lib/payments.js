@@ -8,7 +8,7 @@ export function membershipCheckoutSpec(state,actor,input){
  return {card,campaign,amount:report.remaining,pending:state.checkouts?.find(c=>c.membership===card.id&&!c.paid&&!c.closed)};
 }
 export function reserveMembershipCheckout(state,actor,input){
- const spec=membershipCheckoutSpec(state,actor,input);if(spec.pending){if(!spec.pending.url)fail(409,'Creazione pagamento da verificare: nessuna nuova sessione avviata');return {reused:true,url:spec.pending.url};}
+ const spec=membershipCheckoutSpec(state,actor,input);if(spec.pending){if(spec.pending.url)return {reused:true,url:spec.pending.url};return {reservation:spec.pending,name:'Tessera · '+spec.campaign.nome,resumed:true};}
  const reservation={id:randomUUID(),membership:spec.card.id,amount:spec.amount,paid:false,creating:true,createdAt:new Date().toISOString()};state.checkouts??=[];state.checkouts.push(reservation);return {reservation,name:'Tessera · '+spec.campaign.nome};
 }
 export function finishMembershipCheckout(state,id,session){
@@ -16,7 +16,7 @@ export function finishMembershipCheckout(state,id,session){
 }
 export function stripe(){if(!process.env.STRIPE_SECRET_KEY?.startsWith('sk_test_'))fail(503,'Stripe test non configurato');return new Stripe(process.env.STRIPE_SECRET_KEY);}
 export function checkoutSpec(state,actor,input){const e=state.enrollments.find(e=>e.id===input.iscrizione&&e.utente===actor.id&&!e.sospesa);if(!e)fail(403,'Iscrizione non accessibile');const c=state.courses.find(c=>c.id===e.corso),report=enrollmentDues(state,e,new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Rome'}));if(!c||!report.available||report.source!=='Registrato'||!report.next||report.next.remaining<=0)fail(400,'Piano da verificare o nessuna rata residua');return {enrollment:e,course:c,amount:report.next.remaining,pending:state.checkouts?.find(x=>x.enrollment===e.id&&!x.paid&&!x.closed)};}
-export function reserveEnrollmentCheckout(state,actor,input){const spec=checkoutSpec(state,actor,input);if(spec.pending){if(!spec.pending.url)fail(409,'Creazione pagamento da verificare: nessuna nuova sessione avviata');return {reused:true,url:spec.pending.url};}const reservation={id:randomUUID(),enrollment:spec.enrollment.id,amount:spec.amount,paid:false,creating:true,createdAt:new Date().toISOString()};state.checkouts??=[];state.checkouts.push(reservation);return {reservation,name:'Corso · '+spec.course.nome};}
+export function reserveEnrollmentCheckout(state,actor,input){const spec=checkoutSpec(state,actor,input);if(spec.pending){if(spec.pending.url)return {reused:true,url:spec.pending.url};return {reservation:spec.pending,name:'Corso · '+spec.course.nome,resumed:true};}const reservation={id:randomUUID(),enrollment:spec.enrollment.id,amount:spec.amount,paid:false,creating:true,createdAt:new Date().toISOString()};state.checkouts??=[];state.checkouts.push(reservation);return {reservation,name:'Corso · '+spec.course.nome};}
 export function finishEnrollmentCheckout(state,id,session){return finishMembershipCheckout(state,id,session);}
 export function recordStripeEvent(state,event){
  state.webhookEvents??=[];if(state.webhookEvents.includes(event.id))return false;
