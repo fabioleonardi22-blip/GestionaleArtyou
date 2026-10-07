@@ -18,7 +18,7 @@ $('register').onclick=()=>{signup=!signup;$('name-label').hidden=!signup;$('auth
 $('reset').onclick=async()=>{if(!emailDelivery){$('auth-status').textContent='Recupero password sospeso: gli invii email sono disattivati.';return;}try{const email=$('auth-form').elements.email.value;await api('auth/request-password-reset',{email,redirectTo:location.origin+'/'});$('auth-status').textContent='Se l’account esiste, riceverai le istruzioni.';}catch(e){$('auth-status').textContent=e.message;}};
 api('access-settings').then(settings=>{emailDelivery=settings.emailEnabled===true;$('reset').disabled=!emailDelivery;$('register').disabled=!emailDelivery;if(!emailDelivery){$('auth-notice').textContent='Invii email sospesi: creazione account e recupero password sono temporaneamente disabilitati. Gli invii restano disattivati durante la consultazione.';$('register').title='Creazione account sospesa finché le email sono disattivate';}}).catch(()=>{});
 $('logout').onclick=async()=>{await api('auth/sign-out',{});location.reload()};$('close').onclick=()=>$('detail').close();window.addEventListener('hashchange',()=>{const next=location.hash.slice(1)||'overview';if(snapshot&&names[next]&&next!==section){section=next;render();}});
-const names={overview:'Panoramica',users:'Utenti',courses:'Corsi',memberships:'Tesserati',campaigns:'Campagne',enrollments:'Iscrizioni',lessons:'Calendario',attendance:'Presenze',payments:'Pagamenti',dues:'Scadenziario e saldi',documents:'Documenti',ledger:'Movimenti importati',reports:'Report operativi',teacherReports:'Report docenti importati',finance:'Finanza',communications:'Comunicazioni',operations:'Servizi e ripristino',quality:'Controlli archivio',data:'Importazione e backup',cardCheck:'Verifica tessera',guide:'Tutorial',profile:'Il mio profilo'};
+const names={overview:'Panoramica',users:'Utenti',courses:'Corsi',memberships:'Tesserati',campaigns:'Campagne',enrollments:'Iscrizioni',lessons:'Calendario',attendance:'Presenze',payments:'Pagamenti',dues:'Scadenziario e saldi',documents:'Documenti',ledger:'Movimenti importati',reports:'Report operativi',teacherReports:'Report docenti importati',finance:'Finanza',communications:'Comunicazioni',operations:'Servizi e ripristino',quality:'Controlli archivio',reconcile:'Da riconciliare',data:'Importazione e backup',cardCheck:'Verifica tessera',guide:'Tutorial',profile:'Il mio profilo'};
 function renderNav(){$('nav').replaceChildren();const role=snapshot.actor.ruolo,allowed=role==='Amministratore'?Object.keys(names):role==='Docente'?['overview','courses','enrollments','lessons','attendance','payments','reports','dues','documents','cardCheck','profile','guide']:['overview','courses','memberships','enrollments','lessons','payments','dues','documents','cardCheck','profile','guide'];if(!allowed.includes(section))section='overview';const primary=role==='Docente'?['overview','courses','lessons','attendance','payments','profile']:role==='Membro'?['overview','courses','enrollments','memberships','payments','profile']:allowed;for(const kind of allowed){const link=el('a',names[kind],$('nav'));link.href='#'+kind;link.dataset.kind=kind;link.classList.toggle('role-primary-tab',role!=='Amministratore'&&primary.includes(kind));link.classList.toggle('role-secondary-tab',role!=='Amministratore'&&!primary.includes(kind));link.onclick=()=>{section=kind;location.hash=kind;render()};}if(role!=='Amministratore'){const more=el('select',undefined,$('nav'));more.id='role-more';more.setAttribute('aria-label','Altre funzioni');const first=el('option','Altre funzioni…',more);first.value='';for(const kind of allowed.filter(k=>!primary.includes(k))){const option=el('option',names[kind],more);option.value=kind;}more.value=primary.includes(section)?'':section;more.onchange=()=>{if(more.value){section=more.value;location.hash=section;render();}};}}
 const adminIcons={users:'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M16 3a4 4 0 0 1 0 8M22 21v-2a4 4 0 0 0-3-3.87M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0',memberships:'M9 6V2h6v4M3 6h18v16H3zM7 11h3M7 16h3M14 11h4M14 16h4',campaigns:'M6 2h9l3 3v17H6zM14 2v4h4M9 11h6M9 15h6',courses:'m2 9 10-6 10 6-10 6zM5 11v7l7 4 7-4v-7M22 9v9',payments:'M3 4h18v16H3zM3 9h18',profile:'M20 21a8 8 0 0 0-16 0M12 13a4 4 0 1 0 0-8 4 4 0 0 0 0 8',finance:'m2 7 10-5 10 5zM5 10v9M10 10v9M15 10v9M20 10v9M2 22h20',communications:'M3 3h18v15H8l-5 4zM7 7h10M7 11h10',reports:'M3 3h18v18H3zM7 16v-5M12 16V7M17 16v-3',operations:'M3 6h18M3 12h18M3 18h18M8 3v6M16 9v6M10 15v6'};
 function adminIcon(kind,parent){const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');const path=document.createElementNS(svg.namespaceURI,'path');path.setAttribute('d',adminIcons[kind]||adminIcons.operations);svg.append(path);parent.append(svg);}
@@ -239,6 +239,43 @@ function parseMirrorCsv(text){
  const headers=rows.shift().map((v,i)=>i===0?v.replace(/^\uFEFF/,'').trim():v.trim());
  return rows.map(cols=>Object.fromEntries(headers.map((h,i)=>[h,String(cols[i]??'').trim()])));
 }
+function renderMirrorReconciliation(){
+ const view=$('view'),normText=v=>String(v||'').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,' ').trim();
+ const intro=el('div',undefined,view);intro.className='reconcile-intro';
+ el('strong','Riconciliazione mirror InfinityMundi',intro);
+ el('span','Qui compaiono solo i dati che non possono essere assegnati automaticamente. Le scelte modificano esclusivamente il mirror in sola lettura.',intro);
+ const ambiguous=(snapshot.state.ledger||[]).filter(r=>r.origin==='InfinityMundi'&&!/tesseramento/i.test(String(r.tipo||''))&&!r.corso).map(r=>({row:r,candidates:(snapshot.state.courses||[]).filter(c=>normText(c.nome)===normText(r.nome))})).filter(x=>x.candidates.length>1);
+ const stats=el('div',undefined,view);stats.className='reconcile-stats';
+ const incomplete=(snapshot.state.courses||[]).map(c=>({course:c,actual:(snapshot.state.enrollments||[]).filter(e=>e.corso===c.id&&!e.sospesa).length,expected:Number.isInteger(c.postiOccupatiFonte)?c.postiOccupatiFonte:null})).filter(x=>x.expected!==null&&x.actual!==x.expected);
+ for(const [label,value] of [['Movimenti ambigui',ambiguous.length],['Classi non allineate',incomplete.length],['Decisioni registrate',(snapshot.state.mirrorDecisions||[]).length]]){const box=el('div',undefined,stats);el('strong',String(value),box);el('span',label,box);}
+ const h=el('h2','Movimenti da associare',view);h.className='reconcile-heading';
+ if(!ambiguous.length)el('p','Nessun movimento economico ambiguo da associare.',view).className='notice success';
+ for(const item of ambiguous){
+  const card=el('article',undefined,view);card.className='reconcile-card';
+  const top=el('div',undefined,card);top.className='reconcile-card-top';
+  const who=el('div',undefined,top);el('strong',item.row.nomeUtente||item.row.emailUtente||'Utente',who);el('span',[item.row.emailUtente,item.row.data,item.row.importo!=null?money(Math.round(Number(item.row.importo)*100)):''].filter(Boolean).join(' · '),who);
+  const cause=el('span',item.row.nome||'Corso non identificato',top);cause.className='reconcile-cause';
+  const choices=el('div',undefined,card);choices.className='reconcile-options';
+  let selected=item.candidates[0]?.id||'';
+  for(const c of item.candidates){
+   const label=el('label',undefined,choices);label.className='reconcile-option';
+   const radio=el('input',undefined,label);radio.type='radio';radio.name='reconcile-'+item.row.id;radio.value=c.id;radio.checked=c.id===selected;radio.onchange=()=>selected=radio.value;
+   const body=el('span',undefined,label);el('strong',c.nome,body);el('span',[c.docente?ref('users',c.docente):c.docenteFonte||'Docente da verificare',c.sede,c.giorni,c.orario].filter(Boolean).join(' · '),body);
+   if(Number.isInteger(c.postiOccupatiFonte)){const actual=(snapshot.state.enrollments||[]).filter(e=>e.corso===c.id&&!e.sospesa).length;el('small',actual+' / '+c.postiOccupatiFonte+' iscritti ricostruiti',body);}
+  }
+  const assign=button('Assegna classe',async()=>{await api('mirror-reconcile',{ledgerId:item.row.id,courseId:selected,revision:snapshot.revision});$('status').textContent='Associazione salvata nel mirror.';await load();section='reconcile';location.hash='reconcile';render();},card);assign.className='reconcile-assign';
+ }
+ el('h2','Classi da completare',view).className='reconcile-heading';
+ if(!incomplete.length)el('p','Tutte le classi importate coincidono con i posti occupati dichiarati da InfinityMundi.',view).className='notice success';
+ const grid=el('div',undefined,view);grid.className='reconcile-course-grid';
+ for(const x of incomplete){
+  const card=el('article',undefined,grid);card.className='reconcile-course-card';
+  const title=el('div',undefined,card);el('strong',x.course.nome,title);el('span',[x.course.docente?ref('users',x.course.docente):x.course.docenteFonte||'Docente da verificare',x.course.sede].filter(Boolean).join(' · '),title);
+  const count=el('strong',x.actual+' / '+x.expected,card);count.className=x.actual<x.expected?'reconcile-count missing':'reconcile-count excess';
+  el('small',x.actual<x.expected?'Mancano '+(x.expected-x.actual)+' iscritti':'Ci sono '+(x.actual-x.expected)+' iscritti in più',card);
+  const open=button('Apri corso',()=>openAdminCourse(x.course),card);open.className='reconcile-open';
+ }
+}
 function renderMirrorImport(){
  const view=$('view');const card=el('article',undefined,view);card.className='mirror-import-card';
  el('h2','Specchio InfinityMundi',card);
@@ -255,6 +292,7 @@ function renderMirrorImport(){
 }
 function renderContent(){$('view').classList.remove('tutorial-view','ifm-course-page');$('title').hidden=false;renderAdminShell();$('title').textContent=section==='guide'?'Tutorial della piattaforma':snapshot.actor.ruolo==='Amministratore'?'Gestione '+names[section]:names[section];$('view').replaceChildren();$('toolbar').replaceChildren();for(const a of $('nav').querySelectorAll('a'))a.setAttribute('aria-current',a.hash==='#'+section?'page':'false');
  if(section==='quality'){renderQuality().catch(e=>$('status').textContent=e.message);return;}
+ if(section==='reconcile'){renderMirrorReconciliation();return;}
  if(section==='reports'){renderReports();return;}
  if(section==='cardCheck'){renderCardCheck();return;}
  if(section==='memberships'){renderMemberships();return;}
