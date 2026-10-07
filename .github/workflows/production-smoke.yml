@@ -48,7 +48,7 @@ jobs:
           grep -qi '^strict-transport-security:' /tmp/headers
           code=$(curl -sS -o /tmp/state -w "%{http_code}" --max-time 12 "$url/api/state" || true)
           case "$code" in 401|403) ;; *) echo "Expected unauthenticated API denial, got $code"; cat /tmp/state; exit 1;; esac
-          curl -fsS "$url/api/access-settings" >/tmp/access-settings.json
+          curl -fsS "$url/api/access-settings" | tee /tmp/access-settings.json
       - name: Verify Vercel portal forwards health when publicly reachable
         shell: bash
         run: |
@@ -59,6 +59,7 @@ jobs:
             echo "Vercel deployment protection is enabled; Railway checks remain authoritative."
             exit 0
           fi
+          echo "Vercel health HTTP $code"
           test "$code" = "200"
           grep -q '"ok":true' /tmp/vercel-health.json
           grep -q '"database":true' /tmp/vercel-health.json
