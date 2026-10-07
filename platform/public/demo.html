@@ -3005,6 +3005,27 @@ function adminCoursesTable(rows){
 }
 function table(rows){if(section==='users'&&snapshot.actor.ruolo==='Amministratore'){adminUsersTable(rows);return;}if(section==='courses'&&snapshot.actor.ruolo==='Amministratore'){adminCoursesTable(rows);return;}const wrap=el('div',undefined,$('view'));wrap.className='table';const t=el('table',undefined,wrap);const keys=[...new Set(rows.flatMap(r=>Object.keys(r)))].filter(k=>!['id','sourceExports','snapshot'].includes(k)).slice(0,8);const h=el('tr',undefined,t);keys.forEach(k=>el('th',labels[k]||k,h));el('th','Azioni',h);for(const r of rows){const tr=el('tr',undefined,t);for(const k of keys)el('td',formatValue(snapshot.state,k,r[k]),tr);const actions=el('td',undefined,tr);button('Dettaglio',()=>detail(r),actions);if(editable[section]&&(snapshot.actor.ruolo==='Amministratore'||section==='lessons'&&snapshot.actor.ruolo==='Docente'))button('Modifica',()=>editor(section,r),actions);}if(!rows.length)el('p','Nessun dato disponibile.',wrap);}
 async function write(path,body){await api(path,{...body,revision:snapshot.revision});await load();$('status').textContent=snapshot.demo?'Simulazione salvata solo in questa preview. Nessun invio o addebito reale.':'Salvato nel database.';}
+function parseMirrorCsv(text){
+ const rows=[];let row=[],cell='',quoted=false;
+ for(let i=0;i<text.length;i++){const ch=text[i];if(ch==='"'){if(quoted&&text[i+1]==='"'){cell+='"';i++;}else quoted=!quoted;}else if(ch===','&&!quoted){row.push(cell);cell='';}else if((ch==='\n'||ch==='\r')&&!quoted){if(ch==='\r'&&text[i+1]==='\n')i++;row.push(cell);cell='';if(row.some(v=>v!==''))rows.push(row);row=[];}else cell+=ch;}
+ if(cell!==''||row.length){row.push(cell);if(row.some(v=>v!==''))rows.push(row);}if(!rows.length)return[];
+ const headers=rows.shift().map((v,i)=>i===0?v.replace(/^\uFEFF/,'').trim():v.trim());
+ return rows.map(cols=>Object.fromEntries(headers.map((h,i)=>[h,String(cols[i]??'').trim()])));
+}
+function renderMirrorImport(){
+ const view=$('view');const card=el('article',undefined,view);card.className='mirror-import-card';
+ el('h2','Specchio InfinityMundi',card);
+ el('p','Importa corsi e movimenti economici come dati di sola lettura. Prima viene eseguita un’anteprima: nessun pagamento o invio email viene attivato.',card);
+ const grid=el('div',undefined,card);grid.className='mirror-import-grid';
+ const courseBox=el('label',undefined,grid);el('strong','CSV Corsi',courseBox);el('span','Esporta l’elenco corsi da InfinityMundi.',courseBox);const coursesInput=el('input',undefined,courseBox);coursesInput.type='file';coursesInput.accept='.csv,text/csv';
+ const financeBox=el('label',undefined,grid);el('strong','CSV Finanze',financeBox);el('span','Esporta movimenti, pagamenti e tesseramenti.',financeBox);const financeInput=el('input',undefined,financeBox);financeInput.type='file';financeInput.accept='.csv,text/csv';
+ const result=el('div',undefined,card);result.className='mirror-import-result';
+ let prepared=null;
+ const readFiles=async()=>{const courses=coursesInput.files[0]?parseMirrorCsv(await coursesInput.files[0].text()):[],finance=financeInput.files[0]?parseMirrorCsv(await financeInput.files[0].text()):[];return {courses,finance};};
+ const preview=el('button','Analizza importazione',card);preview.type='button';preview.onclick=async()=>{preview.disabled=true;try{prepared=await readFiles();const r=await api('mirror-import',{...prepared,preview:true});result.replaceChildren();const stats=el('div',undefined,result);stats.className='mirror-import-stats';for(const [label,value] of [['Corsi nuovi',r.stats.coursesCreated],['Corsi aggiornati',r.stats.coursesUpdated],['Nuovi utenti',r.stats.usersCreated],['Iscrizioni ricostruite',r.stats.enrollmentsCreated],['Pagamenti collegati',r.stats.paymentsImported],['Movimenti importati',r.stats.ledgerImported],['Pagamenti ambigui',r.stats.ambiguousCoursePayments]]){const box=el('div',undefined,stats);el('strong',String(value),box);el('span',label,box);}if(r.issueCount){el('h3','Da riconciliare: '+r.issueCount,result);const list=el('ul',undefined,result);r.issues.slice(0,20).forEach(x=>el('li',x,list));}
+ apply.hidden=false;apply.disabled=false;}catch(e){result.textContent=e.message;prepared=null;}finally{preview.disabled=false;}};
+ const apply=el('button','Importa specchio InfinityMundi',card);apply.type='button';apply.hidden=true;apply.disabled=true;apply.onclick=async()=>{if(!prepared)return;apply.disabled=true;try{const r=await api('mirror-import',{...prepared,preview:false,revision:snapshot.revision});$('status').textContent='Specchio aggiornato: '+r.stats.enrollmentsCreated+' iscrizioni ricostruite, '+r.issueCount+' elementi da riconciliare.';await load();}catch(e){$('status').textContent=e.message;apply.disabled=false;}};
+}
 function renderContent(){$('view').classList.remove('tutorial-view','ifm-course-page');$('title').hidden=false;renderAdminShell();$('title').textContent=section==='guide'?'Tutorial della piattaforma':snapshot.actor.ruolo==='Amministratore'?'Gestione '+names[section]:names[section];$('view').replaceChildren();$('toolbar').replaceChildren();for(const a of $('nav').querySelectorAll('a'))a.setAttribute('aria-current',a.hash==='#'+section?'page':'false');
  if(section==='quality'){renderQuality().catch(e=>$('status').textContent=e.message);return;}
  if(section==='reports'){renderReports();return;}
@@ -3019,7 +3040,9 @@ function renderContent(){$('view').classList.remove('tutorial-view','ifm-course-
  }
  if(section==='data'){
  if(snapshot.demo){renderOfflineStorage();return;}
- el('p','Seleziona un backup JSON: prima dell’importazione vedrai le quantità e potrai salvare una copia dell’archivio attuale.',$('view'));
+ renderMirrorImport();
+ el('hr',undefined,$('view')).className='mirror-import-separator';
+ el('p','Backup completo JSON: prima dell’importazione vedrai le quantità e potrai salvare una copia dell’archivio attuale.',$('view'));
  const file=el('input',undefined,$('view'));file.type='file';file.accept='.json';file.setAttribute('aria-label','Backup JSON da importare');const report=el('pre',undefined,$('view'));let pending,backedUp=false;
  const backup=button('Scarica backup attuale',()=>{download(snapshot.state);backedUp=true;apply.disabled=!pending},$('view'));
  const apply=button('Importa dati verificati',async()=>{if(!pending||!backedUp)return;await write('import',{state:pending})},$('view'));apply.disabled=true;
