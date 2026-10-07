@@ -67,16 +67,15 @@ function courseVisualCategory(course){
 function adminCoursesTable(rows){
  const view=$('view');
  const legend=el('div',undefined,view);legend.className='course-legend';
- const categories=[['improv-1','Improvvisazione · 1° anno'],['improv-2','Improvvisazione · 2° anno'],['improv-3','Improvvisazione · 3° anno'],['amatori','Amatori / Post triennio'],['teatro','Teatro'],['altri','Altri corsi']];
+ const categories=[['improv-1','Impro · 1° anno'],['improv-2','Impro · 2° anno'],['improv-3','Impro · 3° anno'],['amatori','Amatori / Post triennio'],['teatro','Teatro'],['altri','Altri corsi']];
  for(const [key,label] of categories){const item=el('span',undefined,legend);item.className='course-legend-item '+key;el('i','',item);el('span',label,item);}
  const wrap=el('div',undefined,view);wrap.className='table admin-course-table';
  const t=el('table',undefined,wrap),thead=el('thead',undefined,t),h=el('tr',undefined,thead);
- for(const title of ['Tipo','Anno','Corso','Sede','Fine','Capienza','Stato','Giorni','Azioni'])el('th',title,h);
+ for(const title of ['Categoria','Corso','Sede','Fine','Capienza','Stato','Giorni','Azioni'])el('th',title,h);
  const body=el('tbody',undefined,t);
  for(const row of rows){
   const cat=courseVisualCategory(row),tr=el('tr',undefined,body);tr.className='course-row '+cat.key;
   const typeCell=el('td',undefined,tr);const badge=el('span',cat.label,typeCell);badge.className='course-type-badge '+cat.key;
-  el('td',row.anno||'—',tr);
   const name=el('td',undefined,tr);el('strong',row.nome||'Corso senza nome',name);if(row.fonte)el('small',row.fonte,name);
   el('td',row.sede||'—',tr);
   el('td',row.fine||'—',tr);
