@@ -854,3 +854,47 @@ section,#login,dialog{background:white;border-color:var(--line)}.table{border-co
 .report-empty{font-size:12px;color:#68768a;margin:10px 0 0;line-height:1.4}.report-students{margin-top:10px;border-top:1px solid #e5eaf0;padding-top:9px}.report-students summary{cursor:pointer;color:#176db0;font-size:12px;font-weight:600;padding:4px 0}.report-students .table{margin-top:8px;overflow-x:auto}.report-students th,.report-students td{font-size:11px;padding:8px;white-space:normal;overflow:visible;text-overflow:clip}.report-students table{min-width:580px}.report-students caption{font-size:11px;padding:7px 0}
 @media(max-width:900px){.report-dashboard .report-filters{grid-template-columns:1fr 1fr}.report-dashboard .report-filters label:nth-child(3){grid-column:1/-1}.report-dashboard .report-filters button{grid-column:1/-1;width:100%}}
 @media(max-width:620px){.report-course-grid{grid-template-columns:1fr}.report-summary{gap:6px}.report-dashboard .report-summary-card{padding:9px 8px}.report-summary-card span{font-size:10px}.report-summary-card strong{font-size:18px}.report-dashboard .report-course{padding:12px}.report-exports{justify-content:stretch}.report-exports button{flex:1}}
+
+
+/* InfinityMundi-style course page */
+.ifm-course-head{display:flex;align-items:center;gap:14px;margin:0 0 10px}
+.ifm-course-head h2{margin:0;font-size:18px}
+.ifm-course-head .ifm-teacher-name{margin-left:auto;color:#7b675b;font-size:11px}
+.ifm-back{background:transparent!important;color:#2b3d36!important;border:1px solid #ccd5cf!important;min-height:30px;padding:5px 9px;border-radius:7px;box-shadow:none!important}
+.ifm-panel{margin:8px 0!important;padding:12px!important;background:#fff!important;border:1px solid #d8d2ca!important;border-radius:8px!important;box-shadow:0 2px 8px #1c2b2410!important}
+.ifm-panel.info{border-top:4px solid #2f97e8!important}
+.ifm-panel-title{display:flex;align-items:center;gap:8px;margin:0 0 9px;font-size:12px;color:#27312d}
+.ifm-panel-title .course-state{margin-left:auto}
+.ifm-info-grid{display:grid;grid-template-columns:1fr 1fr;gap:5px 34px}
+.ifm-info-grid>div{display:flex;align-items:center;gap:8px;min-width:0}
+.ifm-info-icon{width:18px;text-align:center;color:#31433a;font-size:12px}
+.ifm-info-grid small{display:block;font-size:9.5px;color:#6f776f;line-height:1.1}
+.ifm-info-grid strong{display:block;font-size:11px;font-weight:600;color:#222;line-height:1.2}
+.ifm-scroll-table{overflow:auto;border:1px solid #ece7e1;border-radius:4px}
+.ifm-attendance,.ifm-payment-visual,.ifm-payment-management{min-width:920px;width:100%;border-collapse:collapse}
+.ifm-attendance th,.ifm-attendance td,.ifm-payment-visual th,.ifm-payment-visual td,.ifm-payment-management th,.ifm-payment-management td{padding:6px 8px;border-bottom:1px solid #e8e2db;font-size:10px;background:#fff!important}
+.ifm-attendance thead th,.ifm-payment-visual thead th,.ifm-payment-management thead th{background:#f5f0e9!important;color:#2e342f;font-weight:600;text-align:center}
+.ifm-attendance thead th:first-child,.ifm-payment-visual thead th:first-child,.ifm-payment-management thead th:first-child{text-align:left;position:sticky;left:0;z-index:2}
+.ifm-attendance tbody th,.ifm-payment-visual tbody th{position:sticky;left:0;background:#fff!important;text-align:left;z-index:1;min-width:150px}
+.ifm-attendance thead th small,.ifm-attendance thead th strong{display:block}
+.ifm-attendance thead th small:first-child{color:#c94a45;font-size:9px}
+.ifm-attendance input[type=checkbox]{width:14px;height:14px;min-height:0;accent-color:#2b3d36}
+.ifm-add-date{margin-top:10px;min-height:30px;padding:6px 10px;border-radius:6px;font-size:10.5px}
+.ifm-payment-visual td{text-align:center;min-width:54px}
+.ifm-payment-visual .paid-month{background:#8bbd68!important;color:#fff;font-size:12px;font-weight:800}
+.ifm-payment-management td:nth-child(3),.ifm-payment-management td:nth-child(4),.ifm-payment-management td:nth-child(5){text-align:center}
+.ifm-pay-status{display:inline-flex;align-items:center;padding:3px 7px;border-radius:999px;font-size:9px;font-weight:700}
+.ifm-pay-status.ok{background:#6fa14d;color:#fff}
+.ifm-pay-status.due{background:#f2e1be;color:#855912}
+.participant-course-info{padding:14px;border:1px solid #d9dde1;border-radius:12px;background:#fff;margin-bottom:14px}
+.participant-course-info h3{margin:0 0 10px;font-size:14px}.participant-course-info p{margin:7px 0;font-size:12px}
+.participant-course-form{display:grid;gap:12px}.participant-course-form label{display:flex;flex-direction:column;gap:5px;font-size:12px}
+.participant-course-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:4px}.participant-cancel{background:transparent!important;color:#39423d!important;box-shadow:none!important}
+.admin-course-table .course-actions{display:flex;gap:3px;align-items:center}
+.admin-course-table .course-actions button{width:28px;height:28px;min-height:28px;padding:0!important;margin:0!important;display:inline-flex;align-items:center;justify-content:center;border-radius:6px;background:transparent!important;color:#2b3d36!important;box-shadow:none!important;font-size:15px}
+.admin-course-table .course-actions button:hover{background:#ece9e4!important}
+.admin-course-table .course-actions button:nth-child(2){color:#d33!important}
+.admin-course-table .course-actions button:nth-child(3){color:#1785cc!important}
+.admin-course-table .course-actions button:nth-child(4){color:#5f9636!important}
+.admin-course-table .course-actions .danger-course-action{color:#c63d3d!important}
+@media(max-width:700px){.ifm-info-grid{grid-template-columns:1fr}.ifm-course-head{align-items:flex-start;flex-wrap:wrap}.ifm-course-head .ifm-teacher-name{margin-left:0;width:100%}}
