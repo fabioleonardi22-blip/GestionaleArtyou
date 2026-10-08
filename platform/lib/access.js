@@ -6,6 +6,7 @@ export function actorFor(state,session){
  const betaBootstrap=process.env.ARTYOU_ENV==='beta'&&bootstrapEmail&&email===bootstrapEmail;
  if(!session?.user)fail(401,'Accedi');
  if(!session.user.emailVerified&&!betaBootstrap)fail(401,'Accedi con un account verificato');
+ if(process.env.ARTYOU_ENV==='beta'&&bootstrapEmail&&email===bootstrapEmail)return {id:'bootstrap-beta',nome:'Amministratore Beta',email:session.user.email,ruolo:'Amministratore'};
  if(state.users.length===0&&bootstrapEmail&&email===bootstrapEmail)return {id:'bootstrap',nome:'Amministratore iniziale',email:session.user.email,ruolo:'Amministratore'};
  const users=state.users.filter(u=>u.email?.trim().toLowerCase()===email);
  if(users.length!==1)fail(403,'Account non presente o ambiguo nell’anagrafica');
