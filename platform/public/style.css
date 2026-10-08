@@ -1780,3 +1780,27 @@ button.ifm-euro-action:disabled{
 .teacher-screen .calendar-day{background:#f4faf6;border-color:#cfe1d5}
 .teacher-screen .calendar-weekday{color:#266d46}
 @media(max-width:700px){.teacher-screen header{flex-wrap:wrap;gap:10px}.teacher-screen #header-links{order:3;width:100%;margin:0;justify-content:flex-start}.teacher-screen #header-links button{flex:1 1 auto;padding:8px 10px}.teacher-screen #header-links .profile-avatar{flex:0 0 38px}}
+
+/* Identità e geometria condivise dai tre ruoli. */
+body header.school-header{display:flex!important;align-items:center!important;justify-content:flex-start!important;gap:20px!important;background:#13181d!important;border-top:4px solid #a72248!important;border-radius:0!important;margin:0!important;width:100%!important;max-width:none!important;min-height:86px!important;padding:12px clamp(16px,3vw,40px)!important;box-shadow:0 2px 6px #17253614;color:#fff}
+.school-header .school-brand{display:flex;align-items:center;gap:16px;flex:0 0 auto;text-decoration:none;color:#fff;order:0}
+.school-header .school-brand img{display:block;width:150px;height:54px;object-fit:contain}
+.school-header .school-brand span{font-size:12px;font-weight:600;color:#d2d9df}
+body .school-header #header-links{display:flex!important;align-items:center!important;justify-content:flex-end!important;gap:10px!important;margin:0 0 0 auto!important;order:1!important;width:auto!important;flex-wrap:nowrap!important}
+body .school-header #header-links>button,body .school-header .member-header-menu>summary,body .school-header #logout{display:inline-flex;align-items:center;justify-content:center;min-height:40px!important;margin:0!important;padding:9px 13px!important;border:1px solid transparent!important;border-radius:8px!important;background:transparent!important;color:#fff!important;font-size:13px!important;font-weight:600!important;line-height:1.3;box-shadow:none!important;white-space:nowrap}
+body .school-header #header-links>button:hover,body .school-header .member-header-menu>summary:hover{background:#ffffff16!important}
+body .school-header #header-links .profile-avatar{flex:0 0 40px!important;width:40px!important;height:40px!important;min-height:40px!important;padding:0!important;border-radius:50%!important;border:2px solid #fff!important;background:#1769b4!important}
+body .school-header #logout{order:3!important;border-color:#ffffff40!important}
+body .school-header #logout:hover{background:#ffffff16!important}
+.school-header .member-header-menu{position:relative;align-self:center;margin:0;order:0}
+.school-header .member-header-menu[open]{background:#26313a;color:#fff;box-shadow:none}
+.school-header .member-header-menu[open]>button{position:relative;z-index:20;display:block;background:#fff;color:#243447;width:100%;text-align:left;border-radius:0}
+.school-header .member-header-menu[open]{position:relative}
+body .school-header>button:not(#logout){order:2;margin-left:0}
+@media(max-width:760px){body header.school-header{min-height:78px!important;gap:10px!important;flex-wrap:wrap!important;padding:10px 14px!important}.school-header .school-brand{flex:1 1 auto;gap:10px}.school-header .school-brand img{width:125px;height:46px}.school-header .school-brand span{font-size:11px}body .school-header #header-links{order:4!important;flex:1 1 100%!important;justify-content:flex-start!important;gap:5px!important;margin:0!important;overflow:visible}body .school-header #header-links>button,body .school-header .member-header-menu>summary{font-size:12px!important;padding:8px 10px!important}body .school-header #header-links .profile-avatar{margin-left:auto!important}}
+@media(max-width:380px){.school-header .school-brand span{display:none}body .school-header #header-links>button,body .school-header .member-header-menu>summary{padding:8px!important}}
+
+body .school-header #logout[hidden]{display:none!important}
+.school-header .school-menu-items{position:absolute;right:0;top:calc(100% + 8px);min-width:180px;padding:6px;border:1px solid #dce5ef;border-radius:10px;background:#fff;box-shadow:0 8px 25px #17253625;z-index:50}
+body .school-header .school-menu-items button{display:block;width:100%;text-align:left;background:#fff;color:#243447;padding:10px 12px;font-size:13px}
+body .school-header .school-menu-items button:hover{background:#edf4fc;color:#1769b4}
