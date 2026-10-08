@@ -1,4 +1,5 @@
 import mysql from 'mysql2/promise';
+import {gunzipSync} from 'node:zlib';
 
 if(process.env.ARTYOU_ENV!=='beta'||process.env.BETA_SEED_ENABLED!=='true'){
  console.log('Beta seed skipped');
@@ -13,7 +14,7 @@ for(let i=0;i<count;i++){
  if(typeof chunk!=='string')throw new Error('Chunk mancante: '+key);
  raw+=chunk;
 }
-const state=JSON.parse(raw);
+const state=JSON.parse(gunzipSync(Buffer.from(raw,'base64')).toString('utf8'));
 const required=['users','courses','ledger'];
 for(const key of required)if(!Array.isArray(state[key]))throw new Error('Snapshot Beta non valido: '+key);
 const db=await mysql.createConnection(process.env.DATABASE_URL);
