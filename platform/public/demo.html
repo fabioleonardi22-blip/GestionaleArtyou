@@ -2052,4 +2052,26 @@ body .school-header .school-brand{background:transparent!important;border:0!impo
 .sync-coverage-card p{margin:7px 0 0;font-size:9.8px;line-height:1.4;color:#68757d}
 @media(max-width:980px){.sync-coverage-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:620px){.sync-coverage-grid{grid-template-columns:1fr}}
+
+
+/* Stripe crossing summary */
+.stripe-crossing-summary{
+  margin:0 0 16px;padding:16px 18px;border:1px solid #dfe6ea;border-left:5px solid #635bff;
+  border-radius:14px;background:linear-gradient(180deg,#fafaff 0%,#fff 100%);
+  box-shadow:0 5px 16px rgba(32,40,58,.05)
+}
+.stripe-crossing-summary h3{margin:2px 0 4px;font-size:17px}
+.stripe-crossing-summary>div>p{margin:0;color:#68757d;font-size:11px}
+.stripe-crossing-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:12px}
+.stripe-crossing-stat{padding:11px 12px;border:1px solid #e1e6e9;border-radius:9px;background:#fff}
+.stripe-crossing-stat strong{display:block;font-size:19px;line-height:1;margin-bottom:5px}
+.stripe-crossing-stat span{display:block;font-size:10.5px;font-weight:800}
+.stripe-crossing-stat small{display:block;margin-top:5px;color:#75818a;font-size:9.5px;line-height:1.35}
+.stripe-crossing-stat.green{border-top:3px solid #4f8d61}
+.stripe-crossing-stat.orange{border-top:3px solid #d98b2d}
+.stripe-crossing-stat.red{border-top:3px solid #c94b4b}
+.stripe-crossing-stat.neutral{border-top:3px solid #7f8b94}
+.stripe-crossing-note{margin:10px 0 0!important;padding:8px 10px;border-radius:8px;background:#f4f3ff;color:#5c5b78!important;font-size:9.7px!important}
+@media(max-width:900px){.stripe-crossing-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.stripe-crossing-stats{grid-template-columns:1fr}}
 </style></head><body><header class="school-header"><a class="school-brand" href="#overview" aria-label="Artyou Roma · Panoramica"><img src="./img/artyou-logo.png" alt="Artyou Roma" width="150" height="54"><span>Gestionale · Preview</span></a><button id="logout" hidden aria-label="Ricarica la preview">Ricarica</button></header><main id="login"><h1>Accedi ad Artyou</h1><p>Accedi per consultare corsi e utenti importati nel database della scuola. Usa la password creata per questa piattaforma: le password di InfinityMundi non sono state importate.</p><p id="auth-notice" class="muted"></p><form id="auth-form"><label>Email<input name="email" type="email" autocomplete="username" required></label><label>Password<input name="password" type="password" autocomplete="current-password" minlength="12" required></label><label id="name-label" hidden>Nome<input name="name" autocomplete="name"></label><button type="submit">Accedi</button></form><div class="actions"><button id="register">Crea accesso</button><button id="reset">Recupera password</button></div><p id="auth-status" role="status"></p><p><a href="./demo.html">Esplora subito la preview con dati fittizi</a></p></main><div class="layout" id="workspace" hidden><nav id="nav" aria-label="Sezioni gestionali"></nav><main><p id="identity"></p><h1 id="title">Gestionale</h1><p id="status" role="status"></p><div id="toolbar"></div><section id="view"></section></main></div><dialog id="detail"><h2 id="detail-title">Dettaglio</h2><div id="detail-body"></div><button id="close">Chiudi</button></dialog><script type="module" src="./demo-bundle.js?v=20261008-student-scenario-v1"></script></body></html>
