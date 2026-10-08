@@ -4,7 +4,7 @@ import {activationTarget} from './lib/account-activation.js';
 import {financeAction} from './lib/finance.js';
 import {toNodeHandler,fromNodeHeaders} from 'better-auth/node';
 import {auth,emailEnabled} from './lib/auth.js';
-import {db,readState,mutate,importState} from './lib/store.js';
+import {db,readState,mutate,importState,table,ensureBetaStorage,betaMode} from './lib/store.js';
 import {actorFor,allowed,visibleState,checkOrigin,applicationOrigins,HttpError} from './lib/access.js';
 import {enroll,attendance,cashPayment,membership,saveRecord,courseAction,updateProfile} from './lib/workflows.js';
 import {stripe,reserveMembershipCheckout,finishMembershipCheckout,reserveEnrollmentCheckout,finishEnrollmentCheckout,recordStripeEvent} from './lib/payments.js';
@@ -43,7 +43,8 @@ const returnOrigin=req=>{const origin=String(req.headers.origin||'');const allow
 app.use((req,res,next)=>{res.set('X-Content-Type-Options','nosniff');res.set('X-Frame-Options','DENY');res.set('Referrer-Policy','same-origin');res.set('X-Robots-Tag','noindex, nofollow');res.set('Cache-Control','no-store');res.set('Content-Security-Policy',"default-src 'self'; base-uri 'self'; frame-ancestors 'none'; object-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; form-action 'self'");res.set('Permissions-Policy','camera=(self), microphone=(), geolocation=()');res.set('Strict-Transport-Security','max-age=31536000; includeSubDomains');next();});
 app.use((req,res,next)=>{if(consultationMode&&!consultationRequestAllowed(req.method,req.path))return res.status(403).json({error:consultationMessage});next();});
 app.get('/health',async(_req,res)=>{const configured=Boolean(process.env.DATABASE_URL&&process.env.BETTER_AUTH_SECRET&&process.env.APP_ORIGIN);if(!configured)return res.status(503).json({ok:false,configured:false,database:false});try{await db().query('SELECT 1');res.json({ok:true,configured:true,database:true});}catch{res.status(503).json({ok:false,configured:true,database:false});}});
-app.get('/api/access-settings',(_req,res)=>res.json({emailEnabled:emailEnabled(),consultation:consultationMode}));
+app.use(async(req,res,next)=>{try{await ensureBetaStorage();next();}catch(e){next(e);}});
+app.get('/api/access-settings',(_req,res)=>res.json({emailEnabled:emailEnabled(),consultation:consultationMode,beta:betaMode()}));
 app.all('/api/auth/*splat',(req,res,next)=>{try{return toNodeHandler(auth())(req,res)}catch(e){next(e)}});
 app.post('/api/stripe-webhook',express.raw({type:'application/json',limit:'1mb'}),async(req,res,next)=>{try{if(!process.env.STRIPE_WEBHOOK_SECRET)throw new HttpError(503,'Webhook non configurato');const event=stripe().webhooks.constructEvent(req.body,req.headers['stripe-signature'],process.env.STRIPE_WEBHOOK_SECRET);await mutate(undefined,state=>recordStripeEvent(state,event));res.json({received:true});}catch(e){next(e)}});
 app.use(express.json({limit:'25mb'}));
@@ -52,7 +53,7 @@ app.get('/api/state',(req,res)=>{const date=new Date().toLocaleDateString('sv-SE
 app.get('/api/operations',(req,res,next)=>{try{allowed(req.actor,['Amministratore']);res.json({services:readiness(),revision:req.snapshot.revision});}catch(e){next(e)}});
 app.get('/api/pending-access',async(req,res,next)=>{try{
  allowed(req.actor,['Amministratore']);
- const [accounts]=await db().execute('SELECT id,email,name FROM ag_auth_user WHERE emailVerified=0');
+ const [accounts]=await db().execute('SELECT id,email,name FROM '+table('ag_auth_user')+' WHERE emailVerified=0');
  const rows=[];for(const account of accounts){const users=req.snapshot.state.users.filter(u=>String(u.email||'').trim().toLowerCase()===String(account.email).trim().toLowerCase());if(users.length===1&&['Docente','Membro'].includes(users[0].ruolo)&&!users[0].testAccount)rows.push({accountId:account.id,userId:users[0].id,email:account.email,name:users[0].nome,role:users[0].ruolo});}
  res.json({rows});
 }catch(e){next(e)}});
@@ -61,12 +62,12 @@ app.post('/api/activate-access',async(req,res,next)=>{try{
  if(typeof req.body.accountId!=='string'||!req.body.accountId)throw new HttpError(400,'Account non valido');
  const result=await mutate(req.body.revision,async(state,{connection})=>{
   const actor=actorFor(state,req.session);allowed(actor,['Amministratore']);
-  const [accounts]=await connection.execute('SELECT id,email,emailVerified FROM ag_auth_user WHERE id=? FOR UPDATE',[req.body.accountId]);
+  const [accounts]=await connection.execute('SELECT id,email,emailVerified FROM '+table('ag_auth_user')+' WHERE id=? FOR UPDATE',[req.body.accountId]);
   const account=accounts[0],target=activationTarget(state,actor,account,req.body);
   if(account.emailVerified)throw new HttpError(409,'Account già attivo');
-  const [credentials]=await connection.execute("SELECT id FROM ag_auth_account WHERE userId=? AND providerId='credential'",[account.id]);
+  const [credentials]=await connection.execute("SELECT id FROM "+table('ag_auth_account')+" WHERE userId=? AND providerId='credential'",[account.id]);
   if(credentials.length!==1)throw new HttpError(409,'Registrazione con password non completa');
-  await connection.execute('UPDATE ag_auth_user SET emailVerified=1,updatedAt=CURRENT_TIMESTAMP WHERE id=? AND emailVerified=0',[account.id]);
+  await connection.execute('UPDATE '+table('ag_auth_user')+' SET emailVerified=1,updatedAt=CURRENT_TIMESTAMP WHERE id=? AND emailVerified=0',[account.id]);
   state.audit??=[];state.audit.push({id:randomUUID(),tipo:'attivazione accesso',azione:'approvazione amministratore',data:new Date().toISOString(),registratoDa:actor.id,recordId:target.user.id,note:target.note,previous:{accountActive:false},next:{accountActive:true,role:target.user.ruolo}});
   return {activated:true,userId:target.user.id};
  });res.json(result);
@@ -75,15 +76,15 @@ app.post('/api/student-test-access',async(req,res,next)=>{try{
  allowed(req.actor,['Amministratore']);
  const cleanup=async(email,authUserId)=>{
   if(authUserId){
-   await db().execute('DELETE FROM ag_auth_session WHERE userId=?',[authUserId]);
-   await db().execute('DELETE FROM ag_auth_account WHERE userId=?',[authUserId]);
-   await db().execute('DELETE FROM ag_auth_user WHERE id=?',[authUserId]);
+   await db().execute('DELETE FROM '+table('ag_auth_session')+' WHERE userId=?',[authUserId]);
+   await db().execute('DELETE FROM '+table('ag_auth_account')+' WHERE userId=?',[authUserId]);
+   await db().execute('DELETE FROM '+table('ag_auth_user')+' WHERE id=?',[authUserId]);
   }else if(email){
-   const [rows]=await db().execute('SELECT id FROM ag_auth_user WHERE email=?',[email]);
+   const [rows]=await db().execute('SELECT id FROM '+table('ag_auth_user')+' WHERE email=?',[email]);
    for(const row of rows){
-    await db().execute('DELETE FROM ag_auth_session WHERE userId=?',[row.id]);
-    await db().execute('DELETE FROM ag_auth_account WHERE userId=?',[row.id]);
-    await db().execute('DELETE FROM ag_auth_user WHERE id=?',[row.id]);
+    await db().execute('DELETE FROM '+table('ag_auth_session')+' WHERE userId=?',[row.id]);
+    await db().execute('DELETE FROM '+table('ag_auth_account')+' WHERE userId=?',[row.id]);
+    await db().execute('DELETE FROM '+table('ag_auth_user')+' WHERE id=?',[row.id]);
    }
   }
  };
@@ -107,7 +108,7 @@ app.post('/api/student-test-access',async(req,res,next)=>{try{
  const signup=await auth().api.signUpEmail({body:{name:'Studente Test Artyou',email,password}});
  const authUserId=signup?.user?.id;
  if(!authUserId)throw new HttpError(500,'Creazione account test non riuscita');
- await db().execute('UPDATE ag_auth_user SET emailVerified=1 WHERE id=?',[authUserId]);
+ await db().execute('UPDATE '+table('ag_auth_user')+' SET emailVerified=1 WHERE id=?',[authUserId]);
  let result;
  try{
   result=await mutate(req.body.revision,state=>{
@@ -125,8 +126,8 @@ app.post('/api/student-test-access',async(req,res,next)=>{try{
 }catch(e){next(e)}});
 app.post('/api/backup',(req,res,next)=>{try{allowed(req.actor,['Amministratore']);if(req.body.revision!==req.snapshot.revision)throw new HttpError(409,'Aggiorna la pagina prima del backup');res.json({backup:encryptBackup(req.snapshot.state,req.snapshot.revision)});}catch(e){next(e)}});
 app.post('/api/restore-preview',(req,res,next)=>{try{const plan=prepareRestore(req.snapshot.state,req.body.backup,req.session);res.json({token:plan.token,createdAt:plan.createdAt,counts:plan.counts});}catch(e){next(e)}});
-app.get('/api/recovery-backup',async(req,res,next)=>{try{allowed(req.actor,['Amministratore']);const [rows]=await db().execute('SELECT payload FROM ag_backups ORDER BY revision DESC,created_at DESC LIMIT 1');if(!rows.length)throw new HttpError(404,'Nessuna copia di recupero disponibile');res.json({backup:typeof rows[0].payload==='string'?JSON.parse(rows[0].payload):rows[0].payload});}catch(e){next(e)}});
-app.post('/api/restore',async(req,res,next)=>{try{const result=await mutate(req.body.revision,async(state,{connection,revision})=>{const plan=prepareRestore(state,req.body.backup,req.session);if(req.body.token!==plan.token)throw new HttpError(409,'Verifica nuovamente il backup');const checkpoint=encryptBackup(state,revision);await connection.execute('INSERT INTO ag_backups(id,revision,payload) VALUES(?,?,?)',[randomUUID(),revision,JSON.stringify(checkpoint)]);for(const k of Object.keys(state))delete state[k];Object.assign(state,plan.state);state.audit.push({id:randomUUID(),tipo:'ripristino',data:new Date().toISOString(),registratoDa:actorFor(state,req.session).id});return {ok:true};});res.json(result);}catch(e){next(e)}});
+app.get('/api/recovery-backup',async(req,res,next)=>{try{allowed(req.actor,['Amministratore']);const [rows]=await db().execute('SELECT payload FROM '+table('ag_backups')+' ORDER BY revision DESC,created_at DESC LIMIT 1');if(!rows.length)throw new HttpError(404,'Nessuna copia di recupero disponibile');res.json({backup:typeof rows[0].payload==='string'?JSON.parse(rows[0].payload):rows[0].payload});}catch(e){next(e)}});
+app.post('/api/restore',async(req,res,next)=>{try{const result=await mutate(req.body.revision,async(state,{connection,revision})=>{const plan=prepareRestore(state,req.body.backup,req.session);if(req.body.token!==plan.token)throw new HttpError(409,'Verifica nuovamente il backup');const checkpoint=encryptBackup(state,revision);await connection.execute('INSERT INTO '+table('ag_backups')+'(id,revision,payload) VALUES(?,?,?)',[randomUUID(),revision,JSON.stringify(checkpoint)]);for(const k of Object.keys(state))delete state[k];Object.assign(state,plan.state);state.audit.push({id:randomUUID(),tipo:'ripristino',data:new Date().toISOString(),registratoDa:actorFor(state,req.session).id});return {ok:true};});res.json(result);}catch(e){next(e)}});
 app.post('/api/mirror-roster',async(req,res,next)=>{try{
  allowed(req.actor,['Amministratore']);
  const result=await mutate(req.body.revision,state=>reconcileMirrorRoster(state,{courseId:req.body.courseId,names:req.body.names,actorId:req.actor.id}));
