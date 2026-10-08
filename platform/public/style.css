@@ -2292,3 +2292,6 @@ dialog button{border-radius:9px}
 .beta-check-item{margin:7px 0;font-size:11px;color:#555e59}
 @media(max-width:900px){.beta-status-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:560px){.beta-status-grid{grid-template-columns:1fr}}
+
+.beta-empty-import{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 14px;padding:14px 16px;border:1px solid #d9d0f1;border-left:5px solid #7a55d4;border-radius:12px;background:#fbf9ff;box-shadow:0 4px 14px rgba(60,44,100,.05)}
+.beta-empty-import strong{font-size:12px}.beta-empty-import span{flex:1 1 420px;font-size:10.5px;color:#6e6878}.beta-empty-import button{margin-left:auto}
