@@ -15,8 +15,22 @@ function planFor(course,amount){
  return 'Mensile';
 }
 function uniqueById(rows){const map=new Map();for(const r of rows)map.set(r.id,r);return [...map.values()]}
-export function mirrorImport(state,coursesRows=[],financeRows=[]){
- const next=structuredClone(state),issues=[],stats={coursesCreated:0,coursesUpdated:0,usersCreated:0,enrollmentsCreated:0,paymentsImported:0,ledgerImported:0,ambiguousCoursePayments:0};
+function mirrorSnapshot(state){
+ const courses=(state.courses||[]).filter(c=>String(c.fonte||'').includes('InfinityMundi')||c.sourceId);
+ const ids=new Set(courses.map(c=>c.id));
+ const enrollments=(state.enrollments||[]).filter(e=>ids.has(e.corso)&&!e.sospesa);
+ const enrollmentIds=new Set(enrollments.map(e=>e.id));
+ const payments=(state.payments||[]).filter(p=>enrollmentIds.has(p.iscrizione));
+ const ledger=(state.ledger||[]).filter(r=>r.origin==='InfinityMundi');
+ const aligned=courses.filter(c=>Number.isInteger(c.postiOccupatiFonte)&&enrollments.filter(e=>e.corso===c.id).length===c.postiOccupatiFonte).length;
+ const ambiguous=ledger.filter(r=>!/tesseramento/i.test(String(r.tipo||''))&&!r.corso).length;
+ return {courses:courses.length,enrollments:enrollments.length,payments:payments.length,ledger:ledger.length,aligned,unaligned:Math.max(0,courses.length-aligned),ambiguous};
+}
+function diffSnapshot(before,after){const out={};for(const k of Object.keys(after))out[k]=(after[k]||0)-(before[k]||0);return out;}
+function sourceValue(row,...keys){for(const k of keys){const v=String(row?.[k]??'').trim();if(v)return v;}return '';}
+
+export function mirrorImport(state,coursesRows=[],financeRows=[],options={}){
+ const before=mirrorSnapshot(state),next=structuredClone(state),issues=[],stats={coursesCreated:0,coursesUpdated:0,usersCreated:0,enrollmentsCreated:0,paymentsImported:0,ledgerImported:0,ambiguousCoursePayments:0,reconciliationsReused:0};
  next.ledger=Array.isArray(next.ledger)?next.ledger:[];next.payments=Array.isArray(next.payments)?next.payments:[];next.enrollments=Array.isArray(next.enrollments)?next.enrollments:[];next.users=Array.isArray(next.users)?next.users:[];next.courses=Array.isArray(next.courses)?next.courses:[];
  const teachers=new Map(next.users.filter(u=>u.ruolo==='Docente').map(u=>[personKey(u.nome),u]));
  for(const row of coursesRows){
@@ -26,15 +40,21 @@ export function mirrorImport(state,coursesRows=[],financeRows=[]){
   const data={...(existing||{}),id:existing?.id||'im-course-'+sourceId,sourceId,nome:name,descrizione:String(row.Descrizione||''),sede,posti:Number(row['Posti Disponibili'])||1,postiOccupatiFonte:Number(row['Posti Occupati'])||0,postiRimanentiFonte:Number(row['Posti Rimanenti'])||0,inizio:dateIT(row['Data Inizio']),fine:dateIT(row['Data Fine']),orario:String(row.Orario||''),stato:String(row.Stato||'Pubblicato'),docente:teacher?.id||existing?.docente||'',docenteFonte:teacherName,giorni:String(row['Giorni Settimana']||''),anno:String(row['Anno Minimo']||'').replace(/[^0-9]/g,'')||existing?.anno||'',tessera:yes(row['Tessera Richiesta']),mensile:number(row['Prezzo Mensile (€)']),annuale:number(row['Prezzo Annuale 1 Pagamento (€)']),treRate:number(row['Prezzo Annuale 3 Pagamenti (€)']),fonte:'InfinityMundi · mirror',readOnly:true};
   if(existing){Object.assign(existing,data);stats.coursesUpdated++;}else{next.courses.push(data);stats.coursesCreated++;}
  }
+ next.mirrorDecisions=Array.isArray(next.mirrorDecisions)?next.mirrorDecisions:[];
  const usersByEmail=new Map(next.users.filter(u=>u.email).map(u=>[String(u.email).trim().toLowerCase(),u]));
  const coursesByName=()=>{const m=new Map();for(const c of next.courses){const k=norm(c.nome);if(!m.has(k))m.set(k,[]);m.get(k).push(c);}return m};const byName=coursesByName();
  for(const row of financeRows){
   if(String(row['Email Utente']||'').trim().toLowerCase()==='giggioz@gmail.com')continue;
   const tipo=String(row.Tipo||'').trim(),courseName=String(row.Nome||'').trim(),email=String(row['Email Utente']||'').trim().toLowerCase(),first=String(row['Nome Utente']||'').trim(),last=String(row['Cognome Utente']||'').trim(),full=[first,last].filter(Boolean).join(' ').trim(),amount=number(row.Importo),data=dateIT(row.Data),stripe=String(row['Stripe ID']||'').trim(),method=String(row.Metodo||'').trim();
-  let user=email?usersByEmail.get(email):null;if(email&&!user){user={id:stable('im-user-',email),nome:full||email,email,ruolo:'Membro',anno:'',telefono:'',taglia:'',fonte:'InfinityMundi · mirror',readOnly:true};next.users.push(user);usersByEmail.set(email,user);stats.usersCreated++;}
-  const candidates=/tesseramento/i.test(tipo)?[]:(byName.get(norm(courseName))||[]),course=candidates.length===1?candidates[0]:null;
-  const ledgerId=stripe?'im-ledger-'+stripe:stable('im-ledger-',tipo+'|'+courseName+'|'+data+'|'+email+'|'+amount);
-  const ledger={id:ledgerId,tipo,nome:courseName,data,metodo:method,importo:amount??0,nomeUtente:full,utente:user?.id||'',emailUtente:email,stripeID:stripe,registratoDa:String(row['Registrato Da (Nome Cognome Ruolo)']||''),corso:course?.id||'',collegamentoCorso:/tesseramento/i.test(tipo)?'Non applicabile':course?'Verificato':candidates.length>1?'Ambiguo: '+candidates.length+' corsi con lo stesso nome':'Da riconciliare',origin:'InfinityMundi',readOnly:true};
+  const sourceUserId=sourceValue(row,'ID Utente','Utente ID','User ID','user_id');
+  let user=email?usersByEmail.get(email):null;if(email&&!user){user={id:stable('im-user-',sourceUserId||email),sourceUserId,nome:full||email,email,ruolo:'Membro',anno:'',telefono:'',taglia:'',fonte:'InfinityMundi · mirror',readOnly:true};next.users.push(user);usersByEmail.set(email,user);stats.usersCreated++;}else if(user&&sourceUserId&&!user.sourceUserId)user.sourceUserId=sourceUserId;
+  const candidates=/tesseramento/i.test(tipo)?[]:(byName.get(norm(courseName))||[]);
+  const sourceMovementId=sourceValue(row,'ID Movimento','Movimento ID','Payment ID','ID Pagamento');
+  const ledgerId=stripe?'im-ledger-'+stripe:sourceMovementId?'im-ledger-src-'+sourceMovementId:stable('im-ledger-',tipo+'|'+courseName+'|'+data+'|'+email+'|'+amount);
+  const remembered=next.mirrorDecisions.find(d=>d.id==='course:'+ledgerId);
+  let course=candidates.length===1?candidates[0]:remembered?candidates.find(c=>c.id===remembered.courseId)||null:null;
+  if(course&&remembered&&candidates.length>1)stats.reconciliationsReused++;
+  const ledger={id:ledgerId,sourceMovementId,tipo,nome:courseName,data,metodo:method,importo:amount??0,nomeUtente:full,utente:user?.id||'',emailUtente:email,stripeID:stripe,registratoDa:String(row['Registrato Da (Nome Cognome Ruolo)']||''),corso:course?.id||'',collegamentoCorso:/tesseramento/i.test(tipo)?'Non applicabile':course?(remembered&&candidates.length>1?'Riconciliazione precedente riapplicata':'Verificato'):candidates.length>1?'Ambiguo: '+candidates.length+' corsi con lo stesso nome':'Da riconciliare',origin:'InfinityMundi',readOnly:true};
   const li=next.ledger.findIndex(r=>r.id===ledger.id);if(li>=0)next.ledger[li]=ledger;else{next.ledger.push(ledger);stats.ledgerImported++;}
   if(!/tesseramento/i.test(tipo)&&!course){if(candidates.length>1)stats.ambiguousCoursePayments++;continue;}
   if(!course||!user||amount===null||!data)continue;
@@ -44,9 +64,16 @@ export function mirrorImport(state,coursesRows=[],financeRows=[]){
   const pi=next.payments.findIndex(p=>p.id===payment.id);if(pi>=0)next.payments[pi]=payment;else{next.payments.push(payment);stats.paymentsImported++;}
  }
  next.users=uniqueById(next.users);next.courses=uniqueById(next.courses);next.enrollments=uniqueById(next.enrollments);next.payments=uniqueById(next.payments);next.ledger=uniqueById(next.ledger);
- next.importMetadata={...(next.importMetadata||{}),origine:'InfinityMundi · mirror',ultimoAggiornamento:new Date().toISOString(),mirrorReadOnly:true,iscrizioniComplete:false,presenzeComplete:false,corsiImportati:coursesRows.length,movimentiImportati:financeRows.length};
+ const updatedAt=new Date().toISOString();
+ next.importMetadata={...(next.importMetadata||{}),origine:'InfinityMundi · mirror',ultimoAggiornamento:updatedAt,mirrorReadOnly:true,iscrizioniComplete:false,presenzeComplete:false,corsiImportati:coursesRows.length,movimentiImportati:financeRows.length};
  for(const c of next.courses.filter(c=>Number.isInteger(c.postiOccupatiFonte))){const actual=next.enrollments.filter(e=>e.corso===c.id&&!e.sospesa).length;if(actual!==c.postiOccupatiFonte)issues.push(c.nome+' · '+c.sede+': '+actual+' iscritti ricostruiti / '+c.postiOccupatiFonte+' dichiarati');}
- return {state:next,stats,issues};
+ const after=mirrorSnapshot(next),delta=diffSnapshot(before,after);
+ if(options.recordRun){
+  next.syncRuns=Array.isArray(next.syncRuns)?next.syncRuns:[];
+  next.syncRuns.unshift({id:stable('sync-',updatedAt+'|'+coursesRows.length+'|'+financeRows.length),createdAt:updatedAt,source:'InfinityMundi',coursesRows:coursesRows.length,financeRows:financeRows.length,before,after,delta,issues:issues.length,reconciliationsReused:stats.reconciliationsReused});
+  next.syncRuns=next.syncRuns.slice(0,50);
+ }
+ return {state:next,stats,issues,before,after,delta};
 }
 
 
