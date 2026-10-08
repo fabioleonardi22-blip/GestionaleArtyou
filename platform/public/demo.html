@@ -1878,4 +1878,89 @@ body .school-header .school-brand{background:transparent!important;border:0!impo
     gap:20px;
   }
 }
+
+
+/* Operations page redesign v2 */
+.operations-page{max-width:1280px;margin:0 auto;padding:4px 0 26px}
+.operations-intro-card,.operations-services,.operations-section{
+  background:#fff;border:1px solid #dbe4e8;border-radius:16px;
+  box-shadow:0 6px 18px rgba(24,39,52,.06)
+}
+.operations-intro-card{padding:18px 20px;margin-bottom:16px;border-left:5px solid #2f97e8}
+.operations-intro-card h2{margin:0 0 4px;font-size:22px}
+.operations-intro-card p{margin:0;color:#68757d;font-size:12.5px}
+.operations-services{padding:18px 20px;margin-bottom:16px}
+.operations-services>h3,.operations-section-head h3{margin:0;font-size:18px}
+.operations-service-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px}
+.operations-service-card{
+  padding:14px;border:1px solid #e0e5e8;border-radius:12px;background:#fafbfc;
+  min-height:112px
+}
+.operations-service-card.ok{border-top:3px solid #5b9a67}
+.operations-service-card.warn{border-top:3px solid #d98b2d}
+.operations-service-head{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;margin-bottom:8px}
+.operations-service-head h4{margin:0;font-size:14px}
+.operations-service-card p{margin:0;color:#67747c;font-size:11.5px;line-height:1.45}
+.operations-status{padding:4px 7px;border-radius:999px;font-size:9.5px;font-weight:800;white-space:nowrap}
+.operations-status.ok{background:#edf8ef;color:#357746}
+.operations-status.warn{background:#fff4e5;color:#a96712}
+.operations-section{padding:18px 20px;margin-bottom:16px}
+.operations-section-head{display:flex;justify-content:space-between;gap:14px;margin-bottom:12px}
+.operations-section-head p{margin:3px 0 0;color:#68757d;font-size:11.5px}
+.operations-test{border-left:5px solid #4f8d61;background:linear-gradient(180deg,#fbfefa,#fff)}
+.operations-pending{border-left:5px solid #d89a2f;background:linear-gradient(180deg,#fffdf8,#fff)}
+.operations-backup{border-left:5px solid #2f97e8;background:linear-gradient(180deg,#fafdff,#fff)}
+.student-test-card{padding:0;border:0!important;box-shadow:none!important;background:transparent!important;margin:0!important}
+.student-test-creds{
+  display:flex;flex-direction:column;gap:6px;padding:12px 14px;margin:0 0 12px;
+  background:#f6fbf7;border:1px solid #d8e8dc;border-radius:10px
+}
+.student-test-creds strong{font-size:13px}
+.student-test-creds span,.student-test-creds code{font-size:12px;color:#33423a;overflow-wrap:anywhere}
+.student-test-creds code{padding:7px 9px;border-radius:7px;background:#edf6ef}
+.student-test-creds small{font-size:10px;color:#68766e}
+.operations-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
+.operations-actions button,.operations-restore button{
+  min-height:38px;padding:8px 13px;border-radius:9px!important;
+  font-size:11.5px!important;font-weight:700!important
+}
+.operations-page .btn-primary{background:#1f7ae0!important;border:1px solid #1f7ae0!important;color:#fff!important}
+.operations-page .btn-secondary{background:#fff!important;border:1px solid #cfd8de!important;color:#26343d!important}
+.operations-page .btn-success{background:#2f7d4b!important;border:1px solid #2f7d4b!important;color:#fff!important}
+.operations-page .btn-danger{background:#c94b4b!important;border:1px solid #c94b4b!important;color:#fff!important}
+.operations-page .btn-primary:hover{background:#176dcb!important}
+.operations-page .btn-secondary:hover{background:#f5f8fa!important}
+.operations-page .btn-success:hover{background:#27693f!important}
+.operations-page .btn-danger:hover{background:#b64040!important}
+.operations-empty{
+  display:flex;gap:8px;align-items:center;padding:11px 12px;border-radius:10px;
+  background:#fff9ed;border:1px solid #f0dfbc;color:#7a5b26
+}
+.operations-empty span{font-weight:800}.operations-empty p{margin:0;font-size:11.5px}
+.pending-account-card{padding:13px 14px;margin-top:10px;border:1px solid #eadfca;border-radius:10px;background:#fff}
+.pending-account-identity{display:flex;justify-content:space-between;gap:10px;align-items:center;margin-bottom:10px}
+.pending-account-identity strong{font-size:13px}.pending-account-identity span{font-size:10.5px;color:#6d7880}
+.pending-account-card label{display:flex;flex-direction:column;gap:5px}
+.pending-account-card label>span{font-size:10.5px;font-weight:700;color:#52606a}
+.pending-account-card textarea{
+  width:100%;min-height:82px;padding:9px 10px;border:1px solid #d4dce0;
+  border-radius:8px;font:12px/1.4 Arial,Helvetica,sans-serif;background:#fff
+}
+.operations-notice{
+  margin:12px 0 0;padding:10px 12px;border-radius:9px;
+  background:#eef6fc;border:1px solid #d2e5f2;color:#4d6472;font-size:10.5px
+}
+.operations-restore{margin-top:14px;padding-top:12px;border-top:1px solid #e3e8ea}
+.operations-restore label{display:flex;flex-direction:column;gap:5px;font-size:11px;font-weight:700}
+.operations-restore input[type=file]{font-size:10.5px}
+.operations-restore pre{max-height:180px;overflow:auto;padding:10px;border-radius:8px;background:#f6f8f9;font-size:10px}
+@media(max-width:820px){
+ .operations-service-grid{grid-template-columns:1fr}
+ .operations-section-head,.pending-account-identity{flex-direction:column;align-items:flex-start}
+}
+@media(max-width:640px){
+ .operations-intro-card,.operations-services,.operations-section{padding:15px}
+ .operations-actions{display:grid;grid-template-columns:1fr}
+ .operations-actions button,.operations-restore button{width:100%}
+}
 </style></head><body><header class="school-header"><a class="school-brand" href="#overview" aria-label="Artyou Roma · Panoramica"><img src="./img/artyou-logo.png" alt="Artyou Roma" width="150" height="54"><span>Gestionale · Preview</span></a><button id="logout" hidden aria-label="Ricarica la preview">Ricarica</button></header><main id="login"><h1>Accedi ad Artyou</h1><p>Accedi per consultare corsi e utenti importati nel database della scuola. Usa la password creata per questa piattaforma: le password di InfinityMundi non sono state importate.</p><p id="auth-notice" class="muted"></p><form id="auth-form"><label>Email<input name="email" type="email" autocomplete="username" required></label><label>Password<input name="password" type="password" autocomplete="current-password" minlength="12" required></label><label id="name-label" hidden>Nome<input name="name" autocomplete="name"></label><button type="submit">Accedi</button></form><div class="actions"><button id="register">Crea accesso</button><button id="reset">Recupera password</button></div><p id="auth-status" role="status"></p><p><a href="./demo.html">Esplora subito la preview con dati fittizi</a></p></main><div class="layout" id="workspace" hidden><nav id="nav" aria-label="Sezioni gestionali"></nav><main><p id="identity"></p><h1 id="title">Gestionale</h1><p id="status" role="status"></p><div id="toolbar"></div><section id="view"></section></main></div><dialog id="detail"><h2 id="detail-title">Dettaglio</h2><div id="detail-body"></div><button id="close">Chiudi</button></dialog><script type="module" src="./demo-bundle.js?v=20261008-student-test-visible"></script></body></html>
