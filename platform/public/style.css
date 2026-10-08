@@ -2040,3 +2040,15 @@ body .school-header .school-brand{background:transparent!important;border:0!impo
   border:1px solid #d0e3f2!important;
   color:#486273!important;
 }
+
+
+/* Sync role coverage */
+.sync-coverage-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:0 0 14px}
+.sync-coverage-card{padding:11px 12px;border:1px solid #e0e5e8;border-radius:9px;background:#fff}
+.sync-coverage-card.ok{border-top:3px solid #5b9a67}.sync-coverage-card.review{border-top:3px solid #d98b2d}
+.sync-coverage-card>div{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
+.sync-coverage-card strong{font-size:11.5px}.sync-coverage-card span{font-size:9.5px;font-weight:800;padding:3px 6px;border-radius:999px;background:#f1f4f5;color:#5e6971;white-space:nowrap}
+.sync-coverage-card.ok span{background:#edf8ef;color:#347346}.sync-coverage-card.review span{background:#fff4e5;color:#a96712}
+.sync-coverage-card p{margin:7px 0 0;font-size:9.8px;line-height:1.4;color:#68757d}
+@media(max-width:980px){.sync-coverage-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:620px){.sync-coverage-grid{grid-template-columns:1fr}}
