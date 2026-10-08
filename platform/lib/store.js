@@ -6,7 +6,8 @@ import Model from './model.cjs';
 import {validateMembershipPayments} from '../public/memberships.js';
 let pool;
 export const betaMode=()=>process.env.ARTYOU_ENV==='beta';
-export const table=name=>(betaMode()?'beta_':'')+name;
+export const sharedBetaMode=()=>betaMode()&&process.env.BETA_SHARED_DB==='true';
+export const table=name=>(sharedBetaMode()?'beta_':'')+name;
 export function db(){
  if(!process.env.DATABASE_URL)throw new HttpError(503,'Database non configurato');
  if(!pool)pool=mysql.createPool({uri:process.env.DATABASE_URL,connectionLimit:5,timezone:'Z',ssl:process.env.MYSQL_SSL==='true'?{rejectUnauthorized:true}:undefined});
@@ -14,7 +15,7 @@ export function db(){
 }
 let betaSetupPromise;
 export async function ensureBetaStorage(){
- if(!betaMode())return;
+ if(!sharedBetaMode())return;
  if(!betaSetupPromise)betaSetupPromise=(async()=>{
   const connection=await db().getConnection();
   try{
