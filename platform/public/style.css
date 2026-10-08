@@ -1963,3 +1963,80 @@ body .school-header .school-brand{background:transparent!important;border:0!impo
  .operations-actions{display:grid;grid-template-columns:1fr}
  .operations-actions button,.operations-restore button{width:100%}
 }
+
+
+/* Operations visual override fix */
+.admin-screen .operations-page .operations-test{
+  border-left:6px solid #4f8d61!important;
+  background:linear-gradient(180deg,#f7fcf8 0%,#ffffff 100%)!important;
+}
+.admin-screen .operations-page .operations-pending{
+  border-left:6px solid #d99a2f!important;
+  background:linear-gradient(180deg,#fffaf0 0%,#ffffff 100%)!important;
+}
+.admin-screen .operations-page .operations-backup{
+  border-left:6px solid #2f97e8!important;
+  background:linear-gradient(180deg,#f4faff 0%,#ffffff 100%)!important;
+}
+.admin-screen .operations-page .student-test-creds{
+  background:#f1f8f3!important;
+  border:1px solid #cfe2d3!important;
+}
+.admin-screen .operations-page .btn-primary{
+  background:#1677e8!important;
+  color:#fff!important;
+  border:1px solid #1677e8!important;
+}
+.admin-screen .operations-page .btn-danger{
+  background:#c74343!important;
+  color:#fff!important;
+  border:1px solid #c74343!important;
+}
+.admin-screen .operations-page .btn-secondary{
+  background:#ffffff!important;
+  color:#24313a!important;
+  border:1px solid #bfcbd2!important;
+}
+.admin-screen .operations-page .btn-success{
+  background:#2f7d4b!important;
+  color:#fff!important;
+  border:1px solid #2f7d4b!important;
+}
+.admin-screen .operations-page .operations-actions .btn-secondary:hover{
+  background:#f2f6f8!important;
+}
+.admin-screen .operations-page .operations-actions .btn-danger:hover{
+  background:#b63838!important;
+}
+.admin-screen .operations-page .operations-empty{
+  display:flex!important;
+  align-items:center!important;
+  gap:10px!important;
+  padding:12px 14px!important;
+  margin-top:8px!important;
+  border:1px solid #ead9b6!important;
+  background:#fff8e8!important;
+  color:#735726!important;
+  border-radius:10px!important;
+}
+.admin-screen .operations-page .operations-empty span{
+  display:grid!important;
+  place-items:center!important;
+  width:24px!important;
+  height:24px!important;
+  border-radius:50%!important;
+  background:#e8b85a!important;
+  color:#fff!important;
+  font-size:13px!important;
+  font-weight:800!important;
+  flex:0 0 24px!important;
+}
+.admin-screen .operations-page .operations-empty p{
+  margin:0!important;
+  font-size:12px!important;
+}
+.admin-screen .operations-page .operations-notice{
+  background:#eef6fd!important;
+  border:1px solid #d0e3f2!important;
+  color:#486273!important;
+}
