@@ -292,12 +292,31 @@ function renderMirrorReconciliation(){
   const actions=el('div',undefined,card);actions.className='reconcile-course-actions';const fill=button('Completa iscritti',()=>openRosterReconciliation(x.course),actions);fill.className='reconcile-fill';const open=button('Apri corso',()=>openAdminCourse(x.course),actions);open.className='reconcile-open';
  }
 }
+function openSyncCourseDetail(course){
+ const dialog=$('detail');dialog.replaceChildren();
+ const state=snapshot.state,enrollments=(state.enrollments||[]).filter(e=>e.corso===course.id&&!e.sospesa),users=new Map((state.users||[]).map(u=>[u.id,u]));
+ const expected=Number.isInteger(course.postiOccupatiFonte)?course.postiOccupatiFonte:null;
+ el('h2',course.nome,dialog);el('p',[course.docente?ref('users',course.docente):course.docenteFonte||'Docente da verificare',course.sede,course.giorni,course.orario].filter(Boolean).join(' · '),dialog);
+ const summary=el('div',undefined,dialog);summary.className='sync-detail-summary';
+ for(const [label,value] of [['InfinityMundi',expected===null?'—':expected],['Artyou',enrollments.length],['Differenza',expected===null?'—':enrollments.length-expected]]){const box=el('div',undefined,summary);el('span',label,box);el('strong',String(value),box);}
+ el('h3','Iscritti già ricostruiti',dialog);
+ const list=el('div',undefined,dialog);list.className='sync-roster-list';
+ for(const e of enrollments.sort((a,b)=>(users.get(a.utente)?.nome||'').localeCompare(users.get(b.utente)?.nome||''))){const u=users.get(e.utente),row=el('div',undefined,list);el('strong',u?.nome||e.utente,row);el('span',[u?.email||'Email da verificare',e.piano||'Piano da verificare',e.fonte||''].filter(Boolean).join(' · '),row);}
+ if(!enrollments.length)el('p','Nessun iscritto ricostruito.',list);
+ const compatible=(state.ledger||[]).filter(r=>r.origin==='InfinityMundi'&&!/tesseramento/i.test(String(r.tipo||''))&&!r.corso&&String(r.nome||'').trim().toLowerCase()===String(course.nome||'').trim().toLowerCase());
+ el('h3','Movimenti non assegnati compatibili',dialog);
+ const moves=el('div',undefined,dialog);moves.className='sync-compatible-list';
+ if(!compatible.length)el('p','Nessun movimento non assegnato con lo stesso nome corso.',moves);
+ for(const m of compatible){const row=el('div',undefined,moves);const info=el('div',undefined,row);el('strong',m.nomeUtente||m.emailUtente||'Utente',info);el('span',[m.emailUtente,m.data,m.importo!=null?Number(m.importo).toLocaleString('it-IT',{style:'currency',currency:'EUR'}):''].filter(Boolean).join(' · '),info);button('Assegna a questa classe',async()=>{await api('mirror-reconcile',{ledgerId:m.id,courseId:course.id,revision:snapshot.revision});dialog.close();$('status').textContent='Movimento assegnato alla classe.';await load();section='sync';location.hash='sync';render();},row);}
+ const actions=el('div',undefined,dialog);actions.className='dialog-actions';if(expected!==null&&enrollments.length<expected)button('Completa classe',()=>{dialog.close();openRosterReconciliation(course)},actions);button('Apri corso',()=>{dialog.close();openAdminCourse(course)},actions);button('Chiudi',()=>dialog.close(),actions);
+ dialog.showModal();
+}
 function renderSyncDashboard(){
  const view=$('view'),state=snapshot.state,runs=Array.isArray(state.syncRuns)?state.syncRuns:[],meta=state.importMetadata||{};
  const courses=(state.courses||[]).filter(c=>String(c.fonte||'').includes('InfinityMundi')||c.sourceId);
  const activeEnrollments=state.enrollments||[];
- const rows=courses.map(c=>{const actual=activeEnrollments.filter(e=>e.corso===c.id&&!e.sospesa).length,expected=Number.isInteger(c.postiOccupatiFonte)?c.postiOccupatiFonte:null;return {c,actual,expected,aligned:expected!==null&&actual===expected};});
- const ambiguous=(state.ledger||[]).filter(r=>r.origin==='InfinityMundi'&&!/tesseramento/i.test(String(r.tipo||''))&&!r.corso).length;
+ const rows=courses.map(c=>{const actual=activeEnrollments.filter(e=>e.corso===c.id&&!e.sospesa).length,expected=Number.isInteger(c.postiOccupatiFonte)?c.postiOccupatiFonte:null,diff=expected===null?null:actual-expected;return {c,actual,expected,diff,aligned:expected!==null&&diff===0};});
+ const ambiguousRows=(state.ledger||[]).filter(r=>r.origin==='InfinityMundi'&&!/tesseramento/i.test(String(r.tipo||''))&&!r.corso),ambiguous=ambiguousRows.length;
  const head=el('section',undefined,view);head.className='sync-hero';
  const title=el('div',undefined,head);el('span','Mirror controllato',title).className='sync-kicker';el('h2','InfinityMundi ↔ Artyou',title);el('p','InfinityMundi resta la fonte ufficiale. Artyou conserva la copia, le riconciliazioni e lo storico delle differenze.',title);
  const badge=el('span',rows.length&&rows.every(r=>r.aligned)&&ambiguous===0?'Allineato':'Da verificare',head);badge.className='sync-overall '+(rows.length&&rows.every(r=>r.aligned)&&ambiguous===0?'ok':'review');
@@ -311,15 +330,36 @@ function renderSyncDashboard(){
  const actions=el('div',undefined,summary);actions.className='sync-actions';button('Importa nuovi export',()=>goTo('data'),actions);button('Risolvi anomalie',()=>goTo('reconcile'),actions);button('Controlli archivio',()=>goTo('quality'),actions);
 
  el('h2','Allineamento per corso',view).className='sync-section-title';
+ const controls=el('div',undefined,view);controls.className='sync-controls';
+ const onlyLabel=el('label',undefined,controls);const only=el('input',undefined,onlyLabel);only.type='checkbox';only.checked=true;el('span','Solo discrepanti',onlyLabel);
+ const sortLabel=el('label',undefined,controls);el('span','Ordina',sortLabel);const sort=el('select',undefined,sortLabel);for(const [v,l] of [['gap','Differenza maggiore'],['name','Nome corso'],['teacher','Docente']]){const o=el('option',l,sort);o.value=v;}
+ const search=el('input',undefined,controls);search.type='search';search.placeholder='Cerca corso, docente o sede';search.setAttribute('aria-label','Cerca nella sincronizzazione');
+ const resultCount=el('span',undefined,controls);resultCount.className='sync-result-count';
+
  const wrap=el('div',undefined,view);wrap.className='table sync-course-table';const t=el('table',undefined,wrap),thead=el('thead',undefined,t),hr=el('tr',undefined,thead);
- for(const h of ['Corso','Fonte ID','Docente / sede','InfinityMundi','Artyou','Stato','Azioni'])el('th',h,hr);
+ for(const h of ['Corso','Fonte ID','Docente / sede','InfinityMundi','Artyou','Scarto','Stato','Azioni'])el('th',h,hr);
  const body=el('tbody',undefined,t);
- for(const r of rows.sort((a,b)=>Number(a.aligned)-Number(b.aligned)||a.c.nome.localeCompare(b.c.nome))){
-  const tr=el('tr',undefined,body);el('td',r.c.nome,tr);el('td',r.c.sourceId||'—',tr);el('td',[r.c.docente?ref('users',r.c.docente):r.c.docenteFonte||'Docente da verificare',r.c.sede].filter(Boolean).join(' · '),tr);el('td',r.expected===null?'—':String(r.expected),tr);el('td',String(r.actual),tr);
-  const status=el('td',undefined,tr);const pill=el('span',r.expected===null?'Fonte incompleta':r.aligned?'Allineato':r.actual<r.expected?'Mancano '+(r.expected-r.actual):'+'+(r.actual-r.expected)+' in più',status);pill.className='sync-pill '+(r.aligned?'ok':'review');
-  const act=el('td',undefined,tr);button(r.aligned?'Apri corso':'Riconcilia',()=>{if(r.aligned)openAdminCourse(r.c);else{section='reconcile';location.hash='reconcile';render();}},act);
+ const draw=()=>{
+  body.replaceChildren();let data=rows.filter(r=>!only.checked||!r.aligned).filter(r=>[r.c.nome,r.c.sede,r.c.docente?ref('users',r.c.docente):r.c.docenteFonte].join(' ').toLowerCase().includes(search.value.toLowerCase()));
+  if(sort.value==='gap')data.sort((a,b)=>Math.abs(b.diff??-999)-Math.abs(a.diff??-999)||a.c.nome.localeCompare(b.c.nome));else if(sort.value==='teacher')data.sort((a,b)=>(a.c.docente?ref('users',a.c.docente):a.c.docenteFonte||'').localeCompare(b.c.docente?ref('users',b.c.docente):b.c.docenteFonte||''));else data.sort((a,b)=>a.c.nome.localeCompare(b.c.nome));
+  resultCount.textContent=data.length+' corsi';
+  for(const r of data){
+   const tr=el('tr',undefined,body);tr.className=r.aligned?'sync-row-ok':'sync-row-review';
+   const name=el('td',undefined,tr);el('strong',r.c.nome,name);if(!r.aligned&&r.expected!==null){const small=el('small',r.diff<0?'Mancano '+Math.abs(r.diff)+' iscritti':'Ci sono '+r.diff+' iscritti in più',name);small.className='sync-gap-note';}
+   el('td',r.c.sourceId||'—',tr);el('td',[r.c.docente?ref('users',r.c.docente):r.c.docenteFonte||'Docente da verificare',r.c.sede].filter(Boolean).join(' · '),tr);el('td',r.expected===null?'—':String(r.expected),tr);el('td',String(r.actual),tr);const gap=el('td',r.diff===null?'—':(r.diff>0?'+':'')+r.diff,tr);gap.className=r.diff===0?'sync-gap-zero':'sync-gap-value';
+   const status=el('td',undefined,tr);const pill=el('span',r.expected===null?'Fonte incompleta':r.aligned?'Allineato':r.diff<0?'Mancano '+Math.abs(r.diff):'+'+r.diff+' in più',status);pill.className='sync-pill '+(r.aligned?'ok':'review');
+   const act=el('td',undefined,tr);act.className='sync-table-actions';button('Dettagli',()=>openSyncCourseDetail(r.c),act);if(!r.aligned&&r.expected!==null&&r.diff<0)button('Completa classe',()=>openRosterReconciliation(r.c),act);
+  }
+  if(!data.length){const tr=el('tr',undefined,body),td=el('td',only.checked?'Nessuna discrepanza con questi filtri.':'Nessun corso trovato.',tr);td.colSpan=8;td.className='sync-empty';}
+ };
+ for(const input of [only,sort,search])input.oninput=draw;draw();
+
+ if(ambiguousRows.length){
+  el('h2','Movimenti economici ancora senza classe',view).className='sync-section-title';
+  const amb=el('div',undefined,view);amb.className='sync-ambiguous-grid';
+  for(const m of ambiguousRows.slice(0,20)){const card=el('article',undefined,amb);const txt=el('div',undefined,card);el('strong',m.nomeUtente||m.emailUtente||'Utente',txt);el('span',[m.nome,m.data,m.importo!=null?Number(m.importo).toLocaleString('it-IT',{style:'currency',currency:'EUR'}):''].filter(Boolean).join(' · '),txt);button('Riconcilia',()=>goTo('reconcile'),card);}
+  if(ambiguousRows.length>20)el('p','Altri '+(ambiguousRows.length-20)+' movimenti disponibili nella schermata Da riconciliare.',view).className='notice';
  }
- if(!rows.length)el('p','Nessun corso InfinityMundi importato.',wrap);
 
  el('h2','Storico sincronizzazioni',view).className='sync-section-title';
  if(!runs.length)el('p','Lo storico inizierà dal prossimo import applicato.',view).className='notice';
