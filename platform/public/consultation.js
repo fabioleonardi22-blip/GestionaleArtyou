@@ -1,4 +1,6 @@
-export const consultationMode=true;
+const serverBeta=typeof process!=='undefined'&&process?.env?.ARTYOU_ENV==='beta';
+const browserBeta=typeof window!=='undefined'&&/beta-operativa/.test(window.location.hostname);
+export const consultationMode=!(serverBeta||browserBeta);
 export const consultationMessage='Modalità consultazione: i dati si aggiornano tramite importazione. Modifiche, pagamenti e invio email sono disattivati.';
 const permittedPosts=new Set(['/api/auth/sign-in/email','/api/auth/sign-up/email','/api/auth/sign-out','/api/import','/api/mirror-import','/api/mirror-reconcile','/api/mirror-roster','/api/student-test-access','/api/activate-access','/api/backup','/api/restore-preview','/api/card-check','/api/reports']);
 export function consultationRequestAllowed(method,path){
