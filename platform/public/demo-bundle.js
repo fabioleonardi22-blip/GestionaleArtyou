@@ -3231,6 +3231,14 @@ function renderSyncDashboard(){
  const head=el('section',undefined,view);head.className='sync-hero';
  const title=el('div',undefined,head);el('span','Mirror controllato',title).className='sync-kicker';el('h2','InfinityMundi ↔ Artyou',title);el('p','InfinityMundi resta la fonte ufficiale. Artyou conserva la copia, le riconciliazioni e lo storico delle differenze.',title);
  const badge=el('span',rows.length&&rows.every(r=>r.aligned)&&ambiguous===0?'Allineato':'Da verificare',head);badge.className='sync-overall '+(rows.length&&rows.every(r=>r.aligned)&&ambiguous===0?'ok':'review');
+ const coverage=el('div',undefined,view);coverage.className='sync-coverage-grid';
+ for(const [label,status,note,tone] of [
+  ['Amministratore','Verificabile','Corsi, utenti, finanze, riconciliazione e sincronizzazione','ok'],
+  ['Docente','Verificabile','Corsi assegnati, iscritti, calendario e presenze','ok'],
+  ['Studente','Scenario completo','Corso, iscrizione, tessera, pagamento e calendario disponibili in test isolato','ok'],
+  ['InfinityMundi studente attivo','Da verificare','Serve ancora un account reale con iscrizione e tessera attive per il confronto 1:1','review']
+ ]){const card=el('article',undefined,coverage);card.className='sync-coverage-card '+tone;const top=el('div',undefined,card);el('strong',label,top);el('span',status,top);el('p',note,card);}
+
  const stats=el('div',undefined,view);stats.className='sync-stats';
  const aligned=rows.filter(r=>r.aligned).length;
  for(const [label,value,tone] of [['Corsi mirror',courses.length,'blue'],['Classi allineate',aligned,'green'],['Classi da verificare',rows.filter(r=>!r.aligned).length,'orange'],['Movimenti ambigui',ambiguous,'red'],['Decisioni memorizzate',(state.mirrorDecisions||[]).length,'purple']]){const card=el('article',undefined,stats);card.className='sync-stat '+tone;el('strong',String(value),card);el('span',label,card);}
@@ -3486,7 +3494,7 @@ async function renderOperations(){
 
  const testSection=el('section',undefined,view);testSection.className='operations-section operations-test';
  const testHead=el('div',undefined,testSection);testHead.className='operations-section-head';
- const testText=el('div',undefined,testHead);el('h3','Collaudo accesso studente',testText);el('p','Crea un account Membro verificato e isolato per provare il login reale senza usare dati personali di uno studente.',testText);
+ const testText=el('div',undefined,testHead);el('h3','Collaudo accesso studente',testText);el('p','Crea un account Membro verificato e isolato. Al login vedrà automaticamente uno scenario completo di test con corso, iscrizione, tessera, pagamento e calendario, senza modificare i dati reali.',testText);
  const testCard=el('article',undefined,testSection);testCard.className='student-test-card';
  const creds=el('div',undefined,testCard);creds.className='student-test-creds';
  const existing=snapshot.state.testAccess;
