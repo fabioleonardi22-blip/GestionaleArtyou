@@ -3470,12 +3470,6 @@ async function renderOperations(){
  const view=$('view');el('p','I servizi configurati devono essere collaudati con le credenziali dell’ambiente privato. Nessun segreto viene mostrato.',view);
  const result=await api('operations');if(section!=='operations')return;
  for(const service of result.services){const card=el('article',undefined,view);el('h3',service.nome+' · '+(service.configurato?'Configurazione presente':'Da configurare'),card);el('p',service.nota,card);}
- el('h2','Account in attesa di attivazione',view);
- const pending=await api('pending-access');if(section!=='operations')return;
- el('p','L’amministratore può attivare un account dopo aver verificato direttamente l’identità del titolare. Il ruolo deriva dall’anagrafica esistente; password e corsi non vengono modificati. La decisione viene registrata.',view);
- if(!pending.rows.length)el('p','Nessun account docente o membro in attesa.',view);
- for(const account of pending.rows){const card=el('article',undefined,view);card.className='student-test-card';el('strong',account.name+' · '+account.role,card);el('p',account.email,card);const label=el('label','Nota della verifica identità',card),note=el('textarea',undefined,label);note.minLength=15;note.maxLength=500;note.setAttribute('aria-label','Nota attivazione '+account.email);
- button('Attiva accesso verificato',async()=>{if(note.value.trim().length<15){$('status').textContent='Inserisci una nota di verifica di almeno 15 caratteri.';return;}if(!confirm('Attivare '+account.email+' con ruolo '+account.role+' dopo verifica diretta dell’identità?'))return;await api('activate-access',{accountId:account.accountId,userId:account.userId,note:note.value,revision:snapshot.revision});await load();$('status').textContent='Account attivato. Il titolare può accedere con la password già creata.';},card).className='primary';}
  el('h2','Collaudo accesso studente',view);
  const testCard=el('article',undefined,view);testCard.className='student-test-card';
  el('p','Crea un account Membro verificato e isolato per provare il login reale senza usare dati personali di uno studente.',testCard);
@@ -3484,6 +3478,16 @@ async function renderOperations(){
  if(existing){el('strong','Accesso test già presente',creds);el('span',existing.email,creds);}
  const create=button(existing?'Rigenera accesso studente test':'Crea accesso studente test',async()=>{create.disabled=true;try{const r=await api('student-test-access',{action:'create',revision:snapshot.revision});creds.replaceChildren();el('strong','Credenziali temporanee',creds);const e=el('code',r.email,creds);const p=el('code',r.password,creds);el('small','Copiale ora: la password non viene mostrata di nuovo.',creds);$('status').textContent='Accesso studente test creato. Fai logout e accedi con queste credenziali.';snapshot.revision=r.revision;remove.hidden=false;}catch(e){$('status').textContent=e.message;}finally{create.disabled=false;}},testCard);
  const remove=button('Elimina accesso test',async()=>{remove.disabled=true;try{const r=await api('student-test-access',{action:'delete',revision:snapshot.revision});snapshot.revision=r.revision;creds.replaceChildren();el('span','Nessun accesso test attivo.',creds);remove.hidden=true;$('status').textContent='Accesso studente test eliminato.';}catch(e){$('status').textContent=e.message;remove.disabled=false;}},testCard);remove.hidden=!existing;
+ el('h2','Account in attesa di attivazione',view);
+ try{
+  const pending=await api('pending-access');if(section!=='operations')return;
+  el('p','L’amministratore può attivare un account dopo aver verificato direttamente l’identità del titolare. Il ruolo deriva dall’anagrafica esistente; password e corsi non vengono modificati. La decisione viene registrata.',view);
+  if(!pending.rows.length)el('p','Nessun account docente o membro in attesa.',view);
+  for(const account of pending.rows){const card=el('article',undefined,view);card.className='student-test-card';el('strong',account.name+' · '+account.role,card);el('p',account.email,card);const label=el('label','Nota della verifica identità',card),note=el('textarea',undefined,label);note.minLength=15;note.maxLength=500;note.setAttribute('aria-label','Nota attivazione '+account.email);
+   button('Attiva accesso verificato',async()=>{if(note.value.trim().length<15){$('status').textContent='Inserisci una nota di verifica di almeno 15 caratteri.';return;}if(!confirm('Attivare '+account.email+' con ruolo '+account.role+' dopo verifica diretta dell’identità?'))return;await api('activate-access',{accountId:account.accountId,userId:account.userId,note:note.value,revision:snapshot.revision});await load();$('status').textContent='Account attivato. Il titolare può accedere con la password già creata.';},card).className='primary';}
+ }catch(e){
+  const warning=el('p','Attivazioni account non disponibili in questo momento: '+e.message,view);warning.className='notice';
+ }
  el('h2','Backup e ripristino protetto',view);el('p',snapshot.demo?'Simulazione con dati fittizi: il file di prova può essere ripristinato soltanto in questa sessione. Non è un backup cifrato reale.':'Il file è cifrato. Conserva la chiave separatamente: senza di essa il backup non è recuperabile. Sono esclusi password e contenuti degli allegati. Comunicazioni, documenti attuali e deduplicazione dei pagamenti vengono preservati durante il ripristino.',view);
  button(snapshot.demo?'Scarica backup di prova':'Scarica backup cifrato',async()=>{const r=await api('backup',{revision:snapshot.revision});download(r.backup);},view);
  if(!snapshot.demo||snapshot.state.recoveryBackup)button('Scarica copia prima dell’ultimo ripristino',async()=>{const r=await api('recovery-backup');download(r.backup);},view);
