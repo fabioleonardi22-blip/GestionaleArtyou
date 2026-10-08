@@ -1,5 +1,6 @@
 import {consultationMode,consultationMessage,consultationRequestAllowed} from './public/consultation.js';
 import express from 'express';
+import {activationTarget} from './lib/account-activation.js';
 import {financeAction} from './lib/finance.js';
 import {toNodeHandler,fromNodeHeaders} from 'better-auth/node';
 import {auth,emailEnabled} from './lib/auth.js';
@@ -32,6 +33,27 @@ app.use(express.json({limit:'25mb'}));
 app.use('/api',async(req,res,next)=>{try{checkOrigin(req,applicationOrigins());const session=await auth().api.getSession({headers:fromNodeHeaders(req.headers)});const snapshot=await readState();req.session=session;req.actor=actorFor(snapshot.state,session);req.snapshot=snapshot;next();}catch(e){next(e)}});
 app.get('/api/state',(req,res)=>{const visible=visibleState(req.snapshot.state,req.actor),date=new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Rome'});res.json({actor:{id:req.actor.id,nome:req.actor.nome,ruolo:req.actor.ruolo},revision:req.snapshot.revision,capabilities:{consultation:consultationMode,newEnrollments:!consultationMode&&(!req.snapshot.state.importMetadata||req.snapshot.state.importMetadata.iscrizioniComplete===true)},dues:visible.enrollments.map(e=>({id:e.id,...enrollmentDues(req.snapshot.state,e,date)})),state:visible});});
 app.get('/api/operations',(req,res,next)=>{try{allowed(req.actor,['Amministratore']);res.json({services:readiness(),revision:req.snapshot.revision});}catch(e){next(e)}});
+app.get('/api/pending-access',async(req,res,next)=>{try{
+ allowed(req.actor,['Amministratore']);
+ const [accounts]=await db().execute('SELECT id,email,name FROM ag_auth_user WHERE emailVerified=0');
+ const rows=[];for(const account of accounts){const users=req.snapshot.state.users.filter(u=>String(u.email||'').trim().toLowerCase()===String(account.email).trim().toLowerCase());if(users.length===1&&['Docente','Membro'].includes(users[0].ruolo)&&!users[0].testAccount)rows.push({accountId:account.id,userId:users[0].id,email:account.email,name:users[0].nome,role:users[0].ruolo});}
+ res.json({rows});
+}catch(e){next(e)}});
+app.post('/api/activate-access',async(req,res,next)=>{try{
+ allowed(req.actor,['Amministratore']);
+ if(typeof req.body.accountId!=='string'||!req.body.accountId)throw new HttpError(400,'Account non valido');
+ const result=await mutate(req.body.revision,async(state,{connection})=>{
+  const actor=actorFor(state,req.session);allowed(actor,['Amministratore']);
+  const [accounts]=await connection.execute('SELECT id,email,emailVerified FROM ag_auth_user WHERE id=? FOR UPDATE',[req.body.accountId]);
+  const account=accounts[0],target=activationTarget(state,actor,account,req.body);
+  if(account.emailVerified)throw new HttpError(409,'Account già attivo');
+  const [credentials]=await connection.execute("SELECT id FROM ag_auth_account WHERE userId=? AND providerId='credential'",[account.id]);
+  if(credentials.length!==1)throw new HttpError(409,'Registrazione con password non completa');
+  await connection.execute('UPDATE ag_auth_user SET emailVerified=1,updatedAt=CURRENT_TIMESTAMP WHERE id=? AND emailVerified=0',[account.id]);
+  state.audit??=[];state.audit.push({id:randomUUID(),tipo:'attivazione accesso',azione:'approvazione amministratore',data:new Date().toISOString(),registratoDa:actor.id,recordId:target.user.id,note:target.note,previous:{accountActive:false},next:{accountActive:true,role:target.user.ruolo}});
+  return {activated:true,userId:target.user.id};
+ });res.json(result);
+}catch(e){next(e)}});
 app.post('/api/student-test-access',async(req,res,next)=>{try{
  allowed(req.actor,['Amministratore']);
  const cleanup=async(email,authUserId)=>{

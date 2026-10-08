@@ -9,7 +9,7 @@ test('Consultation blocks all operational writes, webhook ingestion and unknown 
  assert.equal(consultationRequestAllowed('DELETE','/api/records/users'),false);
 });
 test('Consultation preserves protected sign in, read operations, reports and import',()=>{
- for(const path of ['auth/sign-in/email','auth/sign-up/email','auth/sign-out','import','backup','restore-preview','card-check','reports'])
+ for(const path of ['auth/sign-in/email','auth/sign-up/email','activate-access','auth/sign-out','import','backup','restore-preview','card-check','reports'])
   assert.equal(consultationRequestAllowed('POST','/api/'+path),true,path);
  for(const path of ['state','operations','quality','access-settings','documents/id/content','auth/get-session'])
   assert.equal(consultationRequestAllowed('GET','/api/'+path),true,path);
