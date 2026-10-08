@@ -1806,4 +1806,35 @@ body .school-header .school-menu-items button{display:block;width:100%;text-alig
 body .school-header .school-menu-items button:hover{background:#edf4fc;color:#1769b4}
 
 body .school-header .school-brand{background:transparent!important;border:0!important;padding:0!important;margin:0!important;border-radius:0!important;box-shadow:none!important;min-height:0!important}
+
+
+/* InfinityMundi synchronization dashboard */
+.sync-hero{display:flex;justify-content:space-between;gap:18px;align-items:flex-start;padding:18px 20px;margin-bottom:14px;border:1px solid #dbe4e8;border-radius:14px;background:linear-gradient(180deg,#fff,#f7fafb);box-shadow:0 5px 18px rgba(24,39,52,.05)}
+.sync-hero h2{margin:2px 0 4px;font-size:24px}
+.sync-hero p{margin:0;max-width:760px;color:#68757d;font-size:12.5px}
+.sync-kicker{font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.08em;color:#75838c}
+.sync-overall{padding:7px 11px;border-radius:999px;font-size:11px;font-weight:800;white-space:nowrap}
+.sync-overall.ok{background:#edf8ef;color:#357746;border:1px solid #cde5d2}.sync-overall.review{background:#fff4e5;color:#a96712;border:1px solid #efd2a8}
+.sync-stats{display:grid;grid-template-columns:repeat(5,minmax(120px,1fr));gap:9px;margin-bottom:14px}
+.sync-stat{padding:12px 14px;border:1px solid #e0e5e8;border-radius:10px;background:#fff}
+.sync-stat strong{display:block;font-size:22px;line-height:1.05;margin-bottom:4px}.sync-stat span{font-size:10.5px;color:#6d7880}
+.sync-stat.blue{border-top:3px solid #2f97e8}.sync-stat.green{border-top:3px solid #5b9a67}.sync-stat.orange{border-top:3px solid #d98b2d}.sync-stat.red{border-top:3px solid #c94d59}.sync-stat.purple{border-top:3px solid #8660b5}
+.sync-summary{padding:16px 18px;margin-bottom:18px;border:1px solid #dde4e7;border-radius:12px;background:#fff}
+.sync-summary>div:first-child{display:flex;justify-content:space-between;gap:14px;align-items:center}.sync-summary h3{margin:0;font-size:16px}.sync-summary>div:first-child span{font-size:10.5px;color:#73808a}
+.sync-progress{height:8px;border-radius:999px;background:#edf1f3;overflow:hidden;margin:13px 0 7px}.sync-progress span{display:block;height:100%;background:#4d9560;border-radius:inherit}
+.sync-summary>p{margin:0;color:#65727a;font-size:11px}
+.sync-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.sync-actions button{font-size:11.5px!important}
+.sync-section-title{font-size:17px;margin:20px 0 9px}
+.sync-course-table table{min-width:920px}.sync-course-table th,.sync-course-table td{font-size:11.5px!important;vertical-align:middle}
+.sync-pill{display:inline-flex;padding:4px 7px;border-radius:999px;font-size:10px;font-weight:800;white-space:nowrap}
+.sync-pill.ok{background:#edf8ef;color:#347346}.sync-pill.review{background:#fff3e1;color:#a96812}
+.sync-history{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.sync-run{padding:12px 14px;border:1px solid #e0e5e7;border-radius:9px;background:#fff}
+.sync-run>div:first-child{display:flex;justify-content:space-between;gap:10px}.sync-run>div:first-child strong{font-size:12px}.sync-run>div:first-child span{font-size:10px;color:#707d85}
+.sync-run-deltas{display:flex;gap:5px;flex-wrap:wrap;margin-top:9px}.sync-run-deltas span,.mirror-import-delta span{padding:4px 7px;border-radius:999px;font-size:9.5px;font-weight:700}
+.sync-run-deltas .neutral,.mirror-import-delta .neutral{background:#eef1f3;color:#66727a}.sync-run-deltas .up,.mirror-import-delta .up{background:#edf8ef;color:#39784a}.sync-run-deltas .down,.mirror-import-delta .down{background:#fff0f1;color:#a63c47}
+.sync-run small{display:block;margin-top:8px;color:#637078;font-size:10px}
+.mirror-import-delta{display:flex;gap:6px;flex-wrap:wrap;margin:12px 0}
+@media(max-width:980px){.sync-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.sync-history{grid-template-columns:1fr}}
+@media(max-width:640px){.sync-hero{flex-direction:column}.sync-stats{grid-template-columns:1fr 1fr}.sync-summary>div:first-child{align-items:flex-start;flex-direction:column}.sync-actions{display:grid;grid-template-columns:1fr}.sync-actions button{width:100%}}
 </style></head><body><header class="school-header"><a class="school-brand" href="#overview" aria-label="Artyou Roma · Panoramica"><img src="./img/artyou-logo.png" alt="Artyou Roma" width="150" height="54"><span>Gestionale · Preview</span></a><button id="logout" hidden aria-label="Ricarica la preview">Ricarica</button></header><main id="login"><h1>Accedi ad Artyou</h1><p>Accedi per consultare corsi e utenti importati nel database della scuola. Usa la password creata per questa piattaforma: le password di InfinityMundi non sono state importate.</p><p id="auth-notice" class="muted"></p><form id="auth-form"><label>Email<input name="email" type="email" autocomplete="username" required></label><label>Password<input name="password" type="password" autocomplete="current-password" minlength="12" required></label><label id="name-label" hidden>Nome<input name="name" autocomplete="name"></label><button type="submit">Accedi</button></form><div class="actions"><button id="register">Crea accesso</button><button id="reset">Recupera password</button></div><p id="auth-status" role="status"></p><p><a href="./demo.html">Esplora subito la preview con dati fittizi</a></p></main><div class="layout" id="workspace" hidden><nav id="nav" aria-label="Sezioni gestionali"></nav><main><p id="identity"></p><h1 id="title">Gestionale</h1><p id="status" role="status"></p><div id="toolbar"></div><section id="view"></section></main></div><dialog id="detail"><h2 id="detail-title">Dettaglio</h2><div id="detail-body"></div><button id="close">Chiudi</button></dialog><script type="module" src="./demo-bundle.js?v=20261008-header-uniform-v2"></script></body></html>
