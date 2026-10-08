@@ -1764,3 +1764,19 @@ button.ifm-euro-action:disabled{
 .teacher-screen[data-teacher-topic="dues"] #toolbar input{flex:1 1 240px;min-width:0}
 @media(max-width:950px){.teacher-screen .dues-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:480px){.teacher-screen .dues-stats strong{font-size:18px}.teacher-screen .dues-stats article{padding:10px}.teacher-screen[data-teacher-topic="dues"] #toolbar button{width:100%}}
+
+.teacher-screen #header-links{display:flex;align-items:center;gap:8px;margin-left:auto;flex-wrap:wrap}
+.teacher-screen #header-links button{background:#ffffff18;color:#fff;border:1px solid #ffffff35;min-height:38px;padding:9px 14px}
+.teacher-screen #header-links button:hover{background:#ffffff30}
+.teacher-screen #header-links .profile-avatar{width:40px;padding:0;border-radius:50%;background:#1d658a}
+.teacher-screen #view{background:color-mix(in srgb,var(--topic-soft) 45%,white)}
+.teacher-screen #view .table{border-color:color-mix(in srgb,var(--topic-ink) 22%,white)}
+.teacher-screen #view th{background:var(--topic-soft);color:var(--topic-ink)}
+.teacher-screen #view td button{background:var(--topic-ink);color:white}
+.teacher-screen #view td button:disabled{background:#e5e8eb;color:#68737d}
+.teacher-screen .course-info-panel{background:#f0effc;border-top:3px solid #4f46a5!important}
+.teacher-screen .course-register-panel{background:#f4faf6}
+.teacher-screen .course-payments-panel{background:#fdf4f7}
+.teacher-screen .calendar-day{background:#f4faf6;border-color:#cfe1d5}
+.teacher-screen .calendar-weekday{color:#266d46}
+@media(max-width:700px){.teacher-screen header{flex-wrap:wrap;gap:10px}.teacher-screen #header-links{order:3;width:100%;margin:0;justify-content:flex-start}.teacher-screen #header-links button{flex:1 1 auto;padding:8px 10px}.teacher-screen #header-links .profile-avatar{flex:0 0 38px}}
