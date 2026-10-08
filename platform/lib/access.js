@@ -1,9 +1,13 @@
 export class HttpError extends Error {constructor(status,message){super(message);this.status=status;}}
 export const fail=(status,message)=>{throw new HttpError(status,message)};
 export function actorFor(state,session){
- if(!session?.user?.emailVerified)fail(401,'Accedi con un account verificato');
- if(state.users.length===0&&process.env.BOOTSTRAP_ADMIN_EMAIL&&session.user.email.trim().toLowerCase()===process.env.BOOTSTRAP_ADMIN_EMAIL.trim().toLowerCase())return {id:'bootstrap',nome:'Amministratore iniziale',email:session.user.email,ruolo:'Amministratore'};
- const users=state.users.filter(u=>u.email?.trim().toLowerCase()===session.user.email.trim().toLowerCase());
+ const email=String(session?.user?.email||'').trim().toLowerCase();
+ const bootstrapEmail=String(process.env.BOOTSTRAP_ADMIN_EMAIL||'').trim().toLowerCase();
+ const betaBootstrap=process.env.ARTYOU_ENV==='beta'&&bootstrapEmail&&email===bootstrapEmail;
+ if(!session?.user)fail(401,'Accedi');
+ if(!session.user.emailVerified&&!betaBootstrap)fail(401,'Accedi con un account verificato');
+ if(state.users.length===0&&bootstrapEmail&&email===bootstrapEmail)return {id:'bootstrap',nome:'Amministratore iniziale',email:session.user.email,ruolo:'Amministratore'};
+ const users=state.users.filter(u=>u.email?.trim().toLowerCase()===email);
  if(users.length!==1)fail(403,'Account non presente o ambiguo nell’anagrafica');
  return users[0];
 }
