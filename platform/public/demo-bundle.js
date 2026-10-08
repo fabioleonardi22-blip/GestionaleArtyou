@@ -2608,6 +2608,17 @@ function financialReceipts(state){
  return {rows,issues,pending,duplicates,tests,added};
 }
 function sameReceipt(a,b){return Boolean(a.utente&&a.utente===b.utente&&a.data===b.data&&receiptCents(a)===receiptCents(b)&&cashMethod(a.metodo)===cashMethod(b.metodo)&&(String(a.tipo).toLowerCase()==='tesseramento')===(String(b.tipo).toLowerCase()==='tesseramento')&&(!a.corso||!b.corso||a.corso===b.corso));}
+// Metadata coincidences are review hints only: independent receipts remain included.
+function importedReceiptWarnings(rows){
+ const groups=new Map(),norm=v=>String(v||'').trim().replace(/\s+/g,' ').toLowerCase();
+ for(const row of rows){
+  const method=cashMethod(row.metodo),type=norm(row.tipo),course=type==='tesseramento'?'membership':row.corso||norm(row.nome);
+  if(row.origin!=='Importato'||row.stripeID||!row.utente||!course||!['cash','bank'].includes(method))continue;
+  const key=JSON.stringify([row.utente,row.data,row.amount,method,type,course]);
+  if(!groups.has(key))groups.set(key,[]);groups.get(key).push(row);
+ }
+ return [...groups.values()].filter(group=>group.length>1).map(rows=>({rows,additionalAmount:rows[0].amount*(rows.length-1)}));
+}
 function importedFinance(state,filter={}){
  const unified=financialReceipts(state);
  const unique=kind=>{const seen=new Set();return (state[kind]||[]).filter(r=>{if(seen.has(r.id)){unified.issues.push({id:r.id,reason:'Uscita duplicata esclusa: '+kind});return false;}seen.add(r.id);return true;});};
@@ -2627,6 +2638,7 @@ function importedFinance(state,filter={}){
  report.monthly=[...monthly.values()].sort((a,b)=>b.month.localeCompare(a.month)).map(r=>({...r,net:r.incoming-r.outgoing}));
  report.outgoing=report.monthly.reduce((n,r)=>n+r.outgoing,0);report.net=report.incoming-report.outgoing;
  report.issues.push(...unified.issues);report.pending=unified.pending.filter(p=>inPeriod(p.row.data));report.duplicates=unified.duplicates;report.testPayments=unified.tests;report.newPayments=unified.added;report.historicalIncoming=historical.incoming;report.newIncoming=report.rows.filter(r=>r.origin==='Nuovo pagamento').reduce((n,r)=>n+r.amount,0);report.unallocatedOutgoing=unallocated;
+ report.importedWarnings=importedReceiptWarnings(report.rows);
  return report;
 }
 
@@ -3565,6 +3577,11 @@ function renderImportedFinance(ledgerOnly=false){
  const result=el('div',undefined,courses);select.onchange=()=>{result.replaceChildren();const c=report.courses.find(c=>c.id===select.value);if(!c)return;const cards=el('div',undefined,result);cards.className='finance-stats course-finance-stats';financeStat(cards,'Ingressi attribuiti',money(c.incoming),'green','income');financeStat(cards,'Uscite attribuite',money(c.outgoing),'red','expense');financeStat(cards,'Bilancio parziale',money(c.net),'blue','balance');el('p',c.receipts.length+' incassi associati con riferimento al corso.',result).className='finance-caption';};
  }
  if(report.issues.length)el('p',report.issues.length+' movimenti esclusi per dati invalidi, duplicati o tipo da classificare.',root).className='notice';
+ if(report.importedWarnings.length){
+ const warnings=section('Incassi importati da verificare','search','orange');
+ el('p',report.importedWarnings.length+' gruppi con dati coincidenti · '+money(report.importedWarnings.reduce((sum,g)=>sum+g.additionalAmount,0))+' nelle righe aggiuntive. Tutte le righe restano incluse nei totali: verificare le ricevute originali prima di considerarle duplicazioni.',warnings).className='finance-warning';
+ for(const group of report.importedWarnings){const first=group.rows[0],box=el('div',undefined,warnings);box.className='finance-reconcile-row';el('span',first.data+' · '+(first.nomeUtente||ref('users',first.utente))+' · '+first.nome+' · '+money(first.amount)+' · '+group.rows.length+' righe coincidenti',box);for(const row of group.rows)button('Dettaglio '+row.id,()=>detail((snapshot.state.ledger||[]).find(r=>r.id===row.id)||row),box).className='finance-detail-button';}
+ }
  const movements=section('Movimenti importati','card','green');const toolbar=el('div',undefined,movements);toolbar.className='finance-movement-toolbar';const searchBox=el('div',undefined,toolbar);searchBox.className='finance-search';financeIcon('search',searchBox);const search=el('input',undefined,searchBox);search.type='search';search.placeholder='Cerca allievo, corso o metodo';search.setAttribute('aria-label','Cerca movimenti finanziari');
  const list=el('div',undefined,movements),count=el('p',undefined,toolbar);count.className='finance-count';const choices=el('div',undefined,movements);choices.className='finance-filter-row';movements.insertBefore(choices,list);
  const makeChoice=(label,entries)=>{const field=el('label',label,choices),input=el('select',undefined,field);input.setAttribute('aria-label',label);for(const [value,name]of entries)el('option',name,input).value=value;return input;};

@@ -36,3 +36,16 @@ test('Conflicting external IDs never add a second receipt and backup decisions r
  assert.deepEqual(validateFinancialDecisions(undefined,s),[]);
  assert.throws(()=>validateFinancialDecisions([{id:'payments:p',mode:'linked',ledgerId:'absent',note:'Verifica registro'}],s),/non valido/);
 });
+
+test('Imported cash coincidences warn without changing totals and respect period filters',()=>{
+ const s=account();s.ledger.push({...s.ledger[0],id:'other-import',metodo:'Contanti'});
+ const report=importedFinance(s);assert.equal(report.incoming,15000);assert.equal(report.importedWarnings.length,1);assert.equal(report.importedWarnings[0].additionalAmount,7500);assert.deepEqual(report.importedWarnings[0].rows.map(r=>r.id),['l','other-import']);
+ assert.equal(importedFinance(s,{from:'2026-10-02'}).importedWarnings.length,0);
+});
+test('Distinct Stripe receipts, courses, users and unidentified receipts do not produce import warnings',()=>{
+ const s=account();const r=s.ledger[0];s.ledger.push({...r,id:'stripe-a',metodo:'stripe',stripeID:'pi_a'},{...r,id:'stripe-b',metodo:'stripe',stripeID:'pi_b'},{...r,id:'course',corso:'c2'},{...r,id:'user',utente:'other'},{...r,id:'unknown',utente:''});
+ assert.equal(importedFinance(s).importedWarnings.length,0);
+});
+test('Zero and bank receipts are reviewable while same-ID exclusions are not flagged twice',()=>{
+ const s=account();s.ledger=[{id:'a',tipo:'Tesseramento',data:'2026-10-01',importo:0,utente:'u',metodo:'Bonifico'},{id:'b',tipo:'tesseramento',data:'2026-10-01',importo:0,utente:'u',metodo:'bank_transfer'}];s.ledger.push({...s.ledger[0]});const r=importedFinance(s);assert.equal(r.importedWarnings.length,1);assert.equal(r.importedWarnings[0].rows.length,2);assert.equal(r.incoming,0);
+});

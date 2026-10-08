@@ -52,6 +52,17 @@ export function financialReceipts(state){
  return {rows,issues,pending,duplicates,tests,added};
 }
 function sameReceipt(a,b){return Boolean(a.utente&&a.utente===b.utente&&a.data===b.data&&receiptCents(a)===receiptCents(b)&&cashMethod(a.metodo)===cashMethod(b.metodo)&&(String(a.tipo).toLowerCase()==='tesseramento')===(String(b.tipo).toLowerCase()==='tesseramento')&&(!a.corso||!b.corso||a.corso===b.corso));}
+// Metadata coincidences are review hints only: independent receipts remain included.
+function importedReceiptWarnings(rows){
+ const groups=new Map(),norm=v=>String(v||'').trim().replace(/\s+/g,' ').toLowerCase();
+ for(const row of rows){
+  const method=cashMethod(row.metodo),type=norm(row.tipo),course=type==='tesseramento'?'membership':row.corso||norm(row.nome);
+  if(row.origin!=='Importato'||row.stripeID||!row.utente||!course||!['cash','bank'].includes(method))continue;
+  const key=JSON.stringify([row.utente,row.data,row.amount,method,type,course]);
+  if(!groups.has(key))groups.set(key,[]);groups.get(key).push(row);
+ }
+ return [...groups.values()].filter(group=>group.length>1).map(rows=>({rows,additionalAmount:rows[0].amount*(rows.length-1)}));
+}
 export function importedFinance(state,filter={}){
  const unified=financialReceipts(state);
  const unique=kind=>{const seen=new Set();return (state[kind]||[]).filter(r=>{if(seen.has(r.id)){unified.issues.push({id:r.id,reason:'Uscita duplicata esclusa: '+kind});return false;}seen.add(r.id);return true;});};
@@ -71,5 +82,6 @@ export function importedFinance(state,filter={}){
  report.monthly=[...monthly.values()].sort((a,b)=>b.month.localeCompare(a.month)).map(r=>({...r,net:r.incoming-r.outgoing}));
  report.outgoing=report.monthly.reduce((n,r)=>n+r.outgoing,0);report.net=report.incoming-report.outgoing;
  report.issues.push(...unified.issues);report.pending=unified.pending.filter(p=>inPeriod(p.row.data));report.duplicates=unified.duplicates;report.testPayments=unified.tests;report.newPayments=unified.added;report.historicalIncoming=historical.incoming;report.newIncoming=report.rows.filter(r=>r.origin==='Nuovo pagamento').reduce((n,r)=>n+r.amount,0);report.unallocatedOutgoing=unallocated;
+ report.importedWarnings=importedReceiptWarnings(report.rows);
  return report;
 }
