@@ -49,8 +49,37 @@ app.all('/api/auth/*splat',(req,res,next)=>{try{return toNodeHandler(auth())(req
 app.post('/api/stripe-webhook',express.raw({type:'application/json',limit:'1mb'}),async(req,res,next)=>{try{if(!process.env.STRIPE_WEBHOOK_SECRET)throw new HttpError(503,'Webhook non configurato');const event=stripe().webhooks.constructEvent(req.body,req.headers['stripe-signature'],process.env.STRIPE_WEBHOOK_SECRET);await mutate(undefined,state=>recordStripeEvent(state,event));res.json({received:true});}catch(e){next(e)}});
 app.use(express.json({limit:'25mb'}));
 app.use('/api',async(req,res,next)=>{try{checkOrigin(req,applicationOrigins());const session=await auth().api.getSession({headers:fromNodeHeaders(req.headers)});const snapshot=await readState();req.session=session;req.actor=actorFor(snapshot.state,session);req.snapshot=snapshot;next();}catch(e){next(e)}});
-app.get('/api/state',(req,res)=>{const date=new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Rome'}),source=req.actor.testAccount===true?studentTestScenario(req.snapshot.state,req.actor.id):req.snapshot.state,visible=visibleState(source,req.actor);res.json({actor:{id:req.actor.id,nome:req.actor.nome,ruolo:req.actor.ruolo,testAccount:req.actor.testAccount===true},revision:req.snapshot.revision,capabilities:{consultation:consultationMode,newEnrollments:!consultationMode&&(!source.importMetadata||source.importMetadata.iscrizioniComplete===true),studentTestScenario:req.actor.testAccount===true},dues:visible.enrollments.map(e=>({id:e.id,...enrollmentDues(source,e,date)})),state:visible});});
+app.get('/api/state',(req,res)=>{const date=new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Rome'}),source=req.actor.testAccount===true?studentTestScenario(req.snapshot.state,req.actor.id):req.snapshot.state,visible=visibleState(source,req.actor);res.json({actor:{id:req.actor.id,nome:req.actor.nome,ruolo:req.actor.ruolo,testAccount:req.actor.testAccount===true},revision:req.snapshot.revision,capabilities:{consultation:consultationMode,beta:betaMode(),newEnrollments:!consultationMode&&(!source.importMetadata||source.importMetadata.iscrizioniComplete===true),studentTestScenario:req.actor.testAccount===true},dues:visible.enrollments.map(e=>({id:e.id,...enrollmentDues(source,e,date)})),state:visible});});
 app.get('/api/operations',(req,res,next)=>{try{allowed(req.actor,['Amministratore']);res.json({services:readiness(),revision:req.snapshot.revision});}catch(e){next(e)}});
+app.post('/api/beta-self-test',async(req,res,next)=>{try{
+ allowed(req.actor,['Amministratore']);if(!betaMode())throw new HttpError(403,'Collaudo disponibile solo nella beta isolata');
+ const result=await mutate(req.body.revision,state=>{
+  const sandbox=structuredClone(state),today=new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Rome'}),year=today.slice(0,4);
+  sandbox.importMetadata={...(sandbox.importMetadata||{}),iscrizioniComplete:true};
+  const admin={...req.actor},teacher={id:'beta-teacher',nome:'Docente Beta',email:'docente.beta@example.com',ruolo:'Docente',anno:'',telefono:'',taglia:''},student={id:'beta-student',nome:'Studente Beta',email:'studente.beta@example.com',ruolo:'Membro',anno:'1',telefono:'',taglia:''};
+  sandbox.users.push(teacher,student);
+  const campaign=saveRecord(sandbox,admin,'campaigns',{nome:'Campagna Beta '+year,descrizione:'Collaudo automatico',importo:30,valuta:'EUR',inizio:year+'-01-01',fine:year+'-12-31',stato:'Pubblicata'});
+  const card=membership(sandbox,student,{campagna:campaign.id});
+  const course=saveRecord(sandbox,admin,'courses',{nome:'Corso Beta Automatico',sede:'Ambiente Beta',anno:'1',posti:10,tessera:false,descrizione:'Collaudo automatico',inizio:year+'-01-01',fine:year+'-12-31',orario:'21:00',mensile:75,treRate:195,annuale:570,giorni:'Gio',stato:'Pubblicato',docente:teacher.id});
+  const enrollment=enroll(sandbox,student,{corso:course.id,piano:'Mensile'});
+  const lesson=saveRecord(sandbox,teacher,'lessons',{corso:course.id,data:today,stato:'Confermata'});
+  const presence=attendance(sandbox,teacher,{lezione:lesson.id,iscrizione:enrollment.id,presente:true});
+  const payment=cashPayment(sandbox,teacher,{iscrizione:enrollment.id,importo:75,metodo:'Contanti',note:'Collaudo beta'});
+  const checks=[
+   ['Creazione campagna',Boolean(campaign?.id)],
+   ['Richiesta tessera',Boolean(card?.id)],
+   ['Creazione corso',Boolean(course?.id)],
+   ['Iscrizione studente',Boolean(enrollment?.id)],
+   ['Calendario lezione',Boolean(lesson?.id)],
+   ['Registrazione presenza',presence?.presente===true],
+   ['Pagamento manuale',Number(payment?.importo)===75],
+   ['Isolamento dati reali',!state.users.some(u=>u.id==='beta-student')&&!state.courses.some(c=>c.id===course.id)]
+  ];
+  return {checks:checks.map(([name,ok])=>({name,ok})),passed:checks.every(([,ok])=>ok),testedAt:new Date().toISOString()};
+ });
+ res.json({ok:true,revision:result.revision,...result.result});
+}catch(e){next(e)}});
+
 app.get('/api/pending-access',async(req,res,next)=>{try{
  allowed(req.actor,['Amministratore']);
  const [accounts]=await db().execute('SELECT id,email,name FROM '+table('ag_auth_user')+' WHERE emailVerified=0');
