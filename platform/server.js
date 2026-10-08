@@ -21,6 +21,23 @@ import {fileURLToPath} from 'node:url';
 import {readiness,encryptBackup,prepareRestore,claimDraft,settleDraft} from './lib/operations.js';
 import {mirrorImport,reconcileMirrorMovement,reconcileMirrorRoster} from './lib/mirror-import.js';
 import {mergeMirrorUsers} from './lib/mirror-users.js';
+function studentTestScenario(state,userId){
+ const copy=structuredClone(state),today=new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Rome'}),year=Number(today.slice(0,4)),month=Number(today.slice(5,7));
+ const iso=(y,m,d=1)=>{const date=new Date(Date.UTC(y,m-1,d,12));return date.toISOString().slice(0,10)};
+ const start=iso(year,month,1),end=iso(year+(month+8>12?1:0),((month+8-1)%12)+1,28);
+ const campaignId='test-campaign',courseId='test-course',enrollmentId='test-enrollment',membershipId='test-membership';
+ copy.campaigns=Array.isArray(copy.campaigns)?copy.campaigns:[];copy.memberships=Array.isArray(copy.memberships)?copy.memberships:[];copy.membershipPayments=Array.isArray(copy.membershipPayments)?copy.membershipPayments:[];
+ copy.courses=Array.isArray(copy.courses)?copy.courses:[];copy.enrollments=Array.isArray(copy.enrollments)?copy.enrollments:[];copy.lessons=Array.isArray(copy.lessons)?copy.lessons:[];copy.attendance=Array.isArray(copy.attendance)?copy.attendance:[];copy.payments=Array.isArray(copy.payments)?copy.payments:[];
+ copy.campaigns.push({id:campaignId,nome:'Tesseramento 2026/2027 · TEST',descrizione:'Scenario di collaudo isolato',importo:30,valuta:'EUR',inizio:iso(year,1,1),fine:iso(year+1,12,31),stato:'Pubblicata',testOnly:true});
+ copy.memberships.push({id:membershipId,utente:userId,campagna:campaignId,stato:'Attiva',numero:'TEST-'+userId.slice(-8).toUpperCase(),quota:30,testOnly:true});
+ copy.membershipPayments.push({id:'test-membership-payment',tessera:membershipId,importo:30,data:start,metodo:'Contanti',registratoDa:'scenario-test',testOnly:true});
+ copy.courses.push({id:courseId,nome:'Improvvisazione 1° anno · TEST',sede:'San Giovanni 83',anno:'1',posti:15,tessera:true,descrizione:'Corso isolato per il collaudo dell’area studente.',inizio:start,fine:end,orario:'21:00',mensile:75,treRate:195,annuale:570,giorni:'Gio',stato:'Pubblicato',docente:'',docenteFonte:'Docente Test',fonte:'Scenario di collaudo',testOnly:true});
+ copy.enrollments.push({id:enrollmentId,utente:userId,corso:courseId,piano:'Mensile',inizio:start,sospesa:false,scadenze:[],fonte:'Scenario di collaudo',testOnly:true});
+ for(let i=0;i<6;i++){const d=new Date(start+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+i*7);if(d.toISOString().slice(0,10)>end)break;copy.lessons.push({id:'test-lesson-'+i,corso:courseId,data:d.toISOString().slice(0,10),stato:'Confermata',testOnly:true});}
+ copy.attendance.push({id:'test-attendance-0',lezione:'test-lesson-0',iscrizione:enrollmentId,presente:true,testOnly:true});
+ copy.payments.push({id:'test-payment-1',iscrizione:enrollmentId,importo:75,metodo:'Contanti',data:start,fonte:'Scenario di collaudo',testOnly:true});
+ return copy;
+}
 const app=express();app.disable('x-powered-by');
 const returnOrigin=req=>{const origin=String(req.headers.origin||'');const allowedOrigins=applicationOrigins();return allowedOrigins.includes(origin)?origin:process.env.APP_ORIGIN;};
 app.use((req,res,next)=>{res.set('X-Content-Type-Options','nosniff');res.set('X-Frame-Options','DENY');res.set('Referrer-Policy','same-origin');res.set('X-Robots-Tag','noindex, nofollow');res.set('Cache-Control','no-store');res.set('Content-Security-Policy',"default-src 'self'; base-uri 'self'; frame-ancestors 'none'; object-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; form-action 'self'");res.set('Permissions-Policy','camera=(self), microphone=(), geolocation=()');res.set('Strict-Transport-Security','max-age=31536000; includeSubDomains');next();});
@@ -31,7 +48,7 @@ app.all('/api/auth/*splat',(req,res,next)=>{try{return toNodeHandler(auth())(req
 app.post('/api/stripe-webhook',express.raw({type:'application/json',limit:'1mb'}),async(req,res,next)=>{try{if(!process.env.STRIPE_WEBHOOK_SECRET)throw new HttpError(503,'Webhook non configurato');const event=stripe().webhooks.constructEvent(req.body,req.headers['stripe-signature'],process.env.STRIPE_WEBHOOK_SECRET);await mutate(undefined,state=>recordStripeEvent(state,event));res.json({received:true});}catch(e){next(e)}});
 app.use(express.json({limit:'25mb'}));
 app.use('/api',async(req,res,next)=>{try{checkOrigin(req,applicationOrigins());const session=await auth().api.getSession({headers:fromNodeHeaders(req.headers)});const snapshot=await readState();req.session=session;req.actor=actorFor(snapshot.state,session);req.snapshot=snapshot;next();}catch(e){next(e)}});
-app.get('/api/state',(req,res)=>{const visible=visibleState(req.snapshot.state,req.actor),date=new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Rome'});res.json({actor:{id:req.actor.id,nome:req.actor.nome,ruolo:req.actor.ruolo},revision:req.snapshot.revision,capabilities:{consultation:consultationMode,newEnrollments:!consultationMode&&(!req.snapshot.state.importMetadata||req.snapshot.state.importMetadata.iscrizioniComplete===true)},dues:visible.enrollments.map(e=>({id:e.id,...enrollmentDues(req.snapshot.state,e,date)})),state:visible});});
+app.get('/api/state',(req,res)=>{const date=new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Rome'}),source=req.actor.testAccount===true?studentTestScenario(req.snapshot.state,req.actor.id):req.snapshot.state,visible=visibleState(source,req.actor);res.json({actor:{id:req.actor.id,nome:req.actor.nome,ruolo:req.actor.ruolo,testAccount:req.actor.testAccount===true},revision:req.snapshot.revision,capabilities:{consultation:consultationMode,newEnrollments:!consultationMode&&(!source.importMetadata||source.importMetadata.iscrizioniComplete===true),studentTestScenario:req.actor.testAccount===true},dues:visible.enrollments.map(e=>({id:e.id,...enrollmentDues(source,e,date)})),state:visible});});
 app.get('/api/operations',(req,res,next)=>{try{allowed(req.actor,['Amministratore']);res.json({services:readiness(),revision:req.snapshot.revision});}catch(e){next(e)}});
 app.get('/api/pending-access',async(req,res,next)=>{try{
  allowed(req.actor,['Amministratore']);
