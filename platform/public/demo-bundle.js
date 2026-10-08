@@ -3218,7 +3218,7 @@ function renderMirrorImport(){
  const apply=el('button','Importa specchio InfinityMundi',card);apply.type='button';apply.hidden=true;apply.disabled=true;apply.onclick=async()=>{if(!prepared)return;apply.disabled=true;try{const r=await api('mirror-import',{...prepared,preview:false,revision:snapshot.revision});$('status').textContent='Specchio aggiornato: '+(r.stats.usersUpdated||0)+' utenti aggiornati, '+r.stats.usersCreated+' nuovi utenti, '+r.stats.enrollmentsCreated+' iscrizioni ricostruite, '+r.issueCount+' elementi da riconciliare.';await load();}catch(e){$('status').textContent=e.message;apply.disabled=false;}};
  for(const input of [usersInput,coursesInput,financeInput])input.onchange=()=>{prepared=null;apply.hidden=true;apply.disabled=true;result.replaceChildren();};
 }
-function renderContent(){$('view').classList.remove('tutorial-view','ifm-course-page','member-page');$('title').hidden=false;renderAdminShell();$('title').textContent=section==='guide'?'Tutorial della piattaforma':snapshot.actor.ruolo==='Amministratore'?'Gestione '+names[section]:names[section];$('view').replaceChildren();$('toolbar').replaceChildren();for(const a of $('nav').querySelectorAll('a'))a.setAttribute('aria-current',a.hash==='#'+section?'page':'false');
+function renderContent(){$('view').classList.remove('tutorial-view','ifm-course-page','member-page','card-check-page');$('title').hidden=false;renderAdminShell();$('title').textContent=section==='guide'?'Tutorial della piattaforma':snapshot.actor.ruolo==='Amministratore'?'Gestione '+names[section]:names[section];$('view').replaceChildren();$('toolbar').replaceChildren();for(const a of $('nav').querySelectorAll('a'))a.setAttribute('aria-current',a.hash==='#'+section?'page':'false');
  if(snapshot.actor.ruolo==='Membro'){
   document.body.classList.add('member-screen');document.body.dataset.memberTopic=section;
   const titles={overview:'Area socio',courses:'Elenco Corsi',enrollments:'Le Mie Iscrizioni',profile:'Profilo Utente',lessons:'Il Mio Calendario',memberships:'Tesseramento',payments:'I miei pagamenti'};$('title').textContent=titles[section]||names[section];
@@ -3332,9 +3332,10 @@ function renderReports(){
  form.onsubmit=event=>{event.preventDefault();refresh();};refresh();
 }
 function renderCardCheck(){
+ $('view').classList.add('card-check-page');
  el('p','Inserisci il numero tessera, l’ID o il testo letto dal QR. Il codice identifica la tessera: la validità viene controllata nell’archivio riservato. La lettura con fotocamera non è ancora integrata.',$('view'));
- const form=el('form',undefined,$('view')),label=el('label','Numero, ID o contenuto QR',form),input=el('textarea',undefined,label);input.required=true;input.maxLength=500;el('button','Verifica tessera',form).type='submit';const report=el('article',undefined,$('view'));report.setAttribute('aria-live','polite');
- form.onsubmit=async event=>{event.preventDefault();report.replaceChildren();try{const r=await api('card-check',{query:input.value});el('h2',r.valida?'Tessera valida':'Tessera non valida alla data odierna',report);el('p',r.intestatario+' · '+r.numero,report);el('p',r.campagna+' · '+r.inizio+' – '+r.fine,report);el('p','Stato: '+r.stato+' · Verifica del '+r.verificataIl,report);}catch(e){el('p',e.message,report);}};
+ const form=el('form',undefined,$('view')),label=el('label','Numero, ID o contenuto QR',form),input=el('textarea',undefined,label);input.required=true;input.maxLength=500;input.rows=2;input.placeholder='Numero tessera, ID o codice QR';input.id='card-check-query';label.htmlFor=input.id;el('button','Verifica tessera',form).type='submit';const report=el('article',undefined,$('view'));report.className='card-check-result';report.hidden=true;report.setAttribute('aria-live','polite');
+ form.onsubmit=async event=>{event.preventDefault();report.hidden=false;report.replaceChildren();try{const r=await api('card-check',{query:input.value});el('h2',r.valida?'Tessera valida':'Tessera non valida alla data odierna',report);el('p',r.intestatario+' · '+r.numero,report);el('p',r.campagna+' · '+r.inizio+' – '+r.fine,report);el('p','Stato: '+r.stato+' · Verifica del '+r.verificataIl,report);}catch(e){el('p',e.message,report);}};
 }
 function renderMemberships(){
  const date=new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Rome'}),admin=snapshot.actor.ruolo==='Amministratore';
