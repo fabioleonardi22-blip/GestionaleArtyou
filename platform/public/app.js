@@ -388,7 +388,7 @@ function renderMirrorImport(){
  const apply=el('button','Importa specchio InfinityMundi',card);apply.type='button';apply.hidden=true;apply.disabled=true;apply.onclick=async()=>{if(!prepared)return;apply.disabled=true;try{const r=await api('mirror-import',{...prepared,preview:false,revision:snapshot.revision});$('status').textContent='Specchio aggiornato: '+(r.stats.usersUpdated||0)+' utenti aggiornati, '+r.stats.usersCreated+' nuovi utenti, '+r.stats.enrollmentsCreated+' iscrizioni ricostruite, '+r.issueCount+' elementi da riconciliare.';await load();}catch(e){$('status').textContent=e.message;apply.disabled=false;}};
  for(const input of [usersInput,coursesInput,financeInput])input.onchange=()=>{prepared=null;apply.hidden=true;apply.disabled=true;result.replaceChildren();};
 }
-function renderContent(){$('view').classList.remove('tutorial-view','ifm-course-page','member-page','card-check-page','admin-profile-page','admin-profile-page','dues-page');$('title').hidden=false;renderAdminShell();$('title').textContent=section==='guide'?'Tutorial della piattaforma':snapshot.actor.ruolo==='Amministratore'?'Gestione '+names[section]:names[section];$('view').replaceChildren();$('toolbar').replaceChildren();for(const a of $('nav').querySelectorAll('a'))a.setAttribute('aria-current',a.hash==='#'+section?'page':'false');
+function renderContent(){$('view').classList.remove('tutorial-view','ifm-course-page','member-page','card-check-page','admin-profile-page','dues-page','operations-page');$('title').hidden=false;renderAdminShell();$('title').textContent=section==='guide'?'Tutorial della piattaforma':snapshot.actor.ruolo==='Amministratore'?'Gestione '+names[section]:names[section];$('view').replaceChildren();$('toolbar').replaceChildren();for(const a of $('nav').querySelectorAll('a'))a.setAttribute('aria-current',a.hash==='#'+section?'page':'false');
  if(snapshot.actor.ruolo==='Membro'){
   document.body.classList.add('member-screen');document.body.dataset.memberTopic=section;
   const titles={overview:'Area socio',courses:'Elenco Corsi',enrollments:'Le Mie Iscrizioni',profile:'Profilo Utente',lessons:'Il Mio Calendario',memberships:'Tesseramento',payments:'I miei pagamenti'};$('title').textContent=titles[section]||names[section];
@@ -556,33 +556,60 @@ function renderMemberships(){
 }
 async function renderOperations(){
  if(snapshot.demo){renderOfflineStorage();return;}
- const view=$('view');el('p','I servizi configurati devono essere collaudati con le credenziali dell’ambiente privato. Nessun segreto viene mostrato.',view);
+ const view=$('view');view.classList.add('operations-page');
+ const intro=el('section',undefined,view);intro.className='operations-intro-card';
+ el('h2','Servizi e ripristino',intro);
+ el('p','Controlla lo stato dei servizi principali, gestisci gli accessi di test e conserva copie protette dell’archivio. Nessun segreto viene mostrato.',intro);
+
  const result=await api('operations');if(section!=='operations')return;
- for(const service of result.services){const card=el('article',undefined,view);el('h3',service.nome+' · '+(service.configurato?'Configurazione presente':'Da configurare'),card);el('p',service.nota,card);}
- el('h2','Collaudo accesso studente',view);
- const testCard=el('article',undefined,view);testCard.className='student-test-card';
- el('p','Crea un account Membro verificato e isolato per provare il login reale senza usare dati personali di uno studente.',testCard);
+ const services=el('section',undefined,view);services.className='operations-services';
+ el('h3','Stato servizi',services);
+ const grid=el('div',undefined,services);grid.className='operations-service-grid';
+ for(const service of result.services){
+  const card=el('article',undefined,grid);card.className='operations-service-card '+(service.configurato?'ok':'warn');
+  const top=el('div',undefined,card);top.className='operations-service-head';
+  const left=el('div',undefined,top);el('h4',service.nome,left);
+  const badge=el('span',service.configurato?'Configurazione presente':'Da configurare',top);badge.className='operations-status '+(service.configurato?'ok':'warn');
+  el('p',service.nota,card);
+ }
+
+ const testSection=el('section',undefined,view);testSection.className='operations-section operations-test';
+ const testHead=el('div',undefined,testSection);testHead.className='operations-section-head';
+ const testText=el('div',undefined,testHead);el('h3','Collaudo accesso studente',testText);el('p','Crea un account Membro verificato e isolato per provare il login reale senza usare dati personali di uno studente.',testText);
+ const testCard=el('article',undefined,testSection);testCard.className='student-test-card';
  const creds=el('div',undefined,testCard);creds.className='student-test-creds';
  const existing=snapshot.state.testAccess;
- if(existing){el('strong','Accesso test già presente',creds);el('span',existing.email,creds);}
- const create=button(existing?'Rigenera accesso studente test':'Crea accesso studente test',async()=>{create.disabled=true;try{const r=await api('student-test-access',{action:'create',revision:snapshot.revision});creds.replaceChildren();el('strong','Credenziali temporanee',creds);const e=el('code',r.email,creds);const p=el('code',r.password,creds);el('small','Copiale ora: la password non viene mostrata di nuovo.',creds);$('status').textContent='Accesso studente test creato. Fai logout e accedi con queste credenziali.';snapshot.revision=r.revision;remove.hidden=false;}catch(e){$('status').textContent=e.message;}finally{create.disabled=false;}},testCard);
- const remove=button('Elimina accesso test',async()=>{remove.disabled=true;try{const r=await api('student-test-access',{action:'delete',revision:snapshot.revision});snapshot.revision=r.revision;creds.replaceChildren();el('span','Nessun accesso test attivo.',creds);remove.hidden=true;$('status').textContent='Accesso studente test eliminato.';}catch(e){$('status').textContent=e.message;remove.disabled=false;}},testCard);remove.hidden=!existing;
- el('h2','Account in attesa di attivazione',view);
+ if(existing){el('strong','Accesso test già presente',creds);el('span',existing.email,creds);}else{el('strong','Nessun accesso test attivo',creds);el('span','Genera credenziali temporanee per il collaudo lato studente.',creds);}
+ const testActions=el('div',undefined,testCard);testActions.className='operations-actions';
+ const create=button(existing?'Rigenera accesso studente test':'Crea accesso studente test',async()=>{create.disabled=true;try{const r=await api('student-test-access',{action:'create',revision:snapshot.revision});creds.replaceChildren();el('strong','Credenziali temporanee',creds);el('code',r.email,creds);el('code',r.password,creds);el('small','Copiale ora: la password non viene mostrata di nuovo.',creds);$('status').textContent='Accesso studente test creato. Fai logout e accedi con queste credenziali.';snapshot.revision=r.revision;remove.hidden=false;}catch(e){$('status').textContent=e.message;}finally{create.disabled=false;}},testActions);create.className='btn-primary';
+ const remove=button('Elimina accesso test',async()=>{remove.disabled=true;try{const r=await api('student-test-access',{action:'delete',revision:snapshot.revision});snapshot.revision=r.revision;creds.replaceChildren();el('strong','Nessun accesso test attivo',creds);el('span','Puoi generarne uno nuovo quando vuoi.',creds);remove.hidden=true;$('status').textContent='Accesso studente test eliminato.';}catch(e){$('status').textContent=e.message;remove.disabled=false;}},testActions);remove.className='btn-danger';remove.hidden=!existing;
+
+ const pendingSection=el('section',undefined,view);pendingSection.className='operations-section operations-pending';
+ const pendingHead=el('div',undefined,pendingSection);pendingHead.className='operations-section-head';
+ const pendingText=el('div',undefined,pendingHead);el('h3','Account in attesa di attivazione',pendingText);el('p','Attiva soltanto account la cui identità è stata verificata direttamente. Ruolo, password e corsi non vengono modificati.',pendingText);
  try{
   const pending=await api('pending-access');if(section!=='operations')return;
-  el('p','L’amministratore può attivare un account dopo aver verificato direttamente l’identità del titolare. Il ruolo deriva dall’anagrafica esistente; password e corsi non vengono modificati. La decisione viene registrata.',view);
-  if(!pending.rows.length)el('p','Nessun account docente o membro in attesa.',view);
-  for(const account of pending.rows){const card=el('article',undefined,view);card.className='student-test-card';el('strong',account.name+' · '+account.role,card);el('p',account.email,card);const label=el('label','Nota della verifica identità',card),note=el('textarea',undefined,label);note.minLength=15;note.maxLength=500;note.setAttribute('aria-label','Nota attivazione '+account.email);
-   button('Attiva accesso verificato',async()=>{if(note.value.trim().length<15){$('status').textContent='Inserisci una nota di verifica di almeno 15 caratteri.';return;}if(!confirm('Attivare '+account.email+' con ruolo '+account.role+' dopo verifica diretta dell’identità?'))return;await api('activate-access',{accountId:account.accountId,userId:account.userId,note:note.value,revision:snapshot.revision});await load();$('status').textContent='Account attivato. Il titolare può accedere con la password già creata.';},card).className='primary';}
+  if(!pending.rows.length){const empty=el('div',undefined,pendingSection);empty.className='operations-empty';el('span','✓',empty);el('p','Nessun account docente o membro in attesa.',empty);}
+  for(const account of pending.rows){
+   const card=el('article',undefined,pendingSection);card.className='pending-account-card';
+   const ident=el('div',undefined,card);ident.className='pending-account-identity';el('strong',account.name,ident);el('span',account.role+' · '+account.email,ident);
+   const label=el('label',undefined,card);el('span','Nota della verifica identità',label);const note=el('textarea',undefined,label);note.minLength=15;note.maxLength=500;note.setAttribute('aria-label','Nota attivazione '+account.email);note.placeholder='Descrivi brevemente come è stata verificata l’identità…';
+   const actions=el('div',undefined,card);actions.className='operations-actions';const activate=button('Attiva accesso verificato',async()=>{if(note.value.trim().length<15){$('status').textContent='Inserisci una nota di verifica di almeno 15 caratteri.';return;}if(!confirm('Attivare '+account.email+' con ruolo '+account.role+' dopo verifica diretta dell’identità?'))return;await api('activate-access',{accountId:account.accountId,userId:account.userId,note:note.value,revision:snapshot.revision});await load();$('status').textContent='Account attivato. Il titolare può accedere con la password già creata.';},actions);activate.className='btn-success';
+  }
  }catch(e){
-  const warning=el('p','Attivazioni account non disponibili in questo momento: '+e.message,view);warning.className='notice';
+  const warning=el('p','Attivazioni account non disponibili in questo momento: '+e.message,pendingSection);warning.className='notice';
  }
- el('h2','Backup e ripristino protetto',view);el('p',snapshot.demo?'Simulazione con dati fittizi: il file di prova può essere ripristinato soltanto in questa sessione. Non è un backup cifrato reale.':'Il file è cifrato. Conserva la chiave separatamente: senza di essa il backup non è recuperabile. Sono esclusi password e contenuti degli allegati. Comunicazioni, documenti attuali e deduplicazione dei pagamenti vengono preservati durante il ripristino.',view);
- button(snapshot.demo?'Scarica backup di prova':'Scarica backup cifrato',async()=>{const r=await api('backup',{revision:snapshot.revision});download(r.backup);},view);
- if(!snapshot.demo||snapshot.state.recoveryBackup)button('Scarica copia prima dell’ultimo ripristino',async()=>{const r=await api('recovery-backup');download(r.backup);},view);
- if(snapshot.capabilities?.consultation){el('p','Ripristino disattivato durante la consultazione. Per aggiornare la copia usa Importazione e backup.',view);return;}
- const label=el('label','Backup da verificare',view),file=el('input',undefined,label);file.type='file';file.accept='.json';const report=el('pre',undefined,view);let envelope,plan;
- const restore=button('Ripristina il backup verificato',async()=>{if(!plan||!envelope||!confirm('Ripristinare l’archivio verificato? Una copia dell’archivio attuale verrà conservata.'))return;restore.disabled=true;try{const before=await api('backup',{revision:snapshot.revision});download(before.backup);await write('restore',{backup:envelope,token:plan.token});}finally{restore.disabled=false;}},view);restore.disabled=true;
+
+ const backupSection=el('section',undefined,view);backupSection.className='operations-section operations-backup';
+ const backupHead=el('div',undefined,backupSection);backupHead.className='operations-section-head';
+ const backupText=el('div',undefined,backupHead);el('h3','Backup e ripristino protetto',backupText);el('p','Scarica una copia cifrata dell’archivio gestionale. Password e contenuto degli allegati non vengono inclusi.',backupText);
+ const backupActions=el('div',undefined,backupSection);backupActions.className='operations-actions';
+ const backup=button(snapshot.demo?'Scarica backup di prova':'Scarica backup cifrato',async()=>{const r=await api('backup',{revision:snapshot.revision});download(r.backup);},backupActions);backup.className='btn-primary';
+ if(!snapshot.demo||snapshot.state.recoveryBackup){const recovery=button('Scarica copia prima dell’ultimo ripristino',async()=>{const r=await api('recovery-backup');download(r.backup);},backupActions);recovery.className='btn-secondary';}
+ if(snapshot.capabilities?.consultation){const note=el('p','Ripristino disattivato durante la consultazione. Per aggiornare la copia usa Importazione e backup.',backupSection);note.className='operations-notice';return;}
+ const restoreArea=el('div',undefined,backupSection);restoreArea.className='operations-restore';
+ const label=el('label',undefined,restoreArea);el('span','Backup da verificare',label);const file=el('input',undefined,label);file.type='file';file.accept='.json';const report=el('pre',undefined,restoreArea);let envelope,plan;
+ const restore=button('Ripristina il backup verificato',async()=>{if(!plan||!envelope||!confirm('Ripristinare l’archivio verificato? Una copia dell’archivio attuale verrà conservata.'))return;restore.disabled=true;try{const before=await api('backup',{revision:snapshot.revision});download(before.backup);await write('restore',{backup:envelope,token:plan.token});}finally{restore.disabled=false;}},restoreArea);restore.className='btn-danger';restore.disabled=true;
  file.onchange=async()=>{plan=undefined;envelope=undefined;restore.disabled=true;try{const f=file.files[0];if(!f)return;if(f.size>23*1024*1024)throw Error('Backup oltre 23 MB');envelope=JSON.parse(await f.text());plan=await api('restore-preview',{backup:envelope});report.textContent='Creato: '+plan.createdAt+'\n'+Object.entries(plan.counts).map(([k,v])=>(names[k]||k)+': '+v).join('\n');restore.disabled=false;}catch(e){report.textContent=e.message;}};
 }
 function renderDues(){
