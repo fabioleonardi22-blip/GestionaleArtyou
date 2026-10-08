@@ -3280,7 +3280,30 @@ function editor(kind,row){
  }
  form.append(error);const save=el('button','Salva',form);save.type='submit';form.onsubmit=async e=>{e.preventDefault();save.disabled=true;const record={...row};for(const [key,input] of Object.entries(values))record[key]=input.type==='checkbox'?input.checked:input.type==='number'?(input.value===''?null:Number(input.value)):input.value;try{await write('records/'+kind,{record});$('detail').close();}catch(e){error.textContent=e.message;}finally{save.disabled=false;}};$('detail').showModal();
 }
-function detailProfile(me,parent=$('view')){el('p',me.nome+' · '+me.email,parent);const form=el('form',undefined,parent);const phoneLabel=el('label','Telefono',form),phone=el('input',undefined,phoneLabel);phone.type='tel';phone.value=me.telefono||'';const sizeLabel=el('label','Taglia maglietta',form),size=el('select',undefined,sizeLabel);for(const v of options.taglia){const o=el('option',v||'Non specificata',size);o.value=v;}size.value=me.taglia||'';el('button','Salva profilo',form).type='submit';form.onsubmit=e=>{e.preventDefault();write('profile',{telefono:phone.value,taglia:size.value}).catch(e=>$('status').textContent=e.message)};}
+function detailProfile(me,parent=$('view')){
+ const admin=snapshot?.actor?.ruolo==='Amministratore'&&parent===$('view');
+ if(admin){
+  parent.classList.add('admin-profile-page');
+  const shell=el('section',undefined,parent);shell.className='admin-profile-shell';
+  const hero=el('div',undefined,shell);hero.className='admin-profile-hero';
+  const avatar=el('div',(me.nome||'A').split(' ').map(v=>v[0]).filter(Boolean).slice(0,2).join('').toUpperCase(),hero);avatar.className='admin-profile-avatar';
+  const identity=el('div',undefined,hero);identity.className='admin-profile-identity';
+  el('span','Profilo amministratore',identity).className='admin-profile-eyebrow';
+  el('h2',me.nome||'Amministratore',identity);
+  el('p',me.email||'Email non disponibile',identity);
+  const badge=el('span',me.ruolo||'Amministratore',hero);badge.className='admin-profile-role';
+  const card=el('article',undefined,shell);card.className='admin-profile-card';
+  const head=el('div',undefined,card);head.className='admin-profile-card-head';el('h3','Dati personali',head);el('p','Aggiorna le informazioni di contatto e la taglia associata al profilo.',head);
+  const form=el('form',undefined,card);form.className='admin-profile-form';
+  const phoneLabel=el('label',undefined,form);el('span','Telefono',phoneLabel);const phone=el('input',undefined,phoneLabel);phone.type='tel';phone.value=me.telefono||'';phone.placeholder='Numero di telefono';
+  const sizeLabel=el('label',undefined,form);el('span','Taglia maglietta',sizeLabel);const size=el('select',undefined,sizeLabel);for(const v of options.taglia){const o=el('option',v||'Non specificata',size);o.value=v;}size.value=me.taglia||'';
+  const meta=el('div',undefined,form);meta.className='admin-profile-meta';el('span','Ruolo',meta);el('strong',me.ruolo||'Amministratore',meta);
+  const actions=el('div',undefined,form);actions.className='admin-profile-actions';const save=el('button','Salva modifiche',actions);save.type='submit';save.className='admin-profile-save';
+  form.onsubmit=e=>{e.preventDefault();write('profile',{telefono:phone.value,taglia:size.value}).catch(e=>$('status').textContent=e.message)};
+  return;
+ }
+ el('p',me.nome+' · '+me.email,parent);const form=el('form',undefined,parent);const phoneLabel=el('label','Telefono',form),phone=el('input',undefined,phoneLabel);phone.type='tel';phone.value=me.telefono||'';const sizeLabel=el('label','Taglia maglietta',form),size=el('select',undefined,sizeLabel);for(const v of options.taglia){const o=el('option',v||'Non specificata',size);o.value=v;}size.value=me.taglia||'';el('button','Salva profilo',form).type='submit';form.onsubmit=e=>{e.preventDefault();write('profile',{telefono:phone.value,taglia:size.value}).catch(e=>$('status').textContent=e.message)};
+}
 const money=cents=>(cents/100).toLocaleString('it-IT',{style:'currency',currency:'EUR'});
 async function renderQuality(){
  const view=$('view');el('p','Controlli automatici in sola lettura: nessuna correzione, riconciliazione o riapertura delle iscrizioni. “Bloccante” indica un problema tecnico da verificare, non un nuovo blocco applicato da questo pannello.',view);
