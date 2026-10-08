@@ -1863,3 +1863,18 @@ body .school-header .school-brand{background:transparent!important;border:0!impo
 .sync-ambiguous-grid article{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border:1px solid #e2e6e8;border-radius:8px;background:#fff}
 .sync-ambiguous-grid article>div{display:flex;flex-direction:column;gap:2px}.sync-ambiguous-grid strong{font-size:11px}.sync-ambiguous-grid span{font-size:9.5px;color:#68757d}.sync-ambiguous-grid button{font-size:10px!important}
 @media(max-width:780px){.sync-controls{align-items:stretch}.sync-controls input[type=search]{min-width:0;width:100%;flex-basis:100%}.sync-result-count{margin-left:0}.sync-ambiguous-grid{grid-template-columns:1fr}.sync-detail-summary{grid-template-columns:1fr}.sync-roster-list>div,.sync-compatible-list>div{align-items:flex-start;flex-direction:column}}
+
+
+/* Admin dashboard: keep tiles on two rows */
+@media (min-width:1101px){
+  .admin-tiles{
+    grid-template-columns:repeat(5,minmax(0,1fr));
+    gap:22px 24px;
+    max-width:1400px;
+  }
+  .admin-screen .admin-tile{
+    min-height:168px;
+    padding:22px 18px;
+    gap:20px;
+  }
+}
