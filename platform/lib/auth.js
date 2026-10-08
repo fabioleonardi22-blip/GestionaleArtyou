@@ -1,6 +1,6 @@
 import {consultationMode} from '../public/consultation.js';
 import {betterAuth} from 'better-auth';
-import {db} from './store.js';
+import {db,table} from './store.js';
 import {applicationOrigins} from './access.js';
 let instance;
 export function emailEnabled(env=process.env){return !consultationMode&&env.EMAIL_DELIVERY_ENABLED==='true';}
@@ -13,6 +13,6 @@ export async function sendEmail({to,subject,text,id}){
 }
 export function auth(){
  if(!process.env.BETTER_AUTH_SECRET||!process.env.APP_ORIGIN)throw new Error('Autenticazione non configurata');
- if(!instance)instance=betterAuth({database:db(),secret:process.env.BETTER_AUTH_SECRET,baseURL:process.env.APP_ORIGIN,basePath:'/api/auth',trustedOrigins:applicationOrigins(),user:{modelName:'ag_auth_user'},session:{modelName:'ag_auth_session'},account:{modelName:'ag_auth_account'},verification:{modelName:'ag_auth_verification'},rateLimit:{enabled:true,storage:'database',modelName:'ag_auth_rate_limit'},emailAndPassword:{enabled:true,requireEmailVerification:true,minPasswordLength:12,sendResetPassword:async({user,url})=>sendEmail({to:user.email,subject:'Artyou · Recupera accesso',text:`Apri questo link per recuperare l’accesso: ${url}`})},emailVerification:{sendOnSignUp:emailEnabled(),sendOnSignIn:emailEnabled(),autoSignInAfterVerification:false,sendVerificationEmail:async({user,url})=>sendEmail({to:user.email,subject:'Artyou · Verifica email',text:`Conferma la tua email: ${url}`})}});
+ if(!instance)instance=betterAuth({database:db(),secret:process.env.BETTER_AUTH_SECRET,baseURL:process.env.APP_ORIGIN,basePath:'/api/auth',trustedOrigins:applicationOrigins(),user:{modelName:table('ag_auth_user')},session:{modelName:table('ag_auth_session')},account:{modelName:table('ag_auth_account')},verification:{modelName:table('ag_auth_verification')},rateLimit:{enabled:true,storage:'database',modelName:table('ag_auth_rate_limit')},emailAndPassword:{enabled:true,requireEmailVerification:true,minPasswordLength:12,sendResetPassword:async({user,url})=>sendEmail({to:user.email,subject:'Artyou · Recupera accesso',text:`Apri questo link per recuperare l’accesso: ${url}`})},emailVerification:{sendOnSignUp:emailEnabled(),sendOnSignIn:emailEnabled(),autoSignInAfterVerification:false,sendVerificationEmail:async({user,url})=>sendEmail({to:user.email,subject:'Artyou · Verifica email',text:`Conferma la tua email: ${url}`})}});
  return instance;
 }
