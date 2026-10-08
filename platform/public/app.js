@@ -328,6 +328,22 @@ function renderSyncDashboard(){
   ['InfinityMundi studente attivo','Da verificare','Serve ancora un account reale con iscrizione e tessera attive per il confronto 1:1','review']
  ]){const card=el('article',undefined,coverage);card.className='sync-coverage-card '+tone;const top=el('div',undefined,card);el('strong',label,top);el('span',status,top);el('p',note,card);}
 
+ const stripeLedger=(state.ledger||[]).filter(r=>r.origin==='InfinityMundi'||String(r.fonte||'').includes('InfinityMundi')||String(r.id||'').startsWith('export-finanze-'));
+ const stripeLinked=stripeLedger.filter(r=>r.stripeId).length;
+ const stripeMethod=stripeLedger.filter(r=>String(r.metodo||'').toLowerCase()==='stripe').length;
+ const stripeMissingId=stripeLedger.filter(r=>String(r.metodo||'').toLowerCase()==='stripe'&&!r.stripeId);
+ const stripeIdOtherMethod=stripeLedger.filter(r=>r.stripeId&&String(r.metodo||'').toLowerCase()!=='stripe');
+ const stripeCoverage=el('section',undefined,view);stripeCoverage.className='stripe-crossing-summary';
+ const stripeTitle=el('div',undefined,stripeCoverage);el('span','Cross-check pagamenti',stripeTitle).className='sync-kicker';el('h3','InfinityMundi ↔ Stripe',stripeTitle);el('p','Gli ID Payment Intent importati permettono una verifica diretta dell’incasso senza creare o modificare pagamenti.',stripeTitle);
+ const stripeStats=el('div',undefined,stripeCoverage);stripeStats.className='stripe-crossing-stats';
+ for(const [label,value,tone,note] of [
+  ['Movimenti InfinityMundi',stripeLedger.length,'neutral','Righe economiche disponibili per il confronto'],
+  ['Con ID Stripe',stripeLinked,'green','Associabili direttamente a un Payment Intent'],
+  ['Metodo Stripe senza ID',stripeMissingId.length,'orange','Richiedono confronto per email, data e importo'],
+  ['ID Stripe / metodo diverso',stripeIdOtherMethod.length,'red','Possibile discordanza del metodo da verificare']
+ ]){const card=el('article',undefined,stripeStats);card.className='stripe-crossing-stat '+tone;el('strong',String(value),card);el('span',label,card);el('small',note,card);}
+ const stripeNote=el('p','La presenza dell’ID Stripe indica un collegamento forte ma non equivale da sola alla conferma dell’incasso. La conferma live verifica stato, importo e valuta sul Payment Intent originale.',stripeCoverage);stripeNote.className='stripe-crossing-note';
+
  const stats=el('div',undefined,view);stats.className='sync-stats';
  const aligned=rows.filter(r=>r.aligned).length;
  for(const [label,value,tone] of [['Corsi mirror',courses.length,'blue'],['Classi allineate',aligned,'green'],['Classi da verificare',rows.filter(r=>!r.aligned).length,'orange'],['Movimenti ambigui',ambiguous,'red'],['Decisioni memorizzate',(state.mirrorDecisions||[]).length,'purple']]){const card=el('article',undefined,stats);card.className='sync-stat '+tone;el('strong',String(value),card);el('span',label,card);}
