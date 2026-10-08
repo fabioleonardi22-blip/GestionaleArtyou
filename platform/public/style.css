@@ -2271,3 +2271,24 @@ dialog button{border-radius:9px}
   .portal-view th,.portal-view td{font-size:12.5px!important;padding:10px 11px!important}
   .portal-view button,.portal-view .button{min-height:36px}
 }
+
+
+/* Beta operational lab */
+.beta-lab{--section-accent:#7a55d4}
+.beta-hero{margin:0 0 14px!important;padding:18px 20px!important;border:1px solid #ded7f3!important;border-left:6px solid #7a55d4!important;border-radius:14px!important;background:linear-gradient(180deg,#fbf9ff,#fff)!important;box-shadow:0 6px 18px rgba(46,35,75,.06)!important}
+.beta-kicker{display:inline-block;font-size:9px;font-weight:900;letter-spacing:.12em;color:#6b50b3;background:#f0eaff;padding:4px 7px;border-radius:999px}
+.beta-hero h2{margin:8px 0 4px}.beta-hero p{margin:0;color:#6d6877;font-size:12px}
+.beta-status-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin:0 0 14px}
+.beta-status-grid article{display:flex;align-items:center;gap:10px;margin:0!important;padding:12px!important;border-radius:11px!important;background:#fff!important;border:1px solid #e2ded8!important;box-shadow:0 3px 10px rgba(33,40,36,.04)!important}
+.beta-status-grid article>strong{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;font-size:14px;flex:0 0 28px}
+.beta-status-grid article.ok>strong{background:#e8f5eb;color:#2f7d4b}.beta-status-grid article.review>strong{background:#fff1df;color:#b7731e}
+.beta-status-grid article div{display:flex;flex-direction:column;gap:2px}.beta-status-grid article b{font-size:11.5px}.beta-status-grid article span{font-size:9.5px;color:#77716b}
+.beta-test-panel,.beta-next{margin:0 0 14px!important;padding:17px 18px!important;border:1px solid #dfdcd7!important;border-radius:13px!important;background:#fff!important;box-shadow:0 5px 16px rgba(33,40,36,.045)!important}
+.beta-test-panel h3,.beta-next h3{margin:0 0 5px}.beta-test-panel>p{margin:0 0 10px;color:#6e746f;font-size:11px}
+.beta-test-results{display:grid;gap:5px;margin-top:12px}
+.beta-test-results>div{display:flex;align-items:center;gap:8px;padding:7px 9px;border-radius:7px;font-size:10.5px}
+.beta-test-results>div.ok{background:#edf7ef;color:#346a41}.beta-test-results>div.fail{background:#fdeeee;color:#9b3333}
+.beta-test-results>div span{font-weight:900}.beta-pass,.beta-fail{font-weight:800;font-size:11px}.beta-pass{color:#2f7d4b}.beta-fail{color:#b53f3f}
+.beta-check-item{margin:7px 0;font-size:11px;color:#555e59}
+@media(max-width:900px){.beta-status-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.beta-status-grid{grid-template-columns:1fr}}
