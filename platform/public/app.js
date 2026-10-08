@@ -601,7 +601,7 @@ async function renderBetaLab(){
  const next=el('section',undefined,view);next.className='beta-next';el('h3','Checklist per passare a Beta pubblica',next);
  for(const text of ['Collaudo automatico end-to-end senza errori','Login amministratore, docente e studente verificati','Stripe esclusivamente in test mode','Email reali disattivate o intercettate','Backup/ripristino verificato','Nessuna lettura o scrittura sulle tabelle di produzione']){const p=el('p','□ '+text,next);p.className='beta-check-item';}
 }
-function renderOperations(){
+async function renderOperations(){
  if(snapshot.demo){renderOfflineStorage();return;}
  const view=$('view');view.classList.add('operations-page');
  const intro=el('section',undefined,view);intro.className='operations-intro-card';
