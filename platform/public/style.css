@@ -1804,3 +1804,5 @@ body .school-header #logout[hidden]{display:none!important}
 .school-header .school-menu-items{position:absolute;right:0;top:calc(100% + 8px);min-width:180px;padding:6px;border:1px solid #dce5ef;border-radius:10px;background:#fff;box-shadow:0 8px 25px #17253625;z-index:50}
 body .school-header .school-menu-items button{display:block;width:100%;text-align:left;background:#fff;color:#243447;padding:10px 12px;font-size:13px}
 body .school-header .school-menu-items button:hover{background:#edf4fc;color:#1769b4}
+
+body .school-header .school-brand{background:transparent!important;border:0!important;padding:0!important;margin:0!important;border-radius:0!important;box-shadow:none!important;min-height:0!important}

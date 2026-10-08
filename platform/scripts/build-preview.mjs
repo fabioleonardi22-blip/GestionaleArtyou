@@ -13,11 +13,12 @@ for(const name of ['vendor/qrcode.mjs','consultation.js','demo-model.js','demo-a
 const script=parts.join('\n').replaceAll('</script','<\\/script');
 let html=await readFile(join(publicDir,'index.html'),'utf8');
 const css=await readFile(join(publicDir,'style.css'),'utf8');
+const assetVersion=html.match(/app\.js\?v=([^"']+)/)?.[1]||'preview';
 html=html.replace('<title>Artyou · Area riservata</title>','<title>Artyou · Preview dei tre ruoli</title>').replace('Area riservata della scuola Artyou Roma','Preview con dati fittizi del gestionale Artyou Roma').replace(/<link[^>]*rel="stylesheet"[^>]*>/g,()=>'<style>'+css+'</style>').replace(/<script\b[^>]*\bsrc=["'][^"']*app\.js[^"']*["'][^>]*>\s*<\/script>/g,'').replace('<span>Area riservata</span>','<span>Gestionale · Preview</span>');
 // Hosted preview uses a self-hosted bundle, compatible with the production CSP.
 // An explicit output path keeps the downloadable standalone HTML self-contained.
 if(process.argv[2])html=html.replace('</body>',()=>'<script type="module">'+script+'</script></body>');
-else {await writeFile(join(publicDir,'demo-bundle.js'),parts.join('\n'));html=html.replace('</body>','<script type="module" src="./demo-bundle.js"></script></body>');}
+else {await writeFile(join(publicDir,'demo-bundle.js'),parts.join('\n'));html=html.replace('</body>','<script type="module" src="./demo-bundle.js?v='+assetVersion+'"></script></body>');}
 html=html.replace('<button id="logout" hidden>Esci</button>','<button id="logout" hidden aria-label="Ricarica la preview">Ricarica</button>');
 const out=resolve(process.argv[2]||join(publicDir,'demo.html'));
 await mkdir(resolve(out,'..'),{recursive:true});
