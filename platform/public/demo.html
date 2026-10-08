@@ -1703,4 +1703,65 @@ button.ifm-euro-action:disabled{
   .admin-profile-actions{justify-content:stretch}
   .admin-profile-save{width:100%}
 }
+
+/* Area docente: stessa palette per argomento dell’area socio. */
+/* Colori per argomento, con etichette sempre visibili. */
+.teacher-screen[data-teacher-topic="overview"],.teacher-screen [data-topic="overview"],.teacher-screen #nav a[href="#overview"]{--topic-ink:#335b80;--topic-soft:#edf4fc}
+.teacher-screen[data-teacher-topic="courses"],.teacher-screen [data-topic="courses"],.teacher-screen #nav a[href="#courses"]{--topic-ink:#4f46a5;--topic-soft:#f0effc}
+.teacher-screen[data-teacher-topic="enrollments"],.teacher-screen [data-topic="enrollments"],.teacher-screen #nav a[href="#enrollments"]{--topic-ink:#176c83;--topic-soft:#eaf6fa}
+.teacher-screen[data-teacher-topic="lessons"],.teacher-screen [data-topic="lessons"],.teacher-screen #nav a[href="#lessons"]{--topic-ink:#266d46;--topic-soft:#eaf6ee}
+.teacher-screen[data-teacher-topic="memberships"],.teacher-screen [data-topic="memberships"],.teacher-screen #nav a[href="#memberships"]{--topic-ink:#9a570f;--topic-soft:#fff4e5}
+.teacher-screen[data-teacher-topic="cardCheck"],.teacher-screen [data-topic="cardCheck"],.teacher-screen #nav a[href="#cardCheck"]{--topic-ink:#9a570f;--topic-soft:#fff4e5}
+.teacher-screen[data-teacher-topic="payments"],.teacher-screen [data-topic="payments"],.teacher-screen #nav a[href="#payments"]{--topic-ink:#9c365e;--topic-soft:#fceef3}
+.teacher-screen[data-teacher-topic="dues"],.teacher-screen [data-topic="dues"],.teacher-screen #nav a[href="#dues"]{--topic-ink:#9c365e;--topic-soft:#fceef3}
+.teacher-screen[data-teacher-topic="documents"],.teacher-screen [data-topic="documents"],.teacher-screen #nav a[href="#documents"]{--topic-ink:#536174;--topic-soft:#eef2f7}
+.teacher-screen[data-teacher-topic="profile"],.teacher-screen [data-topic="profile"],.teacher-screen #nav a[href="#profile"]{--topic-ink:#1d658a;--topic-soft:#eaf5fb}
+.teacher-screen[data-teacher-topic="trials"],.teacher-screen [data-topic="trials"],.teacher-screen #nav a[href="#trials"]{--topic-ink:#9a4826;--topic-soft:#fff0e9}
+.teacher-screen[data-teacher-topic="guide"],.teacher-screen [data-topic="guide"],.teacher-screen #nav a[href="#guide"]{--topic-ink:#9a4826;--topic-soft:#fff0e9}
+.teacher-screen #nav a{color:var(--topic-ink,#526057);border-left:3px solid var(--topic-ink,#dce5ef);border-radius:7px}.teacher-screen #nav a:hover,.teacher-screen #nav a[aria-current=page]{background:var(--topic-soft,#edf4fc);color:var(--topic-ink,#335b80)}
+
+.teacher-screen[data-teacher-topic="attendance"],.teacher-screen [data-topic="attendance"],.teacher-screen #nav a[href="#attendance"]{--topic-ink:#266d46;--topic-soft:#eaf6ee}
+.teacher-screen[data-teacher-topic="reports"],.teacher-screen #nav a[href="#reports"]{--topic-ink:#4f46a5;--topic-soft:#f0effc}
+.teacher-screen{--topic-ink:#335b80;--topic-soft:#edf4fc}
+.teacher-screen #title{color:var(--topic-ink)}
+.teacher-screen #view{border-top:3px solid var(--topic-ink)}
+.teacher-screen #view button,.teacher-screen #toolbar button{background:var(--topic-ink);color:#fff}
+.teacher-screen #view button:hover,.teacher-screen #toolbar button:hover{filter:brightness(.9)}
+.teacher-screen #view button:disabled,.teacher-screen #toolbar button:disabled{background:#e5e8eb;color:#68737d;filter:none}
+.teacher-screen .stats article{background:var(--topic-soft);color:var(--topic-ink);border:1px solid color-mix(in srgb,var(--topic-ink) 25%,white);border-top:3px solid var(--topic-ink)}
+.teacher-screen .teacher-course-summary{border-top:3px solid #4f46a5!important;background:#faf9ff}
+.teacher-screen .teacher-course-mini-stats>div{background:#f0effc;border-color:#dedaf4}
+.teacher-screen .course-register-panel{border-top:3px solid #266d46!important}
+.teacher-screen .course-payments-panel{border-top:3px solid #9c365e!important}
+.teacher-screen button:focus-visible,.teacher-screen #nav a:focus-visible{outline:3px solid var(--topic-ink);outline-offset:3px}
+
+.teacher-screen .admin-profile-hero{background:#eaf5fb;border-color:#c9e2ee}
+.teacher-screen .admin-profile-avatar,.teacher-screen .admin-profile-role{background:#1d658a;color:#fff}
+.teacher-screen .admin-profile-eyebrow,.teacher-screen .admin-profile-card-head h3{color:#1d658a}
+.teacher-screen .admin-profile-save{background:#1d658a!important;border-color:#1d658a!important}
+.teacher-screen .admin-profile-save:disabled{background:#e5e8eb!important;border-color:#e5e8eb!important;color:#68737d!important;box-shadow:none}
+.teacher-screen .admin-profile-form label{display:flex;flex-direction:column;gap:7px;margin:0}
+.teacher-screen .admin-profile-form input,.teacher-screen .admin-profile-form select{box-sizing:border-box;max-width:100%}
+
+.teacher-screen #detail{box-sizing:border-box;width:min(680px,calc(100vw - 28px));padding:22px;border:1px solid #e5d5df;border-top:4px solid #9c365e;border-radius:14px;box-shadow:0 18px 60px #17253630}
+.teacher-screen #detail-title{color:#9c365e;font-size:21px;line-height:1.3;margin:0 0 14px}
+.teacher-screen #detail-body p{font-size:14px;line-height:1.55;margin:10px 0}
+.teacher-screen #detail-body>button{margin:8px 8px 0 0;min-height:42px;background:#9c365e;color:#fff}
+.teacher-screen #detail #close{margin-top:14px;min-height:42px;background:#fff;color:#9c365e;border:1px solid #cfb2bf}
+.teacher-screen #detail-body>button:disabled{background:#e5e8eb;color:#68737d}
+.teacher-screen #detail-body .dues-unavailable{padding:12px 14px;border-radius:9px;background:#fff4e5;border-left:3px solid #9a570f;color:#71410e}
+@media(max-width:600px){.teacher-screen #detail{padding:16px}.teacher-screen #detail-body>button,.teacher-screen #detail #close{width:100%;margin-right:0}}
+
+.teacher-screen .dues-stats{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:16px 0}
+.teacher-screen .dues-stats article{padding:14px;margin:0;min-width:0;background:#fceef3;color:#9c365e}
+.teacher-screen .dues-stats strong{font-size:22px;line-height:1.3}
+.teacher-screen .dues-page>p{font-size:13px;line-height:1.5;margin:12px 0}
+.teacher-screen .dues-page td,.teacher-screen .dues-page th{padding:12px;font-size:13px}
+.teacher-screen .dues-page td:first-child strong{display:block;font-size:14px;color:#243447}
+.teacher-screen .dues-page td:first-child small{display:block;color:#627389;margin-top:4px;line-height:1.4}
+.teacher-screen .dues-page td button{padding:9px 12px;min-height:38px;white-space:nowrap}
+.teacher-screen[data-teacher-topic="dues"] #toolbar{flex-wrap:wrap;gap:10px}
+.teacher-screen[data-teacher-topic="dues"] #toolbar input{flex:1 1 240px;min-width:0}
+@media(max-width:950px){.teacher-screen .dues-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:480px){.teacher-screen .dues-stats strong{font-size:18px}.teacher-screen .dues-stats article{padding:10px}.teacher-screen[data-teacher-topic="dues"] #toolbar button{width:100%}}
 </style></head><body><header><strong>ARTYOU <span>Gestionale · Preview</span></strong><button id="logout" hidden aria-label="Ricarica la preview">Ricarica</button></header><main id="login"><h1>Accedi ad Artyou</h1><p>Accedi per consultare corsi e utenti importati nel database della scuola. Usa la password creata per questa piattaforma: le password di InfinityMundi non sono state importate.</p><p id="auth-notice" class="muted"></p><form id="auth-form"><label>Email<input name="email" type="email" autocomplete="username" required></label><label>Password<input name="password" type="password" autocomplete="current-password" minlength="12" required></label><label id="name-label" hidden>Nome<input name="name" autocomplete="name"></label><button type="submit">Accedi</button></form><div class="actions"><button id="register">Crea accesso</button><button id="reset">Recupera password</button></div><p id="auth-status" role="status"></p><p><a href="./demo.html">Esplora subito la preview con dati fittizi</a></p></main><div class="layout" id="workspace" hidden><nav id="nav" aria-label="Sezioni gestionali"></nav><main><p id="identity"></p><h1 id="title">Gestionale</h1><p id="status" role="status"></p><div id="toolbar"></div><section id="view"></section></main></div><dialog id="detail"><h2 id="detail-title">Dettaglio</h2><div id="detail-body"></div><button id="close">Chiudi</button></dialog><script type="module" src="./demo-bundle.js"></script></body></html>
