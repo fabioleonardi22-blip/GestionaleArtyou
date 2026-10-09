@@ -44,16 +44,14 @@
       ]
     }
   ],
-  "redirects": [
+  "rewrites": [
     {
       "source": "/",
-      "destination": "https://gestionaleartyou-beta-production.up.railway.app/",
-      "permanent": false
+      "destination": "https://gestionaleartyou-beta-production.up.railway.app/"
     },
     {
       "source": "/:path*",
-      "destination": "https://gestionaleartyou-beta-production.up.railway.app/:path*",
-      "permanent": false
+      "destination": "https://gestionaleartyou-beta-production.up.railway.app/:path*"
     }
   ]
 }
