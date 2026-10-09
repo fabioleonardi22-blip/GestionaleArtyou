@@ -44,14 +44,11 @@
       ]
     }
   ],
-  "rewrites": [
-    {
-      "source": "/",
-      "destination": "https://comfortable-celebration-production-1b2c.up.railway.app/"
-    },
+  "redirects": [
     {
       "source": "/:path*",
-      "destination": "https://comfortable-celebration-production-1b2c.up.railway.app/:path*"
+      "destination": "https://gestionaleartyou-beta-production.up.railway.app/:path*",
+      "permanent": false
     }
   ]
 }
