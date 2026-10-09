@@ -45,6 +45,9 @@ app.use((req,res,next)=>{if(consultationMode&&!consultationRequestAllowed(req.me
 app.get('/health',async(_req,res)=>{const configured=Boolean(process.env.DATABASE_URL&&process.env.BETTER_AUTH_SECRET&&process.env.APP_ORIGIN);if(!configured)return res.status(503).json({ok:false,configured:false,database:false});try{await db().query('SELECT 1');res.json({ok:true,configured:true,database:true});}catch{res.status(503).json({ok:false,configured:true,database:false});}});
 app.use(async(req,res,next)=>{try{await ensureBetaStorage();next();}catch(e){next(e);}});
 app.get('/api/access-settings',(_req,res)=>res.json({emailEnabled:emailEnabled(),consultation:consultationMode,beta:betaMode()}));
+// IP reale del client per il rate limit di Better Auth: l'ultimo valore di X-Forwarded-For
+// è quello aggiunto dal proxy di Railway; quelli precedenti possono essere inventati dal client.
+app.use((req,_res,next)=>{const list=String(req.headers['x-forwarded-for']||'').split(',').map(v=>v.trim()).filter(Boolean);const ip=list.at(-1)||req.socket?.remoteAddress||'';if(ip)req.headers['x-artyou-client-ip']=ip;else delete req.headers['x-artyou-client-ip'];next();});
 app.all('/api/auth/*splat',(req,res,next)=>{try{return toNodeHandler(auth())(req,res)}catch(e){next(e)}});
 app.post('/api/stripe-webhook',express.raw({type:'application/json',limit:'1mb'}),async(req,res,next)=>{try{if(!process.env.STRIPE_WEBHOOK_SECRET)throw new HttpError(503,'Webhook non configurato');const event=stripe().webhooks.constructEvent(req.body,req.headers['stripe-signature'],process.env.STRIPE_WEBHOOK_SECRET);await mutate(undefined,state=>recordStripeEvent(state,event));res.json({received:true});}catch(e){next(e)}});
 app.use(express.json({limit:'25mb'}));

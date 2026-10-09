@@ -1,6 +1,6 @@
 import {consultationMode} from '../public/consultation.js';
 import {betterAuth} from 'better-auth';
-import {db,table,betaMode} from './store.js';
+import {db,table,betaMode,readState} from './store.js';
 import {applicationOrigins} from './access.js';
 let instance;
 export function emailEnabled(env=process.env){return !consultationMode&&env.EMAIL_DELIVERY_ENABLED==='true';}
@@ -11,8 +11,18 @@ export async function sendEmail({to,subject,text,id}){
  if(!response.ok)throw new Error('Invio email fallito');
  const result=await response.json();if(typeof result.id!=='string'||!result.id)throw new Error('Esito email non verificabile');return {id:result.id};
 }
+// Account riservati: l'email di bootstrap e gli amministratori dell'anagrafica non si
+// possono registrare dal modulo pubblico (in beta l'email di bootstrap è admin anche senza
+// verifica). Per creare l'account iniziale impostare temporaneamente BOOTSTRAP_SIGNUP_OPEN=true.
+export async function signupBlocked(email,env=process.env,loadState=readState){
+ const normalized=String(email||'').trim().toLowerCase();if(!normalized)return true;
+ const bootstrap=String(env.BOOTSTRAP_ADMIN_EMAIL||'').trim().toLowerCase();
+ if(bootstrap&&normalized===bootstrap)return env.BOOTSTRAP_SIGNUP_OPEN!=='true';
+ try{const {state}=await loadState();return (state.users||[]).some(u=>String(u.email||'').trim().toLowerCase()===normalized&&u.ruolo==='Amministratore');}
+ catch{return false;}
+}
 export function auth(){
  if(!process.env.BETTER_AUTH_SECRET||!process.env.APP_ORIGIN)throw new Error('Autenticazione non configurata');
- if(!instance)instance=betterAuth({database:db(),secret:process.env.BETTER_AUTH_SECRET,baseURL:process.env.APP_ORIGIN,basePath:'/api/auth',trustedOrigins:applicationOrigins(),user:{modelName:table('ag_auth_user')},session:{modelName:table('ag_auth_session')},account:{modelName:table('ag_auth_account')},verification:{modelName:table('ag_auth_verification')},rateLimit:{enabled:true,storage:'database',modelName:table('ag_auth_rate_limit')},emailAndPassword:{enabled:true,requireEmailVerification:!betaMode(),minPasswordLength:12,sendResetPassword:async({user,url})=>sendEmail({to:user.email,subject:'Artyou · Recupera accesso',text:`Apri questo link per recuperare l’accesso: ${url}`})},emailVerification:{sendOnSignUp:!betaMode()&&emailEnabled(),sendOnSignIn:!betaMode()&&emailEnabled(),autoSignInAfterVerification:false,sendVerificationEmail:async({user,url})=>sendEmail({to:user.email,subject:'Artyou · Verifica email',text:`Conferma la tua email: ${url}`})}});
+ if(!instance)instance=betterAuth({database:db(),secret:process.env.BETTER_AUTH_SECRET,baseURL:process.env.APP_ORIGIN,basePath:'/api/auth',trustedOrigins:applicationOrigins(),user:{modelName:table('ag_auth_user')},session:{modelName:table('ag_auth_session')},account:{modelName:table('ag_auth_account')},verification:{modelName:table('ag_auth_verification')},rateLimit:{enabled:true,storage:'database',modelName:table('ag_auth_rate_limit')},advanced:{ipAddress:{ipAddressHeaders:['x-artyou-client-ip']}},databaseHooks:{user:{create:{before:async user=>(await signupBlocked(user?.email))?false:undefined}}},emailAndPassword:{enabled:true,requireEmailVerification:!betaMode(),minPasswordLength:12,sendResetPassword:async({user,url})=>sendEmail({to:user.email,subject:'Artyou · Recupera accesso',text:`Apri questo link per recuperare l’accesso: ${url}`})},emailVerification:{sendOnSignUp:!betaMode()&&emailEnabled(),sendOnSignIn:!betaMode()&&emailEnabled(),autoSignInAfterVerification:false,sendVerificationEmail:async({user,url})=>sendEmail({to:user.email,subject:'Artyou · Verifica email',text:`Conferma la tua email: ${url}`})}});
  return instance;
 }
