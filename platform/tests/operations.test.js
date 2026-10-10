@@ -27,3 +27,7 @@ test('Preview backup restores lessons while retaining sent drafts and is admin-o
  const e=createDemoEngine(),b=e.perform('backup',{revision:1},'Amministratore').backup,p=e.perform('restore-preview',{backup:b},'Amministratore');assert.throws(()=>e.perform('operations',undefined,'Membro'));
  e.perform('calendar',{revision:1,action:'cancel',id:'l2'},'Docente');e.perform('send-draft',{revision:2,id:'mail1'},'Amministratore');e.perform('restore',{revision:3,backup:b,token:p.token},'Amministratore');const s=e.exportState().state;assert.equal(s.lessons[1].stato,undefined);assert.match(s.outbox[0].stato,/Simulata/);assert(s.recoveryBackup);
 });
+test('Readiness explicitly labels missing document and sandbox services, and distinguishes JSON from SQL backups',()=>{
+ const missing=readiness({});assert.match(missing.find(s=>s.nome==='Documenti privati').nota,/non configurata/);assert.match(missing.find(s=>s.nome==='Pagamenti di prova').nota,/non configurati|disattivati in modalità consultazione/);
+ const ready=readiness({BACKUP_ENCRYPTION_KEY:'42'.repeat(32)});assert.match(ready.find(s=>s.nome==='Backup cifrati').nota,/Non sostituisce un backup SQL completo/);
+});
