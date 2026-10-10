@@ -2439,3 +2439,24 @@ body #view .admin-course-table .course-name-link:hover{text-decoration:underline
 #workspace #view .ifm-course-page .table,#workspace #view .ifm-scroll-table{border-radius:10px;overflow:auto;border:1px solid #dce4ed;background:#fff}
 #workspace #view .ifm-course-page .mirror-data-note{font-size:12px;line-height:1.5;color:#58697b}
 @media(max-width:700px){#workspace #view .ifm-panel{padding:14px!important}#workspace #view .ifm-course-head h2{font-size:21px!important}#workspace #view .ifm-panel-title{flex-wrap:wrap}#workspace #view .ifm-info-grid{grid-template-columns:1fr!important}}
+
+/* Storico pagamenti leggibile su desktop e mobile. */
+#workspace #view .payment-search-toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:14px;margin:0 0 16px;background:#fff;border:1px solid #e5d3dc;border-radius:12px}
+#workspace #view .payment-search-toolbar input{flex:1 1 280px;min-width:0;min-height:42px;font-size:15px}
+#workspace #view .payment-search-toolbar p{margin:0;color:#58697b;font-size:14px}
+#workspace #view .payment-history-table{min-width:850px}
+#workspace #view .payment-history-table th,#workspace #view .payment-history-table td{font-size:15px!important;padding:16px!important;line-height:1.5;vertical-align:middle}
+#workspace #view .payment-history-table td.payment-history-amount{font-size:17px!important;font-weight:700;color:#266d46;white-space:nowrap!important}
+#workspace #view .payment-history-table td.payment-history-method{text-transform:capitalize}
+#workspace #view .payment-entry-form{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:20px;padding:16px;background:#fff;border:1px solid #e5d3dc;border-radius:12px}
+#workspace #view .payment-entry-form input{max-width:180px}
+@media(max-width:700px){#workspace #view .payment-history-table{display:block;min-width:0}#workspace #view .payment-history-table thead{display:none}#workspace #view .payment-history-table tbody{display:grid;gap:12px}#workspace #view .payment-history-table tr{display:grid;grid-template-columns:1fr 1fr;padding:14px;border:1px solid #e5d3dc;border-radius:12px;background:white}#workspace #view .payment-history-table td{display:block;min-width:0;max-width:none;padding:8px!important;border:0!important;font-size:14px!important;background:transparent!important}#workspace #view .payment-history-table td::before{content:attr(data-label);display:block;margin-bottom:4px;font-size:12px;font-weight:600;color:#657388}#workspace #view .payment-history-table td:nth-child(2),#workspace #view .payment-history-table td:nth-child(3){grid-column:1/-1}#workspace #view .payment-history-wrap{border:0;background:transparent;box-shadow:none}#workspace #view .payment-entry-form>*{width:100%;max-width:none!important}}
+/* Menu principale: tonalità pastello distinguibili, stato attivo pieno. */
+#workspace #nav a[href="#users"]{--topic-ink:#335b80;--topic-soft:#eaf2fc}
+#workspace #nav a[href="#memberships"]{--topic-ink:#266d46;--topic-soft:#eaf6ee}
+#workspace #nav a[href="#campaigns"]{--topic-ink:#a4542d;--topic-soft:#fff0e8}
+#workspace #nav a[href="#courses"]{--topic-ink:#176c83;--topic-soft:#eaf6fa}
+#workspace #nav a[href="#payments"]{--topic-ink:#9c365e;--topic-soft:#fceef3}
+#workspace #nav a[href="#profile"]{--topic-ink:#416783;--topic-soft:#edf3f8}
+#workspace #nav a.primary-admin-tab{background:var(--topic-soft)!important;color:var(--topic-ink)!important;border:1px solid color-mix(in srgb,var(--topic-ink) 25%,white)!important;box-shadow:none}
+#workspace #nav a.primary-admin-tab[aria-current=page]{background:var(--topic-ink)!important;color:white!important;border-color:var(--topic-ink)!important}
