@@ -12,10 +12,10 @@ export function readiness(env=process.env){return [
  ['Database',Boolean(env.DATABASE_URL),'Configurazione presente; la lettura dell’archivio è riuscita per questa sessione.'],
  ['Accesso',Boolean(env.BETTER_AUTH_SECRET&&env.APP_ORIGIN),'Autenticazione e origine applicazione.'],
  ['Email',Boolean(!consultationMode&&env.EMAIL_DELIVERY_ENABLED==='true'&&env.RESEND_API_KEY&&env.EMAIL_FROM),consultationMode?'Invio disattivato in modalità consultazione.':env.EMAIL_DELIVERY_ENABLED==='true'?'Configurazione presente; consegna e dominio mittente da collaudare.':'Invio sospeso dall’amministratore, comprese registrazioni e recupero password.'],
- ['Documenti privati',Boolean(env.BLOB_READ_WRITE_TOKEN),'Configurazione presente; caricamento e lettura da collaudare.'],
- ['Pagamenti di prova',Boolean(!consultationMode&&env.STRIPE_SECRET_KEY?.startsWith('sk_test_')&&env.STRIPE_WEBHOOK_SECRET),consultationMode?'Pagamenti e webhook disattivati in modalità consultazione.':'Solo modalità test; webhook da collaudare.'],
+ ['Documenti privati',Boolean(env.BLOB_READ_WRITE_TOKEN),env.BLOB_READ_WRITE_TOKEN?'Configurazione presente; caricamento e lettura da collaudare.':'Archiviazione privata non configurata: caricamento documenti indisponibile.'],
+ ['Pagamenti di prova',Boolean(!consultationMode&&env.STRIPE_SECRET_KEY?.startsWith('sk_test_')&&env.STRIPE_WEBHOOK_SECRET),consultationMode?'Pagamenti e webhook disattivati in modalità consultazione.':env.STRIPE_SECRET_KEY?.startsWith('sk_test_')&&env.STRIPE_WEBHOOK_SECRET?'Solo modalità test; webhook da collaudare.':'Credenziali sandbox e webhook non configurati: pagamenti di prova indisponibili.'],
  ['Checkpoint automatici',automaticBackupsEnabled(env),'Prima della prima modifica di ogni ora, nella stessa transazione MySQL. Richiede una chiave backup; non include password o file allegati.'],
- ['Backup cifrati',/^[a-f\d]{64}$/i.test(env.BACKUP_ENCRYPTION_KEY||''),'Copia dell’archivio gestionale; esclusi password e contenuto degli allegati.']
+ ['Backup cifrati',/^[a-f\d]{64}$/i.test(env.BACKUP_ENCRYPTION_KEY||''),/^[a-f\d]{64}$/i.test(env.BACKUP_ENCRYPTION_KEY||'')?'Backup JSON applicativo cifrato; esclusi password e allegati. Non sostituisce un backup SQL completo.':'Chiave di cifratura assente: backup applicativo cifrato indisponibile.']
 ].map(([nome,configurato,nota])=>({nome,configurato,nota}));}
 export function encryptBackup(state,revision){
  const iv=randomBytes(12),cipher=createCipheriv('aes-256-gcm',key(),iv);cipher.setAAD(Buffer.from('artyou-backup-v1'));
