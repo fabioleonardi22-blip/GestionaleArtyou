@@ -2392,3 +2392,15 @@ body #view .admin-course-table .course-actions .course-action:hover:not(:disable
 body #view .admin-course-table .course-actions .course-action:disabled{background:#eef1f4!important;color:#687784!important;border-color:#dce3e8!important;opacity:.65;box-shadow:none!important}
 body #view .admin-course-table .course-name-link{background:transparent!important;color:#176c83!important;text-align:left;padding:0!important;min-height:32px;border:0!important;border-radius:0;box-shadow:none!important}
 body #view .admin-course-table .course-name-link:hover{text-decoration:underline;filter:none}
+
+/* Azioni separate e nome corso verde pastello: precedenza sui pulsanti di sezione. */
+#workspace #view .admin-course-table .course-name-link{display:inline-flex;align-items:center;background:#e4f3e8!important;color:#266d46!important;border:1px solid #c7e2d0!important;border-radius:12px!important;padding:8px 12px!important;min-height:38px;line-height:1.4;text-align:left;white-space:normal;box-shadow:none!important}
+#workspace #view .admin-course-table .course-name-link:hover{background:#d7ecde!important;text-decoration:none}
+#workspace #view .admin-course-table .course-actions .course-action{width:42px;height:42px;min-height:42px;border-radius:12px!important;margin:3px!important;box-shadow:none!important}
+#workspace #view .admin-course-table .course-actions .course-action-edit{background:#e7f0fc!important;color:#275c9a!important;border-color:#c6d9f0!important}
+#workspace #view .admin-course-table .course-actions .course-action-duplicate{background:#e6f6f7!important;color:#13727a!important;border-color:#bfe2e5!important}
+#workspace #view .admin-course-table .course-actions .course-action-calendar{background:#e8f5ec!important;color:#267244!important;border-color:#c4e2ce!important}
+#workspace #view .admin-course-table .course-actions .course-action-participant{background:#fff2df!important;color:#a15f0b!important;border-color:#f0d7b3!important}
+#workspace #view .admin-course-table .course-actions .course-action-trash{background:#fdebef!important;color:#ad3453!important;border-color:#efc2cf!important}
+#workspace #view .admin-course-table .course-actions .course-action svg{width:23px;height:23px;stroke-width:2}
+#workspace #view .admin-course-table .course-actions .course-action:disabled{background:#edf0f3!important;color:#687784!important;border-color:#d7dfe6!important;opacity:.65}
