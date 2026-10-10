@@ -2404,3 +2404,16 @@ body #view .admin-course-table .course-name-link:hover{text-decoration:underline
 #workspace #view .admin-course-table .course-actions .course-action-trash{background:#fdebef!important;color:#ad3453!important;border-color:#efc2cf!important}
 #workspace #view .admin-course-table .course-actions .course-action svg{width:23px;height:23px;stroke-width:2}
 #workspace #view .admin-course-table .course-actions .course-action:disabled{background:#edf0f3!important;color:#687784!important;border-color:#d7dfe6!important;opacity:.65}
+
+/* Tesserati: quattro tonalità pastello e azioni distinte. */
+#workspace #view .membership-grid .membership-card{--card-ink:#335b80;background:#edf4fc!important;border-color:#cedeee!important}
+#workspace #view .membership-grid .membership-card:nth-child(4n+2){--card-ink:#266d46;background:#edf7f0!important;border-color:#cce3d4!important}
+#workspace #view .membership-grid .membership-card:nth-child(4n+3){--card-ink:#176c83;background:#eaf6fa!important;border-color:#cce3eb!important}
+#workspace #view .membership-grid .membership-card:nth-child(4n+4){--card-ink:#9c365e;background:#fceff4!important;border-color:#ecd0dc!important}
+#workspace #view .membership-grid .membership-card h2{color:var(--card-ink)}
+#workspace #view .membership-grid .membership-card>button:not(:disabled):not(.membership-suspend){background:var(--card-ink)!important;color:#fff!important;border-color:var(--card-ink)!important}
+#workspace #view .membership-grid .membership-card form{background:#ffffffc9!important;border-color:#dce4ed!important}
+#workspace #view .membership-grid .membership-card form button:not(:disabled){background:#266d46!important;color:#fff!important;border-color:#266d46!important}
+#workspace #view .membership-grid .membership-card p:nth-of-type(1){color:var(--card-ink)!important;background:#ffffffb3!important}
+#workspace #view .membership-grid .membership-card .membership-suspend:not(:disabled){background:#fff1f4!important;color:#9c365e!important;border:1px solid #ebc6d3!important}
+#workspace #view .membership-grid .membership-card button:disabled{background:#e5e8eb!important;color:#58626b!important;border-color:#d5dce3!important}
