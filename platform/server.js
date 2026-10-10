@@ -1,6 +1,7 @@
 import {consultationMode,consultationMessage,consultationRequestAllowed} from './public/consultation.js';
 import express from 'express';
 import {activationTarget} from './lib/account-activation.js';
+import {issueActivationCode,redeemActivationCode} from './lib/activation-codes.js';
 import {financeAction} from './lib/finance.js';
 import {toNodeHandler,fromNodeHeaders} from 'better-auth/node';
 import {auth,emailEnabled} from './lib/auth.js';
@@ -45,9 +46,33 @@ app.use((req,res,next)=>{if(consultationMode&&!consultationRequestAllowed(req.me
 app.get('/health',async(_req,res)=>{const configured=Boolean(process.env.DATABASE_URL&&process.env.BETTER_AUTH_SECRET&&process.env.APP_ORIGIN);if(!configured)return res.status(503).json({ok:false,configured:false,database:false});try{await db().query('SELECT 1');res.json({ok:true,configured:true,database:true});}catch{res.status(503).json({ok:false,configured:true,database:false});}});
 app.use(async(req,res,next)=>{try{await ensureBetaStorage();next();}catch(e){next(e);}});
 app.get('/api/access-settings',(_req,res)=>res.json({emailEnabled:emailEnabled(),consultation:consultationMode,beta:betaMode()}));
+// IP reale del client per il rate limit di Better Auth: l'ultimo valore di X-Forwarded-For
+// è quello aggiunto dal proxy di Railway; quelli precedenti possono essere inventati dal client.
+app.use((req,_res,next)=>{const list=String(req.headers['x-forwarded-for']||'').split(',').map(v=>v.trim()).filter(Boolean);const ip=list.at(-1)||req.socket?.remoteAddress||'';if(ip)req.headers['x-artyou-client-ip']=ip;else delete req.headers['x-artyou-client-ip'];next();});
 app.all('/api/auth/*splat',(req,res,next)=>{try{return toNodeHandler(auth())(req,res)}catch(e){next(e)}});
 app.post('/api/stripe-webhook',express.raw({type:'application/json',limit:'1mb'}),async(req,res,next)=>{try{if(!process.env.STRIPE_WEBHOOK_SECRET)throw new HttpError(503,'Webhook non configurato');const event=stripe().webhooks.constructEvent(req.body,req.headers['stripe-signature'],process.env.STRIPE_WEBHOOK_SECRET);await mutate(undefined,state=>recordStripeEvent(state,event));res.json({received:true});}catch(e){next(e)}});
 app.use(express.json({limit:'25mb'}));
+// Riscatto del codice di attivazione: senza sessione, perché l'account non è ancora verificato.
+const redeemAttempts=new Map();
+function redeemLimited(req){const ip=String(req.headers['x-artyou-client-ip']||req.socket?.remoteAddress||'');const now=Date.now();const item=redeemAttempts.get(ip);if(!item||item.reset<now){redeemAttempts.set(ip,{n:1,reset:now+15*60*1000});return false;}item.n++;if(redeemAttempts.size>5000)for(const [k,v] of redeemAttempts)if(v.reset<now)redeemAttempts.delete(k);return item.n>10;}
+app.post('/api/redeem-activation',async(req,res,next)=>{try{
+ checkOrigin(req,applicationOrigins());
+ if(redeemLimited(req))throw new HttpError(429,'Troppi tentativi: riprova tra qualche minuto');
+ const email=String(req.body?.email||''),code=String(req.body?.code||'');
+ if(!email||!code||email.length>254||code.length>40)throw new HttpError(400,'Inserisci email e codice');
+ const {result}=await mutate(undefined,async(state,{connection})=>{
+  const out=redeemActivationCode(state,{email,code});
+  if(!out.ok)return out;
+  const [accounts]=await connection.execute('SELECT id,email,emailVerified FROM '+table('ag_auth_user')+' WHERE id=? FOR UPDATE',[out.accountId]);
+  const account=accounts[0];
+  if(!account||String(account.email).trim().toLowerCase()!==email.trim().toLowerCase())return {ok:false,status:409,message:'Account cambiato: chiedi un nuovo codice alla segreteria'};
+  await connection.execute('UPDATE '+table('ag_auth_user')+' SET emailVerified=1,updatedAt=CURRENT_TIMESTAMP WHERE id=? AND emailVerified=0',[account.id]);
+  state.audit??=[];state.audit.push({id:randomUUID(),tipo:'attivazione accesso',azione:'codice di attivazione riscattato',data:new Date().toISOString(),registratoDa:out.userId,recordId:out.userId,previous:{accountActive:!!account.emailVerified},next:{accountActive:true}});
+  return {ok:true};
+ });
+ if(!result.ok)throw new HttpError(result.status,result.message);
+ res.json({ok:true,activated:true});
+}catch(e){next(e)}});
 app.use('/api',async(req,res,next)=>{try{checkOrigin(req,applicationOrigins());const session=await auth().api.getSession({headers:fromNodeHeaders(req.headers)});const snapshot=await readState();req.session=session;req.actor=actorFor(snapshot.state,session);req.snapshot=snapshot;next();}catch(e){next(e)}});
 app.get('/api/state',(req,res)=>{const date=new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Rome'}),source=req.actor.testAccount===true?studentTestScenario(req.snapshot.state,req.actor.id):req.snapshot.state,visible=visibleState(source,req.actor);res.json({actor:{id:req.actor.id,nome:req.actor.nome,ruolo:req.actor.ruolo,testAccount:req.actor.testAccount===true},revision:req.snapshot.revision,capabilities:{consultation:consultationMode,beta:betaMode(),newEnrollments:!consultationMode&&(!source.importMetadata||source.importMetadata.iscrizioniComplete===true),studentTestScenario:req.actor.testAccount===true},dues:visible.enrollments.map(e=>({id:e.id,...enrollmentDues(source,e,date)})),state:visible});});
 app.get('/api/operations',(req,res,next)=>{try{allowed(req.actor,['Amministratore']);res.json({services:readiness(),revision:req.snapshot.revision});}catch(e){next(e)}});
@@ -96,9 +121,10 @@ app.post('/api/activate-access',async(req,res,next)=>{try{
   if(account.emailVerified)throw new HttpError(409,'Account già attivo');
   const [credentials]=await connection.execute("SELECT id FROM "+table('ag_auth_account')+" WHERE userId=? AND providerId='credential'",[account.id]);
   if(credentials.length!==1)throw new HttpError(409,'Registrazione con password non completa');
-  await connection.execute('UPDATE '+table('ag_auth_user')+' SET emailVerified=1,updatedAt=CURRENT_TIMESTAMP WHERE id=? AND emailVerified=0',[account.id]);
-  state.audit??=[];state.audit.push({id:randomUUID(),tipo:'attivazione accesso',azione:'approvazione amministratore',data:new Date().toISOString(),registratoDa:actor.id,recordId:target.user.id,note:target.note,previous:{accountActive:false},next:{accountActive:true,role:target.user.ruolo}});
-  return {activated:true,userId:target.user.id};
+  // Niente più attivazione diretta: si genera un codice monouso da consegnare di persona al titolare (M12).
+  const issued=issueActivationCode(state,{accountId:account.id,email:account.email,userId:target.user.id,actorId:actor.id});
+  state.audit??=[];state.audit.push({id:randomUUID(),tipo:'attivazione accesso',azione:'codice di attivazione generato',data:new Date().toISOString(),registratoDa:actor.id,recordId:target.user.id,note:target.note,previous:{accountActive:false},next:{accountActive:false,codeExpiresAt:issued.expiresAt}});
+  return {codeIssued:true,userId:target.user.id,code:issued.code,expiresAt:issued.expiresAt};
  });res.json(result);
 }catch(e){next(e)}});
 app.post('/api/student-test-access',async(req,res,next)=>{try{

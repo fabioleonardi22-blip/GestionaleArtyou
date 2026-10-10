@@ -14,7 +14,7 @@ export function actorFor(state,session){
 }
 export function allowed(actor,roles){if(!roles.includes(actor.ruolo))fail(403,'Operazione non consentita per questo ruolo');}
 export function visibleState(state,actor){
- if(actor.ruolo==='Amministratore')return state;
+ if(actor.ruolo==='Amministratore'){if(!state.activationCodes)return state;const {activationCodes,...rest}=state;return rest;}
  const ownCourses=new Set(state.enrollments.filter(e=>e.utente===actor.id).map(e=>e.corso));
  const courses=state.courses.filter(c=>actor.ruolo==='Docente'?c.docente===actor.id:(c.stato==='Pubblicato'&&!c.cestinato)||ownCourses.has(c.id)).map(c=>{
   const projected={...c,docenteNome:state.users.find(u=>u.id===c.docente)?.nome||c.docenteFonte||''};

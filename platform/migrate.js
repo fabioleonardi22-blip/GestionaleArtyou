@@ -5,4 +5,5 @@ const migrations=await getMigrations(auth().options);await migrations.runMigrati
 await db().execute('CREATE TABLE IF NOT EXISTS ag_state (id INT PRIMARY KEY, revision BIGINT NOT NULL, payload JSON NOT NULL)');
 await db().execute('CREATE TABLE IF NOT EXISTS ag_backups (id VARCHAR(36) PRIMARY KEY, revision BIGINT NOT NULL, payload JSON NOT NULL, created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP)');
 await db().execute('INSERT IGNORE INTO ag_state(id,revision,payload) VALUES(1,0,?)',[JSON.stringify(emptyState())]);
+const {RELATIONAL_DDL}=await import('./lib/relational.js');for(const sql of RELATIONAL_DDL)await db().execute(sql);
 console.log('Migrazione completata nelle tabelle ag_*');await db().end();
