@@ -2318,3 +2318,12 @@ dialog button{border-radius:9px}
 .admin-screen .membership-grid .membership-card .membership-suspend:hover{background:#fbe1e8}
 @media(max-width:1199px){.admin-screen .membership-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:639px){.admin-screen .membership-grid{grid-template-columns:1fr}}
+
+/* Tesserati: sfondi pastello leggeri sull'intera scheda. */
+.admin-screen .membership-grid .membership-card{background:#f0f7ff}
+.admin-screen .membership-grid .membership-card:nth-child(4n+2){background:#f0f8f2}
+.admin-screen .membership-grid .membership-card:nth-child(4n+3){background:#fff7ec}
+.admin-screen .membership-grid .membership-card:nth-child(4n+4){background:#faf1f6}
+.admin-screen .membership-grid .membership-card p:nth-of-type(1),
+.admin-screen .membership-grid .membership-card p:nth-of-type(3),
+.admin-screen .membership-grid .membership-card form{background:#ffffffb3}
