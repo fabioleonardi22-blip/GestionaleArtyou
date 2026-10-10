@@ -22,9 +22,9 @@ export async function ensureBetaStorage(){
    for(const name of ['ag_state','ag_backups','ag_auth_user','ag_auth_session','ag_auth_account','ag_auth_verification','ag_auth_rate_limit']){
     await connection.execute('CREATE TABLE IF NOT EXISTS '+table(name)+' LIKE '+name);
    }
-   await connection.execute('INSERT IGNORE INTO '+table('ag_state')+' SELECT * FROM ag_state WHERE id=1');
-   await connection.execute('INSERT IGNORE INTO '+table('ag_auth_user')+' SELECT * FROM ag_auth_user');
-   await connection.execute('INSERT IGNORE INTO '+table('ag_auth_account')+' SELECT * FROM ag_auth_account');
+   // Audit 10/10/2026 (A7): la beta non copia più l'archivio dei soci né gli account reali.
+   // Parte vuota; per dati realistici usare scripts/build-beta-db.mjs (database separato, dati anonimizzati).
+   await connection.execute('INSERT IGNORE INTO '+table('ag_state')+'(id,revision,payload) VALUES(1,0,?)',[JSON.stringify(emptyState())]);
   }finally{connection.release();}
  })().catch(error=>{betaSetupPromise=undefined;throw error});
  return betaSetupPromise;
