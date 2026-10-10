@@ -2295,3 +2295,22 @@ dialog button{border-radius:9px}
 
 .beta-empty-import{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 14px;padding:14px 16px;border:1px solid #d9d0f1;border-left:5px solid #7a55d4;border-radius:12px;background:#fbf9ff;box-shadow:0 4px 14px rgba(60,44,100,.05)}
 .beta-empty-import strong{font-size:12px}.beta-empty-import span{flex:1 1 420px;font-size:10.5px;color:#6e6878}.beta-empty-import button{margin-left:auto}
+
+/* Compact membership cards: four on desktop, two on tablet, one on phones. */
+.admin-screen .membership-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;align-items:stretch}
+.admin-screen .membership-grid .membership-card{display:flex;flex-direction:column;align-items:stretch;gap:8px;padding:16px!important;border-top:4px solid #a5123e!important;background:linear-gradient(180deg,#fff7fa 0,#fff 100px);overflow-wrap:anywhere}
+.admin-screen .membership-grid .membership-card[data-card-status="Attiva"]{border-top-color:#187344!important}
+.admin-screen .membership-grid .membership-card h2{font-size:17px;line-height:1.35;margin:0 0 2px;color:#17232c}
+.admin-screen .membership-grid .membership-card p{font-size:14px;line-height:1.45;margin:0}
+.admin-screen .membership-grid .membership-card p:nth-of-type(1){background:#f4eff2;border-radius:8px;padding:8px;color:#6b1530}
+.admin-screen .membership-grid .membership-card p:nth-of-type(3){background:#eef6f1;border-radius:8px;padding:8px;color:#175b38;font-weight:600}
+.admin-screen .membership-grid .membership-card form{display:grid;grid-template-columns:1fr;gap:8px;margin:4px 0;padding:10px;background:#f5f7f9;border:1px solid #e2e7ec;border-radius:10px;width:100%}
+.admin-screen .membership-grid .membership-card form label{min-width:0;font-size:14px;line-height:1.4}
+.admin-screen .membership-grid .membership-card form select,.admin-screen .membership-grid .membership-card form input{width:100%;max-width:100%;min-height:40px;font-size:14px}
+.admin-screen .membership-grid .membership-card button{width:100%;max-width:100%;margin:0;min-height:42px;padding:10px;font-size:14px;white-space:normal;line-height:1.35}
+.admin-screen .membership-grid .membership-card form button{background:#187344;color:#fff}
+.admin-screen .membership-grid .membership-card form button:hover{background:#105631}
+.admin-screen .membership-grid .membership-card .membership-suspend{margin-top:auto;background:#fff2f4;color:#9b1237;border:1px solid #eac0cc}
+.admin-screen .membership-grid .membership-card .membership-suspend:hover{background:#fbe1e8}
+@media(max-width:1199px){.admin-screen .membership-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:639px){.admin-screen .membership-grid{grid-template-columns:1fr}}
