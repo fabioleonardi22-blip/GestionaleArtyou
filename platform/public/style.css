@@ -2417,3 +2417,25 @@ body #view .admin-course-table .course-name-link:hover{text-decoration:underline
 #workspace #view .membership-grid .membership-card p:nth-of-type(1){color:var(--card-ink)!important;background:#ffffffb3!important}
 #workspace #view .membership-grid .membership-card .membership-suspend:not(:disabled){background:#fff1f4!important;color:#9c365e!important;border:1px solid #ebc6d3!important}
 #workspace #view .membership-grid .membership-card button:disabled{background:#e5e8eb!important;color:#58626b!important;border-color:#d5dce3!important}
+
+/* Schede corsi e tesserati: stessa geometria, gerarchia e palette. */
+#workspace #view .ifm-course-head{padding:16px!important;margin:0 0 14px!important;background:#eaf6fa;border:1px solid #cce3eb;border-radius:14px;gap:12px}
+#workspace #view .ifm-course-head h2{font-size:24px!important;line-height:1.3;color:#176c83;margin:0}
+#workspace #view .ifm-course-head .ifm-teacher-name{font-size:14px!important;color:#526577}
+#workspace #view .ifm-panel{padding:18px!important;margin:14px 0!important;border:1px solid #dce4ed!important;border-radius:14px!important;box-shadow:0 3px 12px #17354708!important;background:#f8fbfd!important}
+#workspace #view .ifm-panel.info{background:#eaf6fa!important;border-top:3px solid #176c83!important}
+#workspace #view .ifm-panel:has(.ifm-attendance-table),#workspace #view .ifm-panel:has(.attendance-matrix),#workspace #view .ifm-panel:has(.ifm-add-date){background:#edf7f0!important;border-top:3px solid #266d46!important}
+#workspace #view .ifm-panel:has(.ifm-payment-management),#workspace #view .ifm-panel:has(.ifm-monthly-table){background:#fceff4!important;border-top:3px solid #9c365e!important}
+#workspace #view .ifm-panel-title,#workspace #view .ifm-panel-title strong{font-size:17px!important;line-height:1.4;color:#243447}
+#workspace #view .ifm-info-grid{gap:12px 20px!important}
+#workspace #view .ifm-info-grid>div{padding:10px 12px;background:#ffffffb8;border:1px solid #dce8ee;border-radius:10px}
+#workspace #view .ifm-info-grid small{font-size:13px!important;line-height:1.5!important;color:#58697b}
+#workspace #view .ifm-info-grid strong{font-size:15px!important;line-height:1.5!important;color:#243447}
+#workspace #view .ifm-info-icon{color:#176c83;font-size:16px!important}
+#workspace #view .ifm-panel>p{font-size:14px;line-height:1.6;color:#58697b}
+#workspace #view .membership-card{border-radius:14px!important;box-shadow:0 3px 12px #17354708!important}
+#workspace #view .membership-card h2{font-size:17px;line-height:1.4}
+#workspace #view .ifm-course-page button{border-radius:10px;min-height:40px;padding:9px 13px;font-size:14px}
+#workspace #view .ifm-course-page .table,#workspace #view .ifm-scroll-table{border-radius:10px;overflow:auto;border:1px solid #dce4ed;background:#fff}
+#workspace #view .ifm-course-page .mirror-data-note{font-size:12px;line-height:1.5;color:#58697b}
+@media(max-width:700px){#workspace #view .ifm-panel{padding:14px!important}#workspace #view .ifm-course-head h2{font-size:21px!important}#workspace #view .ifm-panel-title{flex-wrap:wrap}#workspace #view .ifm-info-grid{grid-template-columns:1fr!important}}
