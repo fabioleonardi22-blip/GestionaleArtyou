@@ -571,9 +571,16 @@ function renderMemberships(){
  button('Verifica numero o QR',()=>{section='cardCheck';render()},$('toolbar'));
  if(admin)button('Aggiungi tessera storica',()=>editor('memberships',{}),$('toolbar'));
  el('p','Le nuove richieste conservano la quota della campagna. Il pagamento non attiva automaticamente la tessera: serve la verifica amministrativa. Le tessere importate non producono incassi presunti.',$('view'));
+ const search=el('input',undefined,$('toolbar'));search.type='search';search.placeholder='Nome, cognome, email o numero tessera';search.setAttribute('aria-label','Cerca tesserati');
  const membershipGrid=el('div',undefined,$('view'));membershipGrid.className='membership-grid';
+ const searchCount=el('p',undefined,$('view'));searchCount.setAttribute('role','status');
+ const normalizeSearch=value=>String(value??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('it').trim();
+ const applySearch=()=>{const words=normalizeSearch(search.value).split(/\s+/).filter(Boolean);let count=0;for(const card of membershipGrid.children){const match=words.every(word=>normalizeSearch(card.dataset.searchText||card.textContent).includes(word));card.hidden=!match;if(match)count++;}searchCount.textContent=count?count+' schede trovate':'Nessun risultato. Prova un altro nome o numero tessera.';};
+ button('Cerca',applySearch,$('toolbar'));
+ button('Azzera ricerca',()=>{search.value='';applySearch();search.focus();},$('toolbar'));
+ search.oninput=applySearch;search.onkeydown=event=>{if(event.key==='Enter'){event.preventDefault();applySearch();}};
  for(const card of snapshot.state.memberships){
-  const report=membershipSummary(snapshot.state,card,date),campaign=snapshot.state.campaigns.find(c=>c.id===card.campagna),root=el('article',undefined,membershipGrid);root.className='membership-card';root.dataset.cardStatus=card.stato;
+  const report=membershipSummary(snapshot.state,card,date),campaign=snapshot.state.campaigns.find(c=>c.id===card.campagna),root=el('article',undefined,membershipGrid);root.className='membership-card';root.dataset.cardStatus=card.stato;const user=snapshot.state.users.find(u=>u.id===card.utente);root.dataset.searchText=[user?.nome,user?.email,card.numero,campaign?.nome,card.stato].filter(Boolean).join(' ');
   el('h2',ref('users',card.utente)+' · '+(card.numero||'Numero da assegnare'),root);el('p',(campaign?.nome||'Campagna da verificare')+' · '+card.stato,root);el('p','Validità: '+(campaign?.inizio||'—')+' – '+(campaign?.fine||'—'),root);
   el('p',report.available?'Quota '+money(report.quota)+' · Pagato '+money(report.paid)+' · Residuo '+money(report.remaining)+(report.credit?' · Eccedenza '+money(report.credit):''):report.reason,root);
   for(const payment of (snapshot.state.membershipPayments||[]).filter(p=>p.tessera===card.id))el('p',payment.data+' · '+payment.metodo+' · '+money(Math.round(payment.importo*100)),root);
@@ -587,6 +594,7 @@ function renderMemberships(){
   if(admin&&card.stato==='Attiva')button('Sospendi tessera',()=>{if(confirm('Sospendere questa tessera conservando pagamenti e storico?'))return write('card-action',{action:'suspend',id:card.id})},root).classList.add('membership-suspend');
  }
  if(!admin)for(const c of snapshot.state.campaigns.filter(c=>c.stato==='Pubblicata')){const root=el('article',undefined,membershipGrid);root.className='membership-card membership-campaign-card';el('h2',c.nome,root);el('p',c.inizio+' – '+c.fine+' · '+c.importo+' €',root);const request=button('Richiedi tessera',()=>write('membership',{campagna:c.id}),root);request.disabled=snapshot.state.memberships.some(m=>m.campagna===c.id)||date<c.inizio||date>c.fine||c.importo==null;}
+ applySearch();
 }
 async function renderBetaLab(){
  const view=$('view');view.classList.add('beta-lab');
