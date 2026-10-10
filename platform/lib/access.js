@@ -1,3 +1,4 @@
+import {portalOriginFor} from '../public/portal-origin.js';
 export class HttpError extends Error {constructor(status,message){super(message);this.status=status;}}
 export const fail=(status,message)=>{throw new HttpError(status,message)};
 export function actorFor(state,session){
@@ -32,7 +33,7 @@ export function visibleState(state,actor){
 }
 export function checkTeacherCourse(state,actor,courseId){allowed(actor,['Docente','Amministratore']);if(actor.ruolo==='Docente'&&!state.courses.some(c=>c.id===courseId&&c.docente===actor.id))fail(403,'Corso non assegnato al docente');}
 export function applicationOrigins(env=process.env){
- const values=[env.APP_ORIGIN,...(env.ADDITIONAL_APP_ORIGINS||'').split(',')].filter(Boolean).map(v=>v.trim()).filter(Boolean);
+ const values=[env.APP_ORIGIN,portalOriginFor(env),...(env.ADDITIONAL_APP_ORIGINS||'').split(',')].filter(Boolean).map(v=>v.trim()).filter(Boolean);
  for(const value of values){let url;try{url=new URL(value);}catch{fail(503,'Origini applicazione non valide');}
   if(value.includes('*')||url.origin!==value||!(url.protocol==='https:'||url.protocol==='http:'&&['localhost','127.0.0.1'].includes(url.hostname)))fail(503,'Origini applicazione non valide');
  }
