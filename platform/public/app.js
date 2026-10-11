@@ -59,7 +59,8 @@ if (activationBox) {
 if ($("activation-form"))
   $("activation-form").onsubmit = async (e) => {
     e.preventDefault();
-    const f = new FormData(e.currentTarget);
+    const form = e.currentTarget;
+    const f = new FormData(form);
     const st = $("activation-status");
     st.textContent = "Verifica in corso…";
     try {
@@ -72,7 +73,7 @@ if ($("activation-form"))
         confirmPassword: f.get("confirmPassword"),
       });
       st.textContent = "Account attivato: accedi con la password che hai appena scelto.";
-      e.currentTarget.reset();
+      form.reset();
     } catch (err) {
       st.textContent = err.message || "Codice non valido o scaduto";
     }
