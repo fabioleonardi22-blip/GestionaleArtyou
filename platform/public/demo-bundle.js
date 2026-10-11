@@ -1330,6 +1330,9 @@ var init_state = __esm({
       emailDelivery: false,
       betaEnvironment: false,
       teacherCourseId: null,
+      // Primo ingresso del docente: con un solo corso si apre subito la sua scheda.
+      landed: false,
+      teacherAutoOpen: false,
       adminCourseId: null,
       adminCourseFocus: "",
       memberCalendarCourse: "",
@@ -2646,6 +2649,10 @@ function renderCalendar() {
 function renderTeacherCourses() {
   const view = $("view"), courses = ui.snapshot.state.courses || [];
   if (ui.teacherCourseId && !courses.some((c2) => c2.id === ui.teacherCourseId)) ui.teacherCourseId = null;
+  if (ui.teacherAutoOpen) {
+    ui.teacherAutoOpen = false;
+    if (!ui.teacherCourseId && courses.length === 1) ui.teacherCourseId = courses[0].id;
+  }
   if (!ui.teacherCourseId) {
     const totals = teacherSummary(ui.snapshot.state), stats = el("div", void 0, view);
     stats.className = "stats";
@@ -8239,6 +8246,12 @@ async function load() {
   $("identity").textContent = ui.snapshot.actor.nome + " · " + ui.snapshot.actor.ruolo;
   renderNav();
   if (ui.snapshot.actor.ruolo === "Amministratore" && ui.section === "overview") ui.section = "users";
+  if (!ui.landed && ui.snapshot.actor.ruolo === "Docente" && ui.section === "overview") {
+    ui.section = "courses";
+    ui.teacherAutoOpen = true;
+    history.replaceState(null, "", location.pathname + location.search + "#courses");
+  }
+  ui.landed = true;
   render();
 }
 var init_session = __esm({

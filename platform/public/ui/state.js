@@ -8,6 +8,9 @@ export const ui = {
   emailDelivery: false,
   betaEnvironment: false,
   teacherCourseId: null,
+  // Primo ingresso del docente: con un solo corso si apre subito la sua scheda.
+  landed: false,
+  teacherAutoOpen: false,
   adminCourseId: null,
   adminCourseFocus: "",
   memberCalendarCourse: "",
