@@ -1,14 +1,64 @@
-import {test} from 'node:test';import assert from 'node:assert/strict';
-import {relationalRows,syncRelational,relationalMirrorEnabled} from '../lib/relational.js';
-const state={users:[{id:'u1',nome:'Anna',email:' Anna@Example.test ',ruolo:'Membro'},{id:'',nome:'senza id'}],payments:[{id:'p1',iscrizione:'e1',importo:'90.5',data:'2026-10-01T00:00:00Z',metodo:'Contanti'},{id:'p2',importo:'abc'}]};
-test('Rows normalize email, amounts in cents and dates, and skip records without id',()=>{
- const r=relationalRows(state);
- assert.deepEqual(r.users,[['u1','Anna','anna@example.test','Membro',0]]);
- assert.deepEqual(r.payments,[['p1','e1',9050,'2026-10-01','Contanti',null],['p2',null,0,null,null,null]]);
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  recordKeys,
+  collectionRows,
+  rootRows,
+  diffRows,
+  digestOf,
+  relationalMirrorEnabled,
+  relationalReadEnabled,
+  RELATIONAL_DDL,
+  COLLECTIONS,
+  tableFor,
+} from "../lib/relational.js";
+import { COLLECTION_NAMES } from "../lib/store.js";
+
+test("Collections in the relational copy match the archive collections", () => {
+  assert.deepEqual(COLLECTIONS, COLLECTION_NAMES);
+  assert.equal(tableFor("membershipPayments"), "ag_rec_membership_payments");
+  assert.equal(RELATIONAL_DDL.length, COLLECTIONS.length + 2);
+  assert(RELATIONAL_DDL.every((sql) => sql.startsWith("CREATE TABLE IF NOT EXISTS ag_rec_")));
 });
-test('Sync upserts every row with the new revision and removes rows no longer in the state',async()=>{
- const calls=[];const conn={execute:async(sql,p)=>{calls.push([sql.split(' ')[0],p.at(-1)]);return [{}];}};
- const out=await syncRelational(conn,state,42);assert.deepEqual(out,{users:1,payments:2});
- assert.deepEqual(calls.filter(c=>c[0]==='DELETE').map(c=>c[1]),[42,42]);assert(calls.filter(c=>c[0]==='INSERT').every(c=>c[1]===42));
+
+test("Records are keyed by unique id, otherwise by position", () => {
+  assert.deepEqual(recordKeys([{ id: "a" }, { id: "b" }]), ["id:a", "id:b"]);
+  assert.deepEqual(recordKeys([{ id: "a" }, { id: "a" }]), ["@0", "@1"]);
+  assert.deepEqual(recordKeys([{ id: "a" }, {}]), ["@0", "@1"]);
+  assert.match(recordKeys([{ id: "x".repeat(300) }])[0], /^idh:[a-f\d]{64}$/);
 });
-test('The mirror is off unless explicitly enabled',()=>{assert.equal(relationalMirrorEnabled({}),false);assert.equal(relationalMirrorEnabled({AG_RELATIONAL_MIRROR:'true'}),true);});
+
+test("Typed columns normalize values without ever throwing", () => {
+  const [ok, bad] = collectionRows("payments", [
+    { id: "p1", iscrizione: "e1", importo: "90.5", data: "2026-10-01T00:00:00Z", metodo: "Contanti" },
+    { id: "p2", importo: "abc", data: "ieri" },
+  ]);
+  assert.deepEqual(ok.columns, ["e1", 9050, "2026-10-01", "Contanti", null]);
+  assert.deepEqual(bad.columns, [null, null, null, null, null]);
+  const [user] = collectionRows("users", [{ id: "u1", email: " Anna@Example.TEST ", ruolo: "Membro" }]);
+  assert.deepEqual(user.columns, [null, "anna@example.test", "Membro", null]);
+  assert.equal(JSON.parse(user.data).email, " Anna@Example.TEST ", "il JSON originale resta intatto");
+  assert.deepEqual(collectionRows("audit", [null]).map((r) => r.data), ["null"]);
+});
+
+test("Diff writes only changed or moved rows and deletes missing ones", () => {
+  const before = collectionRows("courses", [{ id: "a" }, { id: "b" }, { id: "c" }]);
+  const after = collectionRows("courses", [{ id: "a" }, { id: "c", nome: "nuovo" }, { id: "d" }]);
+  const { upserts, deletes } = diffRows(after, before);
+  assert.deepEqual(upserts.map((r) => r.rkey), ["id:c", "id:d"]);
+  assert.deepEqual(deletes, ["id:b"]);
+  assert.deepEqual(diffRows(before, before), { upserts: [], deletes: [] });
+});
+
+test("Root values keep everything that is not a known collection", () => {
+  const roots = rootRows({ users: [], importMetadata: { iscrizioniComplete: false }, futura: [1] });
+  assert.deepEqual(roots.map((r) => r.k), ["importMetadata", "futura"]);
+  assert.notEqual(digestOf(roots), digestOf(roots.slice(0, 1)));
+});
+
+test("The copy is off unless explicitly enabled, and reading needs writing", () => {
+  assert.equal(relationalMirrorEnabled({}), false);
+  assert.equal(relationalMirrorEnabled({ AG_RELATIONAL_MIRROR: "true" }), true);
+  assert.equal(relationalReadEnabled({ AG_RELATIONAL_READ: "true" }), false);
+  assert.equal(relationalReadEnabled({ AG_RELATIONAL_MIRROR: "true", AG_RELATIONAL_READ: "true" }), true);
+});
