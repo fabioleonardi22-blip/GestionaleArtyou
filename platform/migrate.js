@@ -23,4 +23,20 @@ try {
 } catch (error) {
   console.error("Copia relazionale non preparata:", error?.code || error?.message);
 }
+// Correzioni dei dati una tantum (lib/data-fixes.js). Un errore non blocca l'avvio.
+try {
+  const { readState, mutate } = await import("./lib/store.js");
+  const { applyDualRoleFix, DUAL_ROLE_FIX } = await import("./lib/data-fixes.js");
+  const { state } = await readState();
+  if (!(state.dataFixes || []).some((f) => f.id === DUAL_ROLE_FIX.id)) {
+    const { result } = await mutate(undefined, (current) => applyDualRoleFix(current));
+    console.log(
+      "Correzione " + DUAL_ROLE_FIX.id + ":",
+      result.changed.length ? "aggiornati " + result.changed.join(", ") : "nessuna modifica necessaria",
+      result.issues.length ? "· da verificare: " + result.issues.join("; ") : "",
+    );
+  }
+} catch (error) {
+  console.error("Correzione dati non applicata:", error?.code || error?.message);
+}
 await db().end();
