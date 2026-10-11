@@ -9421,6 +9421,7 @@ var init_app = __esm({
       $("auth-form").querySelector("button").textContent = ui.signup ? "Crea accesso" : "Accedi";
       $("register").textContent = ui.signup ? "Torna al login" : "Crea accesso";
     };
+    if (!resetToken && new URLSearchParams(location.search).has("registrazione") && !ui.signup) $("register").click();
     $("reset").onclick = async () => {
       if (!ui.emailDelivery) {
         $("auth-status").textContent = "Recupero password sospeso: gli invii email sono disattivati.";
