@@ -1,3 +1,4 @@
+import {rolesFor} from "../access-roles.js";
 // Finanza: movimenti importati, contabilità offline e riconciliazione.
 import { importedFinance, importedFinanceCSV } from "../imported-finance.js?v=20261008-import-review-v1";
 import { offlineFinanceCSV } from "../offline-finance.js";
@@ -195,7 +196,7 @@ function offlineExpenseEditor(kind) {
   let teacher;
   if (kind !== "expenses") {
     teacher = el("select", undefined, el("label", "Docente", form));
-    for (const u of ui.snapshot.state.users.filter((u) => u.ruolo === "Docente"))
+    for (const u of ui.snapshot.state.users.filter((u) => rolesFor(u).includes("Docente")))
       el("option", u.nome, teacher).value = u.id;
     teacher.required = true;
   }
@@ -872,3 +873,4 @@ export {
   renderImportedFinance,
   financeReconciliationDialog,
 };
+

@@ -1,7 +1,14 @@
-import { consultationMode, consultationMessage, consultationRequestAllowed } from "./public/consultation.js";
+import {
+  consultationMode,
+  consultationMessage,
+  consultationRequestAllowed,
+} from "./public/consultation.js";
 import express from "express";
 import { activationTarget } from "./lib/account-activation.js";
-import { issueActivationCode, redeemActivationCode } from "./lib/activation-codes.js";
+import {
+  issueActivationCode,
+  redeemActivationCode,
+} from "./lib/activation-codes.js";
 import { financeAction } from "./lib/finance.js";
 import { toNodeHandler, fromNodeHeaders } from "better-auth/node";
 import { auth, emailEnabled } from "./lib/auth.js";
@@ -16,7 +23,15 @@ import {
   checkRelationalCopy,
   rebuildRelationalCopy,
 } from "./lib/store.js";
-import { actorFor, allowed, visibleState, checkOrigin, applicationOrigins, HttpError } from "./lib/access.js";
+import { changeAccessRole } from "./lib/access-roles.js";
+import {
+  actorFor,
+  allowed,
+  visibleState,
+  checkOrigin,
+  applicationOrigins,
+  HttpError,
+} from "./lib/access.js";
 import {
   enroll,
   attendance,
@@ -47,12 +62,26 @@ import {
   registerPlan,
   OperationError,
 } from "./public/actions.js";
-import { uploadDocument, documentBytes, cleanupDocument } from "./lib/documents.js";
+import {
+  uploadDocument,
+  documentBytes,
+  cleanupDocument,
+} from "./lib/documents.js";
 import { Readable } from "node:stream";
 import { sendEmail } from "./lib/auth.js";
 import { fileURLToPath } from "node:url";
-import { readiness, encryptBackup, prepareRestore, claimDraft, settleDraft } from "./lib/operations.js";
-import { mirrorImport, reconcileMirrorMovement, reconcileMirrorRoster } from "./lib/mirror-import.js";
+import {
+  readiness,
+  encryptBackup,
+  prepareRestore,
+  claimDraft,
+  settleDraft,
+} from "./lib/operations.js";
+import {
+  mirrorImport,
+  reconcileMirrorMovement,
+  reconcileMirrorRoster,
+} from "./lib/mirror-import.js";
 import { mergeMirrorUsers } from "./lib/mirror-users.js";
 function studentTestScenario(state, userId) {
   const copy = structuredClone(state),
@@ -71,7 +100,9 @@ function studentTestScenario(state, userId) {
     membershipId = "test-membership";
   copy.campaigns = Array.isArray(copy.campaigns) ? copy.campaigns : [];
   copy.memberships = Array.isArray(copy.memberships) ? copy.memberships : [];
-  copy.membershipPayments = Array.isArray(copy.membershipPayments) ? copy.membershipPayments : [];
+  copy.membershipPayments = Array.isArray(copy.membershipPayments)
+    ? copy.membershipPayments
+    : [];
   copy.courses = Array.isArray(copy.courses) ? copy.courses : [];
   copy.enrollments = Array.isArray(copy.enrollments) ? copy.enrollments : [];
   copy.lessons = Array.isArray(copy.lessons) ? copy.lessons : [];
@@ -196,9 +227,14 @@ app.use((req, res, next) => {
 });
 app.get("/health", async (_req, res) => {
   const configured = Boolean(
-    process.env.DATABASE_URL && process.env.BETTER_AUTH_SECRET && process.env.APP_ORIGIN,
+    process.env.DATABASE_URL &&
+    process.env.BETTER_AUTH_SECRET &&
+    process.env.APP_ORIGIN,
   );
-  if (!configured) return res.status(503).json({ ok: false, configured: false, database: false });
+  if (!configured)
+    return res
+      .status(503)
+      .json({ ok: false, configured: false, database: false });
   try {
     await db().query("SELECT 1");
     res.json({ ok: true, configured: true, database: true });
@@ -215,7 +251,11 @@ app.use(async (req, res, next) => {
   }
 });
 app.get("/api/access-settings", (_req, res) =>
-  res.json({ emailEnabled: emailEnabled(), consultation: consultationMode, beta: betaMode() }),
+  res.json({
+    emailEnabled: emailEnabled(),
+    consultation: consultationMode,
+    beta: betaMode(),
+  }),
 );
 // IP reale del client per il rate limit di Better Auth: l'ultimo valore di X-Forwarded-For
 // è quello aggiunto dal proxy di Railway; quelli precedenti possono essere inventati dal client.
@@ -241,7 +281,8 @@ app.post(
   express.raw({ type: "application/json", limit: "1mb" }),
   async (req, res, next) => {
     try {
-      if (!process.env.STRIPE_WEBHOOK_SECRET) throw new HttpError(503, "Webhook non configurato");
+      if (!process.env.STRIPE_WEBHOOK_SECRET)
+        throw new HttpError(503, "Webhook non configurato");
       const event = stripe().webhooks.constructEvent(
         req.body,
         req.headers["stripe-signature"],
@@ -258,7 +299,9 @@ app.use(express.json({ limit: "25mb" }));
 // Riscatto del codice di attivazione: senza sessione, perché l'account non è ancora verificato.
 const redeemAttempts = new Map();
 function redeemLimited(req) {
-  const ip = String(req.headers["x-artyou-client-ip"] || req.socket?.remoteAddress || "");
+  const ip = String(
+    req.headers["x-artyou-client-ip"] || req.socket?.remoteAddress || "",
+  );
   const now = Date.now();
   const item = redeemAttempts.get(ip);
   if (!item || item.reset < now) {
@@ -267,50 +310,61 @@ function redeemLimited(req) {
   }
   item.n++;
   if (redeemAttempts.size > 5000)
-    for (const [k, v] of redeemAttempts) if (v.reset < now) redeemAttempts.delete(k);
+    for (const [k, v] of redeemAttempts)
+      if (v.reset < now) redeemAttempts.delete(k);
   return item.n > 10;
 }
 app.post("/api/redeem-activation", async (req, res, next) => {
   try {
     checkOrigin(req, applicationOrigins());
-    if (redeemLimited(req)) throw new HttpError(429, "Troppi tentativi: riprova tra qualche minuto");
+    if (redeemLimited(req))
+      throw new HttpError(429, "Troppi tentativi: riprova tra qualche minuto");
     const email = String(req.body?.email || ""),
       code = String(req.body?.code || "");
     if (!email || !code || email.length > 254 || code.length > 40)
       throw new HttpError(400, "Inserisci email e codice");
-    const { result } = await mutate(undefined, async (state, { connection }) => {
-      const out = redeemActivationCode(state, { email, code });
-      if (!out.ok) return out;
-      const [accounts] = await connection.execute(
-        "SELECT id,email,emailVerified FROM " + table("ag_auth_user") + " WHERE id=? FOR UPDATE",
-        [out.accountId],
-      );
-      const account = accounts[0];
-      if (!account || String(account.email).trim().toLowerCase() !== email.trim().toLowerCase())
-        return {
-          ok: false,
-          status: 409,
-          message: "Account cambiato: chiedi un nuovo codice alla segreteria",
-        };
-      await connection.execute(
-        "UPDATE " +
-          table("ag_auth_user") +
-          " SET emailVerified=1,updatedAt=CURRENT_TIMESTAMP WHERE id=? AND emailVerified=0",
-        [account.id],
-      );
-      state.audit ??= [];
-      state.audit.push({
-        id: randomUUID(),
-        tipo: "attivazione accesso",
-        azione: "codice di attivazione riscattato",
-        data: new Date().toISOString(),
-        registratoDa: out.userId,
-        recordId: out.userId,
-        previous: { accountActive: !!account.emailVerified },
-        next: { accountActive: true },
-      });
-      return { ok: true };
-    });
+    const { result } = await mutate(
+      undefined,
+      async (state, { connection }) => {
+        const out = redeemActivationCode(state, { email, code });
+        if (!out.ok) return out;
+        const [accounts] = await connection.execute(
+          "SELECT id,email,emailVerified FROM " +
+            table("ag_auth_user") +
+            " WHERE id=? FOR UPDATE",
+          [out.accountId],
+        );
+        const account = accounts[0];
+        if (
+          !account ||
+          String(account.email).trim().toLowerCase() !==
+            email.trim().toLowerCase()
+        )
+          return {
+            ok: false,
+            status: 409,
+            message: "Account cambiato: chiedi un nuovo codice alla segreteria",
+          };
+        await connection.execute(
+          "UPDATE " +
+            table("ag_auth_user") +
+            " SET emailVerified=1,updatedAt=CURRENT_TIMESTAMP WHERE id=? AND emailVerified=0",
+          [account.id],
+        );
+        state.audit ??= [];
+        state.audit.push({
+          id: randomUUID(),
+          tipo: "attivazione accesso",
+          azione: "codice di attivazione riscattato",
+          data: new Date().toISOString(),
+          registratoDa: out.userId,
+          recordId: out.userId,
+          previous: { accountActive: !!account.emailVerified },
+          next: { accountActive: true },
+        });
+        return { ok: true };
+      },
+    );
     if (!result.ok) throw new HttpError(result.status, result.message);
     res.json({ ok: true, activated: true });
   } catch (e) {
@@ -320,10 +374,12 @@ app.post("/api/redeem-activation", async (req, res, next) => {
 app.use("/api", async (req, res, next) => {
   try {
     checkOrigin(req, applicationOrigins());
-    const session = await auth().api.getSession({ headers: fromNodeHeaders(req.headers) });
+    const session = await auth().api.getSession({
+      headers: fromNodeHeaders(req.headers),
+    });
     const snapshot = await readState();
-    req.session = session;
-    req.actor = actorFor(snapshot.state, session);
+    req.session = { ...session, requestedRole: req.headers["x-artyou-role"] };
+    req.actor = actorFor(snapshot.state, req.session);
     req.snapshot = snapshot;
     next();
   } catch (e) {
@@ -331,7 +387,9 @@ app.use("/api", async (req, res, next) => {
   }
 });
 app.get("/api/state", (req, res) => {
-  const date = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" }),
+  const date = new Date().toLocaleDateString("sv-SE", {
+      timeZone: "Europe/Rome",
+    }),
     source =
       req.actor.testAccount === true
         ? studentTestScenario(req.snapshot.state, req.actor.id)
@@ -342,6 +400,7 @@ app.get("/api/state", (req, res) => {
       id: req.actor.id,
       nome: req.actor.nome,
       ruolo: req.actor.ruolo,
+      ruoli: req.actor.ruoli || [req.actor.ruolo],
       testAccount: req.actor.testAccount === true,
     },
     revision: req.snapshot.revision,
@@ -349,10 +408,15 @@ app.get("/api/state", (req, res) => {
       consultation: consultationMode,
       beta: betaMode(),
       newEnrollments:
-        !consultationMode && (!source.importMetadata || source.importMetadata.iscrizioniComplete === true),
+        !consultationMode &&
+        (!source.importMetadata ||
+          source.importMetadata.iscrizioniComplete === true),
       studentTestScenario: req.actor.testAccount === true,
     },
-    dues: visible.enrollments.map((e) => ({ id: e.id, ...enrollmentDues(source, e, date) })),
+    dues: visible.enrollments.map((e) => ({
+      id: e.id,
+      ...enrollmentDues(source, e, date),
+    })),
     state: visible,
   });
 });
@@ -367,12 +431,18 @@ app.get("/api/operations", (req, res, next) => {
 app.post("/api/beta-self-test", async (req, res, next) => {
   try {
     allowed(req.actor, ["Amministratore"]);
-    if (!betaMode()) throw new HttpError(403, "Collaudo disponibile solo nella beta isolata");
+    if (!betaMode())
+      throw new HttpError(403, "Collaudo disponibile solo nella beta isolata");
     const result = await mutate(req.body.revision, (state) => {
       const sandbox = structuredClone(state),
-        today = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" }),
+        today = new Date().toLocaleDateString("sv-SE", {
+          timeZone: "Europe/Rome",
+        }),
         year = today.slice(0, 4);
-      sandbox.importMetadata = { ...(sandbox.importMetadata || {}), iscrizioniComplete: true };
+      sandbox.importMetadata = {
+        ...(sandbox.importMetadata || {}),
+        iscrizioniComplete: true,
+      };
       const admin = { ...req.actor },
         teacher = {
           id: "beta-teacher",
@@ -420,7 +490,10 @@ app.post("/api/beta-self-test", async (req, res, next) => {
         stato: "Pubblicato",
         docente: teacher.id,
       });
-      const enrollment = enroll(sandbox, student, { corso: course.id, piano: "Mensile" });
+      const enrollment = enroll(sandbox, student, {
+        corso: course.id,
+        piano: "Mensile",
+      });
       const lesson = saveRecord(sandbox, teacher, "lessons", {
         corso: course.id,
         data: today,
@@ -447,7 +520,8 @@ app.post("/api/beta-self-test", async (req, res, next) => {
         ["Pagamento manuale", Number(payment?.importo) === 75],
         [
           "Isolamento dati reali",
-          !state.users.some((u) => u.id === "beta-student") && !state.courses.some((c) => c.id === course.id),
+          !state.users.some((u) => u.id === "beta-student") &&
+            !state.courses.some((c) => c.id === course.id),
         ],
       ];
       return {
@@ -466,7 +540,9 @@ app.get("/api/pending-access", async (req, res, next) => {
   try {
     allowed(req.actor, ["Amministratore"]);
     const [accounts] = await db().execute(
-      "SELECT id,email,name FROM " + table("ag_auth_user") + " WHERE emailVerified=0",
+      "SELECT id,email,name FROM " +
+        table("ag_auth_user") +
+        " WHERE emailVerified=0",
     );
     const rows = [];
     for (const account of accounts) {
@@ -476,7 +552,11 @@ app.get("/api/pending-access", async (req, res, next) => {
             .trim()
             .toLowerCase() === String(account.email).trim().toLowerCase(),
       );
-      if (users.length === 1 && ["Docente", "Membro"].includes(users[0].ruolo) && !users[0].testAccount)
+      if (
+        users.length === 1 &&
+        ["Docente", "Membro"].includes(users[0].ruolo) &&
+        !users[0].testAccount
+      )
         rows.push({
           accountId: account.id,
           userId: users[0].id,
@@ -495,42 +575,56 @@ app.post("/api/activate-access", async (req, res, next) => {
     allowed(req.actor, ["Amministratore"]);
     if (typeof req.body.accountId !== "string" || !req.body.accountId)
       throw new HttpError(400, "Account non valido");
-    const result = await mutate(req.body.revision, async (state, { connection }) => {
-      const actor = actorFor(state, req.session);
-      allowed(actor, ["Amministratore"]);
-      const [accounts] = await connection.execute(
-        "SELECT id,email,emailVerified FROM " + table("ag_auth_user") + " WHERE id=? FOR UPDATE",
-        [req.body.accountId],
-      );
-      const account = accounts[0],
-        target = activationTarget(state, actor, account, req.body);
-      if (account.emailVerified) throw new HttpError(409, "Account già attivo");
-      const [credentials] = await connection.execute(
-        "SELECT id FROM " + table("ag_auth_account") + " WHERE userId=? AND providerId='credential'",
-        [account.id],
-      );
-      if (credentials.length !== 1) throw new HttpError(409, "Registrazione con password non completa");
-      // Niente più attivazione diretta: si genera un codice monouso da consegnare di persona al titolare (M12).
-      const issued = issueActivationCode(state, {
-        accountId: account.id,
-        email: account.email,
-        userId: target.user.id,
-        actorId: actor.id,
-      });
-      state.audit ??= [];
-      state.audit.push({
-        id: randomUUID(),
-        tipo: "attivazione accesso",
-        azione: "codice di attivazione generato",
-        data: new Date().toISOString(),
-        registratoDa: actor.id,
-        recordId: target.user.id,
-        note: target.note,
-        previous: { accountActive: false },
-        next: { accountActive: false, codeExpiresAt: issued.expiresAt },
-      });
-      return { codeIssued: true, userId: target.user.id, code: issued.code, expiresAt: issued.expiresAt };
-    });
+    const result = await mutate(
+      req.body.revision,
+      async (state, { connection }) => {
+        const actor = actorFor(state, req.session);
+        allowed(actor, ["Amministratore"]);
+        const [accounts] = await connection.execute(
+          "SELECT id,email,emailVerified FROM " +
+            table("ag_auth_user") +
+            " WHERE id=? FOR UPDATE",
+          [req.body.accountId],
+        );
+        const account = accounts[0],
+          target = activationTarget(state, actor, account, req.body);
+        if (account.emailVerified)
+          throw new HttpError(409, "Account già attivo");
+        const [credentials] = await connection.execute(
+          "SELECT id FROM " +
+            table("ag_auth_account") +
+            " WHERE userId=? AND providerId='credential'",
+          [account.id],
+        );
+        if (credentials.length !== 1)
+          throw new HttpError(409, "Registrazione con password non completa");
+        // Niente più attivazione diretta: si genera un codice monouso da consegnare di persona al titolare (M12).
+        const issued = issueActivationCode(state, {
+          accountId: account.id,
+          email: account.email,
+          userId: target.user.id,
+          actorId: actor.id,
+        });
+        state.audit ??= [];
+        state.audit.push({
+          id: randomUUID(),
+          tipo: "attivazione accesso",
+          azione: "codice di attivazione generato",
+          data: new Date().toISOString(),
+          registratoDa: actor.id,
+          recordId: target.user.id,
+          note: target.note,
+          previous: { accountActive: false },
+          next: { accountActive: false, codeExpiresAt: issued.expiresAt },
+        });
+        return {
+          codeIssued: true,
+          userId: target.user.id,
+          code: issued.code,
+          expiresAt: issued.expiresAt,
+        };
+      },
+    );
     res.json(result);
   } catch (e) {
     next(e);
@@ -541,17 +635,36 @@ app.post("/api/student-test-access", async (req, res, next) => {
     allowed(req.actor, ["Amministratore"]);
     const cleanup = async (email, authUserId) => {
       if (authUserId) {
-        await db().execute("DELETE FROM " + table("ag_auth_session") + " WHERE userId=?", [authUserId]);
-        await db().execute("DELETE FROM " + table("ag_auth_account") + " WHERE userId=?", [authUserId]);
-        await db().execute("DELETE FROM " + table("ag_auth_user") + " WHERE id=?", [authUserId]);
+        await db().execute(
+          "DELETE FROM " + table("ag_auth_session") + " WHERE userId=?",
+          [authUserId],
+        );
+        await db().execute(
+          "DELETE FROM " + table("ag_auth_account") + " WHERE userId=?",
+          [authUserId],
+        );
+        await db().execute(
+          "DELETE FROM " + table("ag_auth_user") + " WHERE id=?",
+          [authUserId],
+        );
       } else if (email) {
-        const [rows] = await db().execute("SELECT id FROM " + table("ag_auth_user") + " WHERE email=?", [
-          email,
-        ]);
+        const [rows] = await db().execute(
+          "SELECT id FROM " + table("ag_auth_user") + " WHERE email=?",
+          [email],
+        );
         for (const row of rows) {
-          await db().execute("DELETE FROM " + table("ag_auth_session") + " WHERE userId=?", [row.id]);
-          await db().execute("DELETE FROM " + table("ag_auth_account") + " WHERE userId=?", [row.id]);
-          await db().execute("DELETE FROM " + table("ag_auth_user") + " WHERE id=?", [row.id]);
+          await db().execute(
+            "DELETE FROM " + table("ag_auth_session") + " WHERE userId=?",
+            [row.id],
+          );
+          await db().execute(
+            "DELETE FROM " + table("ag_auth_account") + " WHERE userId=?",
+            [row.id],
+          );
+          await db().execute(
+            "DELETE FROM " + table("ag_auth_user") + " WHERE id=?",
+            [row.id],
+          );
         }
       }
     };
@@ -559,10 +672,18 @@ app.post("/api/student-test-access", async (req, res, next) => {
     if (req.body.action === "delete") {
       if (current) await cleanup(current.email, current.authUserId);
       const result = await mutate(req.body.revision, (state) => {
-        const ids = new Set((state.users || []).filter((u) => u.testAccount === true).map((u) => u.id));
+        const ids = new Set(
+          (state.users || [])
+            .filter((u) => u.testAccount === true)
+            .map((u) => u.id),
+        );
         state.users = (state.users || []).filter((u) => !ids.has(u.id));
-        state.enrollments = (state.enrollments || []).filter((e) => !ids.has(e.utente));
-        state.memberships = (state.memberships || []).filter((m) => !ids.has(m.utente));
+        state.enrollments = (state.enrollments || []).filter(
+          (e) => !ids.has(e.utente),
+        );
+        state.memberships = (state.memberships || []).filter(
+          (m) => !ids.has(m.utente),
+        );
         delete state.testAccess;
         return { deleted: true };
       });
@@ -571,18 +692,33 @@ app.post("/api/student-test-access", async (req, res, next) => {
     if (current) await cleanup(current.email, current.authUserId);
     const suffix = randomUUID().replaceAll("-", "").slice(0, 10);
     const email = "studente-test-" + suffix + "@example.com";
-    const password = "Artyou!" + randomUUID().replaceAll("-", "").slice(0, 14) + "9a";
-    const signup = await auth().api.signUpEmail({ body: { name: "Studente Test Artyou", email, password } });
+    const password =
+      "Artyou!" + randomUUID().replaceAll("-", "").slice(0, 14) + "9a";
+    const signup = await auth().api.signUpEmail({
+      body: { name: "Studente Test Artyou", email, password },
+    });
     const authUserId = signup?.user?.id;
-    if (!authUserId) throw new HttpError(500, "Creazione account test non riuscita");
-    await db().execute("UPDATE " + table("ag_auth_user") + " SET emailVerified=1 WHERE id=?", [authUserId]);
+    if (!authUserId)
+      throw new HttpError(500, "Creazione account test non riuscita");
+    await db().execute(
+      "UPDATE " + table("ag_auth_user") + " SET emailVerified=1 WHERE id=?",
+      [authUserId],
+    );
     let result;
     try {
       result = await mutate(req.body.revision, (state) => {
-        const oldIds = new Set((state.users || []).filter((u) => u.testAccount === true).map((u) => u.id));
+        const oldIds = new Set(
+          (state.users || [])
+            .filter((u) => u.testAccount === true)
+            .map((u) => u.id),
+        );
         state.users = (state.users || []).filter((u) => !oldIds.has(u.id));
-        state.enrollments = (state.enrollments || []).filter((e) => !oldIds.has(e.utente));
-        state.memberships = (state.memberships || []).filter((m) => !oldIds.has(m.utente));
+        state.enrollments = (state.enrollments || []).filter(
+          (e) => !oldIds.has(e.utente),
+        );
+        state.memberships = (state.memberships || []).filter(
+          (m) => !oldIds.has(m.utente),
+        );
         const id = "student-test-" + suffix;
         state.users.push({
           id,
@@ -595,7 +731,12 @@ app.post("/api/student-test-access", async (req, res, next) => {
           testAccount: true,
           fonte: "Account di collaudo",
         });
-        state.testAccess = { userId: id, authUserId, email, createdAt: new Date().toISOString() };
+        state.testAccess = {
+          userId: id,
+          authUserId,
+          email,
+          createdAt: new Date().toISOString(),
+        };
         return { userId: id };
       });
     } catch (error) {
@@ -612,15 +753,25 @@ app.post("/api/backup", (req, res, next) => {
     allowed(req.actor, ["Amministratore"]);
     if (req.body.revision !== req.snapshot.revision)
       throw new HttpError(409, "Aggiorna la pagina prima del backup");
-    res.json({ backup: encryptBackup(req.snapshot.state, req.snapshot.revision) });
+    res.json({
+      backup: encryptBackup(req.snapshot.state, req.snapshot.revision),
+    });
   } catch (e) {
     next(e);
   }
 });
 app.post("/api/restore-preview", (req, res, next) => {
   try {
-    const plan = prepareRestore(req.snapshot.state, req.body.backup, req.session);
-    res.json({ token: plan.token, createdAt: plan.createdAt, counts: plan.counts });
+    const plan = prepareRestore(
+      req.snapshot.state,
+      req.body.backup,
+      req.session,
+    );
+    res.json({
+      token: plan.token,
+      createdAt: plan.createdAt,
+      counts: plan.counts,
+    });
   } catch (e) {
     next(e);
   }
@@ -629,35 +780,48 @@ app.get("/api/recovery-backup", async (req, res, next) => {
   try {
     allowed(req.actor, ["Amministratore"]);
     const [rows] = await db().execute(
-      "SELECT payload FROM " + table("ag_backups") + " ORDER BY revision DESC,created_at DESC LIMIT 1",
+      "SELECT payload FROM " +
+        table("ag_backups") +
+        " ORDER BY revision DESC,created_at DESC LIMIT 1",
     );
-    if (!rows.length) throw new HttpError(404, "Nessuna copia di recupero disponibile");
-    res.json({ backup: typeof rows[0].payload === "string" ? JSON.parse(rows[0].payload) : rows[0].payload });
+    if (!rows.length)
+      throw new HttpError(404, "Nessuna copia di recupero disponibile");
+    res.json({
+      backup:
+        typeof rows[0].payload === "string"
+          ? JSON.parse(rows[0].payload)
+          : rows[0].payload,
+    });
   } catch (e) {
     next(e);
   }
 });
 app.post("/api/restore", async (req, res, next) => {
   try {
-    const result = await mutate(req.body.revision, async (state, { connection, revision }) => {
-      const plan = prepareRestore(state, req.body.backup, req.session);
-      if (req.body.token !== plan.token) throw new HttpError(409, "Verifica nuovamente il backup");
-      const checkpoint = encryptBackup(state, revision);
-      await connection.execute("INSERT INTO " + table("ag_backups") + "(id,revision,payload) VALUES(?,?,?)", [
-        randomUUID(),
-        revision,
-        JSON.stringify(checkpoint),
-      ]);
-      for (const k of Object.keys(state)) delete state[k];
-      Object.assign(state, plan.state);
-      state.audit.push({
-        id: randomUUID(),
-        tipo: "ripristino",
-        data: new Date().toISOString(),
-        registratoDa: actorFor(state, req.session).id,
-      });
-      return { ok: true };
-    });
+    const result = await mutate(
+      req.body.revision,
+      async (state, { connection, revision }) => {
+        const plan = prepareRestore(state, req.body.backup, req.session);
+        if (req.body.token !== plan.token)
+          throw new HttpError(409, "Verifica nuovamente il backup");
+        const checkpoint = encryptBackup(state, revision);
+        await connection.execute(
+          "INSERT INTO " +
+            table("ag_backups") +
+            "(id,revision,payload) VALUES(?,?,?)",
+          [randomUUID(), revision, JSON.stringify(checkpoint)],
+        );
+        for (const k of Object.keys(state)) delete state[k];
+        Object.assign(state, plan.state);
+        state.audit.push({
+          id: randomUUID(),
+          tipo: "ripristino",
+          data: new Date().toISOString(),
+          registratoDa: actorFor(state, req.session).id,
+        });
+        return { ok: true };
+      },
+    );
     res.json(result);
   } catch (e) {
     next(e);
@@ -701,9 +865,12 @@ app.post("/api/mirror-import", async (req, res, next) => {
       users = Array.isArray(req.body.users) ? req.body.users : [];
     if (!courses.length && !finance.length && !users.length)
       throw new HttpError(400, "Carica almeno un CSV InfinityMundi");
-    if (users.length > 5000) throw new HttpError(413, "CSV utenti troppo grande");
+    if (users.length > 5000)
+      throw new HttpError(413, "CSV utenti troppo grande");
     const planFor = (state) => {
-      const userPlan = users.length ? mergeMirrorUsers(state, users, req.body.usersFilename) : null;
+      const userPlan = users.length
+        ? mergeMirrorUsers(state, users, req.body.usersFilename)
+        : null;
       const plan =
         courses.length || finance.length
           ? mirrorImport(userPlan?.state || state, courses, finance)
@@ -747,7 +914,11 @@ app.post("/api/mirror-import", async (req, res, next) => {
       const plan = planFor(state);
       for (const k of Object.keys(state)) delete state[k];
       Object.assign(state, plan.state);
-      return { stats: plan.stats, issues: plan.issues.slice(0, 200), issueCount: plan.issues.length };
+      return {
+        stats: plan.stats,
+        issues: plan.issues.slice(0, 200),
+        issueCount: plan.issues.length,
+      };
     });
     res.json({ ok: true, revision: result.revision, ...result.result });
   } catch (e) {
@@ -779,11 +950,27 @@ app.post("/api/import", async (req, res, next) => {
     next(e);
   }
 });
+app.post("/api/access-role", async (req, res, next) => {
+  try {
+    const result = await mutate(req.body.revision, (state) =>
+      changeAccessRole(state, actorFor(state, req.session), req.body),
+    );
+    res.json(result);
+  } catch (e) {
+    next(e);
+  }
+});
 app.post("/api/records/:kind", async (req, res, next) => {
   try {
     const result = await mutate(
       req.body.revision,
-      (state) => saveRecord(state, actorFor(state, req.session), req.params.kind, req.body.record),
+      (state) =>
+        saveRecord(
+          state,
+          actorFor(state, req.session),
+          req.params.kind,
+          req.body.record,
+        ),
       { perRecord: true },
     );
     res.json(result);
@@ -847,7 +1034,8 @@ app.post("/api/card-action", async (req, res, next) => {
     res.json(
       await mutate(
         req.body.revision,
-        (state) => membershipAction(state, actorFor(state, req.session), req.body),
+        (state) =>
+          membershipAction(state, actorFor(state, req.session), req.body),
         { perRecord: true },
       ),
     );
@@ -859,10 +1047,17 @@ app.post("/api/membership-checkout", async (req, res, next) => {
   try {
     const client = stripe(),
       claimed = await mutate(req.body.revision, (state) =>
-        reserveMembershipCheckout(state, actorFor(state, req.session), req.body),
+        reserveMembershipCheckout(
+          state,
+          actorFor(state, req.session),
+          req.body,
+        ),
       );
     if (claimed.result.reused)
-      return res.json({ revision: claimed.revision, result: { url: claimed.result.url } });
+      return res.json({
+        revision: claimed.revision,
+        result: { url: claimed.result.url },
+      });
     const { reservation, name } = claimed.result;
     let session;
     try {
@@ -872,7 +1067,11 @@ app.post("/api/membership-checkout", async (req, res, next) => {
           mode: "payment",
           line_items: [
             {
-              price_data: { currency: "eur", unit_amount: reservation.amount, product_data: { name } },
+              price_data: {
+                currency: "eur",
+                unit_amount: reservation.amount,
+                product_data: { name },
+              },
               quantity: 1,
             },
           ],
@@ -890,7 +1089,11 @@ app.post("/api/membership-checkout", async (req, res, next) => {
         "Esito Stripe non verificabile. Riprova: verrà riutilizzato in sicurezza lo stesso tentativo di pagamento",
       );
     }
-    res.json(await mutate(undefined, (state) => finishMembershipCheckout(state, reservation.id, session)));
+    res.json(
+      await mutate(undefined, (state) =>
+        finishMembershipCheckout(state, reservation.id, session),
+      ),
+    );
   } catch (e) {
     next(e);
   }
@@ -923,7 +1126,11 @@ app.post("/api/documents/upload", async (req, res, next) => {
   let uploaded;
   try {
     const result = await mutate(req.body.revision, async (state) => {
-      uploaded = await uploadDocument(state, actorFor(state, req.session), req.body);
+      uploaded = await uploadDocument(
+        state,
+        actorFor(state, req.session),
+        req.body,
+      );
       return { id: uploaded.id };
     });
     res.json(result);
@@ -937,14 +1144,21 @@ app.post("/api/documents/upload", async (req, res, next) => {
 });
 app.get("/api/documents/:id/content", async (req, res, next) => {
   try {
-    const row = req.snapshot.state.documents?.find((d) => d.id === req.params.id);
-    if (!row || !canReadDocument(req.actor, row)) throw new HttpError(404, "Documento non accessibile");
+    const row = req.snapshot.state.documents?.find(
+      (d) => d.id === req.params.id,
+    );
+    if (!row || !canReadDocument(req.actor, row))
+      throw new HttpError(404, "Documento non accessibile");
     const stream = await documentBytes(row);
     res.set("Content-Type", row.mime);
     res.set(
       "Content-Disposition",
       'attachment; filename="documento.' +
-        (row.mime === "application/pdf" ? "pdf" : row.mime === "image/png" ? "png" : "jpg") +
+        (row.mime === "application/pdf"
+          ? "pdf"
+          : row.mime === "image/png"
+            ? "png"
+            : "jpg") +
         '"',
     );
     Readable.fromWeb(stream)
@@ -958,10 +1172,17 @@ app.post("/api/checkout", async (req, res, next) => {
   try {
     const client = stripe(),
       claimed = await mutate(req.body.revision, (state) =>
-        reserveEnrollmentCheckout(state, actorFor(state, req.session), req.body),
+        reserveEnrollmentCheckout(
+          state,
+          actorFor(state, req.session),
+          req.body,
+        ),
       );
     if (claimed.result.reused)
-      return res.json({ revision: claimed.revision, result: { url: claimed.result.url } });
+      return res.json({
+        revision: claimed.revision,
+        result: { url: claimed.result.url },
+      });
     const { reservation, name } = claimed.result;
     let session;
     try {
@@ -971,7 +1192,11 @@ app.post("/api/checkout", async (req, res, next) => {
           mode: "payment",
           line_items: [
             {
-              price_data: { currency: "eur", unit_amount: reservation.amount, product_data: { name } },
+              price_data: {
+                currency: "eur",
+                unit_amount: reservation.amount,
+                product_data: { name },
+              },
               quantity: 1,
             },
           ],
@@ -989,7 +1214,11 @@ app.post("/api/checkout", async (req, res, next) => {
         "Esito Stripe non verificabile. Riprova: verrà riutilizzato in sicurezza lo stesso tentativo di pagamento",
       );
     }
-    res.json(await mutate(undefined, (state) => finishEnrollmentCheckout(state, reservation.id, session)));
+    res.json(
+      await mutate(undefined, (state) =>
+        finishEnrollmentCheckout(state, reservation.id, session),
+      ),
+    );
   } catch (e) {
     next(e);
   }
@@ -999,7 +1228,9 @@ app.post("/api/reminders", async (req, res, next) => {
     const result = await mutate(req.body.revision, (state) => {
       allowed(actorFor(state, req.session), ["Amministratore"]);
       state.outbox ??= [];
-      const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
+      const today = new Date().toLocaleDateString("sv-SE", {
+        timeZone: "Europe/Rome",
+      });
       let count = 0;
       for (const e of state.enrollments.filter((e) => !e.sospesa)) {
         const report = enrollmentDues(state, e, today),
@@ -1064,18 +1295,28 @@ app.post("/api/send-draft", async (req, res, next) => {
             note: "Controlla il provider email prima di qualsiasi nuovo invio",
           };
     }
-    const result = await mutate(undefined, (state) => settleDraft(state, row.id, outcome));
+    const result = await mutate(undefined, (state) =>
+      settleDraft(state, row.id, outcome),
+    );
     res.json(result);
   } catch (e) {
     next(e);
   }
 });
-app.use(express.static(fileURLToPath(new URL("./public", import.meta.url)), { index: "index.html" }));
+app.use(
+  express.static(fileURLToPath(new URL("./public", import.meta.url)), {
+    index: "index.html",
+  }),
+);
 app.use((err, _req, res, _next) => {
   const known = err instanceof HttpError || err instanceof OperationError;
   res
     .status(known ? err.status : 503)
-    .json({ error: known ? err.message : "Servizio non configurato o temporaneamente indisponibile" });
+    .json({
+      error: known
+        ? err.message
+        : "Servizio non configurato o temporaneamente indisponibile",
+    });
 });
 if (process.env.PORT) app.listen(Number(process.env.PORT));
 export default app;

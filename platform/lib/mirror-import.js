@@ -1,3 +1,4 @@
+import {rolesFor} from "../public/access-roles.js";
 const months = {
   gen: 1,
   feb: 2,
@@ -119,7 +120,7 @@ export function mirrorImport(state, coursesRows = [], financeRows = [], options 
   next.users = Array.isArray(next.users) ? next.users : [];
   next.courses = Array.isArray(next.courses) ? next.courses : [];
   const teachers = new Map(
-    next.users.filter((u) => u.ruolo === "Docente").map((u) => [personKey(u.nome), u]),
+    next.users.filter((u) => rolesFor(u).includes("Docente")).map((u) => [personKey(u.nome), u]),
   );
   for (const row of coursesRows) {
     const sourceId = String(row.ID || "").trim(),
@@ -490,3 +491,4 @@ export function reconcileMirrorRoster(state, input) {
   }
   return { courseId: course.id, createdUsers: created.length, linked: linked.length, duplicates };
 }
+

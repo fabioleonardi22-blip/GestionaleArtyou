@@ -1,6 +1,8 @@
+import {accessRoles} from "../access-roles.js";
+import {load} from "./session.js";
 // Menu di navigazione e intestazione dell'area amministratore.
 import { ui } from "./state.js";
-import { $, button, detail, el } from "./core.js";
+import { $, button, detail, el, write } from "./core.js";
 import { editor } from "./editor.js";
 import { render } from "./render.js";
 
@@ -183,6 +185,13 @@ function renderAdminShell() {
     links.id = "header-links";
   }
   links.replaceChildren();
+  if(!ui.snapshot.demo && ui.snapshot.actor.ruoli?.length > 1){
+    const select=el('select',undefined,links);select.setAttribute('aria-label','Vista di accesso');
+    for(const role of ui.snapshot.actor.ruoli) el('option','Vista '+role,select).value=role;
+    select.value=ui.snapshot.actor.ruolo;
+    select.onchange=async()=>{const previous=ui.activeRole;select.disabled=true;ui.activeRole=select.value;ui.section='overview';try{await load();}catch(error){ui.activeRole=previous;select.value=ui.snapshot.actor.ruolo;$('status').textContent=error.message;}finally{select.disabled=false;}};
+  }
+
   if (ui.snapshot.actor.ruolo === "Membro") {
     button("Tutorial", () => goTo("guide"), links);
     button("Calendario", () => goTo("lessons"), links);
@@ -333,6 +342,7 @@ function adminUsersTable(rows) {
     const edit = button("✎", () => editor("users", row), actions);
     edit.setAttribute("aria-label", "Modifica " + row.nome);
     edit.title = "Modifica";
+    if(!ui.snapshot.demo){const access=button("Accessi",()=>accessRoleDialog(row),actions);access.setAttribute("aria-label","Accessi di "+row.nome);}
     const docs = button("⌕", () => goTo("documents"), actions);
     docs.setAttribute("aria-label", "Apri gestione documenti");
     docs.title = "Documenti";
@@ -350,3 +360,41 @@ export {
   renderAdminShell,
   adminUsersTable,
 };
+
+
+function accessRoleDialog(row) {
+  $("detail-body").replaceChildren();
+  $("detail-title").textContent = "Accessi · " + row.nome;
+  const form = el("form", undefined, $("detail-body")),
+    label = el("label", "Ruoli di accesso", form),
+    select = el("select", undefined, label);
+  for (const role of accessRoles) {
+    const option = el("option", role, select);
+    option.value = role;
+  }
+  select.value = row.ruolo;
+  el(
+    "p",
+    "Amministratore + Docente permette di cambiare vista sullo stesso account. La vista Docente mostra solo i corsi assegnati.",
+    form,
+  );
+  const error = el("p", undefined, form);
+  error.setAttribute("role", "alert");
+  const save = el("button", "Salva accessi", form);
+  save.type = "submit";
+  form.onsubmit = async (event) => {
+    event.preventDefault();
+    if (!confirm("Confermi i ruoli " + select.value + " per " + row.nome + "?"))
+      return;
+    save.disabled = true;
+    try {
+      await write("access-role", { userId: row.id, ruolo: select.value });
+      $("detail").close();
+    } catch (e) {
+      error.textContent = e.message;
+    } finally {
+      save.disabled = false;
+    }
+  };
+  $("detail").showModal();
+}

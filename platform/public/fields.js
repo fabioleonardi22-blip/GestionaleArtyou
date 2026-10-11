@@ -1,3 +1,4 @@
+import { accessRoles, rolesFor } from "./access-roles.js";
 export const labels = {
   nome: "Nome completo",
   email: "Email",
@@ -33,7 +34,7 @@ export const labels = {
   occupatiFonte: "Iscritti nell’export",
 };
 export const options = {
-  ruolo: ["Membro", "Docente", "Amministratore"],
+  ruolo: accessRoles,
   taglia: ["", "XS", "S", "M", "L", "XL", "XXL"],
   piano: ["Mensile", "Annuale (3 rate)", "Annuale (1 rata)"],
   valuta: ["EUR"],
@@ -50,7 +51,7 @@ export const relationKinds = {
 export function referenceOptions(state, key) {
   const kind = relationKinds[key];
   return (state[kind] || [])
-    .filter((r) => key !== "docente" || r.ruolo === "Docente")
+    .filter((r) => key !== "docente" || rolesFor(r).includes("Docente"))
     .map((r) => ({
       value: r.id,
       label:
@@ -66,7 +67,11 @@ export function referenceOptions(state, key) {
 export function formatValue(state, key, value) {
   if (value === null || value === undefined) return "Da verificare";
   if (relationKinds[key])
-    return referenceOptions(state, key).find((r) => r.value === value)?.label || value || "Da assegnare";
+    return (
+      referenceOptions(state, key).find((r) => r.value === value)?.label ||
+      value ||
+      "Da assegnare"
+    );
   if (typeof value === "boolean") return value ? "Sì" : "No";
   if (typeof value === "object") return JSON.stringify(value, null, 2);
   return String(value);
@@ -79,7 +84,11 @@ export function calendarFile(lessons, courses) {
       .replaceAll("\r", "")
       .replaceAll(",", "\\,")
       .replaceAll(";", "\\;");
-  const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Artyou//Calendario//IT"];
+  const lines = [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//Artyou//Calendario//IT",
+  ];
   for (const l of lessons) {
     const c = courses.find((c) => c.id === l.corso);
     if (
@@ -100,7 +109,8 @@ export function calendarFile(lessons, courses) {
       "DTSTART;VALUE=DATE:" + l.data.replaceAll("-", ""),
       "SUMMARY:" + escape(c.nome),
       "LOCATION:" + escape(c.sede),
-      "DESCRIPTION:" + escape("Orario del corso: " + (c.orario || "da verificare")),
+      "DESCRIPTION:" +
+        escape("Orario del corso: " + (c.orario || "da verificare")),
       "END:VEVENT",
     );
   }

@@ -1,3 +1,4 @@
+import {accessRoles, rolesFor} from "./access-roles.js";
 import { OperationError } from "./actions.js";
 import { validDate, euroCents } from "./dues.js";
 import { mirrorComparison } from "./mirror-comparison.js";
@@ -138,7 +139,7 @@ export function archiveQuality(state, actor) {
         "Email da verificare",
         "L’accesso richiede un’email valida e univoca.",
       );
-    if (!["Membro", "Docente", "Amministratore"].includes(row.ruolo))
+    if (!accessRoles.includes(row.ruolo))
       add(
         "Bloccante",
         "users",
@@ -210,7 +211,7 @@ export function archiveQuality(state, actor) {
         "Docente non assegnato",
         "Il corso non sarà accessibile a un docente finché non viene assegnato.",
       );
-    else if (maps.users.get(row.docente)?.ruolo !== "Docente")
+    else if (!rolesFor(maps.users.get(row.docente)).includes("Docente"))
       add(
         "Bloccante",
         "courses",
@@ -418,3 +419,4 @@ export function qualityCSV(report) {
   ];
   return "\uFEFF" + rows.map((row) => row.map(cell).join(";")).join("\r\n") + "\r\n";
 }
+

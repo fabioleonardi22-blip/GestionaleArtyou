@@ -634,6 +634,22 @@ var init_reports = __esm({
   }
 });
 
+// public/access-roles.js
+function rolesFor(user) {
+  return user?.ruolo === "Amministratore + Docente" ? ["Amministratore", "Docente"] : [user?.ruolo];
+}
+var accessRoles;
+var init_access_roles = __esm({
+  "public/access-roles.js"() {
+    accessRoles = [
+      "Membro",
+      "Docente",
+      "Amministratore",
+      "Amministratore + Docente"
+    ];
+  }
+});
+
 // public/mirror-comparison.js
 function mirrorComparison(state) {
   const exports = state.sourceExports || {}, list = Object.entries(exports).filter(([, rows]) => Array.isArray(rows));
@@ -844,7 +860,7 @@ function archiveQuality(state, actor) {
         "Email da verificare",
         "L’accesso richiede un’email valida e univoca."
       );
-    if (!["Membro", "Docente", "Amministratore"].includes(row.ruolo))
+    if (!accessRoles.includes(row.ruolo))
       add(
         "Bloccante",
         "users",
@@ -913,7 +929,7 @@ function archiveQuality(state, actor) {
         "Docente non assegnato",
         "Il corso non sarà accessibile a un docente finché non viene assegnato."
       );
-    else if (maps.users.get(row.docente)?.ruolo !== "Docente")
+    else if (!rolesFor(maps.users.get(row.docente)).includes("Docente"))
       add(
         "Bloccante",
         "courses",
@@ -1094,6 +1110,7 @@ function qualityCSV(report) {
 }
 var init_quality = __esm({
   "public/quality.js"() {
+    init_access_roles();
     init_actions();
     init_dues();
     init_mirror_comparison();
@@ -1272,6 +1289,7 @@ var init_consultation = __esm({
     browserBeta = typeof window !== "undefined" && (/beta-operativa/.test(window.location.hostname) || /^gestionaleartyou-beta(?:-|\.)/.test(window.location.hostname));
     consultationMessage = "Modalità consultazione: i dati si aggiornano tramite importazione. Modifiche, pagamenti e invio email sono disattivati.";
     permittedPosts = /* @__PURE__ */ new Set([
+      "/api/access-role",
       "/api/auth/sign-in/email",
       "/api/auth/sign-up/email",
       "/api/auth/sign-out",
@@ -1297,6 +1315,7 @@ var init_state = __esm({
   "public/ui/state.js"() {
     ui = {
       snapshot: void 0,
+      activeRole: "",
       section: location.hash.slice(1) || "overview",
       signup: false,
       emailDelivery: false,
@@ -1317,7 +1336,7 @@ var init_state = __esm({
 // public/fields.js
 function referenceOptions(state, key2) {
   const kind = relationKinds[key2];
-  return (state[kind] || []).filter((r) => key2 !== "docente" || r.ruolo === "Docente").map((r) => ({
+  return (state[kind] || []).filter((r) => key2 !== "docente" || rolesFor(r).includes("Docente")).map((r) => ({
     value: r.id,
     label: kind === "courses" ? `${r.nome} · ${r.sede}` : kind === "enrollments" ? `${state.users.find((u) => u.id === r.utente)?.nome || r.utente} · ${state.courses.find((c) => c.id === r.corso)?.nome || r.corso}` : kind === "lessons" ? `${state.courses.find((c) => c.id === r.corso)?.nome || r.corso} · ${r.data}` : r.nome || r.id
   }));
@@ -1332,7 +1351,11 @@ function formatValue(state, key2, value) {
 }
 function calendarFile(lessons, courses) {
   const escape = (s) => String(s || "").replaceAll("\\", "\\\\").replaceAll("\n", "\\n").replaceAll("\r", "").replaceAll(",", "\\,").replaceAll(";", "\\;");
-  const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Artyou//Calendario//IT"];
+  const lines = [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//Artyou//Calendario//IT"
+  ];
   for (const l of lessons) {
     const c = courses.find((c2) => c2.id === l.corso);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(l.data) || !c || Number.isNaN(Date.parse(l.data + "T12:00:00Z")) || (/* @__PURE__ */ new Date(l.data + "T12:00:00Z")).toISOString().slice(0, 10) !== l.data)
@@ -1354,6 +1377,7 @@ function calendarFile(lessons, courses) {
 var labels, options, relationKinds;
 var init_fields = __esm({
   "public/fields.js"() {
+    init_access_roles();
     labels = {
       nome: "Nome completo",
       email: "Email",
@@ -1389,7 +1413,7 @@ var init_fields = __esm({
       occupatiFonte: "Iscritti nell’export"
     };
     options = {
-      ruolo: ["Membro", "Docente", "Amministratore"],
+      ruolo: accessRoles,
       taglia: ["", "XS", "S", "M", "L", "XL", "XXL"],
       piano: ["Mensile", "Annuale (3 rate)", "Annuale (1 rata)"],
       valuta: ["EUR"]
@@ -4860,7 +4884,7 @@ function offlineExpenseEditor(kind) {
   let teacher;
   if (kind !== "expenses") {
     teacher = el("select", void 0, el("label", "Docente", form));
-    for (const u of ui.snapshot.state.users.filter((u2) => u2.ruolo === "Docente"))
+    for (const u of ui.snapshot.state.users.filter((u2) => rolesFor(u2).includes("Docente")))
       el("option", u.nome, teacher).value = u.id;
     teacher.required = true;
   }
@@ -5428,6 +5452,7 @@ function financeReconciliationDialog(kind, row) {
 }
 var init_finance = __esm({
   "public/ui/finance.js"() {
+    init_access_roles();
     init_imported_finance();
     init_offline_finance();
     init_state();
@@ -5789,27 +5814,6 @@ var init_memberships2 = __esm({
     init_communications();
     init_core();
     init_editor();
-    init_render();
-  }
-});
-
-// public/ui/session.js
-async function load() {
-  ui.snapshot = await api("state");
-  $("consultation-notice").hidden = Boolean(ui.snapshot.demo) || ui.snapshot.capabilities?.consultation === false;
-  $("login").hidden = true;
-  $("workspace").hidden = false;
-  $("logout").hidden = false;
-  $("identity").textContent = ui.snapshot.actor.nome + " · " + ui.snapshot.actor.ruolo;
-  renderNav();
-  if (ui.snapshot.actor.ruolo === "Amministratore" && ui.section === "overview") ui.section = "users";
-  render();
-}
-var init_session = __esm({
-  "public/ui/session.js"() {
-    init_state();
-    init_core();
-    init_nav();
     init_render();
   }
 });
@@ -7859,6 +7863,27 @@ var init_render = __esm({
   }
 });
 
+// public/ui/session.js
+async function load() {
+  ui.snapshot = await api("state");
+  $("consultation-notice").hidden = Boolean(ui.snapshot.demo) || ui.snapshot.capabilities?.consultation === false;
+  $("login").hidden = true;
+  $("workspace").hidden = false;
+  $("logout").hidden = false;
+  $("identity").textContent = ui.snapshot.actor.nome + " · " + ui.snapshot.actor.ruolo;
+  renderNav();
+  if (ui.snapshot.actor.ruolo === "Amministratore" && ui.section === "overview") ui.section = "users";
+  render();
+}
+var init_session = __esm({
+  "public/ui/session.js"() {
+    init_state();
+    init_core();
+    init_nav();
+    init_render();
+  }
+});
+
 // public/ui/nav.js
 function renderNav() {
   $("nav").replaceChildren();
@@ -7977,6 +8002,27 @@ function renderAdminShell() {
     links.id = "header-links";
   }
   links.replaceChildren();
+  if (!ui.snapshot.demo && ui.snapshot.actor.ruoli?.length > 1) {
+    const select2 = el("select", void 0, links);
+    select2.setAttribute("aria-label", "Vista di accesso");
+    for (const role2 of ui.snapshot.actor.ruoli) el("option", "Vista " + role2, select2).value = role2;
+    select2.value = ui.snapshot.actor.ruolo;
+    select2.onchange = async () => {
+      const previous = ui.activeRole;
+      select2.disabled = true;
+      ui.activeRole = select2.value;
+      ui.section = "overview";
+      try {
+        await load();
+      } catch (error) {
+        ui.activeRole = previous;
+        select2.value = ui.snapshot.actor.ruolo;
+        $("status").textContent = error.message;
+      } finally {
+        select2.disabled = false;
+      }
+    };
+  }
   if (ui.snapshot.actor.ruolo === "Membro") {
     button("Tutorial", () => goTo("guide"), links);
     button("Calendario", () => goTo("lessons"), links);
@@ -8107,15 +8153,55 @@ function adminUsersTable(rows) {
     const edit = button("✎", () => editor("users", row), actions);
     edit.setAttribute("aria-label", "Modifica " + row.nome);
     edit.title = "Modifica";
+    if (!ui.snapshot.demo) {
+      const access = button("Accessi", () => accessRoleDialog(row), actions);
+      access.setAttribute("aria-label", "Accessi di " + row.nome);
+    }
     const docs = button("⌕", () => goTo("documents"), actions);
     docs.setAttribute("aria-label", "Apri gestione documenti");
     docs.title = "Documenti";
   }
   if (!rows.length) el("p", "Nessun utente trovato.", wrap);
 }
+function accessRoleDialog(row) {
+  $("detail-body").replaceChildren();
+  $("detail-title").textContent = "Accessi · " + row.nome;
+  const form = el("form", void 0, $("detail-body")), label2 = el("label", "Ruoli di accesso", form), select2 = el("select", void 0, label2);
+  for (const role2 of accessRoles) {
+    const option = el("option", role2, select2);
+    option.value = role2;
+  }
+  select2.value = row.ruolo;
+  el(
+    "p",
+    "Amministratore + Docente permette di cambiare vista sullo stesso account. La vista Docente mostra solo i corsi assegnati.",
+    form
+  );
+  const error = el("p", void 0, form);
+  error.setAttribute("role", "alert");
+  const save = el("button", "Salva accessi", form);
+  save.type = "submit";
+  form.onsubmit = async (event) => {
+    event.preventDefault();
+    if (!confirm("Confermi i ruoli " + select2.value + " per " + row.nome + "?"))
+      return;
+    save.disabled = true;
+    try {
+      await write("access-role", { userId: row.id, ruolo: select2.value });
+      $("detail").close();
+    } catch (e) {
+      error.textContent = e.message;
+    } finally {
+      save.disabled = false;
+    }
+  };
+  $("detail").showModal();
+}
 var names, adminIcons;
 var init_nav = __esm({
   "public/ui/nav.js"() {
+    init_access_roles();
+    init_session();
     init_state();
     init_core();
     init_editor();
@@ -8987,7 +9073,7 @@ async function api(path, body) {
   try {
     r = await fetch("/api/" + path, {
       method: body ? "POST" : "GET",
-      headers: body ? { "Content-Type": "application/json" } : {},
+      headers: { ...body ? { "Content-Type": "application/json" } : {}, ...ui.activeRole ? { "X-Artyou-Role": ui.activeRole } : {} },
       body: body ? JSON.stringify(body) : void 0
     });
   } catch {

@@ -61,7 +61,7 @@ async function api(path, body) {
   try {
     r = await fetch("/api/" + path, {
       method: body ? "POST" : "GET",
-      headers: body ? { "Content-Type": "application/json" } : {},
+      headers: {...(body ? { "Content-Type": "application/json" } : {}), ...(ui.activeRole ? {"X-Artyou-Role":ui.activeRole} : {})},
       body: body ? JSON.stringify(body) : undefined,
     });
   } catch {
@@ -204,3 +204,4 @@ export {
   download,
   labelScrollRegions,
 };
+

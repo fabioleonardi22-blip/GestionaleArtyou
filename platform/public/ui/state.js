@@ -2,6 +2,7 @@
 // ora vivono in un solo oggetto, importato dai moduli che le leggono o le modificano.
 export const ui = {
   snapshot: undefined,
+  activeRole: "",
   section: location.hash.slice(1) || "overview",
   signup: false,
   emailDelivery: false,
@@ -16,3 +17,4 @@ export const ui = {
   importedFrom: "",
   importedTo: "",
 };
+

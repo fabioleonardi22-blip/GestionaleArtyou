@@ -1,4 +1,5 @@
-const serverBeta = typeof process !== "undefined" && process?.env?.ARTYOU_ENV === "beta";
+const serverBeta =
+  typeof process !== "undefined" && process?.env?.ARTYOU_ENV === "beta";
 const browserBeta =
   typeof window !== "undefined" &&
   (/beta-operativa/.test(window.location.hostname) ||
@@ -7,6 +8,7 @@ export const consultationMode = !(serverBeta || browserBeta);
 export const consultationMessage =
   "Modalità consultazione: i dati si aggiornano tramite importazione. Modifiche, pagamenti e invio email sono disattivati.";
 const permittedPosts = new Set([
+  "/api/access-role",
   "/api/auth/sign-in/email",
   "/api/auth/sign-up/email",
   "/api/auth/sign-out",
@@ -28,7 +30,11 @@ export function consultationRequestAllowed(method, path) {
   if (!path.startsWith("/api/")) return true;
   if (path.startsWith("/api/auth/"))
     return (
-      (verb === "GET" && path === "/api/auth/get-session") || (verb === "POST" && permittedPosts.has(path))
+      (verb === "GET" && path === "/api/auth/get-session") ||
+      (verb === "POST" && permittedPosts.has(path))
     );
-  return ["GET", "HEAD", "OPTIONS"].includes(verb) || (verb === "POST" && permittedPosts.has(path));
+  return (
+    ["GET", "HEAD", "OPTIONS"].includes(verb) ||
+    (verb === "POST" && permittedPosts.has(path))
+  );
 }
