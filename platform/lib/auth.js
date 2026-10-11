@@ -1,3 +1,5 @@
+import { registrationContext, recordRegistration } from "./registration.js";
+import { mutate } from "./store.js";
 import { portalOriginFor } from "../public/portal-origin.js";
 import { consultationMode } from "../public/consultation.js";
 import { betterAuth } from "better-auth";
@@ -80,7 +82,13 @@ export function auth() {
       advanced: { ipAddress: { ipAddressHeaders: ["x-artyou-client-ip"] } },
       databaseHooks: {
         user: {
-          create: { before: async (user) => ((await signupBlocked(user?.email)) ? false : undefined) },
+          create: {
+            before: async (user) => ((await signupBlocked(user?.email)) ? false : undefined),
+            after: async (user) => {
+              const registration = registrationContext.getStore();
+              if (registration) await mutate(undefined, state => recordRegistration(state, user, registration));
+            },
+          },
         },
       },
       emailAndPassword: {

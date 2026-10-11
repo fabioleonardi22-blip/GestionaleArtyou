@@ -1,3 +1,5 @@
+import { portalOriginFor } from "./public/portal-origin.js";
+import { registrationContext, registrationInput } from "./lib/registration.js";
 import {
   consultationMode,
   consultationMessage,
@@ -254,11 +256,16 @@ app.use(async (req, res, next) => {
     next(e);
   }
 });
+function publicDocumentURL(value) {
+  try { const url = new URL(value); return url.protocol === "https:" ? url.href : null; } catch { return null; }
+}
 app.get("/api/access-settings", (_req, res) =>
   res.json({
     emailEnabled: emailEnabled(),
     consultation: consultationMode,
     beta: betaMode(),
+    regulationsURL: publicDocumentURL(process.env.REGISTRATION_REGULATIONS_URL),
+    photoReleaseURL: publicDocumentURL(process.env.REGISTRATION_PHOTO_URL),
   }),
 );
 // IP reale del client per il rate limit di Better Auth: l'ultimo valore di X-Forwarded-For
@@ -389,6 +396,28 @@ app.post("/api/redeem-activation", async (req, res, next) => {
   } catch (e) {
     next(e);
   }
+});
+// Registrazione completa: usa lo stesso handler auth e la sua protezione dai tentativi ripetuti.
+app.post("/api/register", async (req, res, next) => {
+  try {
+    checkOrigin(req, applicationOrigins());
+    if (redeemLimited(req)) throw new HttpError(429, "Troppi tentativi: riprova più tardi");
+    if (!publicDocumentURL(process.env.REGISTRATION_REGULATIONS_URL)) throw new HttpError(503, "Registrazione in preparazione: il regolamento deve essere collegato dall’amministrazione");
+    let registration;
+    try { registration = registrationInput({...req.body,photo:publicDocumentURL(process.env.REGISTRATION_PHOTO_URL) ? req.body?.photo : false}); }
+    catch (error) { throw new HttpError(400, error.message); }
+    const passwordError = checkNewPassword(req.body.password, req.body.passwordConfirm);
+    if (passwordError) throw new HttpError(400, passwordError);
+    const body = {name:registration.firstName+" "+registration.lastName,
+      email:String(req.body.email || "").trim().toLowerCase(),password:req.body.password,
+      callbackURL:portalOriginFor(process.env) || process.env.APP_ORIGIN};
+    const response = await registrationContext.run(registration, () =>
+      auth().handler(new Request((portalOriginFor(process.env) || process.env.APP_ORIGIN)+"/api/auth/sign-up/email", {
+        method:"POST",headers:fromNodeHeaders({...req.headers,"content-type":"application/json"}),body:JSON.stringify(body)
+      })));
+    for (const cookie of response.headers.getSetCookie()) res.append("Set-Cookie", cookie);
+    res.status(response.status).type("application/json").send(await response.text());
+  } catch (error) { next(error); }
 });
 app.use("/api", async (req, res, next) => {
   try {

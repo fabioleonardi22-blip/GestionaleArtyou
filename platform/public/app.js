@@ -7,6 +7,19 @@ import { applyConsultationControls, render } from "./ui/render.js";
 import { load } from "./ui/session.js";
 
 
+const requestedArea = new URLSearchParams(location.search).get("area");
+const areaRoles = {amministratore:"Amministratore",docenti:"Docente",allievi:"Membro"};
+if (areaRoles[requestedArea]) ui.activeRole = areaRoles[requestedArea];
+$("access-area").value = requestedArea in areaRoles ? requestedArea : "";
+$("access-area").onchange = () => {
+  const area = $("access-area").value;
+  if (area === "piano-operativo") { location.href = "https://artyoubeta2691001.vercel.app/calendario-docenti/"; return; }
+  ui.activeRole = areaRoles[area] || "";
+  const url = new URL(location.href);
+  if (area) url.searchParams.set("area", area); else url.searchParams.delete("area");
+  history.replaceState(null,"",url.pathname+url.search+url.hash);
+};
+
 const passwordConfirmLabel = document.createElement("label");
 passwordConfirmLabel.id = "password-confirm-label";
 passwordConfirmLabel.append("Conferma password");
@@ -17,7 +30,21 @@ passwordConfirmInput.autocomplete = "new-password";
 passwordConfirmInput.minLength = 12;
 passwordConfirmLabel.append(passwordConfirmInput);
 $("auth-form").elements.password.closest("label").after(passwordConfirmLabel);
+let registrationReady = false, photoReleaseReady = false;
 function syncPasswordConfirmation() {
+  document.querySelectorAll("#registration-fields input, #registration-fields select").forEach(field => {
+    field.disabled = !ui.signup;
+    field.required = ui.signup && field.dataset.required === "true";
+  });
+  $("registration-fields").hidden = !ui.signup;
+  const photoField = $("auth-form").elements.photo;
+  photoField.disabled = !ui.signup || !photoReleaseReady;
+  if (!photoReleaseReady) photoField.checked = false;
+  $("auth-form").querySelector('button[type="submit"]').disabled = ui.signup && !registrationReady;
+  $("name-label").hidden = true;
+  $("name-label").querySelector("input").disabled = true;
+  $("login").querySelector("h1").textContent = resetToken ? "Imposta una nuova password" : ui.signup ? "Registrazione" : "Accedi ad Artyou";
+
   const enabled = Boolean(resetToken || ui.signup);
   passwordConfirmLabel.hidden = !enabled;
   passwordConfirmInput.disabled = !enabled;
@@ -82,6 +109,9 @@ if ($("activation-form"))
 $("auth-form").onsubmit = async (e) => {
   e.preventDefault();
   const f = new FormData(e.currentTarget);
+  if (!ui.signup && !resetToken && !ui.activeRole) {
+    authFeedback("Scegli l'area di accesso.", "error"); $("access-area").focus(); return;
+  }
   if ((resetToken || ui.signup) && f.get("password") !== f.get("passwordConfirm")) {
     authFeedback("Le password non coincidono. Riscrivile uguali per confermare.", "error");
     passwordConfirmInput.focus();
@@ -103,10 +133,15 @@ $("auth-form").onsubmit = async (e) => {
       history.replaceState(null, "", location.pathname);
       return;
     }
-    await api(ui.signup ? "auth/sign-up/email" : "auth/sign-in/email", {
+    await api(ui.signup ? "register" : "auth/sign-in/email", {
       email: f.get("email"),
       password: f.get("password"),
-      ...(ui.signup ? { name: f.get("name") } : {}),
+      ...(ui.signup ? {
+        firstName:f.get("firstName"),lastName:f.get("lastName"),phone:f.get("phone"),
+        secondaryPhone:f.get("secondaryPhone"),size:f.get("size"),year:f.get("year"),
+        passwordConfirm:f.get("passwordConfirm"),regulations:f.has("regulations"),
+        privacy:f.has("privacy"),photo:f.has("photo")
+      } : {}),
       callbackURL: location.origin,
     });
     if (ui.signup) {
@@ -115,7 +150,7 @@ $("auth-form").onsubmit = async (e) => {
       syncPasswordConfirmation();
         $("name-label").hidden = true;
         $("auth-form").querySelector("button").textContent = "Accedi";
-        $("register").textContent = "Crea accesso";
+        $("register").textContent = "Registrati";
         await load();
         return;
       }
@@ -126,7 +161,7 @@ $("auth-form").onsubmit = async (e) => {
       syncPasswordConfirmation();
       $("name-label").hidden = true;
       $("auth-form").querySelector("button").textContent = "Accedi";
-      $("register").textContent = "Crea accesso";
+      $("register").textContent = "Registrati";
       $("auth-form").elements.password.value = "";
     } else await load();
   } catch (err) {
@@ -148,9 +183,9 @@ $("auth-form").onsubmit = async (e) => {
 $("register").onclick = () => {
   ui.signup = !ui.signup;
   syncPasswordConfirmation();
-  $("name-label").hidden = !ui.signup;
-  $("auth-form").querySelector("button").textContent = ui.signup ? "Crea accesso" : "Accedi";
-  $("register").textContent = ui.signup ? "Torna al login" : "Crea accesso";
+  $("name-label").hidden = true;
+  $("auth-form").querySelector("button").textContent = ui.signup ? "Registrati" : "Accedi";
+  $("register").textContent = ui.signup ? "Torna al login" : "Registrati";
 };
 
 // Link diretto alla registrazione (es. footer del sito: /?registrazione)
@@ -172,6 +207,13 @@ $("reset").onclick = async () => {
 
 api("access-settings")
   .then((settings) => {
+    registrationReady = Boolean(settings.regulationsURL);
+    photoReleaseReady = Boolean(settings.photoReleaseURL);
+    for (const [id,url] of [["regulations-link",settings.regulationsURL],["photo-release-link",settings.photoReleaseURL]]) {
+      if (url) { $(id).href = url; $(id).removeAttribute("aria-disabled"); }
+    }
+    $("registration-readiness").hidden = registrationReady;
+    syncPasswordConfirmation();
     ui.emailDelivery = settings.emailEnabled === true;
     ui.betaEnvironment = settings.beta === true;
     $("consultation-notice").hidden = settings.consultation !== true;
