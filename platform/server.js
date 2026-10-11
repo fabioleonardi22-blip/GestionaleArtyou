@@ -5,7 +5,7 @@ import {issueActivationCode,redeemActivationCode} from './lib/activation-codes.j
 import {financeAction} from './lib/finance.js';
 import {toNodeHandler,fromNodeHeaders} from 'better-auth/node';
 import {auth,emailEnabled} from './lib/auth.js';
-import {db,readState,mutate,importState,table,ensureBetaStorage,betaMode} from './lib/store.js';
+import {db,readState,mutate,importState,table,ensureBetaStorage,betaMode,checkRelationalCopy,rebuildRelationalCopy} from './lib/store.js';
 import {actorFor,allowed,visibleState,checkOrigin,applicationOrigins,HttpError} from './lib/access.js';
 import {enroll,attendance,cashPayment,membership,saveRecord,courseAction,updateProfile} from './lib/workflows.js';
 import {stripe,reserveMembershipCheckout,finishMembershipCheckout,reserveEnrollmentCheckout,finishEnrollmentCheckout,recordStripeEvent} from './lib/payments.js';
@@ -210,6 +210,9 @@ app.post('/api/course-action',async(req,res,next)=>{try{const result=await mutat
 app.post('/api/card-check',(req,res,next)=>{try{res.json(verifyMembership(req.snapshot.state,req.actor,req.body.query));}catch(e){next(e)}});
 app.post('/api/reports',(req,res,next)=>{try{res.json(operationalReport(req.snapshot.state,req.actor,req.body));}catch(e){next(e)}});
 app.get('/api/quality',(req,res,next)=>{try{res.json(archiveQuality(req.snapshot.state,req.actor));}catch(e){next(e)}});
+// Copia relazionale dell'archivio (fase 2): controllo per conteggi e impronte, riallineamento completo.
+app.get('/api/relational-check',async(req,res,next)=>{try{allowed(req.actor,['Amministratore']);res.json(await checkRelationalCopy({deep:req.query.deep==='1'}));}catch(e){next(e)}});
+app.post('/api/relational-rebuild',async(req,res,next)=>{try{allowed(req.actor,['Amministratore']);await rebuildRelationalCopy();res.json(await checkRelationalCopy({deep:true}));}catch(e){next(e)}});
 app.post('/api/card-action',async(req,res,next)=>{try{res.json(await mutate(req.body.revision,state=>membershipAction(state,actorFor(state,req.session),req.body)));}catch(e){next(e)}});
 app.post('/api/membership-checkout',async(req,res,next)=>{try{
  const client=stripe(),claimed=await mutate(req.body.revision,state=>reserveMembershipCheckout(state,actorFor(state,req.session),req.body));
