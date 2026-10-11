@@ -8153,49 +8153,11 @@ function adminUsersTable(rows) {
     const edit = button("✎", () => editor("users", row), actions);
     edit.setAttribute("aria-label", "Modifica " + row.nome);
     edit.title = "Modifica";
-    if (!ui.snapshot.demo) {
-      const access = button("Accessi", () => accessRoleDialog(row), actions);
-      access.setAttribute("aria-label", "Accessi di " + row.nome);
-    }
     const docs = button("⌕", () => goTo("documents"), actions);
     docs.setAttribute("aria-label", "Apri gestione documenti");
     docs.title = "Documenti";
   }
   if (!rows.length) el("p", "Nessun utente trovato.", wrap);
-}
-function accessRoleDialog(row) {
-  $("detail-body").replaceChildren();
-  $("detail-title").textContent = "Accessi · " + row.nome;
-  const form = el("form", void 0, $("detail-body")), label2 = el("label", "Ruoli di accesso", form), select2 = el("select", void 0, label2);
-  for (const role2 of accessRoles) {
-    const option = el("option", role2, select2);
-    option.value = role2;
-  }
-  select2.value = row.ruolo;
-  el(
-    "p",
-    "Amministratore + Docente permette di cambiare vista sullo stesso account. La vista Docente mostra solo i corsi assegnati.",
-    form
-  );
-  const error = el("p", void 0, form);
-  error.setAttribute("role", "alert");
-  const save = el("button", "Salva accessi", form);
-  save.type = "submit";
-  form.onsubmit = async (event) => {
-    event.preventDefault();
-    if (!confirm("Confermi i ruoli " + select2.value + " per " + row.nome + "?"))
-      return;
-    save.disabled = true;
-    try {
-      await write("access-role", { userId: row.id, ruolo: select2.value });
-      $("detail").close();
-    } catch (e) {
-      error.textContent = e.message;
-    } finally {
-      save.disabled = false;
-    }
-  };
-  $("detail").showModal();
 }
 var names, adminIcons;
 var init_nav = __esm({

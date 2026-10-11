@@ -342,7 +342,6 @@ function adminUsersTable(rows) {
     const edit = button("✎", () => editor("users", row), actions);
     edit.setAttribute("aria-label", "Modifica " + row.nome);
     edit.title = "Modifica";
-    if(!ui.snapshot.demo){const access=button("Accessi",()=>accessRoleDialog(row),actions);access.setAttribute("aria-label","Accessi di "+row.nome);}
     const docs = button("⌕", () => goTo("documents"), actions);
     docs.setAttribute("aria-label", "Apri gestione documenti");
     docs.title = "Documenti";
