@@ -2462,5 +2462,51 @@ body #view .admin-course-table .course-name-link:hover{text-decoration:underline
 #workspace #nav a.primary-admin-tab[aria-current=page]{background:var(--topic-ink)!important;color:white!important;border-color:var(--topic-ink)!important}
 
 
-</style><script type="module" src="./canonical-portal.js?v=20261010"></script></head><body><header class="school-header"><a class="school-brand" href="#overview" aria-label="Artyou Roma · Panoramica"><img src="./img/artyou-logo.png" alt="Artyou Roma" width="150" height="54"><span>Gestionale · Preview</span></a><button id="logout" hidden aria-label="Ricarica la preview">Ricarica</button></header><main id="login"><h1>Accedi ad Artyou</h1><p>Accedi per consultare corsi e utenti importati nel database della scuola. Usa la password creata per questa piattaforma: le password di InfinityMundi non sono state importate.</p><p id="auth-notice" class="muted"></p><form id="auth-form"><label>Email<input name="email" type="email" autocomplete="username" required></label><label>Password<input name="password" type="password" autocomplete="current-password" minlength="12" required></label><label id="name-label" hidden>Nome<input name="name" autocomplete="name"></label><button type="submit">Accedi</button></form><div class="actions"><button id="register">Crea accesso</button><button id="reset">Recupera password</button></div><p id="auth-status" role="status"></p><details id="activation-box"><summary>Ho ricevuto un codice di attivazione</summary><form id="activation-form"><label>Email dell’account<input name="email" type="email" autocomplete="username" required></label><label>Codice<input name="code" autocomplete="one-time-code" required maxlength="20" placeholder="ABCDE-FGHJK"></label><button type="submit">Attiva l’account</button></form><p id="activation-status" role="status"></p></details><p><a href="./demo.html">Esplora subito la preview con dati fittizi</a></p></main><div class="layout" id="workspace" hidden><nav id="nav" aria-label="Sezioni gestionali"></nav><main><p id="identity"></p><h1 id="title">Gestionale</h1><p id="status" role="status"></p><div id="toolbar"></div><section id="view"></section></main></div><dialog id="detail"><h2 id="detail-title">Dettaglio</h2><div id="detail-body"></div><button id="close">Chiudi</button></dialog><script type="module" src="./demo-bundle.js?v=20261010-audit-v5"></script></body></html>
 
+/* Pagamenti: riepilogo, icone e colori leggibili (11/10/2026). */
+#workspace #view .payment-history-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:0 0 18px}
+#workspace #view .payment-summary-card{display:flex;align-items:center;gap:14px;padding:18px;border-radius:16px;border:1px solid #dce5eb;box-shadow:0 3px 10px #19232706}
+#workspace #view .payment-summary-card.blue{background:#edf4fc;color:#31597d}
+#workspace #view .payment-summary-card.green{background:#edf7f0;color:#266d46}
+#workspace #view .payment-summary-card.sand{background:#fff5e7;color:#865c25}
+#workspace #view .payment-summary-symbol{display:grid;place-items:center;flex-shrink:0;width:46px;height:46px;border-radius:13px;background:#ffffffaa}
+#workspace #view .payment-summary-symbol svg{width:25px;height:25px}
+#workspace #view .payment-summary-card div{display:grid;gap:7px;min-width:0}
+#workspace #view .payment-summary-card div>span{font-size:14px;line-height:1.4}
+#workspace #view .payment-summary-card strong{font-size:25px;line-height:1.2;font-variant-numeric:tabular-nums}
+#workspace #view .payment-icon{width:19px;height:19px;flex:0 0 auto;vertical-align:middle}
+#workspace #view .payment-column-label{display:inline-flex;align-items:center;gap:8px}
+#workspace #view .payment-history-page .payment-search-toolbar{background:#f7fafc;border-color:#dce5eb;border-radius:14px}
+#workspace #view .payment-history-page .payment-search-toolbar input{background:#fff;border:1px solid #c9d6df;border-radius:9px;min-height:44px}
+#workspace #view .payment-history-page .payment-search-toolbar p{padding:7px 10px;background:#eaf1f8;color:#385776;border-radius:20px;white-space:nowrap}
+#workspace #view .payment-history-page button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:42px;border-radius:10px;padding:10px 14px;font-size:14px!important;font-weight:600;white-space:nowrap;box-shadow:none}
+#workspace #view .payment-history-page .payment-search-button{background:#327551!important;color:#fff!important;border:1px solid #327551!important}
+#workspace #view .payment-history-page .payment-reset-button{background:#eef3f8!important;color:#395873!important;border:1px solid #cfdae4!important}
+#workspace #view .payment-history-page .payment-detail-button{background:#e9f3fb!important;color:#285b80!important;border:1px solid #c7dcea!important}
+#workspace #view .payment-history-page button:hover{filter:brightness(.96)}
+#workspace #view .payment-history-page button:focus-visible,#workspace #view .payment-history-page input:focus-visible{outline:3px solid #4b8caa;outline-offset:3px}
+#workspace #view .payment-history-page .payment-history-wrap{border:1px solid #dce5eb;border-radius:14px}
+#workspace #view .payment-history-page .payment-history-table th{background:#edf3f8!important;color:#385776!important;border-left:0!important}
+#workspace #view .payment-history-page .payment-history-table td{background:#fff!important;border-bottom:1px solid #e7edf1!important}
+#workspace #view .payment-history-page .payment-history-table tr:nth-child(even) td{background:#f8fafb!important}
+#workspace #view .payment-history-page .payment-history-table tr:hover td{background:#eff7f3!important}
+#workspace #view .payment-history-page .payment-history-amount{font-variant-numeric:tabular-nums}
+#workspace #view .payment-method-badge,#workspace #view .payment-origin-badge{display:inline-flex;align-items:center;gap:7px;padding:6px 10px;border-radius:8px;font-size:13px;line-height:1.4}
+#workspace #view .payment-method-badge{font-weight:600;background:#eef1f4;color:#4b5d6b}
+#workspace #view .payment-method-badge[data-tone=blue]{background:#e7f0fd;color:#305b8a}
+#workspace #view .payment-method-badge[data-tone=green]{background:#e9f5ed;color:#286747}
+#workspace #view .payment-method-badge[data-tone=sand]{background:#fff2dc;color:#80571f}
+#workspace #view .payment-method-badge[data-tone=sky]{background:#e7f5fb;color:#245f7c}
+#workspace #view .payment-origin-badge{background:#f0f3f5;color:#526574;text-transform:none}
+@media(max-width:700px){
+#workspace #view .payment-history-summary{grid-template-columns:1fr;gap:10px}
+#workspace #view .payment-summary-card{padding:14px}
+#workspace #view .payment-summary-card strong{font-size:23px}
+#workspace #view .payment-history-page .payment-search-toolbar input{flex-basis:100%}
+#workspace #view .payment-history-page .payment-search-toolbar button{flex:1}
+#workspace #view .payment-history-page .payment-history-wrap{border:0}
+#workspace #view .payment-history-page .payment-history-table td,#workspace #view .payment-history-page .payment-history-table tr:nth-child(even) td,#workspace #view .payment-history-page .payment-history-table tr:hover td{background:transparent!important;border:0!important}
+#workspace #view .payment-history-page .payment-history-table td:last-child{grid-column:1/-1}
+#workspace #view .payment-history-page .payment-detail-button{width:100%}
+}
+</style><script type="module" src="./canonical-portal.js?v=20261010"></script></head><body><header class="school-header"><a class="school-brand" href="#overview" aria-label="Artyou Roma · Panoramica"><img src="./img/artyou-logo.png" alt="Artyou Roma" width="150" height="54"><span>Gestionale · Preview</span></a><button id="logout" hidden aria-label="Ricarica la preview">Ricarica</button></header><main id="login"><h1>Accedi ad Artyou</h1><p>Accedi per consultare corsi e utenti importati nel database della scuola. Usa la password creata per questa piattaforma: le password di InfinityMundi non sono state importate.</p><p id="auth-notice" class="muted"></p><form id="auth-form"><label>Email<input name="email" type="email" autocomplete="username" required></label><label>Password<input name="password" type="password" autocomplete="current-password" minlength="12" required></label><label id="name-label" hidden>Nome<input name="name" autocomplete="name"></label><button type="submit">Accedi</button></form><div class="actions"><button id="register">Crea accesso</button><button id="reset">Recupera password</button></div><p id="auth-status" role="status"></p><details id="activation-box"><summary>Ho ricevuto un codice di attivazione</summary><form id="activation-form"><label>Email dell’account<input name="email" type="email" autocomplete="username" required></label><label>Codice<input name="code" autocomplete="one-time-code" required maxlength="20" placeholder="ABCDE-FGHJK"></label><button type="submit">Attiva l’account</button></form><p id="activation-status" role="status"></p></details><p><a href="./demo.html">Esplora subito la preview con dati fittizi</a></p></main><div class="layout" id="workspace" hidden><nav id="nav" aria-label="Sezioni gestionali"></nav><main><p id="identity"></p><h1 id="title">Gestionale</h1><p id="status" role="status"></p><div id="toolbar"></div><section id="view"></section></main></div><dialog id="detail"><h2 id="detail-title">Dettaglio</h2><div id="detail-body"></div><button id="close">Chiudi</button></dialog><script type="module" src="./demo-bundle.js?v=20261011-login-button"></script></body></html>

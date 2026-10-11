@@ -22,7 +22,7 @@ export function actorFor(state, session) {
     email === bootstrapEmail;
   if (!session?.user) fail(401, "Accedi");
   if (!session.user.emailVerified && !betaBootstrap)
-    fail(401, "Accedi con un account verificato");
+    fail(401, "Conferma la tua email con il link che ti abbiamo inviato, poi accedi");
   const matching = state.users.filter(u => u.email?.trim().toLowerCase() === email);
   if(betaBootstrap && matching.length === 1 && matching[0].ruolo === 'Amministratore + Docente') {
     try { return selectActor(matching[0], session.requestedRole); } catch(error) { fail(403,error.message); }

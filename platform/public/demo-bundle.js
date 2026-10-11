@@ -8909,8 +8909,22 @@ var init_courses = __esm({
 });
 
 // public/ui/payments.js
+function paymentIcon(name, parent) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  for (const [key2, value] of Object.entries({ viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "1.8", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true", focusable: "false" })) svg.setAttribute(key2, value);
+  svg.classList.add("payment-icon");
+  const path = document.createElementNS(svg.namespaceURI, "path");
+  path.setAttribute("d", paymentIcons[name]);
+  svg.append(path);
+  parent.prepend(svg);
+}
 function paymentsTable(rows) {
-  const view = $("view"), tools = el("div", void 0, view);
+  const view = $("view");
+  const page = el("div", void 0, view);
+  page.className = "payment-history-page";
+  const summary = el("div", void 0, page);
+  summary.className = "payment-history-summary";
+  const tools = el("div", void 0, page);
   tools.className = "payment-search-toolbar";
   const search = el("input", void 0, tools);
   search.type = "search";
@@ -8918,7 +8932,7 @@ function paymentsTable(rows) {
   search.setAttribute("aria-label", "Cerca nello storico pagamenti");
   const count = el("p", void 0, tools);
   count.setAttribute("role", "status");
-  const list = el("div", void 0, view);
+  const list = el("div", void 0, page);
   const info = (row) => {
     const enrollment = ui.snapshot.state.enrollments.find((e) => e.id === row.iscrizione), user = row.utente || enrollment?.utente, course = row.corso || enrollment?.corso;
     return {
@@ -8933,14 +8947,37 @@ function paymentsTable(rows) {
       const x = info(row);
       return [x.name, x.course, row.metodo, row.data, row.fonte].join(" ").toLocaleLowerCase("it").includes(query);
     });
-    count.textContent = filtered.length + " pagamenti";
+    count.textContent = filtered.length + " / " + rows.length + " pagamenti";
+    summary.replaceChildren();
+    const total = filtered.reduce((sum, row) => sum + (Number.isFinite(Number(row.importo)) ? Number(row.importo) : 0), 0);
+    const methods = new Set(filtered.map((row) => String(row.metodo || "").trim().toLowerCase()).filter(Boolean));
+    for (const [label2, value, icon, tone] of [
+      ["Pagamenti visualizzati", String(filtered.length), "origin", "blue"],
+      ["Totale visualizzato", new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR" }).format(total), "money", "green"],
+      ["Metodi di pagamento", String(methods.size), "card", "sand"]
+    ]) {
+      const card = el("article", void 0, summary);
+      card.className = "payment-summary-card " + tone;
+      const symbol = el("span", void 0, card);
+      symbol.className = "payment-summary-symbol";
+      paymentIcon(icon, symbol);
+      const text2 = el("div", void 0, card);
+      el("span", label2, text2);
+      el("strong", value, text2);
+    }
     const wrap = el("div", void 0, list);
     wrap.className = "table payment-history-wrap";
     const t = el("table", void 0, wrap);
     t.className = "payment-history-table";
     const head = el("tr", void 0, el("thead", void 0, t));
     const titles = ["Data pagamento", "Allievo", "Corso / causale", "Metodo", "Importo", "Origine", "Azioni"];
-    for (const title of titles) el("th", title, head);
+    for (const [i, title] of titles.entries()) {
+      const th = el("th", void 0, head);
+      th.scope = "col";
+      const label2 = el("span", title, th);
+      label2.className = "payment-column-label";
+      paymentIcon(["calendar", "user", "course", "card", "money", "origin", "eye"][i], label2);
+    }
     const body = el("tbody", void 0, t);
     for (const row of filtered) {
       const x = info(row), tr = el("tr", void 0, body);
@@ -8959,16 +8996,35 @@ function paymentsTable(rows) {
         const td = el("td", value, tr);
         td.dataset.label = titles[i];
         if (i === 4) td.className = "payment-history-amount";
-        if (i === 3) td.className = "payment-history-method";
+        if (i === 3) {
+          td.className = "payment-history-method";
+          td.replaceChildren();
+          const badge = el("span", value, td);
+          badge.className = "payment-method-badge";
+          const method = String(row.metodo || "").toLowerCase();
+          badge.dataset.tone = /stripe|carta|card|pos/.test(method) ? "blue" : /contant|cash/.test(method) ? "green" : /bonific|bank/.test(method) ? "sand" : /paypal/.test(method) ? "sky" : "neutral";
+          paymentIcon("card", badge);
+        }
+        if (i === 5) {
+          td.replaceChildren();
+          const badge = el("span", value, td);
+          badge.className = "payment-origin-badge";
+          paymentIcon("origin", badge);
+        }
       }
       const actions = el("td", void 0, tr);
       actions.dataset.label = "Azioni";
-      button("Vedi dettaglio", () => detail(row), actions);
+      const open = button("Vedi dettaglio", () => detail(row), actions);
+      open.className = "payment-detail-button";
+      open.setAttribute("aria-label", "Vedi dettaglio pagamento di " + x.name + " del " + date);
+      paymentIcon("eye", open);
     }
     if (!filtered.length) el("p", "Nessun pagamento trovato.", list);
   };
-  button("Cerca", draw, tools);
-  button(
+  const find = button("Cerca", draw, tools);
+  find.className = "payment-search-button";
+  paymentIcon("search", find);
+  const reset2 = button(
     "Azzera",
     () => {
       search.value = "";
@@ -8976,6 +9032,8 @@ function paymentsTable(rows) {
     },
     tools
   );
+  reset2.className = "payment-reset-button";
+  paymentIcon("reset", reset2);
   search.oninput = draw;
   search.onkeydown = (e) => {
     if (e.key === "Enter") {
@@ -8985,10 +9043,22 @@ function paymentsTable(rows) {
   };
   draw();
 }
+var paymentIcons;
 var init_payments = __esm({
   "public/ui/payments.js"() {
     init_state();
     init_core();
+    paymentIcons = {
+      calendar: "M8 2v4m8-4v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14H3V6a2 2 0 0 1 2-2Z",
+      user: "M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4 21v-2a8 8 0 0 1 16 0v2",
+      course: "M3 4h7l2 2 2-2h7v16h-7l-2 2-2-2H3ZM12 6v16",
+      card: "M3 5h18v14H3ZM3 10h18M7 15h3",
+      money: "M18 5a7 7 0 1 0 0 14M3 10h12M3 14h12",
+      origin: "M5 3h14v18H5ZM8 7h8M8 11h8M8 15h5",
+      eye: "M2 12s3-7 10-7 10 7 10 7-3 7-10 7S2 12 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z",
+      search: "M16 10a6 6 0 1 1-12 0 6 6 0 0 1 12 0Zm-2 4 7 7",
+      reset: "M3 10a9 9 0 1 1 2 9M3 3v7h7"
+    };
   }
 });
 
@@ -9154,7 +9224,35 @@ var init_core = __esm({
 
 // public/app.js
 var app_exports = {};
-var consultationNotice, consultationObserver;
+function syncPasswordConfirmation() {
+  const enabled = Boolean(resetToken || ui.signup);
+  passwordConfirmLabel.hidden = !enabled;
+  passwordConfirmInput.disabled = !enabled;
+  passwordConfirmInput.required = enabled;
+  if (!enabled) passwordConfirmInput.value = "";
+  $("auth-form").elements.password.autocomplete = enabled ? "new-password" : "current-password";
+}
+function authFeedback(message, kind = "info") {
+  const status = $("auth-status");
+  status.textContent = message;
+  status.setAttribute("role", kind === "error" ? "alert" : "status");
+  status.style.cssText = "padding:14px 16px;border:1px solid;border-radius:12px;font-weight:600;";
+  status.style.background = kind === "error" ? "#fff1f0" : kind === "success" ? "#eaf7ee" : "#edf5ff";
+  status.style.color = kind === "error" ? "#a12622" : kind === "success" ? "#17643a" : "#174f85";
+  status.scrollIntoView({ block: "nearest" });
+}
+function showAuthNextStep(label2) {
+  let link = $("auth-next-step");
+  if (!link) {
+    link = document.createElement("a");
+    link.id = "auth-next-step";
+    link.href = location.pathname;
+    link.style.cssText = "display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:12px 22px;margin:12px 0;border-radius:12px;background:#17643a;color:#fff;text-decoration:none;font-weight:700;";
+    $("auth-status").after(link);
+  }
+  link.textContent = label2;
+}
+var passwordConfirmLabel, passwordConfirmInput, consultationNotice, consultationObserver;
 var init_app = __esm({
   "public/app.js"() {
     init_consultation();
@@ -9163,6 +9261,17 @@ var init_app = __esm({
     init_nav();
     init_render();
     init_session();
+    passwordConfirmLabel = document.createElement("label");
+    passwordConfirmLabel.id = "password-confirm-label";
+    passwordConfirmLabel.append("Conferma password");
+    passwordConfirmInput = document.createElement("input");
+    passwordConfirmInput.name = "passwordConfirm";
+    passwordConfirmInput.type = "password";
+    passwordConfirmInput.autocomplete = "new-password";
+    passwordConfirmInput.minLength = 12;
+    passwordConfirmLabel.append(passwordConfirmInput);
+    $("auth-form").elements.password.closest("label").after(passwordConfirmLabel);
+    syncPasswordConfirmation();
     if ($("activation-form"))
       $("activation-form").onsubmit = async (e) => {
         e.preventDefault();
@@ -9180,10 +9289,25 @@ var init_app = __esm({
     $("auth-form").onsubmit = async (e) => {
       e.preventDefault();
       const f = new FormData(e.currentTarget);
+      if ((resetToken || ui.signup) && f.get("password") !== f.get("passwordConfirm")) {
+        authFeedback("Le password non coincidono. Riscrivile uguali per confermare.", "error");
+        passwordConfirmInput.focus();
+        return;
+      }
+      const submit = e.currentTarget.querySelector('button[type="submit"]');
+      const submitText = submit.textContent;
+      submit.disabled = true;
+      if (resetToken) {
+        submit.textContent = "Salvataggio in corso…";
+        authFeedback("Salvataggio della nuova password in corso…");
+      }
       try {
         if (resetToken) {
           await api("auth/reset-password", { token: resetToken, newPassword: f.get("password") });
-          $("auth-status").textContent = "Password aggiornata. Riapri la pagina senza il link di recupero e accedi.";
+          authFeedback("✓ Password aggiornata con successo. Ora puoi accedere con la nuova password.", "success");
+          $("auth-form").hidden = true;
+          showAuthNextStep("Torna al login");
+          history.replaceState(null, "", location.pathname);
           return;
         }
         await api(ui.signup ? "auth/sign-up/email" : "auth/sign-in/email", {
@@ -9193,27 +9317,37 @@ var init_app = __esm({
           callbackURL: location.origin
         });
         if (ui.signup) {
-          if (ui.betaEnvironment) {
+          if (ui.betaEnvironment && !ui.emailDelivery) {
             ui.signup = false;
+            syncPasswordConfirmation();
             $("name-label").hidden = true;
             $("auth-form").querySelector("button").textContent = "Accedi";
             $("register").textContent = "Crea accesso";
             await load();
             return;
           }
-          $("auth-status").textContent = ui.emailDelivery ? "Controlla l’email per verificare l’account." : "Account creato. Accesso in attesa di verifica: gli invii email sono sospesi. Contatta l’amministratore per completare l’attivazione.";
+          $("auth-status").textContent = ui.emailDelivery ? "Ti abbiamo inviato un’email: apri il link per attivare l’account, poi accedi." : "Account creato. Accesso in attesa di verifica: gli invii email sono sospesi. Contatta l’amministratore per completare l’attivazione.";
           ui.signup = false;
+          syncPasswordConfirmation();
           $("name-label").hidden = true;
           $("auth-form").querySelector("button").textContent = "Accedi";
           $("register").textContent = "Crea accesso";
           $("auth-form").elements.password.value = "";
         } else await load();
       } catch (err) {
-        $("auth-status").textContent = err.message === "Invalid email or password" ? "Email o password non valide. Usa le credenziali create per questa piattaforma." : err.message;
+        authFeedback(
+          err.message === "Invalid email or password" ? "Email o password non valide. Usa le credenziali create per questa piattaforma." : err.message === "Invalid token" ? "Password non aggiornata: il link di recupero non è valido o è scaduto. Richiedi un nuovo link e apri l’email più recente." : err.message || "Salvataggio non riuscito. Riprova.",
+          "error"
+        );
+        if (resetToken && err.message === "Invalid token") showAuthNextStep("Torna al login e richiedi un nuovo link");
+      } finally {
+        submit.disabled = false;
+        submit.textContent = submitText;
       }
     };
     $("register").onclick = () => {
       ui.signup = !ui.signup;
+      syncPasswordConfirmation();
       $("name-label").hidden = !ui.signup;
       $("auth-form").querySelector("button").textContent = ui.signup ? "Crea accesso" : "Accedi";
       $("register").textContent = ui.signup ? "Torna al login" : "Crea accesso";
@@ -9237,7 +9371,10 @@ var init_app = __esm({
       $("consultation-notice").hidden = settings.consultation !== true;
       $("reset").disabled = !ui.emailDelivery;
       $("register").disabled = false;
-      if (ui.betaEnvironment) {
+      if (ui.betaEnvironment && ui.emailDelivery) {
+        $("auth-notice").textContent = "Crea il tuo account: riceverai un’email con il link per attivarlo. Pagamenti reali disattivati.";
+        $("register").title = "Crea account";
+      } else if (ui.betaEnvironment) {
         $("auth-notice").textContent = "Beta operativa: puoi creare un account e accedere subito. Email e pagamenti reali sono disattivati.";
         $("register").title = "Crea account Beta";
       } else if (!ui.emailDelivery) {
