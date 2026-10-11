@@ -69,3 +69,50 @@ export function redeemActivationCode(state, { email, code }, now = Date.now()) {
   state.activationCodes = state.activationCodes.filter((c) => c !== entry);
   return { ok: true, accountId: entry.accountId, userId: entry.userId };
 }
+
+// Audit 11/10/2026: il riscatto del codice imposta la password e azzera ogni accesso precedente.
+// Senza questo passaggio chi registrava per primo l'email di un socio (con una password sua)
+// si vedeva attivare l'account quando il vero socio inseriva il codice ricevuto dalla segreteria.
+export const MIN_PASSWORD_LENGTH = 12;
+export const MAX_PASSWORD_LENGTH = 128;
+
+export function checkNewPassword(password, confirm) {
+  const value = typeof password === "string" ? password : "";
+  if (value.length < MIN_PASSWORD_LENGTH || value.length > MAX_PASSWORD_LENGTH)
+    return `La nuova password deve avere da ${MIN_PASSWORD_LENGTH} a ${MAX_PASSWORD_LENGTH} caratteri`;
+  if (confirm !== undefined && confirm !== value) return "Le due password non coincidono";
+  return "";
+}
+
+// Da eseguire nella stessa transazione che consuma il codice, prima di attivare l'account.
+// `tableName` restituisce il nome reale della tabella (prefisso beta incluso).
+export async function replaceCredentials(connection, tableName, accountId, passwordHash) {
+  if (!accountId || !passwordHash) throw new Error("Dati di attivazione incompleti");
+  // Tutte le sessioni aperte prima dell'attivazione vengono chiuse.
+  await connection.execute("DELETE FROM " + tableName("ag_auth_session") + " WHERE userId=?", [accountId]);
+  // Nessun altro metodo di accesso collegato all'account sopravvive.
+  await connection.execute(
+    "DELETE FROM " + tableName("ag_auth_account") + " WHERE userId=? AND providerId<>'credential'",
+    [accountId],
+  );
+  // Eventuali link di recupero password già emessi non valgono più.
+  await connection.execute(
+    "DELETE FROM " +
+      tableName("ag_auth_verification") +
+      " WHERE value=? AND identifier LIKE 'reset-password:%'",
+    [accountId],
+  );
+  const [updated] = await connection.execute(
+    "UPDATE " +
+      tableName("ag_auth_account") +
+      " SET password=?,updatedAt=CURRENT_TIMESTAMP WHERE userId=? AND providerId='credential'",
+    [passwordHash, accountId],
+  );
+  if (!updated || updated.affectedRows === 0)
+    await connection.execute(
+      "INSERT INTO " +
+        tableName("ag_auth_account") +
+        " (id,accountId,providerId,userId,password,createdAt,updatedAt) VALUES (?,?,'credential',?,?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)",
+      [randomUUID(), accountId, accountId, passwordHash],
+    );
+}

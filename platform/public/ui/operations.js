@@ -287,7 +287,7 @@ async function renderOperations() {
             issued.code +
             " (valido fino al " +
             new Date(issued.expiresAt).toLocaleDateString("it-IT") +
-            "). Consegnalo di persona al titolare: lo inserirà nella schermata di accesso. Il codice non verrà più mostrato.";
+            "). Consegnalo di persona al titolare: lo inserirà nella schermata di accesso scegliendo lì la sua password (quella usata alla registrazione non vale più). Il codice non verrà più mostrato.";
           status.scrollIntoView({ behavior: "smooth", block: "center" });
         },
         actions,
