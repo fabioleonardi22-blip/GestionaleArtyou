@@ -50,7 +50,10 @@ test("Member and teacher receive no ledger or raw exports", () => {
     assert.equal(visible.ledger, undefined);
     assert.equal(visible.sourceExports, undefined);
     assert(!visible.users.some((u) => u.id === "other"));
-    assert(!visible.users.some((u) => u.id !== id && "email" in u));
+    // L'allievo non vede l'email di nessun altro; il docente solo quella degli allievi dei suoi corsi.
+    const allowedEmails = id === "t" ? new Set(["m"]) : new Set();
+    assert(!visible.users.some((u) => u.id !== id && "email" in u && !allowedEmails.has(u.id)));
+    if (id === "t") assert.equal(visible.users.find((u) => u.id === "m").email, "m@test.test");
     assert.equal(visible.users.find((u) => u.id === id).email, s.users.find((u) => u.id === id).email);
   }
 });

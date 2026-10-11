@@ -52,7 +52,15 @@ function visibleState(state, actor) {
     membershipPayments: (state.membershipPayments || []).filter(
       (p) => state.memberships.some((m) => m.id === p.tessera && m.utente === actor.id)
     ),
-    users: state.users.filter((u) => studentIds.has(u.id)).map((u) => u.id === actor.id ? { ...u } : { id: u.id, nome: u.nome, ruolo: u.ruolo, anno: u.anno }),
+    users: state.users.filter((u) => studentIds.has(u.id)).map(
+      (u) => u.id === actor.id ? { ...u } : {
+        id: u.id,
+        nome: u.nome,
+        ruolo: u.ruolo,
+        anno: u.anno,
+        ...actor.ruolo === "Docente" && u.email ? { email: u.email } : {}
+      }
+    ),
     courses,
     enrollments,
     lessons,

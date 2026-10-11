@@ -9,7 +9,14 @@ import {
 } from "../public/teacher-view.js";
 import { enrollmentDues } from "../public/dues.js";
 
-const course = { id: "c1", inizio: "2026-10-01", fine: "2027-06-30", mensile: 75, treRate: 195, annuale: 570 };
+const course = {
+  id: "c1",
+  inizio: "2026-10-01",
+  fine: "2027-06-30",
+  mensile: 75,
+  treRate: 195,
+  annuale: 570,
+};
 const report = (piano, paid, asOf = "2026-10-12") =>
   enrollmentDues(
     {
@@ -51,4 +58,36 @@ test("labels", () => {
   assert.equal(monthLabel("2026-10"), "Ott 2026");
   assert.equal(paymentMethodLabel("Stripe test"), "Stripe");
   assert.equal(paymentMethodLabel("Contanti"), "Contanti");
+});
+
+test("teachers see the email of their own students only", async () => {
+  const { visibleState } = await import("../lib/access.js");
+  const state = {
+    users: [
+      { id: "t", nome: "Docente", email: "t@x.test", ruolo: "Docente" },
+      { id: "s1", nome: "Allieva", email: "s1@x.test", ruolo: "Membro" },
+      { id: "s2", nome: "Altro corso", email: "s2@x.test", ruolo: "Membro" },
+    ],
+    courses: [
+      { id: "own", docente: "t" },
+      { id: "other", docente: "x" },
+    ],
+    enrollments: [
+      { id: "e1", utente: "s1", corso: "own" },
+      { id: "e2", utente: "s2", corso: "other" },
+    ],
+    lessons: [],
+    attendance: [],
+    payments: [],
+    memberships: [],
+    campaigns: [],
+  };
+  const teacher = visibleState(state, state.users[0]);
+  assert.equal(teacher.users.find((u) => u.id === "s1")?.email, "s1@x.test");
+  assert.equal(
+    teacher.users.find((u) => u.id === "s2"),
+    undefined,
+  );
+  const student = visibleState(state, state.users[1]);
+  assert(!student.users.some((u) => u.id !== "s1" && u.email));
 });
