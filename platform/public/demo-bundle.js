@@ -1257,490 +1257,6 @@ var init_offline_finance = __esm({
   }
 });
 
-// public/member-portal.js
-function memberCourseCategory(course) {
-  const text2 = String(course.anno || "").trim().toLocaleLowerCase("it-IT");
-  if (/post|oltre|dopo/.test(text2)) return "post";
-  const year = text2.match(/(?:^|\b)([1-9]\d*)/)?.[1];
-  return ["1", "2", "3"].includes(year) ? year : Number(year) >= 4 ? "post" : "special";
-}
-function memberCatalog(state, { category = "all", query = "" } = {}) {
-  const term = query.trim().toLocaleLowerCase("it-IT");
-  return state.courses.filter(
-    (c) => c.stato === "Pubblicato" && !c.cestinato && (category === "all" || memberCourseCategory(c) === category) && [c.nome, c.sede, c.docenteNome, c.docenteFonte, c.giorni].join(" ").toLocaleLowerCase("it-IT").includes(term)
-  );
-}
-function memberEnrollments(state, actorId, { hideEnded = false, date } = {}) {
-  return state.enrollments.filter((e) => e.utente === actorId).map((enrollment) => ({ enrollment, course: state.courses.find((c) => c.id === enrollment.corso) })).filter(({ course }) => !hideEnded || !validDate(course?.fine) || course.fine >= date);
-}
-function memberAttendance(state, enrollment) {
-  const rows = state.lessons.filter((l) => l.corso === enrollment.corso).map((lesson) => ({
-    lesson,
-    mark: state.attendance.find((a) => a.lezione === lesson.id && a.iscrizione === enrollment.id)
-  })).sort((a, b) => String(b.lesson.data).localeCompare(String(a.lesson.data)));
-  return rows;
-}
-function memberAvailability(course) {
-  const value = course.disponibilita;
-  return value && Number.isInteger(value.rimanenti) && value.rimanenti >= 0 ? { remaining: value.rimanenti, source: value.fonte } : null;
-}
-function memberPaymentRows(state, actorId) {
-  const enrollments = new Map(state.enrollments.filter((e) => e.utente === actorId).map((e) => [e.id, e]));
-  const cards = new Map(state.memberships.filter((m) => m.utente === actorId).map((m) => [m.id, m]));
-  const courseRows = state.payments.filter((p) => enrollments.has(p.iscrizione)).map((p) => ({
-    ...p,
-    kind: "Corso",
-    title: state.courses.find((c) => c.id === enrollments.get(p.iscrizione).corso)?.nome || "Corso da verificare"
-  }));
-  const cardRows = (state.membershipPayments || []).filter((p) => cards.has(p.tessera)).map((p) => ({
-    ...p,
-    kind: "Tessera",
-    title: state.campaigns.find((c) => c.id === cards.get(p.tessera).campagna)?.nome || "Tesseramento"
-  }));
-  return [...courseRows, ...cardRows].sort(
-    (a, b) => String(b.data || "").localeCompare(String(a.data || ""))
-  );
-}
-function renderMemberPage(snapshot2, section2, ctx) {
-  if (snapshot2.actor.ruolo !== "Membro") return false;
-  const { view, toolbar, el: el2, button: button2, goTo: goTo2, money: money2, courseAction, editProfile } = ctx, state = snapshot2.state, actor = snapshot2.actor, date = (/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" }), me = state.users.find((u) => u.id === actor.id);
-  const own = memberEnrollments(state, actor.id, { date }), cardValid = state.memberships.find(
-    (m) => m.utente === actor.id && membershipSummary(state, m, date).valid
-  );
-  const empty = (title, text2, parent = view) => {
-    const box = el2("article", void 0, parent);
-    box.className = "member-empty";
-    el2("h2", title, box);
-    el2("p", text2, box);
-    return box;
-  };
-  const badge = (text2, parent, tone = "") => {
-    const item = el2("span", text2, parent);
-    item.className = "member-badge " + tone;
-    return item;
-  };
-  const quick = (kind, label2, parent) => {
-    const b = button2(label2, () => goTo2(kind), parent);
-    b.className = "member-shortcut";
-    b.dataset.topic = kind;
-    return b;
-  };
-  const info = (parent, label2, value) => {
-    const box = el2("div", void 0, parent);
-    el2("dt", label2, box);
-    el2("dd", value == null || value === "" ? "Non disponibile" : String(value), box);
-  };
-  const courseInfo = (course, parent) => {
-    const dl = el2("dl", void 0, parent);
-    dl.className = "member-info";
-    for (const [label2, value] of [
-      ["Sede", course.sede],
-      ["Docente", course.docenteNome || course.docenteFonte || "Da assegnare"],
-      ["Giorni e orario", [course.giorni, course.orario].filter(Boolean).join(" · ")],
-      ["Periodo", [course.inizio, course.fine].filter(Boolean).join(" → ")]
-    ])
-      info(dl, label2, value);
-  };
-  const attendance = (enrollment, parent) => {
-    const rows = memberAttendance(state, enrollment), details = el2("details", void 0, parent);
-    details.className = "member-attendance";
-    el2("summary", "Lezioni e presenze (" + rows.length + ")", details);
-    if (!rows.length)
-      el2("p", "Nessuna lezione importata per questo corso. Le presenze mancanti non sono assenze.", details);
-    for (const { lesson, mark } of rows) {
-      const row = el2("div", void 0, details);
-      row.className = "member-attendance-row";
-      el2("span", lesson.data || "Data da verificare", row);
-      badge(
-        lesson.stato === "Annullata" ? "Annullata" : mark?.presente === true ? "Presente" : mark?.presente === false ? "Assente" : "Non compilata",
-        row,
-        mark?.presente === true ? "green" : ""
-      );
-    }
-  };
-  if (!["overview", "courses", "enrollments", "profile", "trials", "payments"].includes(section2))
-    return false;
-  if (section2 === "payments" && !snapshot2.capabilities?.consultation) return false;
-  view.classList.add("member-page");
-  if (snapshot2.capabilities?.consultation) {
-    const coverage = state.sourceCoverage;
-    const note = el2(
-      "p",
-      coverage?.updatedAt ? "Dati dell’ultimo import: " + new Date(coverage.updatedAt).toLocaleString("it-IT", { timeZone: "Europe/Rome" }) + "." : "Copia consultabile dei dati importati.",
-      view
-    );
-    note.className = "muted";
-    if (coverage?.enrollmentsComplete === false)
-      note.textContent += " Iscrizioni e presenze possono essere incomplete: nessun saldo viene ricostruito senza verifica.";
-  }
-  if (section2 === "overview") {
-    const hero = el2("article", void 0, view);
-    hero.className = "member-hero";
-    hero.dataset.topic = "overview";
-    badge("Area socio", hero);
-    el2("h2", "Benvenuto, " + (me?.nome || actor.nome), hero);
-    el2("p", "Accedi ai tuoi corsi, consulta la tessera e segui le attività di Artyou Roma.", hero);
-    const stats = el2("div", void 0, hero);
-    stats.className = "member-summary";
-    for (const [label2, value] of [
-      ["Le mie iscrizioni", own.length],
-      ["Tessera", cardValid ? "Attiva" : "Nessuna tessera attiva"],
-      ["Lezioni in programma", state.lessons.filter((l) => l.data >= date && l.stato !== "Annullata").length]
-    ]) {
-      const box = el2("div", void 0, stats);
-      el2("strong", String(value), box);
-      el2("span", label2, box);
-    }
-    const actions = el2("div", void 0, view);
-    actions.className = "member-shortcuts";
-    for (const [kind, label2] of [
-      ["courses", "Elenco Corsi"],
-      ["enrollments", "Le mie iscrizioni"],
-      ["lessons", "Il mio calendario"],
-      ["memberships", "Tesseramento"],
-      ["payments", "I miei pagamenti"],
-      ["profile", "Il mio profilo"]
-    ])
-      quick(kind, label2, actions);
-    const next = el2("article", void 0, view);
-    next.className = "member-panel";
-    next.dataset.topic = "lessons";
-    el2("h2", "Prossime lezioni", next);
-    const upcoming = state.lessons.filter((l) => l.data >= date && l.stato !== "Annullata").sort((a, b) => a.data.localeCompare(b.data)).slice(0, 5);
-    if (!upcoming.length)
-      el2(
-        "p",
-        own.length ? "Nessuna lezione futura importata." : "Non sei ancora iscritto a un corso nella copia del gestionale.",
-        next
-      );
-    for (const l of upcoming)
-      el2(
-        "p",
-        l.data + " · " + (state.courses.find((c) => c.id === l.corso)?.nome || "Corso da verificare"),
-        next
-      );
-    quick("lessons", "Apri il mio calendario", next);
-    el2("h2", "I nostri servizi", view);
-    const services = el2("div", void 0, view);
-    services.className = "member-services";
-    for (const [title, text2, kind] of [
-      ["Gestione Corsi", "Consulta il catalogo e i tuoi percorsi.", "courses"],
-      ["Membri", "Controlla tessera e campagne associative.", "memberships"],
-      ["Pagamenti", "Leggi lo storico e le scadenze verificate.", "payments"],
-      ["Calendario", "Trova le lezioni dei tuoi corsi.", "lessons"],
-      ["Documenti", "Consulta i tuoi documenti e il loro stato.", "documents"],
-      ["Formazione", "Scopri lezioni di prova e guida alla piattaforma.", "trials"]
-    ]) {
-      const box = el2("article", void 0, services);
-      box.dataset.topic = kind;
-      el2("h3", title, box);
-      el2("p", text2, box);
-      quick(kind, "Apri " + title, box);
-    }
-    return true;
-  }
-  if (section2 === "courses") {
-    if (!cardValid) {
-      const note = el2("div", void 0, view);
-      note.className = "member-card-notice";
-      el2("p", "Alcuni corsi richiedono una tessera associativa attiva.", note);
-      quick("memberships", "Consulta il tesseramento", note);
-    }
-    const filters = el2("div", void 0, view);
-    filters.className = "member-course-filters";
-    filters.setAttribute("role", "group");
-    filters.setAttribute("aria-label", "Anno di corso");
-    const search = el2("input", void 0, toolbar);
-    search.type = "search";
-    search.placeholder = "Cerca corso, docente o sede";
-    search.value = memberSearch;
-    search.setAttribute("aria-label", "Cerca corsi");
-    const count = el2("p", void 0, view);
-    count.setAttribute("role", "status");
-    const grid = el2("div", void 0, view);
-    grid.className = "member-course-grid";
-    const draw = () => {
-      grid.replaceChildren();
-      for (const b of filters.querySelectorAll("button"))
-        b.setAttribute("aria-pressed", String(b.dataset.category === memberCategory));
-      const courses = memberCatalog(state, { category: memberCategory, query: memberSearch });
-      count.textContent = courses.length + " corsi nel catalogo";
-      if (!courses.length)
-        empty("Nessun corso nel filtro", "Scegli un altro anno o modifica la ricerca.", grid);
-      for (const c of courses) {
-        const box = el2("article", void 0, grid);
-        box.className = "member-course";
-        badge(memberCategories.find(([key2]) => key2 === memberCourseCategory(c))?.[1] || "Corso", box);
-        el2("h2", c.nome, box);
-        const available = memberAvailability(c);
-        badge(
-          available ? available.remaining + " posti disponibili · " + (available.source === "Export InfinityMundi" ? "ultimo export" : "archivio verificato") : "Disponibilità da verificare",
-          box,
-          available?.remaining > 0 ? "green" : ""
-        );
-        courseInfo(c, box);
-        if (c.descrizione) el2("p", c.descrizione, box);
-        const prices = el2("ul", void 0, box);
-        prices.className = "member-prices";
-        let priced = false;
-        for (const [label2, value] of [
-          ["al mese", c.mensile],
-          ["ciascuna delle 3 rate annuali", c.treRate],
-          ["annuale in 1 rata", c.annuale]
-        ])
-          if (typeof value === "number" && Number.isFinite(value) && value > 0) {
-            el2("li", money2(Math.round(value * 100)) + " " + label2, prices);
-            priced = true;
-          }
-        if (!priced) el2("p", "Quote originali da verificare.", box);
-        courseAction(c, box);
-      }
-    };
-    for (const [key2, label2] of memberCategories) {
-      const b = button2(
-        label2,
-        () => {
-          memberCategory = key2;
-          draw();
-        },
-        filters
-      );
-      b.dataset.category = key2;
-    }
-    search.oninput = () => {
-      memberSearch = search.value;
-      draw();
-    };
-    draw();
-    return true;
-  }
-  if (section2 === "enrollments") {
-    const label2 = el2("label", void 0, toolbar);
-    label2.className = "member-check";
-    const check = el2("input", void 0, label2);
-    check.type = "checkbox";
-    check.checked = memberHideEnded;
-    el2("span", "Nascondi corsi terminati", label2);
-    const grid = el2("div", void 0, view);
-    grid.className = "member-enrollment-grid";
-    const draw = () => {
-      grid.replaceChildren();
-      const rows = memberEnrollments(state, actor.id, { date, hideEnded: memberHideEnded });
-      if (!rows.length) {
-        const box = empty(
-          own.length ? "Nessuna iscrizione nel filtro" : "Non hai ancora iscrizioni ai corsi",
-          own.length ? "Disattiva il filtro per consultare lo storico." : "Le iscrizioni compaiono quando sono importate e associate al tuo account.",
-          grid
-        );
-        quick("courses", "Vai ai Corsi", box);
-        return;
-      }
-      for (const { enrollment: e, course: c } of rows) {
-        const box = el2("article", void 0, grid);
-        box.className = "member-enrollment";
-        el2("h2", c?.nome || "Corso originale da verificare", box);
-        badge(
-          e.sospesa ? "Sospesa" : validDate(c?.fine) && c.fine < date ? "Terminato" : "Iscrizione registrata",
-          box,
-          e.sospesa ? "" : "green"
-        );
-        if (c) courseInfo(c, box);
-        el2(
-          "p",
-          "Piano: " + (e.piano || "Da verificare") + " · Iscrizione: " + (e.inizio || "Data da verificare"),
-          box
-        );
-        const due = snapshot2.dues?.find((d) => d.id === e.id);
-        if (due?.available) {
-          el2("p", "Versato " + money2(due.totalPaid) + " · Residuo " + money2(due.remaining), box);
-          if (due.next) el2("p", "Prossima rata: " + due.next.data + " · " + money2(due.next.remaining), box);
-          if (due.source !== "Registrato")
-            el2("p", "Scadenze stimate: da confrontare con il piano originale.", box);
-        } else el2("p", due?.reason || "Saldo originale da verificare.", box);
-        attendance(e, box);
-        const actions = el2("div", void 0, box);
-        actions.className = "actions";
-        quick("payments", "Storico pagamenti", actions);
-        quick("lessons", "Mio calendario", actions);
-      }
-    };
-    check.onchange = () => {
-      memberHideEnded = check.checked;
-      draw();
-    };
-    draw();
-    return true;
-  }
-  if (section2 === "profile") {
-    const grid = el2("div", void 0, view);
-    grid.className = "member-profile-grid";
-    const personal = el2("article", void 0, grid);
-    personal.className = "member-panel";
-    el2("h2", "Informazioni personali", personal);
-    const dl = el2("dl", void 0, personal);
-    dl.className = "member-info";
-    for (const [label2, value] of [
-      ["Nome completo", me?.nome],
-      ["Email", me?.email],
-      ["Telefono", me?.telefono],
-      ["Telefono secondario", me?.telefonoSecondario],
-      ["Taglia maglietta", me?.taglia],
-      ["Anno di corso", me?.anno || "Da assegnare"],
-      ["Ruolo", actor.ruolo]
-    ])
-      info(dl, label2, value);
-    if (me) {
-      const records = el2("dl", void 0, personal);
-      records.className = "member-info";
-      for (const [label2, key2] of [
-        ["Privacy firmata", "privacyFirmata"],
-        ["Statuto firmato", "statutoFirmato"],
-        ["Liberatoria foto", "liberatoriaFoto"]
-      ])
-        info(records, label2, typeof me[key2] === "boolean" ? me[key2] ? "Sì" : "No" : "Non importata");
-    }
-    if (!snapshot2.capabilities?.consultation && me) editProfile(me, personal);
-    const aside = el2("article", void 0, grid);
-    aside.className = "member-panel";
-    el2("h2", "Tesseramento", aside);
-    el2(
-      "p",
-      cardValid ? "Tessera attiva · " + (cardValid.numero || "Numero da verificare") : "Nessun tesseramento attivo.",
-      aside
-    );
-    quick("memberships", "Le mie tessere", aside);
-    el2("h2", "Azioni rapide", aside);
-    for (const [kind, label2] of [
-      ["courses", "Elenco Corsi"],
-      ["enrollments", "Le mie iscrizioni"],
-      ["lessons", "Mio calendario"],
-      ["documents", "I miei documenti"]
-    ])
-      quick(kind, label2, aside);
-    return true;
-  }
-  if (section2 === "payments") {
-    el2(
-      "p",
-      "Storico dei pagamenti personali presenti nella copia. I movimenti non ancora associati alla tua iscrizione non compaiono qui.",
-      view
-    ).className = "notice";
-    const rows = memberPaymentRows(state, actor.id), history2 = el2("div", void 0, view);
-    history2.className = "member-payment-grid";
-    if (!rows.length)
-      empty(
-        "Nessun pagamento personale importato",
-        "Il dato può essere incompleto: verifica lo storico originale prima di considerare una quota non pagata.",
-        history2
-      );
-    for (const p of rows) {
-      const box = el2("article", void 0, history2);
-      box.className = "member-panel";
-      badge(p.kind, box);
-      el2("h2", p.title, box);
-      const dl = el2("dl", void 0, box);
-      dl.className = "member-info";
-      info(dl, "Data", p.data);
-      info(
-        dl,
-        "Importo",
-        typeof p.importo === "number" && Number.isFinite(p.importo) ? money2(Math.round(p.importo * 100)) : "Da verificare"
-      );
-      info(dl, "Metodo", p.metodo);
-      if (/test|demo/i.test(p.metodo || "")) badge("Pagamento di prova", box);
-      if (p.data > date) badge("Data futura", box);
-    }
-    el2("h2", "Rate e saldi dei miei corsi", view);
-    if (!own.length) el2("p", "Nessuna iscrizione personale importata.", view);
-    for (const { enrollment: e, course: c } of own) {
-      const box = el2("article", void 0, view);
-      box.className = "member-panel";
-      el2("h3", c?.nome || "Corso da verificare", box);
-      const due = snapshot2.dues?.find((d) => d.id === e.id);
-      if (!due?.available) {
-        el2("p", due?.reason || "Piano originale da verificare.", box);
-        continue;
-      }
-      el2("p", "Versato " + money2(due.totalPaid) + " · Residuo " + money2(due.remaining), box);
-      if (due.source !== "Registrato")
-        el2("p", "Scadenze stimate, da confrontare con il piano originale.", box);
-      for (const rate of due.rows || [])
-        el2(
-          "p",
-          rate.data + " · " + money2(rate.amount ?? Math.round(Number(rate.importo || 0) * 100)) + " · Residuo " + money2(rate.remaining ?? 0),
-          box
-        );
-    }
-    return true;
-  }
-  if (section2 === "trials") {
-    empty(
-      "Lezioni di Prova",
-      "Le lezioni di prova gratuite non richiedono tessera associativa. Il calendario delle prove non è incluso negli export importati: consulta le disponibilità sulla piattaforma originale."
-    );
-    const link = el2("a", "Consulta le lezioni di prova su InfinityMundi", view);
-    link.href = "https://artyou.infinitymundi.it/trial-lessons";
-    link.target = "_blank";
-    link.rel = "noopener noreferrer";
-    link.className = "member-original-link";
-    return true;
-  }
-  return false;
-}
-var memberCategories, memberCategory, memberSearch, memberHideEnded;
-var init_member_portal = __esm({
-  "public/member-portal.js"() {
-    init_dues();
-    init_memberships();
-    memberCategories = [
-      ["all", "Tutti i corsi"],
-      ["special", "Workshop e Festival"],
-      ["1", "1° Anno"],
-      ["2", "2° Anno"],
-      ["3", "3° Anno"],
-      ["post", "Post Triennio"]
-    ];
-    memberCategory = "all";
-    memberSearch = "";
-    memberHideEnded = false;
-  }
-});
-
-// public/teacher-view.js
-function teacherSummary(state) {
-  const courses = state.courses || [], ids = new Set(courses.map((c) => c.id)), enrollments = (state.enrollments || []).filter((e) => ids.has(e.corso) && !e.sospesa);
-  return {
-    courses: courses.length,
-    students: new Set(enrollments.map((e) => e.utente)).size,
-    enrollments: enrollments.length
-  };
-}
-function paymentMonths(course) {
-  if (!validDate(course?.inizio) || !validDate(course?.fine) || course.fine < course.inizio) return [];
-  const months = [];
-  for (let d = /* @__PURE__ */ new Date(course.inizio.slice(0, 7) + "-01T12:00:00Z"), end = /* @__PURE__ */ new Date(course.fine + "T12:00:00Z"); d <= end && months.length < 120; d.setUTCMonth(d.getUTCMonth() + 1))
-    months.push(d.toISOString().slice(0, 7));
-  return months;
-}
-function paymentCell(report, month) {
-  if (!report?.available) return { label: "Da verificare", tone: "unknown" };
-  const rows = report.rows.filter((r) => r.data.startsWith(month));
-  if (!rows.length) return { label: "—", tone: "empty" };
-  const paid = rows.reduce((n, r) => n + r.paid, 0), remaining = rows.reduce((n, r) => n + r.remaining, 0);
-  return {
-    label: remaining === 0 ? "Pagato" : paid ? "Parziale" : rows.some((r) => r.late) ? "In ritardo" : "Da pagare",
-    tone: remaining === 0 ? "paid" : rows.some((r) => r.late) ? "late" : "pending",
-    amount: rows.reduce((n, r) => n + r.amount, 0),
-    paid,
-    remaining
-  };
-}
-var init_teacher_view = __esm({
-  "public/teacher-view.js"() {
-    init_dues();
-  }
-});
-
 // public/consultation.js
 function consultationRequestAllowed(method, path) {
   const verb = String(method).toUpperCase();
@@ -1775,277 +1291,25 @@ var init_consultation = __esm({
   }
 });
 
-// public/imported-finance.js
-function snapshotFinance(state, filter = {}) {
-  const { from = "", to = "" } = filter;
-  if (from && !validDate(from) || to && !validDate(to) || from && to && from > to)
-    throw Error("Intervallo non valido");
-  const rows = [], issues = [], months = /* @__PURE__ */ new Map(), ids = /* @__PURE__ */ new Set(), stripeIds = /* @__PURE__ */ new Set();
-  const inPeriod = (d) => (!from || d >= from) && (!to || d <= to), amount = (r) => receiptCents(r);
-  const month = (d) => {
-    const key2 = d.slice(0, 7);
-    if (!months.has(key2)) months.set(key2, { month: key2, incoming: 0, outgoing: 0, net: 0 });
-    return months.get(key2);
-  };
-  for (const r of state.ledger || []) {
-    if (!validDate(r.data) || amount(r) === null) {
-      issues.push({ id: r.id, reason: "Data o importo non valido" });
-      continue;
-    }
-    if (!inPeriod(r.data)) continue;
-    if (ids.has(r.id) || r.stripeID && stripeIds.has(r.stripeID)) {
-      issues.push({ id: r.id, reason: "Movimento duplicato escluso" });
-      continue;
-    }
-    ids.add(r.id);
-    if (r.stripeID) stripeIds.add(r.stripeID);
-    if (r.metodo === "Stripe test") continue;
-    const type = String(r.tipo || "").toLowerCase();
-    if (!["tesseramento", "nuovo corso", "rinnovo corso"].includes(type)) {
-      issues.push({ id: r.id, reason: "Tipo movimento da classificare" });
-      continue;
-    }
-    const linked = type !== "tesseramento" && state.courses.some((c) => c.id === r.corso);
-    const row = { ...r, amount: amount(r), linked };
-    rows.push(row);
-    month(r.data).incoming += row.amount;
-  }
-  const expenses = (state.expenses || []).filter((r) => {
-    if (!validDate(r.data) || amount(r) === null) {
-      issues.push({ id: r.id, reason: "Spesa non valida" });
-      return false;
-    }
-    return inPeriod(r.data);
-  });
-  for (const e of expenses.filter((e2) => e2.tipo === "Generale")) month(e.data).outgoing += amount(e);
-  const monthly = [...months.values()].sort((a, b) => b.month.localeCompare(a.month)).map((m) => ({ ...m, net: m.incoming - m.outgoing }));
-  const courses = state.courses.map((c) => {
-    const receipts = rows.filter((r) => r.linked && r.corso === c.id), incoming2 = receipts.reduce((n, r) => n + r.amount, 0);
-    let outgoing2 = 0;
-    for (const e of expenses) {
-      const refs = e.corsi || (e.corso ? [e.corso] : []);
-      if (e.tipo === "Per Corso" && refs.includes(c.id)) {
-        const sorted = [...new Set(refs)].sort();
-        outgoing2 += Math.floor(amount(e) / sorted.length) + (sorted.indexOf(c.id) < amount(e) % sorted.length ? 1 : 0);
-      }
-    }
-    for (const r of [...state.refunds || [], ...state.transfers || []])
-      if (r.corso === c.id && validDate(r.data) && inPeriod(r.data) && amount(r) !== null)
-        outgoing2 += amount(r);
-    return { id: c.id, incoming: incoming2, outgoing: outgoing2, net: incoming2 - outgoing2, receipts };
-  });
-  const incoming = monthly.reduce((n, m) => n + m.incoming, 0), outgoing = monthly.reduce((n, m) => n + m.outgoing, 0), unlinked = rows.filter((r) => String(r.tipo).toLowerCase() !== "tesseramento" && !r.linked);
-  return {
-    rows,
-    monthly,
-    courses,
-    incoming,
-    outgoing,
-    net: incoming - outgoing,
-    unlinked,
-    issues,
-    newPayments: (state.payments || []).length + (state.membershipPayments || []).length,
-    source: state.importMetadata?.origine || "Archivio dei movimenti importati"
-  };
-}
-function importedFinanceCSV(report) {
-  const cell = (v) => '"' + String(v ?? "").replace(/^[=+@\-\t\r]/, "'$&").replaceAll('"', '""') + '"';
-  return "\uFEFF" + [
-    [
-      "Tipo",
-      "Nome",
-      "Corso ID",
-      "Data",
-      "Metodo",
-      "Importo EUR",
-      "Utente",
-      "Registrato da",
-      "Collegamento corso",
-      "Origine"
-    ],
-    ...report.rows.map((r) => [
-      r.tipo,
-      r.nome,
-      r.linked ? r.corso : "",
-      r.data,
-      r.metodo,
-      (r.amount / 100).toFixed(2),
-      r.nomeUtente || r.utente,
-      r.registratoDa,
-      r.linked ? "Verificato" : String(r.tipo).toLowerCase() === "tesseramento" ? "Non applicabile" : "Da riconciliare",
-      r.origin || "Importato"
-    ])
-  ].map((r) => r.map(cell).join(";")).join("\r\n");
-}
-function paymentReceipt(state, kind, p) {
-  const card = kind === "membershipPayments" ? (state.memberships || []).find((m) => m.id === p.tessera) : null;
-  const enrollment = kind === "payments" ? (state.enrollments || []).find((e) => e.id === p.iscrizione) : null;
-  const user = card?.utente || enrollment?.utente, course = enrollment?.corso || "";
-  if (!user || !(state.users || []).some((u) => u.id === user) || kind === "payments" && !(state.courses || []).some((c) => c.id === course))
-    return null;
-  return {
-    ...p,
-    id: kind + ":" + p.id,
-    originalId: p.id,
-    collection: kind,
-    origin: "Nuovo pagamento",
-    tipo: kind === "membershipPayments" ? "Tesseramento" : "rinnovo corso",
-    utente: user,
-    corso: course,
-    nome: kind === "membershipPayments" ? "Tesseramento" : state.courses.find((c) => c.id === course)?.nome,
-    nomeUtente: state.users.find((u) => u.id === user)?.nome,
-    registratoDa: p.registratoDa ? state.users.find((u) => u.id === p.registratoDa)?.nome || p.registratoDa : "—"
-  };
-}
-function financialReceipts(state) {
-  const imported = (state.ledger || []).map((r) => ({ ...r, origin: "Importato" })), rows = [...imported], issues = [], pending = [], duplicates = [];
-  let tests = 0, added = 0;
-  const external = /* @__PURE__ */ new Map();
-  for (const row of imported)
-    if (row.stripeID && !external.has(row.stripeID)) external.set(row.stripeID, row);
-  const seen = /* @__PURE__ */ new Set();
-  for (const kind of paymentKinds)
-    for (const p of state[kind] || []) {
-      const key2 = kind + ":" + p.id;
-      if (seen.has(key2)) {
-        issues.push({ id: key2, reason: "ID nuovo pagamento duplicato" });
-        continue;
-      }
-      seen.add(key2);
-      if (p.metodo === "Stripe test") {
-        tests++;
-        continue;
-      }
-      const row = paymentReceipt(state, kind, p);
-      if (!row || !p.id || !validDate(p.data) || receiptCents(p) === null || receiptCents(p) === 0) {
-        issues.push({ id: key2, reason: "Nuovo pagamento con riferimenti, data o importo non validi" });
-        continue;
-      }
-      const match = p.stripeID ? external.get(p.stripeID) : null;
-      if (match) {
-        if (receiptCents(match) === receiptCents(row) && (!match.utente || match.utente === row.utente)) {
-          duplicates.push({ key: key2, ledgerId: match.id, reason: "Identificatore di pagamento già presente" });
-        } else issues.push({ id: key2, reason: "Identificatore pagamento condiviso con dati discordanti" });
-        continue;
-      }
-      const decision = (state.financialDecisions || []).find((d) => d.id === key2);
-      if (decision?.mode === "linked") {
-        const linked = imported.find((r) => r.id === decision.ledgerId);
-        if (linked && sameReceipt(linked, row)) {
-          duplicates.push({
-            key: key2,
-            ledgerId: linked.id,
-            reason: "Collegamento verificato dall’amministratore"
-          });
-          continue;
-        }
-        issues.push({ id: key2, reason: "Collegamento al movimento importato non più valido" });
-        continue;
-      }
-      const candidates = imported.filter((r) => sameReceipt(r, row));
-      if (candidates.length && decision?.mode !== "additional") {
-        pending.push({
-          key: key2,
-          collection: kind,
-          paymentId: p.id,
-          row,
-          candidates: candidates.map((r) => r.id)
-        });
-        continue;
-      }
-      rows.push(row);
-      added++;
-      if (p.stripeID) external.set(p.stripeID, row);
-    }
-  return { rows, issues, pending, duplicates, tests, added };
-}
-function sameReceipt(a, b) {
-  return Boolean(
-    a.utente && a.utente === b.utente && a.data === b.data && receiptCents(a) === receiptCents(b) && cashMethod(a.metodo) === cashMethod(b.metodo) && String(a.tipo).toLowerCase() === "tesseramento" === (String(b.tipo).toLowerCase() === "tesseramento") && (!a.corso || !b.corso || a.corso === b.corso)
-  );
-}
-function importedReceiptWarnings(rows) {
-  const groups = /* @__PURE__ */ new Map(), norm = (v) => String(v || "").trim().replace(/\s+/g, " ").toLowerCase();
-  for (const row of rows) {
-    const method = cashMethod(row.metodo), type = norm(row.tipo), course = type === "tesseramento" ? "membership" : row.corso || norm(row.nome);
-    if (row.origin !== "Importato" || row.stripeID || !row.utente || !course || !["cash", "bank"].includes(method))
-      continue;
-    const key2 = JSON.stringify([row.utente, row.data, row.amount, method, type, course]);
-    if (!groups.has(key2)) groups.set(key2, []);
-    groups.get(key2).push(row);
-  }
-  return [...groups.values()].filter((group) => group.length > 1).map((rows2) => ({ rows: rows2, additionalAmount: rows2[0].amount * (rows2.length - 1) }));
-}
-function importedFinance(state, filter = {}) {
-  const unified = financialReceipts(state);
-  const unique = (kind) => {
-    const seen = /* @__PURE__ */ new Set();
-    return (state[kind] || []).filter((r) => {
-      if (seen.has(r.id)) {
-        unified.issues.push({ id: r.id, reason: "Uscita duplicata esclusa: " + kind });
-        return false;
-      }
-      seen.add(r.id);
-      return true;
-    });
-  };
-  const prepared = {
-    ...state,
-    ledger: unified.rows,
-    expenses: unique("expenses"),
-    refunds: unique("refunds"),
-    transfers: unique("transfers")
-  };
-  const report = snapshotFinance(prepared, filter), historical = snapshotFinance({ ...state, payments: [], membershipPayments: [] }, filter);
-  const inPeriod = (d) => (!filter.from || d >= filter.from) && (!filter.to || d <= filter.to);
-  const monthly = new Map(report.monthly.map((r) => [r.month, { ...r }]));
-  let unallocated = 0;
-  for (const kind of ["expenses", "refunds", "transfers"])
-    for (const r of prepared[kind]) {
-      if (kind === "expenses" && r.tipo === "Generale") continue;
-      const c = receiptCents(r);
-      if (!validDate(r.data) || c === null) {
-        unified.issues.push({ id: r.id, reason: "Uscita con data o importo non valido" });
-        continue;
-      }
-      if (!inPeriod(r.data)) continue;
-      if (kind === "expenses" && r.tipo !== "Per Corso") {
-        unified.issues.push({ id: r.id, reason: "Tipo spesa da classificare" });
-        continue;
-      }
-      const key2 = r.data.slice(0, 7);
-      if (!monthly.has(key2)) monthly.set(key2, { month: key2, incoming: 0, outgoing: 0, net: 0 });
-      monthly.get(key2).outgoing += c;
-      const refs = kind === "expenses" ? r.corsi || (r.corso ? [r.corso] : []) : r.corso ? [r.corso] : [];
-      if (!refs.length || refs.some((id) => !(state.courses || []).some((course) => course.id === id)))
-        unallocated += c;
-    }
-  report.monthly = [...monthly.values()].sort((a, b) => b.month.localeCompare(a.month)).map((r) => ({ ...r, net: r.incoming - r.outgoing }));
-  report.outgoing = report.monthly.reduce((n, r) => n + r.outgoing, 0);
-  report.net = report.incoming - report.outgoing;
-  report.issues.push(...unified.issues);
-  report.pending = unified.pending.filter((p) => inPeriod(p.row.data));
-  report.duplicates = unified.duplicates;
-  report.testPayments = unified.tests;
-  report.newPayments = unified.added;
-  report.historicalIncoming = historical.incoming;
-  report.newIncoming = report.rows.filter((r) => r.origin === "Nuovo pagamento").reduce((n, r) => n + r.amount, 0);
-  report.unallocatedOutgoing = unallocated;
-  report.importedWarnings = importedReceiptWarnings(report.rows);
-  return report;
-}
-var paymentKinds, cashMethod, receiptCents;
-var init_imported_finance = __esm({
-  "public/imported-finance.js"() {
-    init_dues();
-    paymentKinds = ["payments", "membershipPayments"];
-    cashMethod = (value) => ({ cash: "cash", contanti: "cash", bank_transfer: "bank", bonifico: "bank", stripe: "stripe" })[String(value || "").toLowerCase()] || String(value || "").toLowerCase();
-    receiptCents = (row) => {
-      const value = row?.importo;
-      if (!["number", "string"].includes(typeof value) || typeof value === "string" && !value.trim())
-        return null;
-      const n = Number(value), c = Math.round(n * 100);
-      return Number.isFinite(n) && Number.isSafeInteger(c) && Math.abs(n * 100 - c) < 1e-6 && c >= 0 ? c : null;
+// public/ui/state.js
+var ui;
+var init_state = __esm({
+  "public/ui/state.js"() {
+    ui = {
+      snapshot: void 0,
+      section: location.hash.slice(1) || "overview",
+      signup: false,
+      emailDelivery: false,
+      betaEnvironment: false,
+      teacherCourseId: null,
+      adminCourseId: null,
+      adminCourseFocus: "",
+      memberCalendarCourse: "",
+      calendarMonth: (/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" }).slice(0, 7),
+      financeFrom: "",
+      financeTo: (/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" }),
+      importedFrom: "",
+      importedTo: ""
     };
   }
 });
@@ -2142,40 +1406,1183 @@ var init_fields = __esm({
   }
 });
 
-// public/guide.js
-var guideSections;
-var init_guide = __esm({
-  "public/guide.js"() {
-    guideSections = [
-      {
-        title: "Accessi e profilo",
-        text: "Usa la tua email presente nell’anagrafica e la password creata per questa piattaforma. Con gli invii email sospesi, i nuovi account devono essere attivati manualmente e il recupero password via email non è disponibile. L’amministratore assegna i ruoli; ogni area mostra i dati previsti per quel ruolo. Telefono e taglia sono modificabili dal profilo."
-      },
-      {
-        title: "Campagne, tessere e iscrizioni",
-        text: "Richiedi la tessera durante la campagna pubblicata e valida. Le nuove richieste conservano la quota. Puoi pagarla online nell’ambiente Stripe test; l’amministratore registra anche Contanti o Bonifico ricevuti. Dopo il pagamento assegna un numero e attiva la tessera. Le tessere importate mantengono i dati originali senza incassi presunti. Per i corsi che la richiedono serve una tessera attiva alla data d’iscrizione; capienza e duplicati vengono controllati."
-      },
-      {
-        title: "Scadenziario e pagamenti",
-        text: "I versamenti coprono prima le rate più vecchie. Il residuo della rata rimane visibile dopo un pagamento parziale; un’eccedenza è indicata come credito. L’amministratore può inserire le scadenze originali dal dettaglio dell’iscrizione. I piani stimati vanno verificati; iscrizioni sospese o dati incompleti non producono saldi attendibili."
-      },
-      {
-        title: "Calendario e presenze",
-        text: "Il docente opera sui corsi assegnati. Può creare lezioni settimanali senza duplicati, spostare o annullare quelle senza presenze registrate. Le lezioni annullate restano nello storico. Il calendario si può scaricare; l’allievo vede le lezioni dei propri corsi. Report operativi filtra corso e date: distingue presenze, assenze esplicite e registrazioni non compilate. La percentuale considera solo registrazioni compilate. Sono disponibili CSV corsi e allievi; gli incassi Stripe test sono separati."
-      },
-      {
-        title: "Comunicazioni",
-        text: "L’amministratore seleziona il corso, verifica i destinatari e controlla oggetto e testo prima di creare bozze individuali. Nome e corso possono essere personalizzati. La preparazione delle bozze non invia email: ogni invio richiede il proprio comando."
-      },
-      {
-        title: "Documenti e tessere PDF/QR",
-        text: "La scuola configura i documenti richiesti. Ogni utente carica i propri PDF o immagini; l’amministratore li approva o richiede una correzione. Le tessere attive sono stampabili e salvabili come PDF dal browser. Verifica tessera controlla numero, ID o testo del QR nell’archivio riservato: amministratore, proprietario o docente dei corsi dell’allievo. Il QR non concede accesso. La fotocamera non è ancora integrata."
-      },
-      {
-        title: "Tutorial originale e ambiente di prova",
-        text: "Il tutorial descrive funzioni configurabili, email di conferma e promemoria, allegati e comandi di staging. I comandi rapidi e le carte di prova non sono accessi operativi. Nella preview tutti i dati sono fittizi e gli invii sono simulati."
+// public/member-portal.js
+function memberCourseCategory(course) {
+  const text2 = String(course.anno || "").trim().toLocaleLowerCase("it-IT");
+  if (/post|oltre|dopo/.test(text2)) return "post";
+  const year = text2.match(/(?:^|\b)([1-9]\d*)/)?.[1];
+  return ["1", "2", "3"].includes(year) ? year : Number(year) >= 4 ? "post" : "special";
+}
+function memberCatalog(state, { category = "all", query = "" } = {}) {
+  const term = query.trim().toLocaleLowerCase("it-IT");
+  return state.courses.filter(
+    (c) => c.stato === "Pubblicato" && !c.cestinato && (category === "all" || memberCourseCategory(c) === category) && [c.nome, c.sede, c.docenteNome, c.docenteFonte, c.giorni].join(" ").toLocaleLowerCase("it-IT").includes(term)
+  );
+}
+function memberEnrollments(state, actorId, { hideEnded = false, date } = {}) {
+  return state.enrollments.filter((e) => e.utente === actorId).map((enrollment) => ({ enrollment, course: state.courses.find((c) => c.id === enrollment.corso) })).filter(({ course }) => !hideEnded || !validDate(course?.fine) || course.fine >= date);
+}
+function memberAttendance(state, enrollment) {
+  const rows = state.lessons.filter((l) => l.corso === enrollment.corso).map((lesson) => ({
+    lesson,
+    mark: state.attendance.find((a) => a.lezione === lesson.id && a.iscrizione === enrollment.id)
+  })).sort((a, b) => String(b.lesson.data).localeCompare(String(a.lesson.data)));
+  return rows;
+}
+function memberAvailability(course) {
+  const value = course.disponibilita;
+  return value && Number.isInteger(value.rimanenti) && value.rimanenti >= 0 ? { remaining: value.rimanenti, source: value.fonte } : null;
+}
+function memberPaymentRows(state, actorId) {
+  const enrollments = new Map(state.enrollments.filter((e) => e.utente === actorId).map((e) => [e.id, e]));
+  const cards = new Map(state.memberships.filter((m) => m.utente === actorId).map((m) => [m.id, m]));
+  const courseRows = state.payments.filter((p) => enrollments.has(p.iscrizione)).map((p) => ({
+    ...p,
+    kind: "Corso",
+    title: state.courses.find((c) => c.id === enrollments.get(p.iscrizione).corso)?.nome || "Corso da verificare"
+  }));
+  const cardRows = (state.membershipPayments || []).filter((p) => cards.has(p.tessera)).map((p) => ({
+    ...p,
+    kind: "Tessera",
+    title: state.campaigns.find((c) => c.id === cards.get(p.tessera).campagna)?.nome || "Tesseramento"
+  }));
+  return [...courseRows, ...cardRows].sort(
+    (a, b) => String(b.data || "").localeCompare(String(a.data || ""))
+  );
+}
+function renderMemberPage(snapshot, section, ctx) {
+  if (snapshot.actor.ruolo !== "Membro") return false;
+  const { view, toolbar, el: el2, button: button2, goTo: goTo2, money: money2, courseAction, editProfile } = ctx, state = snapshot.state, actor = snapshot.actor, date = (/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" }), me = state.users.find((u) => u.id === actor.id);
+  const own = memberEnrollments(state, actor.id, { date }), cardValid = state.memberships.find(
+    (m) => m.utente === actor.id && membershipSummary(state, m, date).valid
+  );
+  const empty = (title, text2, parent = view) => {
+    const box = el2("article", void 0, parent);
+    box.className = "member-empty";
+    el2("h2", title, box);
+    el2("p", text2, box);
+    return box;
+  };
+  const badge = (text2, parent, tone = "") => {
+    const item = el2("span", text2, parent);
+    item.className = "member-badge " + tone;
+    return item;
+  };
+  const quick = (kind, label2, parent) => {
+    const b = button2(label2, () => goTo2(kind), parent);
+    b.className = "member-shortcut";
+    b.dataset.topic = kind;
+    return b;
+  };
+  const info = (parent, label2, value) => {
+    const box = el2("div", void 0, parent);
+    el2("dt", label2, box);
+    el2("dd", value == null || value === "" ? "Non disponibile" : String(value), box);
+  };
+  const courseInfo = (course, parent) => {
+    const dl = el2("dl", void 0, parent);
+    dl.className = "member-info";
+    for (const [label2, value] of [
+      ["Sede", course.sede],
+      ["Docente", course.docenteNome || course.docenteFonte || "Da assegnare"],
+      ["Giorni e orario", [course.giorni, course.orario].filter(Boolean).join(" · ")],
+      ["Periodo", [course.inizio, course.fine].filter(Boolean).join(" → ")]
+    ])
+      info(dl, label2, value);
+  };
+  const attendance = (enrollment, parent) => {
+    const rows = memberAttendance(state, enrollment), details = el2("details", void 0, parent);
+    details.className = "member-attendance";
+    el2("summary", "Lezioni e presenze (" + rows.length + ")", details);
+    if (!rows.length)
+      el2("p", "Nessuna lezione importata per questo corso. Le presenze mancanti non sono assenze.", details);
+    for (const { lesson, mark } of rows) {
+      const row = el2("div", void 0, details);
+      row.className = "member-attendance-row";
+      el2("span", lesson.data || "Data da verificare", row);
+      badge(
+        lesson.stato === "Annullata" ? "Annullata" : mark?.presente === true ? "Presente" : mark?.presente === false ? "Assente" : "Non compilata",
+        row,
+        mark?.presente === true ? "green" : ""
+      );
+    }
+  };
+  if (!["overview", "courses", "enrollments", "profile", "trials", "payments"].includes(section))
+    return false;
+  if (section === "payments" && !snapshot.capabilities?.consultation) return false;
+  view.classList.add("member-page");
+  if (snapshot.capabilities?.consultation) {
+    const coverage = state.sourceCoverage;
+    const note = el2(
+      "p",
+      coverage?.updatedAt ? "Dati dell’ultimo import: " + new Date(coverage.updatedAt).toLocaleString("it-IT", { timeZone: "Europe/Rome" }) + "." : "Copia consultabile dei dati importati.",
+      view
+    );
+    note.className = "muted";
+    if (coverage?.enrollmentsComplete === false)
+      note.textContent += " Iscrizioni e presenze possono essere incomplete: nessun saldo viene ricostruito senza verifica.";
+  }
+  if (section === "overview") {
+    const hero = el2("article", void 0, view);
+    hero.className = "member-hero";
+    hero.dataset.topic = "overview";
+    badge("Area socio", hero);
+    el2("h2", "Benvenuto, " + (me?.nome || actor.nome), hero);
+    el2("p", "Accedi ai tuoi corsi, consulta la tessera e segui le attività di Artyou Roma.", hero);
+    const stats = el2("div", void 0, hero);
+    stats.className = "member-summary";
+    for (const [label2, value] of [
+      ["Le mie iscrizioni", own.length],
+      ["Tessera", cardValid ? "Attiva" : "Nessuna tessera attiva"],
+      ["Lezioni in programma", state.lessons.filter((l) => l.data >= date && l.stato !== "Annullata").length]
+    ]) {
+      const box = el2("div", void 0, stats);
+      el2("strong", String(value), box);
+      el2("span", label2, box);
+    }
+    const actions = el2("div", void 0, view);
+    actions.className = "member-shortcuts";
+    for (const [kind, label2] of [
+      ["courses", "Elenco Corsi"],
+      ["enrollments", "Le mie iscrizioni"],
+      ["lessons", "Il mio calendario"],
+      ["memberships", "Tesseramento"],
+      ["payments", "I miei pagamenti"],
+      ["profile", "Il mio profilo"]
+    ])
+      quick(kind, label2, actions);
+    const next = el2("article", void 0, view);
+    next.className = "member-panel";
+    next.dataset.topic = "lessons";
+    el2("h2", "Prossime lezioni", next);
+    const upcoming = state.lessons.filter((l) => l.data >= date && l.stato !== "Annullata").sort((a, b) => a.data.localeCompare(b.data)).slice(0, 5);
+    if (!upcoming.length)
+      el2(
+        "p",
+        own.length ? "Nessuna lezione futura importata." : "Non sei ancora iscritto a un corso nella copia del gestionale.",
+        next
+      );
+    for (const l of upcoming)
+      el2(
+        "p",
+        l.data + " · " + (state.courses.find((c) => c.id === l.corso)?.nome || "Corso da verificare"),
+        next
+      );
+    quick("lessons", "Apri il mio calendario", next);
+    el2("h2", "I nostri servizi", view);
+    const services = el2("div", void 0, view);
+    services.className = "member-services";
+    for (const [title, text2, kind] of [
+      ["Gestione Corsi", "Consulta il catalogo e i tuoi percorsi.", "courses"],
+      ["Membri", "Controlla tessera e campagne associative.", "memberships"],
+      ["Pagamenti", "Leggi lo storico e le scadenze verificate.", "payments"],
+      ["Calendario", "Trova le lezioni dei tuoi corsi.", "lessons"],
+      ["Documenti", "Consulta i tuoi documenti e il loro stato.", "documents"],
+      ["Formazione", "Scopri lezioni di prova e guida alla piattaforma.", "trials"]
+    ]) {
+      const box = el2("article", void 0, services);
+      box.dataset.topic = kind;
+      el2("h3", title, box);
+      el2("p", text2, box);
+      quick(kind, "Apri " + title, box);
+    }
+    return true;
+  }
+  if (section === "courses") {
+    if (!cardValid) {
+      const note = el2("div", void 0, view);
+      note.className = "member-card-notice";
+      el2("p", "Alcuni corsi richiedono una tessera associativa attiva.", note);
+      quick("memberships", "Consulta il tesseramento", note);
+    }
+    const filters = el2("div", void 0, view);
+    filters.className = "member-course-filters";
+    filters.setAttribute("role", "group");
+    filters.setAttribute("aria-label", "Anno di corso");
+    const search = el2("input", void 0, toolbar);
+    search.type = "search";
+    search.placeholder = "Cerca corso, docente o sede";
+    search.value = memberSearch;
+    search.setAttribute("aria-label", "Cerca corsi");
+    const count = el2("p", void 0, view);
+    count.setAttribute("role", "status");
+    const grid = el2("div", void 0, view);
+    grid.className = "member-course-grid";
+    const draw = () => {
+      grid.replaceChildren();
+      for (const b of filters.querySelectorAll("button"))
+        b.setAttribute("aria-pressed", String(b.dataset.category === memberCategory));
+      const courses = memberCatalog(state, { category: memberCategory, query: memberSearch });
+      count.textContent = courses.length + " corsi nel catalogo";
+      if (!courses.length)
+        empty("Nessun corso nel filtro", "Scegli un altro anno o modifica la ricerca.", grid);
+      for (const c of courses) {
+        const box = el2("article", void 0, grid);
+        box.className = "member-course";
+        badge(memberCategories.find(([key2]) => key2 === memberCourseCategory(c))?.[1] || "Corso", box);
+        el2("h2", c.nome, box);
+        const available = memberAvailability(c);
+        badge(
+          available ? available.remaining + " posti disponibili · " + (available.source === "Export InfinityMundi" ? "ultimo export" : "archivio verificato") : "Disponibilità da verificare",
+          box,
+          available?.remaining > 0 ? "green" : ""
+        );
+        courseInfo(c, box);
+        if (c.descrizione) el2("p", c.descrizione, box);
+        const prices = el2("ul", void 0, box);
+        prices.className = "member-prices";
+        let priced = false;
+        for (const [label2, value] of [
+          ["al mese", c.mensile],
+          ["ciascuna delle 3 rate annuali", c.treRate],
+          ["annuale in 1 rata", c.annuale]
+        ])
+          if (typeof value === "number" && Number.isFinite(value) && value > 0) {
+            el2("li", money2(Math.round(value * 100)) + " " + label2, prices);
+            priced = true;
+          }
+        if (!priced) el2("p", "Quote originali da verificare.", box);
+        courseAction(c, box);
       }
+    };
+    for (const [key2, label2] of memberCategories) {
+      const b = button2(
+        label2,
+        () => {
+          memberCategory = key2;
+          draw();
+        },
+        filters
+      );
+      b.dataset.category = key2;
+    }
+    search.oninput = () => {
+      memberSearch = search.value;
+      draw();
+    };
+    draw();
+    return true;
+  }
+  if (section === "enrollments") {
+    const label2 = el2("label", void 0, toolbar);
+    label2.className = "member-check";
+    const check = el2("input", void 0, label2);
+    check.type = "checkbox";
+    check.checked = memberHideEnded;
+    el2("span", "Nascondi corsi terminati", label2);
+    const grid = el2("div", void 0, view);
+    grid.className = "member-enrollment-grid";
+    const draw = () => {
+      grid.replaceChildren();
+      const rows = memberEnrollments(state, actor.id, { date, hideEnded: memberHideEnded });
+      if (!rows.length) {
+        const box = empty(
+          own.length ? "Nessuna iscrizione nel filtro" : "Non hai ancora iscrizioni ai corsi",
+          own.length ? "Disattiva il filtro per consultare lo storico." : "Le iscrizioni compaiono quando sono importate e associate al tuo account.",
+          grid
+        );
+        quick("courses", "Vai ai Corsi", box);
+        return;
+      }
+      for (const { enrollment: e, course: c } of rows) {
+        const box = el2("article", void 0, grid);
+        box.className = "member-enrollment";
+        el2("h2", c?.nome || "Corso originale da verificare", box);
+        badge(
+          e.sospesa ? "Sospesa" : validDate(c?.fine) && c.fine < date ? "Terminato" : "Iscrizione registrata",
+          box,
+          e.sospesa ? "" : "green"
+        );
+        if (c) courseInfo(c, box);
+        el2(
+          "p",
+          "Piano: " + (e.piano || "Da verificare") + " · Iscrizione: " + (e.inizio || "Data da verificare"),
+          box
+        );
+        const due = snapshot.dues?.find((d) => d.id === e.id);
+        if (due?.available) {
+          el2("p", "Versato " + money2(due.totalPaid) + " · Residuo " + money2(due.remaining), box);
+          if (due.next) el2("p", "Prossima rata: " + due.next.data + " · " + money2(due.next.remaining), box);
+          if (due.source !== "Registrato")
+            el2("p", "Scadenze stimate: da confrontare con il piano originale.", box);
+        } else el2("p", due?.reason || "Saldo originale da verificare.", box);
+        attendance(e, box);
+        const actions = el2("div", void 0, box);
+        actions.className = "actions";
+        quick("payments", "Storico pagamenti", actions);
+        quick("lessons", "Mio calendario", actions);
+      }
+    };
+    check.onchange = () => {
+      memberHideEnded = check.checked;
+      draw();
+    };
+    draw();
+    return true;
+  }
+  if (section === "profile") {
+    const grid = el2("div", void 0, view);
+    grid.className = "member-profile-grid";
+    const personal = el2("article", void 0, grid);
+    personal.className = "member-panel";
+    el2("h2", "Informazioni personali", personal);
+    const dl = el2("dl", void 0, personal);
+    dl.className = "member-info";
+    for (const [label2, value] of [
+      ["Nome completo", me?.nome],
+      ["Email", me?.email],
+      ["Telefono", me?.telefono],
+      ["Telefono secondario", me?.telefonoSecondario],
+      ["Taglia maglietta", me?.taglia],
+      ["Anno di corso", me?.anno || "Da assegnare"],
+      ["Ruolo", actor.ruolo]
+    ])
+      info(dl, label2, value);
+    if (me) {
+      const records = el2("dl", void 0, personal);
+      records.className = "member-info";
+      for (const [label2, key2] of [
+        ["Privacy firmata", "privacyFirmata"],
+        ["Statuto firmato", "statutoFirmato"],
+        ["Liberatoria foto", "liberatoriaFoto"]
+      ])
+        info(records, label2, typeof me[key2] === "boolean" ? me[key2] ? "Sì" : "No" : "Non importata");
+    }
+    if (!snapshot.capabilities?.consultation && me) editProfile(me, personal);
+    const aside = el2("article", void 0, grid);
+    aside.className = "member-panel";
+    el2("h2", "Tesseramento", aside);
+    el2(
+      "p",
+      cardValid ? "Tessera attiva · " + (cardValid.numero || "Numero da verificare") : "Nessun tesseramento attivo.",
+      aside
+    );
+    quick("memberships", "Le mie tessere", aside);
+    el2("h2", "Azioni rapide", aside);
+    for (const [kind, label2] of [
+      ["courses", "Elenco Corsi"],
+      ["enrollments", "Le mie iscrizioni"],
+      ["lessons", "Mio calendario"],
+      ["documents", "I miei documenti"]
+    ])
+      quick(kind, label2, aside);
+    return true;
+  }
+  if (section === "payments") {
+    el2(
+      "p",
+      "Storico dei pagamenti personali presenti nella copia. I movimenti non ancora associati alla tua iscrizione non compaiono qui.",
+      view
+    ).className = "notice";
+    const rows = memberPaymentRows(state, actor.id), history2 = el2("div", void 0, view);
+    history2.className = "member-payment-grid";
+    if (!rows.length)
+      empty(
+        "Nessun pagamento personale importato",
+        "Il dato può essere incompleto: verifica lo storico originale prima di considerare una quota non pagata.",
+        history2
+      );
+    for (const p of rows) {
+      const box = el2("article", void 0, history2);
+      box.className = "member-panel";
+      badge(p.kind, box);
+      el2("h2", p.title, box);
+      const dl = el2("dl", void 0, box);
+      dl.className = "member-info";
+      info(dl, "Data", p.data);
+      info(
+        dl,
+        "Importo",
+        typeof p.importo === "number" && Number.isFinite(p.importo) ? money2(Math.round(p.importo * 100)) : "Da verificare"
+      );
+      info(dl, "Metodo", p.metodo);
+      if (/test|demo/i.test(p.metodo || "")) badge("Pagamento di prova", box);
+      if (p.data > date) badge("Data futura", box);
+    }
+    el2("h2", "Rate e saldi dei miei corsi", view);
+    if (!own.length) el2("p", "Nessuna iscrizione personale importata.", view);
+    for (const { enrollment: e, course: c } of own) {
+      const box = el2("article", void 0, view);
+      box.className = "member-panel";
+      el2("h3", c?.nome || "Corso da verificare", box);
+      const due = snapshot.dues?.find((d) => d.id === e.id);
+      if (!due?.available) {
+        el2("p", due?.reason || "Piano originale da verificare.", box);
+        continue;
+      }
+      el2("p", "Versato " + money2(due.totalPaid) + " · Residuo " + money2(due.remaining), box);
+      if (due.source !== "Registrato")
+        el2("p", "Scadenze stimate, da confrontare con il piano originale.", box);
+      for (const rate of due.rows || [])
+        el2(
+          "p",
+          rate.data + " · " + money2(rate.amount ?? Math.round(Number(rate.importo || 0) * 100)) + " · Residuo " + money2(rate.remaining ?? 0),
+          box
+        );
+    }
+    return true;
+  }
+  if (section === "trials") {
+    empty(
+      "Lezioni di Prova",
+      "Le lezioni di prova gratuite non richiedono tessera associativa. Il calendario delle prove non è incluso negli export importati: consulta le disponibilità sulla piattaforma originale."
+    );
+    const link = el2("a", "Consulta le lezioni di prova su InfinityMundi", view);
+    link.href = "https://artyou.infinitymundi.it/trial-lessons";
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.className = "member-original-link";
+    return true;
+  }
+  return false;
+}
+var memberCategories, memberCategory, memberSearch, memberHideEnded;
+var init_member_portal = __esm({
+  "public/member-portal.js"() {
+    init_dues();
+    init_memberships();
+    memberCategories = [
+      ["all", "Tutti i corsi"],
+      ["special", "Workshop e Festival"],
+      ["1", "1° Anno"],
+      ["2", "2° Anno"],
+      ["3", "3° Anno"],
+      ["post", "Post Triennio"]
     ];
+    memberCategory = "all";
+    memberSearch = "";
+    memberHideEnded = false;
+  }
+});
+
+// public/teacher-view.js
+function teacherSummary(state) {
+  const courses = state.courses || [], ids = new Set(courses.map((c) => c.id)), enrollments = (state.enrollments || []).filter((e) => ids.has(e.corso) && !e.sospesa);
+  return {
+    courses: courses.length,
+    students: new Set(enrollments.map((e) => e.utente)).size,
+    enrollments: enrollments.length
+  };
+}
+function paymentMonths(course) {
+  if (!validDate(course?.inizio) || !validDate(course?.fine) || course.fine < course.inizio) return [];
+  const months = [];
+  for (let d = /* @__PURE__ */ new Date(course.inizio.slice(0, 7) + "-01T12:00:00Z"), end = /* @__PURE__ */ new Date(course.fine + "T12:00:00Z"); d <= end && months.length < 120; d.setUTCMonth(d.getUTCMonth() + 1))
+    months.push(d.toISOString().slice(0, 7));
+  return months;
+}
+function paymentCell(report, month) {
+  if (!report?.available) return { label: "Da verificare", tone: "unknown" };
+  const rows = report.rows.filter((r) => r.data.startsWith(month));
+  if (!rows.length) return { label: "—", tone: "empty" };
+  const paid = rows.reduce((n, r) => n + r.paid, 0), remaining = rows.reduce((n, r) => n + r.remaining, 0);
+  return {
+    label: remaining === 0 ? "Pagato" : paid ? "Parziale" : rows.some((r) => r.late) ? "In ritardo" : "Da pagare",
+    tone: remaining === 0 ? "paid" : rows.some((r) => r.late) ? "late" : "pending",
+    amount: rows.reduce((n, r) => n + r.amount, 0),
+    paid,
+    remaining
+  };
+}
+var init_teacher_view = __esm({
+  "public/teacher-view.js"() {
+    init_dues();
+  }
+});
+
+// public/ui/dues.js
+function renderDues() {
+  $("view").classList.add("dues-page");
+  const search = el("input", void 0, $("toolbar"));
+  search.type = "search";
+  search.placeholder = "Cerca allievo o corso";
+  search.setAttribute("aria-label", "Cerca nello scadenziario");
+  const filter = el("select", void 0, $("toolbar"));
+  filter.setAttribute("aria-label", "Filtra saldi");
+  for (const text2 of ["Tutte", "Con scaduti", "Con residuo", "Da verificare"]) el("option", text2, filter);
+  const reports = () => ui.snapshot.state.enrollments.map((e) => ({
+    e,
+    r: ui.snapshot.dues?.find((r) => r.id === e.id) || {
+      available: false,
+      reason: "Saldo non disponibile"
+    }
+  })).filter(
+    ({ e, r }) => [ref("users", e.utente), formatValue(ui.snapshot.state, "corso", e.corso)].join(" ").toLowerCase().includes(search.value.toLowerCase()) && (filter.value === "Tutte" || filter.value === "Con scaduti" && r.overdue > 0 || filter.value === "Con residuo" && r.remaining > 0 || filter.value === "Da verificare" && !r.available)
+  );
+  const draw = () => {
+    $("view").replaceChildren();
+    el(
+      "p",
+      "I versamenti coprono le rate più vecchie. Un piano “Stimato” va verificato con le quote originali; le iscrizioni sospese o incomplete non generano saldi.",
+      $("view")
+    );
+    const rows = reports(), known = rows.filter((x) => x.r.available), stats = el("div", void 0, $("view"));
+    stats.className = "stats dues-stats";
+    for (const [label2, key2] of [
+      ["Previsto nel piano", "expected"],
+      ["Pagato alla data odierna", "totalPaid"],
+      ["Residuo complessivo", "remaining"],
+      ["Residuo scaduto", "overdue"]
+    ]) {
+      const card = el("article", void 0, stats);
+      el("span", label2, card);
+      el("strong", known.length ? money(known.reduce((n, x) => n + x.r[key2], 0)) : "Non disponibile", card);
+    }
+    if (rows.some((x) => !x.r.available))
+      el(
+        "p",
+        "I totali escludono " + rows.filter((x) => !x.r.available).length + " iscrizioni da verificare.",
+        $("view")
+      );
+    const wrap = el("div", void 0, $("view"));
+    wrap.className = "table";
+    const t = el("table", void 0, wrap), thead = el("thead", void 0, t), head = el("tr", void 0, thead);
+    for (const text2 of ["Allievo e corso", "Piano", "Previsto", "Pagato", "Residuo", "Scaduto", "Azioni"])
+      el("th", text2, head);
+    const body = el("tbody", void 0, t);
+    for (const { e, r } of rows) {
+      const tr = el("tr", void 0, body);
+      const person = el("td", void 0, tr);
+      el("strong", ref("users", e.utente), person);
+      el("small", formatValue(ui.snapshot.state, "corso", e.corso), person);
+      el("td", e.piano + " · " + (r.source || "Da verificare"), tr);
+      for (const key2 of ["expected", "totalPaid", "remaining", "overdue"])
+        el("td", r.available ? money(r[key2]) : "Da verificare", tr);
+      const actions = el("td", void 0, tr);
+      button("Rate e dettagli", () => showDues(e, r), actions);
+    }
+    if (!rows.length) el("p", "Nessuna iscrizione corrisponde al filtro.", $("view"));
+  };
+  search.oninput = draw;
+  filter.onchange = draw;
+  button(
+    "Scarica CSV dei saldi",
+    () => {
+      const quote = (value) => '"' + String(value ?? "").replace(/^[=+\-@\t\r]/, "'$&").replaceAll('"', '""') + '"';
+      const rows = [
+        [
+          "Allievo",
+          "Corso",
+          "Piano",
+          "Origine",
+          "Previsto EUR",
+          "Pagato EUR",
+          "Residuo EUR",
+          "Scaduto EUR",
+          "Credito EUR"
+        ],
+        ...reports().map(({ e, r }) => [
+          ref("users", e.utente),
+          formatValue(ui.snapshot.state, "corso", e.corso),
+          e.piano,
+          r.source || r.reason,
+          ...["expected", "totalPaid", "remaining", "overdue", "credit"].map(
+            (k) => r.available ? (r[k] / 100).toFixed(2) : "Da verificare"
+          )
+        ])
+      ];
+      downloadText(
+        "\uFEFF" + rows.map((row) => row.map(quote).join(";")).join("\r\n"),
+        "artyou-saldi.csv",
+        "text/csv;charset=utf-8"
+      );
+    },
+    $("toolbar")
+  );
+  draw();
+}
+function showDues(e, r) {
+  $("detail-title").textContent = "Rate · " + ref("users", e.utente);
+  $("detail-body").replaceChildren();
+  const root = $("detail-body");
+  el("p", formatValue(ui.snapshot.state, "corso", e.corso) + " · " + e.piano, root);
+  if (!r.available) el("p", r.reason, root).className = "dues-unavailable";
+  else {
+    el("p", "Piano " + r.source.toLowerCase() + " · Credito eccedente: " + money(r.credit), root);
+    const wrap = el("div", void 0, root);
+    wrap.className = "table";
+    const t = el("table", void 0, wrap), h = el("tr", void 0, t);
+    for (const text2 of ["Rata", "Scadenza", "Previsto", "Pagato", "Residuo", "Stato"]) el("th", text2, h);
+    for (const row of r.rows) {
+      const tr = el("tr", void 0, t);
+      for (const value of [
+        row.number,
+        row.data,
+        money(row.amount),
+        money(row.paid),
+        money(row.remaining),
+        row.status
+      ])
+        el("td", String(value), tr);
+    }
+  }
+  button(
+    ui.snapshot.actor.ruolo === "Membro" ? "Vai ai pagamenti" : "Registra pagamento",
+    () => {
+      $("detail").close();
+      ui.section = "payments";
+      render();
+    },
+    root
+  );
+  if (ui.snapshot.actor.ruolo === "Amministratore")
+    button("Inserisci o correggi piano originale", () => planEditor(e, r), root);
+  $("detail").showModal();
+}
+function planEditor(e, r) {
+  $("detail-title").textContent = "Piano originale · " + ref("users", e.utente);
+  $("detail-body").replaceChildren();
+  const form = el("form", void 0, $("detail-body"));
+  el(
+    "p",
+    "Trascrivi le quote originali verificate. Il piano registrato sostituisce le stime; i pagamenti esistenti restano associati e vengono ricalcolati sulle rate. La riconciliazione complessiva dei dati importati resta necessaria.",
+    form
+  );
+  const rows = el("div", void 0, form);
+  let fields = [];
+  const add = (value) => {
+    if (fields.length >= 120) return;
+    const line = el("div", void 0, rows);
+    line.className = "dates";
+    const date = formInput(line, "Data rata", "date", value?.data), amount = formInput(line, "Importo rata (€)", "number", value?.importo);
+    amount.min = "0.01";
+    amount.step = "0.01";
+    const record = { line, date, amount };
+    fields.push(record);
+    button(
+      "Rimuovi rata",
+      () => {
+        line.remove();
+        fields = fields.filter((f) => f !== record);
+      },
+      line
+    );
+  };
+  const originals = e.scadenze || (r.available ? r.rows.map((x) => ({ data: x.data, importo: x.amount / 100 })) : []);
+  for (const row of originals) add(row);
+  if (!fields.length) add();
+  button("Aggiungi rata", () => add(), form);
+  const error = el("p", void 0, form);
+  error.setAttribute("role", "alert");
+  el("button", "Registra piano verificato", form).type = "submit";
+  form.onsubmit = async (ev) => {
+    ev.preventDefault();
+    try {
+      await write("plan", {
+        iscrizione: e.id,
+        scadenze: fields.map((f) => ({ data: f.date.value, importo: Number(f.amount.value) }))
+      });
+      $("detail").close();
+    } catch (e2) {
+      error.textContent = e2.message;
+    }
+  };
+}
+var init_dues2 = __esm({
+  "public/ui/dues.js"() {
+    init_fields();
+    init_state();
+    init_core();
+    init_render();
+  }
+});
+
+// public/ui/calendar.js
+function renderCalendar() {
+  if (ui.snapshot.actor.ruolo === "Membro" && !ui.snapshot.state.enrollments.length) {
+    el(
+      "p",
+      "Non sei iscritto a nessun corso nella copia. Consulta il catalogo per vedere i percorsi disponibili.",
+      $("view")
+    );
+    button("Vai ai Corsi", () => goTo("courses"), $("view"));
+    return;
+  }
+  let calendarLessons = ui.snapshot.state.lessons;
+  if (ui.snapshot.actor.ruolo === "Membro") {
+    const ownIds = new Set(
+      ui.snapshot.state.enrollments.filter((e) => e.utente === ui.snapshot.actor.id).map((e) => e.corso)
+    );
+    if (ui.memberCalendarCourse && !ownIds.has(ui.memberCalendarCourse)) ui.memberCalendarCourse = "";
+    const filter = el("select", void 0, $("toolbar"));
+    filter.setAttribute("aria-label", "Filtra calendario per corso");
+    el("option", "Tutti i miei corsi", filter).value = "";
+    for (const c of ui.snapshot.state.courses.filter((c2) => ownIds.has(c2.id)))
+      el("option", c.nome + " · " + (c.sede || ""), filter).value = c.id;
+    filter.value = ui.memberCalendarCourse;
+    filter.onchange = () => {
+      ui.memberCalendarCourse = filter.value;
+      render();
+    };
+    calendarLessons = calendarLessons.filter(
+      (l) => ownIds.has(l.corso) && (!ui.memberCalendarCourse || l.corso === ui.memberCalendarCourse)
+    );
+    button(
+      "Oggi",
+      () => {
+        ui.calendarMonth = (/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" }).slice(0, 7);
+        render();
+      },
+      $("toolbar")
+    );
+    if (ui.snapshot.state.sourceCoverage?.attendanceComplete === false)
+      el(
+        "p",
+        "Le presenze importate possono essere incomplete. “Non compilata” non significa assenza.",
+        $("view")
+      ).className = "notice";
+  }
+  const [year, month] = ui.calendarMonth.split("-").map(Number), date = new Date(Date.UTC(year, month - 1, 1, 12)), staff = ui.snapshot.actor.ruolo !== "Membro";
+  const change = (step) => {
+    const d = new Date(Date.UTC(year, month - 1 + step, 1, 12));
+    ui.calendarMonth = d.toISOString().slice(0, 7);
+    render();
+  };
+  button("← Mese precedente", () => change(-1), $("toolbar"));
+  el(
+    "strong",
+    date.toLocaleDateString("it-IT", { month: "long", year: "numeric", timeZone: "UTC" }),
+    $("toolbar")
+  );
+  button("Mese successivo →", () => change(1), $("toolbar"));
+  button(
+    "Scarica calendario",
+    () => downloadText(
+      calendarFile(
+        calendarLessons.filter((l) => l.stato !== "Annullata"),
+        ui.snapshot.state.courses
+      ),
+      "artyou-calendario.ics",
+      "text/calendar"
+    ),
+    $("toolbar")
+  );
+  if (staff) {
+    button("Aggiungi lezione", () => editor("lessons", {}), $("toolbar"));
+    button("Crea serie settimanale", () => seriesEditor(), $("toolbar"));
+  }
+  el(
+    "p",
+    staff ? "Le lezioni annullate restano visibili nello storico. Le presenze registrate impediscono spostamenti o annullamenti accidentali." : "Lezioni dei tuoi corsi. Apri una data per consultare sede, orario e presenza registrata.",
+    $("view")
+  );
+  const grid = el("div", void 0, $("view"));
+  grid.className = "calendar-grid";
+  for (const day of ["Lun", "Mar", "Mer", "Gio", "Ven", "Sab", "Dom"]) {
+    const d = el("div", day, grid);
+    d.className = "calendar-weekday";
+  }
+  for (let i = 0; i < (date.getUTCDay() + 6) % 7; i++) el("div", "", grid);
+  const count = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  for (let i = 1; i <= count; i++) {
+    const key2 = ui.calendarMonth + "-" + String(i).padStart(2, "0"), cell = el("div", void 0, grid);
+    cell.className = "calendar-day";
+    el("strong", String(i), cell);
+    for (const l of calendarLessons.filter((l2) => l2.data === key2)) {
+      const b = button(
+        ref("courses", l.corso) + (l.stato === "Annullata" ? " · Annullata" : ""),
+        () => lessonDetail(l),
+        cell
+      );
+      b.className = l.stato === "Annullata" ? "calendar-event cancelled" : "calendar-event";
+    }
+  }
+  const agenda = el("div", void 0, $("view"));
+  agenda.className = "calendar-agenda";
+  const monthLessons = calendarLessons.filter((l) => l.data.startsWith(ui.calendarMonth)).sort(
+    (x, y) => x.data.localeCompare(y.data) || ref("courses", x.corso).localeCompare(ref("courses", y.corso))
+  );
+  if (!monthLessons.length) el("p", "Nessuna lezione in questo mese.", agenda);
+  for (const l of monthLessons) {
+    const item = button("", () => lessonDetail(l), agenda);
+    item.className = "calendar-agenda-item" + (l.stato === "Annullata" ? " cancelled" : "");
+    el(
+      "strong",
+      (/* @__PURE__ */ new Date(l.data + "T12:00:00Z")).toLocaleDateString("it-IT", {
+        weekday: "short",
+        day: "numeric",
+        month: "short",
+        timeZone: "UTC"
+      }),
+      item
+    );
+    el("span", ref("courses", l.corso), item);
+    if (l.stato === "Annullata") el("small", "Annullata", item);
+  }
+}
+function renderTeacherCourses() {
+  const view = $("view"), courses = ui.snapshot.state.courses || [];
+  if (ui.teacherCourseId && !courses.some((c2) => c2.id === ui.teacherCourseId)) ui.teacherCourseId = null;
+  if (!ui.teacherCourseId) {
+    const totals = teacherSummary(ui.snapshot.state), stats = el("div", void 0, view);
+    stats.className = "stats";
+    for (const [label2, value] of [
+      ["Corsi gestiti", totals.courses],
+      ["Studenti totali", totals.students],
+      ["Iscrizioni attive", totals.enrollments]
+    ]) {
+      const card = el("article", void 0, stats);
+      el("strong", String(value), card);
+      el("span", label2, card);
+    }
+    button("Calendario corsi", () => goTo("lessons"), view);
+    el(
+      "p",
+      "Apri un corso per gestire in un’unica schermata informazioni, registro presenze, pagamenti e andamento. ",
+      view
+    ).className = "course-hub-intro";
+    const grid = el("div", void 0, view);
+    grid.className = "teacher-course-grid";
+    for (const c2 of courses) {
+      const card = el("article", void 0, grid);
+      card.className = "teacher-course-summary";
+      const top = el("div", void 0, card);
+      top.className = "teacher-course-summary-head";
+      const title = el("div", void 0, top);
+      el("h2", c2.nome, title);
+      el("p", [c2.sede, c2.giorni, c2.orario].filter(Boolean).join(" · "), title);
+      const badge = el("span", c2.stato || "Corso", top);
+      badge.className = "course-badge";
+      const enrollments2 = ui.snapshot.state.enrollments.filter((e) => e.corso === c2.id && !e.sospesa);
+      const lessons2 = ui.snapshot.state.lessons.filter((l) => l.corso === c2.id && l.stato !== "Annullata");
+      const stats2 = el("div", void 0, card);
+      stats2.className = "teacher-course-mini-stats";
+      for (const [label2, value] of [
+        ["Iscritti", enrollments2.length + "/" + (c2.posti || "—")],
+        ["Lezioni", lessons2.length],
+        ["Anno", c2.anno || "—"]
+      ]) {
+        const item = el("div", void 0, stats2);
+        el("strong", String(value), item);
+        el("span", label2, item);
+      }
+      button(
+        "Apri gestione corso",
+        () => {
+          ui.teacherCourseId = c2.id;
+          render();
+        },
+        card
+      ).className = "course-open-button";
+    }
+    if (!courses.length) el("p", "Nessun corso assegnato.", view);
+    return;
+  }
+  const c = courses.find((x) => x.id === ui.teacherCourseId);
+  const enrollments = ui.snapshot.state.enrollments.filter((e) => e.corso === c.id && !e.sospesa);
+  const lessons = ui.snapshot.state.lessons.filter((l) => l.corso === c.id && l.stato !== "Annullata").sort((a, b) => a.data.localeCompare(b.data));
+  const payments = ui.snapshot.state.payments.filter((p) => enrollments.some((e) => e.id === p.iscrizione));
+  const attendance = ui.snapshot.state.attendance.filter(
+    (a) => lessons.some((l) => l.id === a.lezione) && enrollments.some((e) => e.id === a.iscrizione)
+  );
+  const topbar = el("div", void 0, view);
+  topbar.className = "course-detail-topbar";
+  button(
+    "← Tutti i corsi",
+    () => {
+      ui.teacherCourseId = null;
+      render();
+    },
+    topbar
+  ).className = "secondary-course-button";
+  const heading = el("div", void 0, topbar);
+  el("h2", c.nome, heading);
+  el("p", [c.sede, c.giorni, c.orario].filter(Boolean).join(" · "), heading);
+  const info = el("article", void 0, view);
+  info.className = "course-info-panel";
+  const infoHead = el("div", void 0, info);
+  infoHead.className = "course-section-heading";
+  el("h3", "Info corso", infoHead);
+  el("span", c.stato || "Corso", infoHead).className = "course-badge";
+  const infoGrid = el("div", void 0, info);
+  infoGrid.className = "course-info-grid";
+  for (const [label2, value] of [
+    ["Sede", c.sede || "—"],
+    ["Anno di corso", c.anno || "—"],
+    ["Posti", enrollments.length + "/" + (c.posti || "—")],
+    ["Data inizio", c.inizio || "—"],
+    ["Data fine", c.fine || "—"],
+    ["Giorno e ora", [c.giorni, c.orario].filter(Boolean).join(" · ") || "—"]
+  ]) {
+    const item = el("div", void 0, infoGrid);
+    el("span", label2, item);
+    el("strong", String(value), item);
+  }
+  const overview = el("div", void 0, view);
+  overview.className = "course-kpi-grid";
+  const paid = payments.reduce((n, p) => n + Number(p.importo || 0), 0);
+  const marked = attendance.filter((a) => a.presente === true || a.presente === false).length;
+  const possible = Math.max(1, enrollments.length * lessons.length);
+  for (const [label2, value, tone] of [
+    ["Iscritti attivi", enrollments.length, "blue"],
+    ["Lezioni", lessons.length, "purple"],
+    ["Presenze compilate", Math.round(marked / possible * 100) + "%", "green"],
+    ["Incassi registrati", paid.toLocaleString("it-IT", { style: "currency", currency: "EUR" }), "orange"]
+  ]) {
+    const k = el("article", void 0, overview);
+    k.className = "course-kpi " + tone;
+    el("span", label2, k);
+    el("strong", String(value), k);
+  }
+  const register = el("article", void 0, view);
+  register.className = "course-register-panel";
+  const regHead = el("div", void 0, register);
+  regHead.className = "course-section-heading";
+  const regTitle = el("div", void 0, regHead);
+  el("h3", "Registro presenze", regTitle);
+  el("p", "Aggiorna la presenza direttamente sulla data della lezione.", regTitle);
+  button("+ Aggiungi data", () => editor("lessons", { corso: c.id }), regHead).className = "compact-action";
+  if (!lessons.length || !enrollments.length)
+    el(
+      "p",
+      !lessons.length ? "Aggiungi una lezione per iniziare il registro." : "Nessun iscritto attivo in questo corso.",
+      register
+    );
+  else {
+    const wrap = el("div", void 0, register);
+    wrap.className = "attendance-matrix-wrap";
+    const table2 = el("table", void 0, wrap);
+    table2.className = "attendance-matrix";
+    const thead = el("thead", void 0, table2), hr = el("tr", void 0, thead);
+    el("th", "Iscritto", hr);
+    for (const l of lessons) {
+      const th = el("th", void 0, hr);
+      const d = /* @__PURE__ */ new Date(l.data + "T12:00:00Z");
+      el("strong", d.toLocaleDateString("it-IT", { day: "2-digit", month: "2-digit", timeZone: "UTC" }), th);
+      el("small", d.getUTCFullYear(), th);
+    }
+    const tbody = el("tbody", void 0, table2);
+    for (const e of enrollments) {
+      const tr = el("tr", void 0, tbody);
+      el("th", ref("users", e.utente), tr);
+      for (const l of lessons) {
+        const td = el("td", void 0, tr), select2 = el("select", void 0, td);
+        select2.className = "attendance-compact-select";
+        select2.setAttribute("aria-label", "Presenza di " + ref("users", e.utente) + " il " + l.data);
+        for (const [value, label2] of [
+          ["", "—"],
+          ["true", "P"],
+          ["false", "A"]
+        ]) {
+          const o = el("option", label2, select2);
+          o.value = value;
+        }
+        const mark = attendance.find((a) => a.lezione === l.id && a.iscrizione === e.id);
+        select2.value = mark === void 0 ? "" : mark.presente ? "true" : "false";
+        select2.classList.toggle("present", select2.value === "true");
+        select2.classList.toggle("absent", select2.value === "false");
+        select2.onchange = () => {
+          select2.classList.toggle("present", select2.value === "true");
+          select2.classList.toggle("absent", select2.value === "false");
+          write("attendance", {
+            lezione: l.id,
+            iscrizione: e.id,
+            presente: select2.value === "" ? null : select2.value === "true"
+          }).catch((err) => $("status").textContent = err.message);
+        };
+      }
+    }
+  }
+  const visual = el("article", void 0, view);
+  visual.className = "course-payments-panel";
+  el("h3", "Visuale Pagamenti", visual);
+  el(
+    "p",
+    "Stato per scadenza del piano condiviso con l’amministrazione. I mesi senza rata sono indicati con —. I saldi incompleti restano da verificare.",
+    visual
+  );
+  const matrixWrap = el("div", void 0, visual);
+  matrixWrap.className = "attendance-matrix-wrap";
+  const matrix = el("table", void 0, matrixWrap);
+  matrix.className = "attendance-matrix payment-month-matrix";
+  const mh = el("tr", void 0, el("thead", void 0, matrix));
+  el("th", "Iscritto", mh);
+  const months = paymentMonths(c);
+  for (const month of months)
+    el(
+      "th",
+      (/* @__PURE__ */ new Date(month + "-01T12:00:00Z")).toLocaleDateString("it-IT", {
+        month: "short",
+        year: "numeric",
+        timeZone: "UTC"
+      }),
+      mh
+    );
+  const mb = el("tbody", void 0, matrix);
+  for (const e of enrollments) {
+    const row = el("tr", void 0, mb);
+    el("th", ref("users", e.utente), row);
+    const due = ui.snapshot.dues?.find((r) => r.id === e.id);
+    for (const month of months) {
+      const cell = paymentCell(due, month), td = el("td", void 0, row), badge = el("span", cell.label, td);
+      badge.className = "payment-state " + cell.tone;
+      if (cell.amount !== void 0)
+        badge.title = "Previsto " + money(cell.amount) + " · Versato " + money(cell.paid) + " · Residuo " + money(cell.remaining);
+    }
+  }
+  const pay = el("article", void 0, view);
+  pay.className = "course-payments-panel";
+  const payHead = el("div", void 0, pay);
+  payHead.className = "course-section-heading";
+  const payTitle = el("div", void 0, payHead);
+  el("h3", "Pagamenti del corso", payTitle);
+  el("p", "Situazione economica degli iscritti, senza uscire dal corso.", payTitle);
+  if (!enrollments.length) el("p", "Nessun iscritto a questo corso.", pay);
+  else {
+    const list = el("div", void 0, pay);
+    list.className = "course-payment-list";
+    for (const e of enrollments) {
+      const row = el("div", void 0, list);
+      row.className = "course-payment-row";
+      const who = el("div", void 0, row);
+      el("strong", ref("users", e.utente), who);
+      el("small", e.piano || "Piano da verificare", who);
+      const due = ui.snapshot.dues?.find((r) => r.id === e.id);
+      button(
+        "Dettagli iscrizione e rate",
+        () => showDues(e, due || { available: false, reason: "Iscrizione da verificare" }),
+        who
+      );
+      const figures = el("div", void 0, row);
+      figures.className = "course-payment-figures";
+      if (due?.available) {
+        el("span", "Pagato " + money(due.totalPaid), figures);
+        el("span", "Residuo " + money(due.remaining), figures);
+      } else {
+        const own = payments.filter((p) => p.iscrizione === e.id).reduce((n, p) => n + Number(p.importo || 0), 0);
+        el(
+          "span",
+          "Registrato " + own.toLocaleString("it-IT", { style: "currency", currency: "EUR" }),
+          figures
+        );
+        el("span", "Saldo da verificare", figures);
+      }
+      const form = el("form", void 0, row);
+      form.className = "course-inline-payment";
+      const amount = el("input", void 0, form);
+      amount.type = "number";
+      amount.min = "0.01";
+      amount.step = "0.01";
+      amount.placeholder = "€";
+      amount.required = true;
+      amount.setAttribute("aria-label", "Importo per " + ref("users", e.utente));
+      const method = el("select", void 0, form);
+      ["Contanti", "Bonifico"].forEach((v) => el("option", v, method));
+      const save = el("button", "Registra", form);
+      save.type = "submit";
+      form.onsubmit = (ev) => {
+        ev.preventDefault();
+        write("payment", { iscrizione: e.id, importo: Number(amount.value), metodo: method.value }).catch(
+          (err) => $("status").textContent = err.message
+        );
+      };
+    }
+  }
+}
+function seriesEditor() {
+  $("detail-title").textContent = "Serie di lezioni settimanali";
+  $("detail-body").replaceChildren();
+  const form = el("form", void 0, $("detail-body")), label2 = el("label", "Corso", form), course = el("select", void 0, label2);
+  for (const c of ui.snapshot.state.courses) {
+    const o = el("option", c.nome + " · " + c.sede, course);
+    o.value = c.id;
+  }
+  const start = formInput(form, "Dal", "date"), end = formInput(form, "Al", "date"), dayLabel = el("label", "Giorno della settimana", form), day = el("select", void 0, dayLabel);
+  for (const [value, text2] of [
+    [1, "Lunedì"],
+    [2, "Martedì"],
+    [3, "Mercoledì"],
+    [4, "Giovedì"],
+    [5, "Venerdì"],
+    [6, "Sabato"],
+    [0, "Domenica"]
+  ]) {
+    const o = el("option", text2, day);
+    o.value = value;
+  }
+  const set = () => {
+    const c = ui.snapshot.state.courses.find((c2) => c2.id === course.value);
+    if (c) {
+      start.value = c.inizio;
+      end.value = c.fine;
+    }
+  };
+  course.onchange = set;
+  set();
+  const error = el("p", void 0, form);
+  error.setAttribute("role", "alert");
+  el("p", "Le date già presenti, anche annullate, non vengono duplicate.", form);
+  el("button", "Crea lezioni", form).type = "submit";
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    try {
+      await write("calendar", {
+        action: "series",
+        corso: course.value,
+        inizio: start.value,
+        fine: end.value,
+        giorno: Number(day.value)
+      });
+      $("detail").close();
+    } catch (e2) {
+      error.textContent = e2.message;
+    }
+  };
+  $("detail").showModal();
+}
+function lessonDetail(l) {
+  $("detail-title").textContent = "Lezione · " + l.data;
+  $("detail-body").replaceChildren();
+  const root = $("detail-body");
+  el("p", formatValue(ui.snapshot.state, "corso", l.corso), root);
+  el("p", l.stato || "Programmata", root);
+  if (ui.snapshot.actor.ruolo !== "Membro" && l.stato !== "Annullata") {
+    const form = el("form", void 0, root), date = formInput(form, "Nuova data", "date", l.data), error = el("p", void 0, form);
+    error.setAttribute("role", "alert");
+    el("button", "Sposta lezione", form).type = "submit";
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        await write("calendar", { action: "move", id: l.id, data: date.value });
+        $("detail").close();
+      } catch (e2) {
+        error.textContent = e2.message;
+      }
+    };
+    button(
+      "Annulla lezione",
+      async () => {
+        await write("calendar", { action: "cancel", id: l.id });
+        $("detail").close();
+      },
+      root
+    );
+  } else if (ui.snapshot.actor.ruolo === "Membro") {
+    const c = ui.snapshot.state.courses.find((c2) => c2.id === l.corso);
+    el("p", [c?.sede, c?.orario].filter(Boolean).join(" · "), root);
+    for (const e of ui.snapshot.state.enrollments.filter(
+      (e2) => e2.corso === l.corso && e2.utente === ui.snapshot.actor.id
+    )) {
+      const mark = ui.snapshot.state.attendance.find((a) => a.lezione === l.id && a.iscrizione === e.id);
+      el(
+        "p",
+        "Presenza: " + (mark?.presente === true ? "Presente" : mark?.presente === false ? "Assente" : "Non compilata"),
+        root
+      );
+    }
+  } else el("p", "Consulta la guida per la gestione delle lezioni e delle presenze.", root);
+  $("detail").showModal();
+}
+var init_calendar = __esm({
+  "public/ui/calendar.js"() {
+    init_teacher_view();
+    init_fields();
+    init_state();
+    init_core();
+    init_dues2();
+    init_editor();
+    init_nav();
+    init_render();
   }
 });
 
@@ -3818,337 +4225,1260 @@ var init_qrcode = __esm({
   }
 });
 
-// public/app.js
-var app_exports = {};
-function el(tag, text2, parent) {
-  const e = document.createElement(tag);
-  if (text2 !== void 0) e.textContent = text2;
-  if (parent) parent.append(e);
-  return e;
-}
-function button(label2, fn, parent) {
-  const b = el("button", label2, parent);
-  const consultationSafe = [
-    "Attiva accesso verificato",
-    "Importa dati verificati",
-    "Crea accesso studente test",
-    "Rigenera accesso studente test",
-    "Elimina accesso test"
-  ];
-  if (snapshot?.capabilities?.consultation && !consultationSafe.includes(label2) && (/write\(|editor\(|financeReconciliationDialog\(/.test(String(fn)) || /^(Nuovo|Nuova|Aggiungi|Crea |Iscriviti|Richiedi tessera|Paga |Registra |Salva |Sospendi|Invia |Riprova dopo|Ripristina |Simula )/.test(
-    label2
-  ))) {
-    b.disabled = true;
-    b.title = consultationMessage;
+// public/ui/communications.js
+function renderComposer() {
+  const box = el("article", void 0, $("view"));
+  el("h2", "Nuova comunicazione", box);
+  const form = el("form", void 0, box), label2 = el("label", "Destinatari del corso", form), course = el("select", void 0, label2);
+  el("option", "Tutti gli utenti", course).value = "";
+  for (const c of ui.snapshot.state.courses) {
+    const o = el("option", c.nome + " · " + c.sede, course);
+    o.value = c.id;
   }
-  b.type = "button";
-  b.onclick = async () => {
-    const disabled = b.disabled;
-    b.disabled = true;
-    try {
-      await fn();
-    } catch (e) {
-      $("status").textContent = e.message;
-    } finally {
-      if (b.isConnected) b.disabled = disabled;
+  const tplLabel = el("label", "Modello", form), tpl = el("select", void 0, tplLabel);
+  for (const text2 of ["Messaggio libero", "Avviso lezione", "Promemoria documenti"]) el("option", text2, tpl);
+  const subject = formInput(form, "Oggetto", "text"), message = formInput(form, "Messaggio", "textarea");
+  subject.maxLength = 180;
+  message.maxLength = 8e3;
+  el("p", "Personalizzazione: {nome} e {corso}. Prima verifica destinatari e anteprima.", form);
+  tpl.onchange = () => {
+    subject.value = tpl.value === "Avviso lezione" ? "Artyou · Avviso sul corso" : tpl.value === "Promemoria documenti" ? "Artyou · Documenti da verificare" : "";
+    message.value = tpl.value === "Avviso lezione" ? "Ciao {nome}, ti scriviamo per il corso {corso}. [Inserisci l’avviso]" : tpl.value === "Promemoria documenti" ? "Ciao {nome}, consulta la sezione Documenti della tua area riservata." : "";
+  };
+  const recipients = el("div", void 0, form);
+  recipients.className = "recipient-list";
+  let checks = [];
+  const draw = () => {
+    recipients.replaceChildren();
+    checks = [];
+    for (const u of communicationRecipients(ui.snapshot.state, { corso: course.value })) {
+      const l = el(
+        "label",
+        u.nome + " · " + (u.email || "Email mancante") + (u.valid ? "" : " · Escluso: email mancante o ambigua"),
+        recipients
+      ), input = el("input", void 0, l);
+      input.type = "checkbox";
+      input.disabled = !u.valid;
+      checks.push({ u, input });
     }
   };
-  return b;
-}
-async function api(path, body) {
-  if (body && snapshot?.capabilities?.consultation && !consultationRequestAllowed("POST", "/api/" + path))
-    throw Error(consultationMessage);
-  let r;
-  try {
-    r = await fetch("/api/" + path, {
-      method: body ? "POST" : "GET",
-      headers: body ? { "Content-Type": "application/json" } : {},
-      body: body ? JSON.stringify(body) : void 0
-    });
-  } catch {
-    throw Error("Connessione al gestionale non disponibile. Riprova tra poco.");
-  }
-  const raw = await r.text();
-  let data;
-  try {
-    data = raw ? JSON.parse(raw) : {};
-  } catch {
-    data = {};
-  }
-  if (!r.ok)
-    throw Error(
-      data.error?.message || data.error || data.message || (r.status >= 500 ? "Servizio temporaneamente non disponibile. Riprova tra poco." : "Operazione non riuscita")
-    );
-  return data;
-}
-async function load() {
-  snapshot = await api("state");
-  $("consultation-notice").hidden = Boolean(snapshot.demo) || snapshot.capabilities?.consultation === false;
-  $("login").hidden = true;
-  $("workspace").hidden = false;
-  $("logout").hidden = false;
-  $("identity").textContent = snapshot.actor.nome + " · " + snapshot.actor.ruolo;
-  renderNav();
-  if (snapshot.actor.ruolo === "Amministratore" && section === "overview") section = "users";
-  render();
-}
-function renderNav() {
-  $("nav").replaceChildren();
-  const role2 = snapshot.actor.ruolo, allowed2 = role2 === "Amministratore" ? Object.keys(names) : role2 === "Docente" ? [
-    "overview",
-    "courses",
-    "enrollments",
-    "lessons",
-    "attendance",
-    "payments",
-    "reports",
-    "dues",
-    "documents",
-    "cardCheck",
-    "profile",
-    "guide"
-  ] : [
-    "overview",
-    "courses",
-    "memberships",
-    "enrollments",
-    "lessons",
-    "payments",
-    "dues",
-    "documents",
-    "cardCheck",
-    "profile",
-    "trials",
-    "guide"
-  ];
-  if (!allowed2.includes(section)) section = "overview";
-  const primary = role2 === "Docente" ? ["overview", "courses", "lessons", "attendance", "payments", "profile"] : role2 === "Membro" ? ["overview", "courses", "enrollments", "lessons", "memberships", "profile"] : allowed2;
-  for (const kind of allowed2) {
-    const memberNames = {
-      overview: "Area socio",
-      courses: "Elenco Corsi",
-      enrollments: "Le mie iscrizioni",
-      lessons: "Il mio calendario",
-      memberships: "Tesseramento",
-      payments: "I miei pagamenti"
-    };
-    const link = el("a", role2 === "Membro" ? memberNames[kind] || names[kind] : names[kind], $("nav"));
-    link.href = "#" + kind;
-    link.dataset.kind = kind;
-    link.classList.toggle("role-primary-tab", role2 !== "Amministratore" && primary.includes(kind));
-    link.classList.toggle("role-secondary-tab", role2 !== "Amministratore" && !primary.includes(kind));
-    link.onclick = () => {
-      section = kind;
-      location.hash = kind;
-      render();
-    };
-  }
-  if (role2 !== "Amministratore") {
-    const more = el("select", void 0, $("nav"));
-    more.id = "role-more";
-    more.setAttribute("aria-label", "Altre funzioni");
-    const first = el("option", "Altre funzioni…", more);
-    first.value = "";
-    for (const kind of allowed2.filter((k) => !primary.includes(k))) {
-      const option = el("option", names[kind], more);
-      option.value = kind;
+  course.onchange = draw;
+  draw();
+  button(
+    "Seleziona tutti i destinatari validi",
+    () => checks.forEach(({ input }) => {
+      if (!input.disabled) input.checked = true;
+    }),
+    form
+  );
+  const preview = el("pre", void 0, form);
+  button(
+    "Mostra anteprima",
+    () => {
+      const selected = checks.filter((x) => x.input.checked);
+      preview.textContent = selected.map(
+        ({ u }) => "A: " + u.email + "\nOggetto: " + subject.value + "\n" + message.value.replaceAll("{nome}", u.nome).replaceAll("{corso}", ref("courses", course.value) || "Artyou")
+      ).join("\n\n");
+    },
+    form
+  );
+  const error = el("p", void 0, form);
+  error.setAttribute("role", "alert");
+  el("button", "Crea bozze per i selezionati", form).type = "submit";
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    try {
+      await write("compose", {
+        corso: course.value,
+        destinatari: checks.filter((x) => x.input.checked).map((x) => x.u.id),
+        oggetto: subject.value,
+        testo: message.value
+      });
+    } catch (e2) {
+      error.textContent = e2.message;
     }
-    more.value = primary.includes(section) ? "" : section;
-    more.onchange = () => {
-      if (more.value) {
-        section = more.value;
-        location.hash = section;
-        render();
-      }
+  };
+}
+function renderDocuments() {
+  const admin = ui.snapshot.actor.ruolo === "Amministratore", requirements = ui.snapshot.state.documentRequirements || [], docs = ui.snapshot.state.documents || [];
+  el(
+    "p",
+    "Carica PDF, JPEG o PNG fino a 5 MB. I file sono privati; soltanto l’amministratore può verificarli. I requisiti sono configurati dalla scuola.",
+    $("view")
+  );
+  if (admin) {
+    const form = el("form", void 0, $("view")), name = formInput(form, "Nuovo documento richiesto", "text"), label2 = el("label", "Obbligatorio", form), required = el("input", void 0, label2);
+    required.type = "checkbox";
+    el("button", "Aggiungi requisito", form).type = "submit";
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      write("documents", { action: "requirement", nome: name.value, obbligatorio: required.checked }).catch(
+        (e2) => $("status").textContent = e2.message
+      );
     };
   }
+  for (const req of requirements) {
+    const card = el("article", void 0, $("view"));
+    el("h2", req.nome + (req.obbligatorio ? " · Obbligatorio" : ""), card);
+    const rows = docs.filter((d) => d.requisito === req.id);
+    if (!rows.length) el("p", "Nessun documento caricato.", card);
+    for (const d of rows) {
+      el("p", ref("users", d.utente) + " · " + d.nome + " · " + d.stato, card);
+      if (d.note) el("p", d.note, card);
+      if (!ui.snapshot.demo) {
+        const link = el("a", "Scarica file privato", card);
+        link.href = "/api/documents/" + encodeURIComponent(d.id) + "/content";
+      }
+      if (admin) {
+        button("Approva", () => write("documents", { action: "review", id: d.id, stato: "Approvato" }), card);
+        const note = el("input", void 0, card);
+        note.placeholder = "Motivo della correzione";
+        note.setAttribute("aria-label", "Motivo correzione per " + d.nome);
+        button(
+          "Richiedi correzione",
+          () => write("documents", { action: "review", id: d.id, stato: "Da correggere", note: note.value }),
+          card
+        );
+      }
+    }
+    const form = el("form", void 0, card);
+    let owner;
+    if (admin) {
+      const label2 = el("label", "Utente", form);
+      owner = el("select", void 0, label2);
+      for (const u of ui.snapshot.state.users) {
+        const o = el("option", u.nome, owner);
+        o.value = u.id;
+      }
+    }
+    if (ui.snapshot.demo) {
+      button(
+        "Simula caricamento documento fittizio",
+        () => write("documents/upload", { requisito: req.id, utente: owner?.value || ui.snapshot.actor.id }),
+        form
+      );
+    } else {
+      const label2 = el("label", "File PDF, JPEG o PNG", form), file = el("input", void 0, label2);
+      file.type = "file";
+      file.accept = ".pdf,.jpg,.jpeg,.png";
+      file.required = true;
+      const error = el("p", void 0, form);
+      error.setAttribute("role", "alert");
+      const submit = el("button", "Carica documento privato", form);
+      submit.type = "submit";
+      form.onsubmit = async (e) => {
+        e.preventDefault();
+        submit.disabled = true;
+        try {
+          const f = file.files[0];
+          if (!f || f.size > 5 * 1024 * 1024) throw Error("File assente o oltre 5 MB");
+          const data = new Uint8Array(await f.arrayBuffer());
+          let binary = "";
+          for (let i = 0; i < data.length; i += 8192)
+            binary += String.fromCharCode(...data.subarray(i, i + 8192));
+          await write("documents/upload", {
+            requisito: req.id,
+            utente: owner?.value || ui.snapshot.actor.id,
+            nome: f.name,
+            mime: f.type,
+            base64: btoa(binary)
+          });
+        } catch (e2) {
+          error.textContent = e2.message;
+        } finally {
+          submit.disabled = false;
+        }
+      };
+    }
+  }
+  if (!requirements.length) el("p", "La scuola non ha ancora configurato documenti richiesti.", $("view"));
 }
-function adminIcon(kind, parent) {
+function printCard(card) {
+  const user = ui.snapshot.state.users.find((u) => u.id === card.utente), campaign = ui.snapshot.state.campaigns.find((c) => c.id === card.campagna);
+  if (card.stato !== "Attiva" || !user || !campaign) throw Error("Tessera non stampabile");
+  let root = $("print-area");
+  if (root) root.remove();
+  root = el("section");
+  root.id = "print-area";
+  el("h1", ui.snapshot.demo ? "ARTYOU · TESSERA DEMO" : "ARTYOU · TESSERA ASSOCIATIVA", root);
+  el("h2", user.nome, root);
+  el("p", "Numero tessera: " + (card.numero || "Da assegnare"), root);
+  el("p", campaign.nome + " · " + campaign.inizio + " – " + campaign.fine, root);
+  const qr = qrcode_default(0, "M");
+  qr.addData(JSON.stringify({ tipo: "ARTYOU", tessera: card.id }));
+  qr.make();
+  const image = document.createElement("div");
+  image.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 16, scalable: true });
+  image.className = "card-qr";
+  root.append(image);
+  el(
+    "p",
+    "QR identificativo. Verificare lo stato della tessera nella piattaforma; il codice non concede accesso.",
+    root
+  );
+  el("p", "Usa “Salva come PDF” nella finestra di stampa del browser.", root);
+  document.body.append(root);
+  window.print();
+}
+var init_communications = __esm({
+  "public/ui/communications.js"() {
+    init_actions();
+    init_qrcode();
+    init_state();
+    init_core();
+  }
+});
+
+// public/imported-finance.js
+function snapshotFinance(state, filter = {}) {
+  const { from = "", to = "" } = filter;
+  if (from && !validDate(from) || to && !validDate(to) || from && to && from > to)
+    throw Error("Intervallo non valido");
+  const rows = [], issues = [], months = /* @__PURE__ */ new Map(), ids = /* @__PURE__ */ new Set(), stripeIds = /* @__PURE__ */ new Set();
+  const inPeriod = (d) => (!from || d >= from) && (!to || d <= to), amount = (r) => receiptCents(r);
+  const month = (d) => {
+    const key2 = d.slice(0, 7);
+    if (!months.has(key2)) months.set(key2, { month: key2, incoming: 0, outgoing: 0, net: 0 });
+    return months.get(key2);
+  };
+  for (const r of state.ledger || []) {
+    if (!validDate(r.data) || amount(r) === null) {
+      issues.push({ id: r.id, reason: "Data o importo non valido" });
+      continue;
+    }
+    if (!inPeriod(r.data)) continue;
+    if (ids.has(r.id) || r.stripeID && stripeIds.has(r.stripeID)) {
+      issues.push({ id: r.id, reason: "Movimento duplicato escluso" });
+      continue;
+    }
+    ids.add(r.id);
+    if (r.stripeID) stripeIds.add(r.stripeID);
+    if (r.metodo === "Stripe test") continue;
+    const type = String(r.tipo || "").toLowerCase();
+    if (!["tesseramento", "nuovo corso", "rinnovo corso"].includes(type)) {
+      issues.push({ id: r.id, reason: "Tipo movimento da classificare" });
+      continue;
+    }
+    const linked = type !== "tesseramento" && state.courses.some((c) => c.id === r.corso);
+    const row = { ...r, amount: amount(r), linked };
+    rows.push(row);
+    month(r.data).incoming += row.amount;
+  }
+  const expenses = (state.expenses || []).filter((r) => {
+    if (!validDate(r.data) || amount(r) === null) {
+      issues.push({ id: r.id, reason: "Spesa non valida" });
+      return false;
+    }
+    return inPeriod(r.data);
+  });
+  for (const e of expenses.filter((e2) => e2.tipo === "Generale")) month(e.data).outgoing += amount(e);
+  const monthly = [...months.values()].sort((a, b) => b.month.localeCompare(a.month)).map((m) => ({ ...m, net: m.incoming - m.outgoing }));
+  const courses = state.courses.map((c) => {
+    const receipts = rows.filter((r) => r.linked && r.corso === c.id), incoming2 = receipts.reduce((n, r) => n + r.amount, 0);
+    let outgoing2 = 0;
+    for (const e of expenses) {
+      const refs = e.corsi || (e.corso ? [e.corso] : []);
+      if (e.tipo === "Per Corso" && refs.includes(c.id)) {
+        const sorted = [...new Set(refs)].sort();
+        outgoing2 += Math.floor(amount(e) / sorted.length) + (sorted.indexOf(c.id) < amount(e) % sorted.length ? 1 : 0);
+      }
+    }
+    for (const r of [...state.refunds || [], ...state.transfers || []])
+      if (r.corso === c.id && validDate(r.data) && inPeriod(r.data) && amount(r) !== null)
+        outgoing2 += amount(r);
+    return { id: c.id, incoming: incoming2, outgoing: outgoing2, net: incoming2 - outgoing2, receipts };
+  });
+  const incoming = monthly.reduce((n, m) => n + m.incoming, 0), outgoing = monthly.reduce((n, m) => n + m.outgoing, 0), unlinked = rows.filter((r) => String(r.tipo).toLowerCase() !== "tesseramento" && !r.linked);
+  return {
+    rows,
+    monthly,
+    courses,
+    incoming,
+    outgoing,
+    net: incoming - outgoing,
+    unlinked,
+    issues,
+    newPayments: (state.payments || []).length + (state.membershipPayments || []).length,
+    source: state.importMetadata?.origine || "Archivio dei movimenti importati"
+  };
+}
+function importedFinanceCSV(report) {
+  const cell = (v) => '"' + String(v ?? "").replace(/^[=+@\-\t\r]/, "'$&").replaceAll('"', '""') + '"';
+  return "\uFEFF" + [
+    [
+      "Tipo",
+      "Nome",
+      "Corso ID",
+      "Data",
+      "Metodo",
+      "Importo EUR",
+      "Utente",
+      "Registrato da",
+      "Collegamento corso",
+      "Origine"
+    ],
+    ...report.rows.map((r) => [
+      r.tipo,
+      r.nome,
+      r.linked ? r.corso : "",
+      r.data,
+      r.metodo,
+      (r.amount / 100).toFixed(2),
+      r.nomeUtente || r.utente,
+      r.registratoDa,
+      r.linked ? "Verificato" : String(r.tipo).toLowerCase() === "tesseramento" ? "Non applicabile" : "Da riconciliare",
+      r.origin || "Importato"
+    ])
+  ].map((r) => r.map(cell).join(";")).join("\r\n");
+}
+function paymentReceipt(state, kind, p) {
+  const card = kind === "membershipPayments" ? (state.memberships || []).find((m) => m.id === p.tessera) : null;
+  const enrollment = kind === "payments" ? (state.enrollments || []).find((e) => e.id === p.iscrizione) : null;
+  const user = card?.utente || enrollment?.utente, course = enrollment?.corso || "";
+  if (!user || !(state.users || []).some((u) => u.id === user) || kind === "payments" && !(state.courses || []).some((c) => c.id === course))
+    return null;
+  return {
+    ...p,
+    id: kind + ":" + p.id,
+    originalId: p.id,
+    collection: kind,
+    origin: "Nuovo pagamento",
+    tipo: kind === "membershipPayments" ? "Tesseramento" : "rinnovo corso",
+    utente: user,
+    corso: course,
+    nome: kind === "membershipPayments" ? "Tesseramento" : state.courses.find((c) => c.id === course)?.nome,
+    nomeUtente: state.users.find((u) => u.id === user)?.nome,
+    registratoDa: p.registratoDa ? state.users.find((u) => u.id === p.registratoDa)?.nome || p.registratoDa : "—"
+  };
+}
+function financialReceipts(state) {
+  const imported = (state.ledger || []).map((r) => ({ ...r, origin: "Importato" })), rows = [...imported], issues = [], pending = [], duplicates = [];
+  let tests = 0, added = 0;
+  const external = /* @__PURE__ */ new Map();
+  for (const row of imported)
+    if (row.stripeID && !external.has(row.stripeID)) external.set(row.stripeID, row);
+  const seen = /* @__PURE__ */ new Set();
+  for (const kind of paymentKinds)
+    for (const p of state[kind] || []) {
+      const key2 = kind + ":" + p.id;
+      if (seen.has(key2)) {
+        issues.push({ id: key2, reason: "ID nuovo pagamento duplicato" });
+        continue;
+      }
+      seen.add(key2);
+      if (p.metodo === "Stripe test") {
+        tests++;
+        continue;
+      }
+      const row = paymentReceipt(state, kind, p);
+      if (!row || !p.id || !validDate(p.data) || receiptCents(p) === null || receiptCents(p) === 0) {
+        issues.push({ id: key2, reason: "Nuovo pagamento con riferimenti, data o importo non validi" });
+        continue;
+      }
+      const match = p.stripeID ? external.get(p.stripeID) : null;
+      if (match) {
+        if (receiptCents(match) === receiptCents(row) && (!match.utente || match.utente === row.utente)) {
+          duplicates.push({ key: key2, ledgerId: match.id, reason: "Identificatore di pagamento già presente" });
+        } else issues.push({ id: key2, reason: "Identificatore pagamento condiviso con dati discordanti" });
+        continue;
+      }
+      const decision = (state.financialDecisions || []).find((d) => d.id === key2);
+      if (decision?.mode === "linked") {
+        const linked = imported.find((r) => r.id === decision.ledgerId);
+        if (linked && sameReceipt(linked, row)) {
+          duplicates.push({
+            key: key2,
+            ledgerId: linked.id,
+            reason: "Collegamento verificato dall’amministratore"
+          });
+          continue;
+        }
+        issues.push({ id: key2, reason: "Collegamento al movimento importato non più valido" });
+        continue;
+      }
+      const candidates = imported.filter((r) => sameReceipt(r, row));
+      if (candidates.length && decision?.mode !== "additional") {
+        pending.push({
+          key: key2,
+          collection: kind,
+          paymentId: p.id,
+          row,
+          candidates: candidates.map((r) => r.id)
+        });
+        continue;
+      }
+      rows.push(row);
+      added++;
+      if (p.stripeID) external.set(p.stripeID, row);
+    }
+  return { rows, issues, pending, duplicates, tests, added };
+}
+function sameReceipt(a, b) {
+  return Boolean(
+    a.utente && a.utente === b.utente && a.data === b.data && receiptCents(a) === receiptCents(b) && cashMethod(a.metodo) === cashMethod(b.metodo) && String(a.tipo).toLowerCase() === "tesseramento" === (String(b.tipo).toLowerCase() === "tesseramento") && (!a.corso || !b.corso || a.corso === b.corso)
+  );
+}
+function importedReceiptWarnings(rows) {
+  const groups = /* @__PURE__ */ new Map(), norm = (v) => String(v || "").trim().replace(/\s+/g, " ").toLowerCase();
+  for (const row of rows) {
+    const method = cashMethod(row.metodo), type = norm(row.tipo), course = type === "tesseramento" ? "membership" : row.corso || norm(row.nome);
+    if (row.origin !== "Importato" || row.stripeID || !row.utente || !course || !["cash", "bank"].includes(method))
+      continue;
+    const key2 = JSON.stringify([row.utente, row.data, row.amount, method, type, course]);
+    if (!groups.has(key2)) groups.set(key2, []);
+    groups.get(key2).push(row);
+  }
+  return [...groups.values()].filter((group) => group.length > 1).map((rows2) => ({ rows: rows2, additionalAmount: rows2[0].amount * (rows2.length - 1) }));
+}
+function importedFinance(state, filter = {}) {
+  const unified = financialReceipts(state);
+  const unique = (kind) => {
+    const seen = /* @__PURE__ */ new Set();
+    return (state[kind] || []).filter((r) => {
+      if (seen.has(r.id)) {
+        unified.issues.push({ id: r.id, reason: "Uscita duplicata esclusa: " + kind });
+        return false;
+      }
+      seen.add(r.id);
+      return true;
+    });
+  };
+  const prepared = {
+    ...state,
+    ledger: unified.rows,
+    expenses: unique("expenses"),
+    refunds: unique("refunds"),
+    transfers: unique("transfers")
+  };
+  const report = snapshotFinance(prepared, filter), historical = snapshotFinance({ ...state, payments: [], membershipPayments: [] }, filter);
+  const inPeriod = (d) => (!filter.from || d >= filter.from) && (!filter.to || d <= filter.to);
+  const monthly = new Map(report.monthly.map((r) => [r.month, { ...r }]));
+  let unallocated = 0;
+  for (const kind of ["expenses", "refunds", "transfers"])
+    for (const r of prepared[kind]) {
+      if (kind === "expenses" && r.tipo === "Generale") continue;
+      const c = receiptCents(r);
+      if (!validDate(r.data) || c === null) {
+        unified.issues.push({ id: r.id, reason: "Uscita con data o importo non valido" });
+        continue;
+      }
+      if (!inPeriod(r.data)) continue;
+      if (kind === "expenses" && r.tipo !== "Per Corso") {
+        unified.issues.push({ id: r.id, reason: "Tipo spesa da classificare" });
+        continue;
+      }
+      const key2 = r.data.slice(0, 7);
+      if (!monthly.has(key2)) monthly.set(key2, { month: key2, incoming: 0, outgoing: 0, net: 0 });
+      monthly.get(key2).outgoing += c;
+      const refs = kind === "expenses" ? r.corsi || (r.corso ? [r.corso] : []) : r.corso ? [r.corso] : [];
+      if (!refs.length || refs.some((id) => !(state.courses || []).some((course) => course.id === id)))
+        unallocated += c;
+    }
+  report.monthly = [...monthly.values()].sort((a, b) => b.month.localeCompare(a.month)).map((r) => ({ ...r, net: r.incoming - r.outgoing }));
+  report.outgoing = report.monthly.reduce((n, r) => n + r.outgoing, 0);
+  report.net = report.incoming - report.outgoing;
+  report.issues.push(...unified.issues);
+  report.pending = unified.pending.filter((p) => inPeriod(p.row.data));
+  report.duplicates = unified.duplicates;
+  report.testPayments = unified.tests;
+  report.newPayments = unified.added;
+  report.historicalIncoming = historical.incoming;
+  report.newIncoming = report.rows.filter((r) => r.origin === "Nuovo pagamento").reduce((n, r) => n + r.amount, 0);
+  report.unallocatedOutgoing = unallocated;
+  report.importedWarnings = importedReceiptWarnings(report.rows);
+  return report;
+}
+var paymentKinds, cashMethod, receiptCents;
+var init_imported_finance = __esm({
+  "public/imported-finance.js"() {
+    init_dues();
+    paymentKinds = ["payments", "membershipPayments"];
+    cashMethod = (value) => ({ cash: "cash", contanti: "cash", bank_transfer: "bank", bonifico: "bank", stripe: "stripe" })[String(value || "").toLowerCase()] || String(value || "").toLowerCase();
+    receiptCents = (row) => {
+      const value = row?.importo;
+      if (!["number", "string"].includes(typeof value) || typeof value === "string" && !value.trim())
+        return null;
+      const n = Number(value), c = Math.round(n * 100);
+      return Number.isFinite(n) && Number.isSafeInteger(c) && Math.abs(n * 100 - c) < 1e-6 && c >= 0 ? c : null;
+    };
+  }
+});
+
+// public/ui/finance.js
+async function renderOfflineFinance() {
+  const view = $("view");
+  el(
+    "p",
+    "Contabilità della demo locale. Quote corsi e tessere sono conteggiate dai pagamenti registrati; la semplice attivazione di una tessera non genera un incasso. Lo storico richiede una scelta esplicita per evitare duplicati.",
+    view
+  );
+  const filters = el("div", void 0, view);
+  filters.className = "dates";
+  const from = formInput(filters, "Dal", "date", ui.financeFrom), to = formInput(filters, "Al", "date", ui.financeTo);
+  button(
+    "Applica periodo",
+    () => {
+      ui.financeFrom = from.value;
+      ui.financeTo = to.value;
+      render();
+    },
+    filters
+  );
+  for (const [kind, label2] of [
+    ["expenses", "Registra spesa"],
+    ["refunds", "Registra rimborso docente"],
+    ["transfers", "Registra compenso docente"]
+  ])
+    button(label2, () => offlineExpenseEditor(kind), $("toolbar"));
+  const report = await api("offline-finance", { from: ui.financeFrom, to: ui.financeTo });
+  if (ui.section !== "finance") return;
+  const stats = el("div", void 0, view);
+  stats.className = "stats dues-stats";
+  for (const [label2, key2] of [
+    ["Entrate registrate", "incoming"],
+    ["Uscite registrate", "outgoing"],
+    ["Saldo del periodo", "net"]
+  ]) {
+    const card = el("article", void 0, stats);
+    el("span", label2, card);
+    el("strong", money(report[key2]), card);
+  }
+  button(
+    "Esporta movimenti CSV",
+    () => downloadText(offlineFinanceCSV(report), "artyou-contabilita-demo.csv", "text/csv;charset=utf-8"),
+    view
+  );
+  el("h2", "Movimenti del periodo", view);
+  const wrap = el("div", void 0, view);
+  wrap.className = "table";
+  const t = el("table", void 0, wrap), h = el("tr", void 0, t);
+  for (const label2 of ["Data", "Categoria", "Corso / docente", "Metodo", "Entrata", "Uscita", "Descrizione"])
+    el("th", label2, h);
+  for (const r of report.rows) {
+    const tr = el("tr", void 0, t);
+    for (const value of [
+      r.data,
+      r.category,
+      r.corso ? ref("courses", r.corso) : r.docente ? ref("users", r.docente) : "Generale",
+      r.metodo,
+      r.direction === "Entrata" ? money(r.amount) : "—",
+      r.direction === "Uscita" ? money(r.amount) : "—",
+      r.note
+    ])
+      el("td", value, tr);
+  }
+  if (!report.rows.length) el("p", "Nessun movimento nel periodo selezionato.", view);
+  el("h2", "Risultato per corso", view);
+  for (const c of report.courses) {
+    const card = el("article", void 0, view);
+    el("h3", c.nome, card);
+    el(
+      "p",
+      "Entrate " + money(c.incoming) + " · Uscite attribuite " + money(c.outgoing) + " · Saldo " + money(c.net),
+      card
+    );
+  }
+  el(
+    "p",
+    "Le spese generali restano nel saldo complessivo. Rimborsi e compensi incidono sul corso solo quando lo scegli esplicitamente.",
+    view
+  );
+  el("h2", "Riconciliazione dello storico", view);
+  el(
+    "p",
+    report.pending.length + " movimenti ancora da verificare, esclusi dai totali. Collegare un movimento al pagamento corrispondente evita di contarlo due volte.",
+    view
+  );
+  for (const row of ui.snapshot.state.ledger || []) {
+    const card = el("article", void 0, view), decision = (ui.snapshot.state.ledgerDecisions || []).find((d) => d.id === row.id);
+    el("h3", row.data + " · " + money(Math.round(Number(row.importo) * 100)), card);
+    el(
+      "p",
+      "Stato: " + (decision?.mode === "linked" ? "Collegato a pagamento" : decision?.mode === "included" ? "Incluso nello storico" : decision?.mode === "excluded" ? "Escluso" : "Da verificare"),
+      card
+    );
+    const mode = el("select", void 0, card);
+    mode.setAttribute("aria-label", "Trattamento movimento " + row.id);
+    for (const [value, label2] of [
+      ["linked", "Collega a pagamento già registrato"],
+      ["excluded", "Escludi dal riepilogo"],
+      ["included", "Includi come movimento aggiuntivo"]
+    ]) {
+      const o = el("option", label2, mode);
+      o.value = value;
+    }
+    mode.value = decision?.mode || "linked";
+    const target = el("select", void 0, card);
+    target.setAttribute("aria-label", "Pagamento corrispondente " + row.id);
+    for (const collection of ["payments", "membershipPayments"])
+      for (const p of ui.snapshot.state[collection] || []) {
+        const o = el(
+          "option",
+          p.data + " · " + money(Math.round(p.importo * 100)) + " · " + p.metodo + " · " + p.id,
+          target
+        );
+        o.value = collection + ":" + p.id;
+      }
+    if (decision?.target) target.value = decision.collection + ":" + decision.target;
+    const update = () => {
+      target.hidden = mode.value !== "linked";
+    };
+    mode.onchange = update;
+    update();
+    button(
+      "Salva riconciliazione",
+      () => {
+        const [collection, ...id] = target.value.split(":");
+        return write("offline-finance-action", {
+          action: "reconcile",
+          id: row.id,
+          mode: mode.value,
+          collection,
+          target: id.join(":")
+        });
+      },
+      card
+    );
+  }
+}
+function offlineExpenseEditor(kind) {
+  $("detail-title").textContent = kind === "expenses" ? "Spesa" : kind === "refunds" ? "Rimborso docente" : "Compenso docente";
+  $("detail-body").replaceChildren();
+  const form = el("form", void 0, $("detail-body"));
+  const date = formInput(
+    form,
+    "Data movimento",
+    "date",
+    (/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" })
+  ), amount = formInput(form, "Importo (€)", "number", ""), note = formInput(form, "Descrizione", "text", "");
+  amount.min = "0.01";
+  amount.step = "0.01";
+  for (const input of [date, amount, note]) input.required = true;
+  const label2 = el("label", "Attribuzione al corso", form), course = el("select", void 0, label2);
+  el("option", "Generale / non attribuito", course).value = "";
+  for (const c of ui.snapshot.state.courses) el("option", c.nome + " · " + c.sede, course).value = c.id;
+  let teacher;
+  if (kind !== "expenses") {
+    teacher = el("select", void 0, el("label", "Docente", form));
+    for (const u of ui.snapshot.state.users.filter((u2) => u2.ruolo === "Docente"))
+      el("option", u.nome, teacher).value = u.id;
+    teacher.required = true;
+  }
+  const method = el("select", void 0, el("label", "Metodo", form));
+  for (const name of ["Contanti", "Bonifico"]) el("option", name, method);
+  const error = el("p", void 0, form);
+  error.setAttribute("role", "alert");
+  el("button", "Salva movimento offline", form).type = "submit";
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    try {
+      await write("offline-finance-action", {
+        action: "add",
+        kind,
+        data: date.value,
+        importo: Number(amount.value),
+        note: note.value,
+        corso: course.value,
+        docente: teacher?.value,
+        metodo: method.value
+      });
+      $("detail").close();
+    } catch (err) {
+      error.textContent = err.message;
+    }
+  };
+  $("detail").showModal();
+}
+function renderOfflineStorage() {
+  const view = $("view");
+  el("h2", "Salvataggio e ripristino offline", view);
+  el(
+    "p",
+    "Le modifiche restano in questo browser quando lo spazio locale è disponibile. Scarica un backup per trasferire la demo su un altro computer o riprenderla dopo la chiusura. Il file contiene tutti i dati di prova ed è leggibile, senza password o servizi esterni.",
+    view
+  );
+  button(
+    "Scarica backup offline completo",
+    async () => {
+      const r = await api("offline-backup");
+      download(r.backup);
+    },
+    view
+  );
+  const file = el("input", void 0, el("label", "Backup offline da aprire", view));
+  file.type = "file";
+  file.accept = ".json";
+  const report = el("pre", void 0, view);
+  let backup;
+  const restore = button(
+    "Ripristina demo dal file",
+    async () => {
+      if (!backup || !confirm(
+        "Sostituire i dati di prova con il backup verificato? Verrà prima scaricata una copia completa dello stato attuale."
+      ))
+        return;
+      const current = await api("offline-backup");
+      download(current.backup);
+      await write("offline-restore", { backup });
+    },
+    view
+  );
+  restore.disabled = true;
+  file.onchange = async () => {
+    backup = void 0;
+    restore.disabled = true;
+    try {
+      const f = file.files[0];
+      if (!f) return;
+      if (f.size > 10 * 1024 * 1024) throw Error("Backup oltre 10 MB");
+      const candidate = JSON.parse(await f.text()), preview = await api("offline-restore-preview", { backup: candidate });
+      report.textContent = Object.entries(preview.counts).map(([k, v]) => (names[k] || k) + ": " + v).join("\n");
+      backup = candidate;
+      restore.disabled = false;
+    } catch (err) {
+      report.textContent = err.message;
+    }
+  };
+  el("h2", "Storico delle operazioni", view);
+  for (const row of (ui.snapshot.state.audit || []).slice(-20).reverse())
+    el("p", row.data + " · " + row.azione, view);
+  el(
+    "p",
+    "I documenti sono esempi simulati. Tessere PDF, QR, calendario ICS e CSV vengono generati localmente. Le email non vengono mai spedite.",
+    view
+  );
+}
+function renderOfflinePayments() {
+  const view = $("view");
+  el(
+    "p",
+    "Ogni pulsante mostra il residuo della prossima rata registrata. La simulazione aggiorna scadenziario, storico e contabilità, senza addebiti.",
+    view
+  );
+  for (const enrollment of ui.snapshot.state.enrollments) {
+    const dues = ui.snapshot.dues.find((r) => r.id === enrollment.id), card = el("article", void 0, view);
+    el("h2", ref("courses", enrollment.corso), card);
+    el("p", enrollment.piano, card);
+    if (!dues?.available) {
+      el("p", dues?.reason || "Piano da verificare", card);
+      continue;
+    }
+    el(
+      "p",
+      "Già versato: " + money(dues.totalPaid) + " · Residuo complessivo: " + money(dues.remaining),
+      card
+    );
+    if (dues.next && dues.source === "Registrato") {
+      el("p", "Prossima rata: " + dues.next.data + " · Da saldare " + money(dues.next.remaining), card);
+      button(
+        "Simula pagamento di " + money(dues.next.remaining),
+        () => write("offline-payment", { iscrizione: enrollment.id }),
+        card
+      );
+    } else
+      el(
+        "p",
+        dues.remaining === 0 ? "Piano completamente saldato." : "Inserire un piano registrato prima di simulare il pagamento.",
+        card
+      );
+  }
+  el("h2", "Storico dei tuoi pagamenti", view);
+  table(ui.snapshot.state.payments);
+  button("Consulta tutte le rate", () => goTo("dues"), view);
+}
+function financeIcon(kind, parent) {
+  const paths = {
+    income: "M12 3v12m-4-4 4 4 4-4M4 17v4h16v-4",
+    expense: "M12 15V3m-4 4 4-4 4 4M4 17v4h16v-4",
+    balance: "M4 7h16v14H4zM8 7V3h8v4M8 12h8m-8 4h5",
+    course: "m3 7 9-4 9 4-9 4-9-4Zm4 3v6c3 3 7 3 10 0v-6M21 7v9",
+    search: "M21 21l-5-5M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0",
+    download: "M12 3v12m-4-4 4 4 4-4M4 17v4h16v-4",
+    user: "M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0M4 21v-2a8 8 0 0 1 16 0v2",
+    calendar: "M4 5h16v16H4zM8 3v4m8-4v4M4 11h16",
+    card: "M3 5h18v14H3zM3 9h18M7 15h4"
+  };
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("fill", "none");
+  svg.setAttribute("stroke", "currentColor");
+  svg.setAttribute("stroke-width", "1.8");
+  svg.setAttribute("stroke-linecap", "round");
+  svg.setAttribute("stroke-linejoin", "round");
   svg.setAttribute("aria-hidden", "true");
   const path = document.createElementNS(svg.namespaceURI, "path");
-  path.setAttribute("d", adminIcons[kind] || adminIcons.operations);
+  path.setAttribute("d", paths[kind] || paths.balance);
   svg.append(path);
   parent.append(svg);
+  return svg;
 }
-function goTo(kind) {
-  section = kind;
-  location.hash = kind;
-  render();
+function financeStat(parent, label2, value, tone, icon) {
+  const box = el("div", void 0, parent);
+  box.className = "finance-stat " + tone;
+  financeIcon(icon, box);
+  const text2 = el("div", void 0, box);
+  el("span", label2, text2);
+  el("strong", value, text2);
 }
-function betaEmptyImportCta(parent) {
-  if (snapshot?.capabilities?.beta !== true || snapshot.state.users.length || snapshot.state.courses.length)
-    return;
-  const card = el("section", void 0, parent);
-  card.className = "beta-empty-import";
-  el("strong", "Beta pronta, archivio ancora vuoto", card);
+function renderImportedFinance(ledgerOnly = false) {
+  const root = el("div", void 0, $("view"));
+  root.className = "finance-page";
+  const top = el("div", void 0, root);
+  top.className = "finance-heading";
+  financeIcon("balance", top);
+  const title = el("div", void 0, top);
+  el("h2", ledgerOnly ? "Archivio dei movimenti" : "Finanze della scuola", title);
   el(
-    "span",
-    "Carica il backup verificato per iniziare i test con utenti, corsi, lezioni e movimenti reali copiati nell’ambiente isolato.",
-    card
+    "p",
+    ledgerOnly ? "Consulta e filtra gli incassi importati." : "Incassi, bilanci e movimenti in un unico posto.",
+    title
   );
-  const go = button("Carica dati Beta", () => goTo("data"), card);
-  go.className = "btn-primary";
-}
-function renderAdminShell() {
-  const admin = snapshot.actor.ruolo === "Amministratore";
-  document.body.classList.toggle("admin-screen", admin);
-  if (!admin) $("admin-more")?.remove();
-  let dashboard = $("admin-dashboard");
-  if (!dashboard) {
-    dashboard = el("div");
-    dashboard.id = "admin-dashboard";
-    $("workspace").before(dashboard);
+  const filters = el("div", void 0, root);
+  filters.className = "finance-toolbar";
+  const from = formInput(filters, "Dal", "date", ui.importedFrom), to = formInput(filters, "Al", "date", ui.importedTo);
+  button(
+    "Applica periodo",
+    () => {
+      ui.importedFrom = from.value;
+      ui.importedTo = to.value;
+      render();
+    },
+    filters
+  );
+  button(
+    "Azzera periodo",
+    () => {
+      ui.importedFrom = "";
+      ui.importedTo = "";
+      render();
+    },
+    filters
+  ).className = "finance-reset";
+  let report;
+  try {
+    report = importedFinance(ui.snapshot.state, { from: ui.importedFrom, to: ui.importedTo });
+  } catch (error) {
+    el("p", error.message, root).setAttribute("role", "alert");
+    return;
   }
-  dashboard.hidden = !admin || !["users", "overview"].includes(section);
-  dashboard.replaceChildren();
-  let links = $("header-links");
-  if (!links) {
-    links = el("div", void 0, document.querySelector("header"));
-    links.id = "header-links";
-  }
-  links.replaceChildren();
-  if (snapshot.actor.ruolo === "Membro") {
-    button("Tutorial", () => goTo("guide"), links);
-    button("Calendario", () => goTo("lessons"), links);
-    const menu = el("details", void 0, links);
-    menu.className = "member-header-menu";
-    el("summary", "Corsi", menu);
-    const menuItems = el("div", void 0, menu);
-    menuItems.className = "school-menu-items";
-    for (const [kind, label2] of [
-      ["trials", "Lezioni di Prova"],
-      ["courses", "Elenco Corsi"],
-      ["enrollments", "Miei Corsi"]
-    ])
-      button(label2, () => goTo(kind), menuItems);
-    const profile = button(
-      snapshot.actor.nome.split(" ").map((v) => v[0]).slice(0, 2).join("").toUpperCase(),
-      () => goTo("profile"),
-      links
-    );
-    profile.className = "profile-avatar";
-    profile.setAttribute("aria-label", "Il mio profilo");
-  }
-  if (snapshot.actor.ruolo === "Docente") {
-    for (const [kind, label2] of [
-      ["guide", "Tutorial"],
-      ["lessons", "Calendario"],
-      ["courses", "Corsi"]
-    ]) {
-      const shortcut = button(label2, () => goTo(kind), links);
-      shortcut.dataset.topic = kind;
+  const stats = el("div", void 0, root);
+  stats.className = "finance-stats";
+  financeStat(stats, "Ingressi", money(report.incoming), "green", "income");
+  financeStat(stats, "Uscite registrate", money(report.outgoing), "red", "expense");
+  financeStat(stats, "Bilancio complessivo", money(report.net), "blue", "balance");
+  financeStat(stats, "Movimenti nel periodo", String(report.rows.length), "purple", "card");
+  const source = el(
+    "p",
+    "Fonte: " + report.source + ". Storico importato e nuovi pagamenti verificabili; rate e incassi mancanti non sono ricostruiti.",
+    root
+  );
+  source.className = "finance-source";
+  el(
+    "p",
+    "Storico " + money(report.historicalIncoming) + " · Nuovi incassi inclusi " + money(report.newIncoming) + " · " + report.duplicates.length + " duplicati già collegati esclusi.",
+    root
+  ).className = "finance-caption";
+  if (report.testPayments)
+    el("p", report.testPayments + " pagamenti Stripe test esclusi dalla contabilità reale.", root).className = "finance-caption";
+  if (report.pending.length)
+    el(
+      "p",
+      report.pending.length + " nuovi pagamenti potrebbero essere già nello storico: esclusi dai totali fino alla verifica.",
+      root
+    ).className = "finance-warning";
+  if (report.unallocatedOutgoing)
+    el(
+      "p",
+      money(report.unallocatedOutgoing) + " di uscite sono nel bilancio generale ma non attribuibili con certezza a un corso.",
+      root
+    ).className = "finance-warning";
+  const section = (name, icon, tone) => {
+    const box = el("section", void 0, root);
+    box.className = "finance-panel " + tone;
+    const header = el("div", void 0, box);
+    header.className = "finance-panel-heading";
+    financeIcon(icon, header);
+    el("h3", name, header);
+    return box;
+  };
+  if (!ledgerOnly) {
+    const monthly = section("Bilancio mensile", "calendar", "blue");
+    el(
+      "p",
+      "Entrate da corsi, rinnovi e tesseramenti. Uscite da spese generali, spese corsi, rimborsi e compensi registrati.",
+      monthly
+    ).className = "finance-caption";
+    const wrap = el("div", void 0, monthly);
+    wrap.className = "table finance-months";
+    const tableEl = el("table", void 0, wrap), head = el("tr", void 0, tableEl);
+    for (const label2 of ["Mese", "Ingressi", "Uscite", "Bilancio", "Dettagli"]) el("th", label2, head);
+    for (const row of report.monthly) {
+      const tr = el("tr", void 0, tableEl);
+      const date = /* @__PURE__ */ new Date(row.month + "-01T12:00:00Z");
+      const name = new Intl.DateTimeFormat("it-IT", {
+        month: "long",
+        year: "numeric",
+        timeZone: "UTC"
+      }).format(date);
+      for (const [i, value] of [name, money(row.incoming), money(row.outgoing), money(row.net)].entries()) {
+        const td = el("td", value, tr);
+        td.className = i ? "finance-money " + (i === 1 ? "green-text" : i === 2 ? "red-text" : "") : "finance-month-name";
+      }
+      button(
+        "Vedi movimenti",
+        () => {
+          const start = row.month + "-01", date2 = /* @__PURE__ */ new Date(start + "T12:00:00Z");
+          date2.setUTCMonth(date2.getUTCMonth() + 1);
+          date2.setUTCDate(0);
+          ui.importedFrom = start;
+          ui.importedTo = date2.toISOString().slice(0, 10);
+          render();
+        },
+        el("td", void 0, tr)
+      ).className = "finance-detail-button";
     }
-    const profile = button(
-      snapshot.actor.nome.split(" ").map((v) => v[0]).slice(0, 2).join("").toUpperCase(),
-      () => goTo("profile"),
-      links
-    );
-    profile.className = "profile-avatar";
-    profile.dataset.topic = "profile";
-    profile.setAttribute("aria-label", "Il mio profilo");
-  }
-  if (admin) {
-    button("Tutorial", () => goTo("guide"), links);
-    button("Amministrazione", () => goTo("users"), links);
-    const profile = button(
-      snapshot.actor.nome.split(" ").map((v) => v[0]).slice(0, 2).join("").toUpperCase(),
-      () => goTo("profile"),
-      links
-    );
-    profile.className = "profile-avatar";
-    profile.setAttribute("aria-label", "Il mio profilo");
-    el("h1", "Pannello Amministrazione", dashboard);
-    const grid = el("div", void 0, dashboard);
-    grid.className = "admin-tiles";
-    const state = snapshot.state;
-    for (const [kind, label2, value, tone] of [
-      ["users", "Utenti", state.users.length, "forest"],
-      ["memberships", "Tesserati", state.memberships.length, "olive"],
-      ["courses", "Corsi", state.courses.length, "red"],
-      ["payments", "Pagamenti", state.payments.length, "orange"],
-      ["finance", "Gestione Finanziaria", null, "forest"],
-      ["communications", "Comunicazioni", null, "red"],
-      ["reports", "Reportistica", null, "olive"],
-      ["sync", "Sincronizzazione", null, "forest"],
-      ["operations", "Avanzate", null, "orange"]
-    ]) {
-      const tile = button("", () => goTo(kind), grid);
-      tile.className = "admin-tile " + tone + (value === null ? " feature-tile" : "");
-      tile.setAttribute("aria-label", label2 + (value === null ? "" : ": " + value));
-      adminIcon(kind, tile);
-      const content = el("span", void 0, tile);
-      if (value !== null) el("strong", String(value), content);
-      el("span", label2, content);
-    }
-    const primary = ["users", "memberships", "campaigns", "courses", "payments", "profile"];
-    for (const a of $("nav").querySelectorAll("a")) {
-      const kind = a.hash.slice(1);
-      a.style.order = String(primary.includes(kind) ? primary.indexOf(kind) : 10);
-      a.classList.toggle("secondary-tab", !primary.includes(kind));
-      a.classList.toggle("primary-admin-tab", primary.includes(kind));
-      let label2 = names[kind] || a.textContent;
-      if (kind === "campaigns") label2 = "Campagne di Tesseramento";
-      if (kind === "payments") label2 = "Pagamenti Corsi";
-      if (primary.includes(kind)) {
-        a.replaceChildren();
-        adminIcon(kind, a);
-        const span = el("span", label2.replace("Tesseramento", "Tessera­mento"), a);
-        span.className = "admin-nav-label";
-        a.setAttribute("aria-label", label2);
-      } else a.textContent = label2;
-    }
-    let more = $("admin-more");
-    if (more) more.remove();
-    more = el("select", void 0, $("nav"));
-    more.id = "admin-more";
-    more.setAttribute("aria-label", "Altre funzioni amministrative");
-    el("option", "Altre funzioni…", more).value = "";
-    for (const kind of Object.keys(names).filter((k) => !primary.includes(k))) {
-      const o = el("option", names[kind], more);
-      o.value = kind;
-    }
-    more.value = primary.includes(section) ? "" : section;
-    more.onchange = () => {
-      if (more.value) goTo(more.value);
+    const total = el("tr", void 0, tableEl);
+    total.className = "finance-total";
+    for (const value of ["Totale", money(report.incoming), money(report.outgoing), money(report.net), ""])
+      el("td", value, total);
+    const courses = section("Bilancio per corso", "course", "purple");
+    el(
+      "p",
+      report.unlinked.length + " movimenti corso da riconciliare: inclusi nel totale generale, esclusi dai singoli corsi. Le spese non registrate non possono essere dedotte dallo storico.",
+      courses
+    ).className = "finance-warning";
+    const select2 = el("select", void 0, courses);
+    select2.setAttribute("aria-label", "Corso del bilancio");
+    el("option", "Seleziona un corso", select2).value = "";
+    for (const c of ui.snapshot.state.courses) el("option", c.nome + " · " + c.sede, select2).value = c.id;
+    const result = el("div", void 0, courses);
+    select2.onchange = () => {
+      result.replaceChildren();
+      const c = report.courses.find((c2) => c2.id === select2.value);
+      if (!c) return;
+      const cards = el("div", void 0, result);
+      cards.className = "finance-stats course-finance-stats";
+      financeStat(cards, "Ingressi attribuiti", money(c.incoming), "green", "income");
+      financeStat(cards, "Uscite attribuite", money(c.outgoing), "red", "expense");
+      financeStat(cards, "Bilancio parziale", money(c.net), "blue", "balance");
+      el("p", c.receipts.length + " incassi associati con riferimento al corso.", result).className = "finance-caption";
     };
   }
-}
-function adminUsersTable(rows) {
-  const wrap = el("div", void 0, $("view"));
-  wrap.className = "table admin-user-table";
-  const t = el("table", void 0, wrap);
-  const head = el("thead", void 0, t), h = el("tr", void 0, head);
-  for (const title of ["Nome", "Ruolo", "Anno di Corso", "Foto", "Azioni"]) el("th", title, h);
-  const body = el("tbody", void 0, t);
-  for (const row of rows) {
-    const tr = el("tr", void 0, body), name = el("td", void 0, tr);
-    el("span", row.nome || "Nome non disponibile", name);
-    el("small", row.email || "Email non disponibile", name);
-    const role2 = el("span", row.ruolo, el("td", void 0, tr));
-    role2.className = "role-badge " + (row.ruolo === "Amministratore" ? "admin" : row.ruolo === "Docente" ? "teacher" : "member");
-    const year = el("span", row.anno || "N/A", el("td", void 0, tr));
-    year.className = "year-badge";
-    el("td", row.foto ? "Sì" : "—", tr);
-    const actions = el("td", void 0, tr);
-    actions.className = "user-actions";
-    const view = button("◉", () => detail(row), actions);
-    view.setAttribute("aria-label", "Dettaglio di " + row.nome);
-    view.title = "Dettaglio";
-    const edit = button("✎", () => editor("users", row), actions);
-    edit.setAttribute("aria-label", "Modifica " + row.nome);
-    edit.title = "Modifica";
-    const docs = button("⌕", () => goTo("documents"), actions);
-    docs.setAttribute("aria-label", "Apri gestione documenti");
-    docs.title = "Documenti";
+  if (report.issues.length)
+    el(
+      "p",
+      report.issues.length + " movimenti esclusi per dati invalidi, duplicati o tipo da classificare.",
+      root
+    ).className = "notice";
+  if (report.importedWarnings.length) {
+    const warnings = section("Incassi importati da verificare", "search", "orange");
+    el(
+      "p",
+      report.importedWarnings.length + " gruppi con dati coincidenti · " + money(report.importedWarnings.reduce((sum, g) => sum + g.additionalAmount, 0)) + " nelle righe aggiuntive. Tutte le righe restano incluse nei totali: verificare le ricevute originali prima di considerarle duplicazioni.",
+      warnings
+    ).className = "finance-warning";
+    for (const group of report.importedWarnings) {
+      const first = group.rows[0], box = el("div", void 0, warnings);
+      box.className = "finance-reconcile-row";
+      el(
+        "span",
+        first.data + " · " + (first.nomeUtente || ref("users", first.utente)) + " · " + first.nome + " · " + money(first.amount) + " · " + group.rows.length + " righe coincidenti",
+        box
+      );
+      for (const row of group.rows)
+        button(
+          "Dettaglio " + row.id,
+          () => detail((ui.snapshot.state.ledger || []).find((r) => r.id === row.id) || row),
+          box
+        ).className = "finance-detail-button";
+    }
   }
-  if (!rows.length) el("p", "Nessun utente trovato.", wrap);
+  const movements = section("Movimenti importati", "card", "green");
+  const toolbar = el("div", void 0, movements);
+  toolbar.className = "finance-movement-toolbar";
+  const searchBox = el("div", void 0, toolbar);
+  searchBox.className = "finance-search";
+  financeIcon("search", searchBox);
+  const search = el("input", void 0, searchBox);
+  search.type = "search";
+  search.placeholder = "Cerca allievo, corso o metodo";
+  search.setAttribute("aria-label", "Cerca movimenti finanziari");
+  const list = el("div", void 0, movements), count = el("p", void 0, toolbar);
+  count.className = "finance-count";
+  const choices = el("div", void 0, movements);
+  choices.className = "finance-filter-row";
+  movements.insertBefore(choices, list);
+  const makeChoice = (label2, entries) => {
+    const field = el("label", label2, choices), input = el("select", void 0, field);
+    input.setAttribute("aria-label", label2);
+    for (const [value, name] of entries) el("option", name, input).value = value;
+    return input;
+  };
+  const typeFilter = makeChoice("Tipo movimento", [
+    ["", "Tutti i tipi"],
+    ...Array.from(new Set(report.rows.map((r) => r.tipo))).sort().map((x) => [x, x])
+  ]);
+  const methodFilter = makeChoice("Metodo pagamento", [
+    ["", "Tutti i metodi"],
+    ...Array.from(new Set(report.rows.map((r) => r.metodo))).sort().map((x) => [x, x])
+  ]);
+  const linkFilter = makeChoice("Collegamento corso", [
+    ["", "Tutti i movimenti"],
+    ["linked", "Corso associato"],
+    ["unlinked", "Corso da riconciliare"],
+    ["membership", "Tesseramenti"]
+  ]);
+  const order = makeChoice("Ordina per", [
+    ["recent", "Data più recente"],
+    ["old", "Data meno recente"],
+    ["high", "Importo più alto"],
+    ["low", "Importo più basso"]
+  ]);
+  const filtered = () => report.rows.filter(
+    (r) => [r.nome, r.nomeUtente, r.metodo, r.tipo, r.linked ? ref("courses", r.corso) : ""].join(" ").toLowerCase().includes(search.value.toLowerCase()) && (!typeFilter.value || r.tipo === typeFilter.value) && (!methodFilter.value || r.metodo === methodFilter.value) && (!linkFilter.value || (linkFilter.value === "linked" ? r.linked : linkFilter.value === "membership" ? String(r.tipo).toLowerCase() === "tesseramento" : !r.linked && String(r.tipo).toLowerCase() !== "tesseramento"))
+  ).sort(
+    (a, b) => order.value === "high" ? b.amount - a.amount : order.value === "low" ? a.amount - b.amount : order.value === "old" ? a.data.localeCompare(b.data) : b.data.localeCompare(a.data)
+  );
+  const exportBtn = button(
+    "Esporta CSV",
+    () => downloadText(
+      importedFinanceCSV({ ...report, rows: filtered() }),
+      "artyou-finanza-importata.csv",
+      "text/csv;charset=utf-8"
+    ),
+    toolbar
+  );
+  exportBtn.className = "finance-export";
+  financeIcon("download", exportBtn);
+  const person = (td, name, avatar) => {
+    const box = el("div", void 0, td);
+    box.className = "finance-person";
+    if (avatar) {
+      const badge = el(
+        "span",
+        String(name || "").trim().split(/\s+/).slice(0, 2).map((x) => x[0] || "").join("").toUpperCase() || "—",
+        box
+      );
+      badge.className = "finance-avatar";
+      badge.setAttribute("aria-hidden", "true");
+    }
+    el("span", name || "—", box);
+  };
+  const draw = () => {
+    list.replaceChildren();
+    const rows = filtered();
+    count.textContent = rows.length + " movimenti · " + money(rows.reduce((total, row) => total + row.amount, 0));
+    const wrap = el("div", void 0, list);
+    wrap.className = "table finance-ledger-wrap";
+    const t = el("table", void 0, wrap);
+    t.className = "finance-ledger";
+    const h = el("tr", void 0, t);
+    const titles = [
+      "Tipo",
+      "Nome",
+      "Data",
+      "Metodo",
+      "Importo",
+      "Utente",
+      "Registrato da",
+      "Corso",
+      "Dettagli"
+    ];
+    for (const title2 of titles) el("th", title2, h);
+    for (const r of rows) {
+      const tr = el("tr", void 0, t);
+      const cells = titles.map((title2) => {
+        const td = el("td", void 0, tr);
+        td.dataset.label = title2;
+        return td;
+      });
+      const membership = String(r.tipo).toLowerCase() === "tesseramento";
+      const type = el("span", r.tipo, cells[0]);
+      type.className = "finance-badge " + (membership ? "membership" : "course");
+      financeIcon(membership ? "user" : "course", type);
+      el("span", r.nome || "—", cells[1]);
+      cells[1].className = "finance-ledger-name";
+      cells[2].textContent = r.data;
+      const method = el("span", r.metodo || "—", cells[3]);
+      method.className = "finance-badge method";
+      financeIcon("card", method);
+      cells[4].textContent = money(r.amount);
+      cells[4].className = "finance-money green-text";
+      person(cells[5], r.nomeUtente || ref("users", r.utente), true);
+      person(cells[6], r.registratoDa, false);
+      cells[7].textContent = r.linked ? ref("courses", r.corso) : membership ? "—" : "Da riconciliare";
+      if (!r.linked && !membership) cells[7].className = "finance-unlinked";
+      button(
+        "Dettaglio",
+        () => detail(
+          (ui.snapshot.state[r.collection || "ledger"] || []).find(
+            (row) => row.id === (r.originalId || r.id)
+          ) || r
+        ),
+        cells[8]
+      ).className = "finance-detail-button";
+    }
+    if (!rows.length) el("p", "Nessun movimento nel filtro.", list).className = "finance-empty";
+  };
+  search.oninput = draw;
+  for (const field of [typeFilter, methodFilter, linkFilter, order]) field.onchange = draw;
+  button(
+    "Azzera filtri",
+    () => {
+      search.value = "";
+      typeFilter.value = "";
+      methodFilter.value = "";
+      linkFilter.value = "";
+      order.value = "recent";
+      draw();
+    },
+    choices
+  ).className = "finance-reset";
+  draw();
+  const reconcile = section("Riconciliazione dei movimenti", "course", "purple");
+  el(
+    "p",
+    "I collegamenti si salvano con una nota di verifica e restano nel registro delle modifiche. Non vengono ricostruite iscrizioni o rate.",
+    reconcile
+  ).className = "finance-caption";
+  if (!report.unlinked.length && !report.pending.length)
+    el("p", "Nessun movimento da riconciliare nel periodo.", reconcile);
+  for (const row of report.unlinked) {
+    const box = el("div", void 0, reconcile);
+    box.className = "finance-reconcile-row";
+    el(
+      "span",
+      row.data + " · " + row.nome + " · " + (row.nomeUtente || ref("users", row.utente)) + " · " + money(row.amount),
+      box
+    );
+    button("Associa corso", () => financeReconciliationDialog("course", row), box).className = "finance-detail-button";
+  }
+  for (const pending of report.pending) {
+    const box = el("div", void 0, reconcile);
+    box.className = "finance-reconcile-row";
+    el(
+      "span",
+      pending.row.data + " · " + pending.row.nomeUtente + " · " + money(Math.round(pending.row.importo * 100)) + " · Possibile duplicato",
+      box
+    );
+    button("Verifica pagamento", () => financeReconciliationDialog("payment", pending), box).className = "finance-detail-button";
+  }
 }
+function financeReconciliationDialog(kind, row) {
+  $("detail-title").textContent = kind === "course" ? "Verifica il corso del movimento" : "Verifica il collegamento del pagamento";
+  const body = $("detail-body");
+  body.replaceChildren();
+  const form = el("form", void 0, body);
+  el(
+    "p",
+    "Salva soltanto dopo aver verificato la registrazione originale. La nota verrà conservata nel registro modifiche.",
+    form
+  ).className = "finance-warning";
+  const selector = el(
+    "select",
+    void 0,
+    el("label", kind === "course" ? "Corso verificato" : "Trattamento pagamento", form)
+  );
+  selector.required = true;
+  el("option", "Seleziona…", selector).value = "";
+  if (kind === "course")
+    for (const c of ui.snapshot.state.courses) el("option", c.nome + " · " + c.sede, selector).value = c.id;
+  else {
+    for (const id of row.candidates) {
+      const receipt = ui.snapshot.state.ledger.find((r) => r.id === id);
+      el(
+        "option",
+        "Già nello storico · " + receipt.data + " · " + receipt.nome + " · " + id,
+        selector
+      ).value = id;
+    }
+    el("option", "Incasso aggiuntivo verificato, distinto dallo storico", selector).value = "additional";
+  }
+  const note = el("textarea", void 0, el("label", "Nota e fonte della verifica", form));
+  note.required = true;
+  note.minLength = 8;
+  note.maxLength = 1e3;
+  note.placeholder = "Es. verificato sul registro del corso, data e riferimento…";
+  const error = el("p", void 0, form);
+  error.setAttribute("role", "alert");
+  const save = el("button", "Salva riconciliazione", form);
+  save.type = "submit";
+  form.onsubmit = async (event) => {
+    event.preventDefault();
+    save.disabled = true;
+    try {
+      await write(
+        "finance-action",
+        kind === "course" ? { action: "course", id: row.id, courseId: selector.value, note: note.value } : {
+          action: "payment",
+          id: row.key,
+          mode: selector.value === "additional" ? "additional" : "linked",
+          ledgerId: selector.value === "additional" ? void 0 : selector.value,
+          note: note.value
+        }
+      );
+      $("detail").close();
+    } catch (e) {
+      error.textContent = e.message;
+    } finally {
+      save.disabled = false;
+    }
+  };
+  $("detail").showModal();
+}
+var init_finance = __esm({
+  "public/ui/finance.js"() {
+    init_imported_finance();
+    init_offline_finance();
+    init_state();
+    init_core();
+    init_nav();
+    init_render();
+  }
+});
+
+// public/guide.js
+var guideSections;
+var init_guide = __esm({
+  "public/guide.js"() {
+    guideSections = [
+      {
+        title: "Accessi e profilo",
+        text: "Usa la tua email presente nell’anagrafica e la password creata per questa piattaforma. Con gli invii email sospesi, i nuovi account devono essere attivati manualmente e il recupero password via email non è disponibile. L’amministratore assegna i ruoli; ogni area mostra i dati previsti per quel ruolo. Telefono e taglia sono modificabili dal profilo."
+      },
+      {
+        title: "Campagne, tessere e iscrizioni",
+        text: "Richiedi la tessera durante la campagna pubblicata e valida. Le nuove richieste conservano la quota. Puoi pagarla online nell’ambiente Stripe test; l’amministratore registra anche Contanti o Bonifico ricevuti. Dopo il pagamento assegna un numero e attiva la tessera. Le tessere importate mantengono i dati originali senza incassi presunti. Per i corsi che la richiedono serve una tessera attiva alla data d’iscrizione; capienza e duplicati vengono controllati."
+      },
+      {
+        title: "Scadenziario e pagamenti",
+        text: "I versamenti coprono prima le rate più vecchie. Il residuo della rata rimane visibile dopo un pagamento parziale; un’eccedenza è indicata come credito. L’amministratore può inserire le scadenze originali dal dettaglio dell’iscrizione. I piani stimati vanno verificati; iscrizioni sospese o dati incompleti non producono saldi attendibili."
+      },
+      {
+        title: "Calendario e presenze",
+        text: "Il docente opera sui corsi assegnati. Può creare lezioni settimanali senza duplicati, spostare o annullare quelle senza presenze registrate. Le lezioni annullate restano nello storico. Il calendario si può scaricare; l’allievo vede le lezioni dei propri corsi. Report operativi filtra corso e date: distingue presenze, assenze esplicite e registrazioni non compilate. La percentuale considera solo registrazioni compilate. Sono disponibili CSV corsi e allievi; gli incassi Stripe test sono separati."
+      },
+      {
+        title: "Comunicazioni",
+        text: "L’amministratore seleziona il corso, verifica i destinatari e controlla oggetto e testo prima di creare bozze individuali. Nome e corso possono essere personalizzati. La preparazione delle bozze non invia email: ogni invio richiede il proprio comando."
+      },
+      {
+        title: "Documenti e tessere PDF/QR",
+        text: "La scuola configura i documenti richiesti. Ogni utente carica i propri PDF o immagini; l’amministratore li approva o richiede una correzione. Le tessere attive sono stampabili e salvabili come PDF dal browser. Verifica tessera controlla numero, ID o testo del QR nell’archivio riservato: amministratore, proprietario o docente dei corsi dell’allievo. Il QR non concede accesso. La fotocamera non è ancora integrata."
+      },
+      {
+        title: "Tutorial originale e ambiente di prova",
+        text: "Il tutorial descrive funzioni configurabili, email di conferma e promemoria, allegati e comandi di staging. I comandi rapidi e le carte di prova non sono accessi operativi. Nella preview tutti i dati sono fittizi e gli invii sono simulati."
+      }
+    ];
+  }
+});
+
+// public/ui/guide.js
 function renderGuide() {
   const view = $("view");
   view.classList.add("tutorial-view");
-  if (snapshot.demo) {
+  if (ui.snapshot.demo) {
     const local = el("article", void 0, view);
     local.className = "tutorial-welcome";
     el("h2", "Versione offline · percorso completo", local);
@@ -4167,9 +5497,9 @@ function renderGuide() {
   el("p", "Benvenuto su Artyou", welcome);
   const tips = el("ul", void 0, welcome);
   for (const text2 of [
-    snapshot.demo ? "Questa preview contiene solo dati di esempio." : "Questa area riservata consulta i dati della scuola salvati nel database.",
-    snapshot.demo ? "Puoi provare le funzioni senza email o addebiti reali." : "Le funzioni disponibili dipendono dal tuo ruolo.",
-    snapshot.demo ? "Usa “Esplora come” per passare tra allievo, docente e amministratore." : "Usa il menu per aprire corsi, tessere, calendario e documenti."
+    ui.snapshot.demo ? "Questa preview contiene solo dati di esempio." : "Questa area riservata consulta i dati della scuola salvati nel database.",
+    ui.snapshot.demo ? "Puoi provare le funzioni senza email o addebiti reali." : "Le funzioni disponibili dipendono dal tuo ruolo.",
+    ui.snapshot.demo ? "Usa “Esplora come” per passare tra allievo, docente e amministratore." : "Usa il menu per aprire corsi, tessere, calendario e documenti."
   ])
     el("li", text2, tips);
   const features = el("details", void 0, view);
@@ -4181,7 +5511,7 @@ function renderGuide() {
   const grid = el("div", void 0, features);
   grid.className = "tutorial-grid";
   const icons = ["●", "▣", "€", "▦", "✉", "▤", "i"];
-  for (const [i, g] of (snapshot.demo ? guideSections.map((g2, i2) => ({
+  for (const [i, g] of (ui.snapshot.demo ? guideSections.map((g2, i2) => ({
     ...g2,
     text: i2 === 0 ? "Scegli Allievo, Docente o Amministratore dal selettore Esplora come. Non servono password o login. I dati sono fittizi, salvati nel browser. Scarica un backup completo prima di cambiare computer." : i2 === 1 ? g2.text.replace(
       "Puoi pagarla online nell’ambiente Stripe test;",
@@ -4207,7 +5537,7 @@ function renderGuide() {
         $("detail-title").textContent = "Tutorial · " + g.title;
         $("detail-body").replaceChildren();
         el("p", g.text, $("detail-body"));
-        if (!snapshot.demo && (i === 0 || i === 4))
+        if (!ui.snapshot.demo && (i === 0 || i === 4))
           el(
             "p",
             "Gli invii email sono attualmente sospesi. La creazione di nuovi account e il recupero password sono sospesi finché gli invii email restano disattivati.",
@@ -4229,7 +5559,7 @@ function renderGuide() {
   el("strong", "Accessi, email e pagamenti", notice);
   el(
     "p",
-    snapshot.demo ? "Usa il selettore dei ruoli senza password. Tutte le operazioni restano locali, i pagamenti sono simulati e nessuna email viene inviata. Scarica un backup completo dalla sezione Importazione e backup." : "Accedi con la password creata per questa piattaforma. Le password di InfinityMundi non sono state importate. Gli invii email sono sospesi; la creazione di nuovi accessi e il recupero password sono temporaneamente disabilitati. I pagamenti online richiedono un servizio configurato: la preview li simula e non effettua addebiti.",
+    ui.snapshot.demo ? "Usa il selettore dei ruoli senza password. Tutte le operazioni restano locali, i pagamenti sono simulati e nessuna email viene inviata. Scarica un backup completo dalla sezione Importazione e backup." : "Accedi con la password creata per questa piattaforma. Le password di InfinityMundi non sono state importate. Gli invii email sono sospesi; la creazione di nuovi accessi e il recupero password sono temporaneamente disabilitati. I pagamenti online richiedono un servizio configurato: la preview li simula e non effettua addebiti.",
     notice
   );
   const roleGrid = el("div", void 0, usage);
@@ -4304,584 +5634,922 @@ function renderGuide() {
     }
   }
 }
-function detail(row) {
-  $("detail-title").textContent = "Dettaglio · " + names[section];
-  $("detail-body").replaceChildren();
-  const dl = el("dl", void 0, $("detail-body"));
-  dl.className = "record-details";
-  for (const [k, v] of Object.entries(row)) {
-    el("dt", labels[k] || k, dl);
-    el("dd", formatValue(snapshot.state, k, v), dl);
+var init_guide2 = __esm({
+  "public/ui/guide.js"() {
+    init_guide();
+    init_state();
+    init_core();
   }
-  $("detail").showModal();
-}
-function ref(k, id) {
-  return snapshot.state[k]?.find((r) => r.id === id)?.nome || id;
-}
-function courseVisualCategory(course) {
-  const name = String(course.nome || "").toLowerCase(), year = String(course.anno || "").trim();
-  if (name.includes("amatori") || Number(year) > 3)
-    return { key: "amatori", label: "Amatori / Post triennio" };
-  if (name.includes("teatro") || name.includes("testo")) return { key: "teatro", label: "Teatro" };
-  if (year === "1" || name.includes("1 anno") || name.includes("1°"))
-    return { key: "improv-1", label: "Improvvisazione · 1° anno" };
-  if (year === "2" || name.includes("2 anno") || name.includes("2°"))
-    return { key: "improv-2", label: "Improvvisazione · 2° anno" };
-  if (year === "3" || name.includes("3 anno") || name.includes("3°"))
-    return { key: "improv-3", label: "Improvvisazione · 3° anno" };
-  return { key: "altri", label: "Altri corsi" };
-}
-function openAdminCourse(course, focus = "") {
-  adminCourseId = course.id;
-  adminCourseFocus = focus;
-  render();
-  requestAnimationFrame(() => {
-    if (focus) {
-      const target = document.querySelector('[data-course-section="' + focus + '"]');
-      if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
-    }
-  });
-}
-function courseDuplicate(course) {
-  const name = "COPIA - " + course.nome;
-  if (!confirm(
-    'Duplicare il corso "' + course.nome + '"? Verrà creato "' + name + '" senza iscritti e in stato Bozza.'
-  ))
-    return;
-  return write("course-action", { action: "duplicate", id: course.id });
-}
-function courseTrash(course) {
-  if (!confirm(
-    'Cestinare "' + course.nome + '"? Il corso verrà chiuso e nascosto dall’elenco operativo, mantenendo lo storico.'
-  ))
-    return;
-  return write("course-action", { action: "trash", id: course.id });
-}
-function addCourseParticipant(course) {
-  $("detail-title").textContent = "Aggiungi Partecipante al Corso";
-  $("detail-body").replaceChildren();
-  const root = $("detail-body");
-  const info = el("div", void 0, root);
-  info.className = "participant-course-info";
-  el("h3", "Informazioni Corso", info);
-  for (const [label2, value] of [
-    ["Nome", course.nome],
-    ["Sede", course.sede || "—"],
-    ["Docente", course.docente ? ref("users", course.docente) : "Da assegnare"],
-    ["Data inizio", course.inizio || "—"],
-    ["Data fine", course.fine || "—"],
-    [
-      "Posti disponibili",
-      Math.max(
-        0,
-        Number(course.posti || 0) - snapshot.state.enrollments.filter((e) => e.corso === course.id && !e.sospesa).length
-      )
-    ],
-    ["Tessera associativa", course.tessera ? "Richiesta" : "Non richiesta"]
-  ]) {
-    const p = el("p", void 0, info);
-    el("strong", label2 + ": ", p);
-    p.append(document.createTextNode(String(value)));
-  }
-  const form = el("form", void 0, root);
-  form.className = "participant-course-form";
-  const userLabel = el("label", "Seleziona Utente", form), user = el("select", void 0, userLabel);
-  const enrolledIds = new Set(
-    snapshot.state.enrollments.filter((e) => e.corso === course.id).map((e) => e.utente)
-  );
-  const candidates = snapshot.state.users.filter((u) => u.ruolo === "Membro" && !enrolledIds.has(u.id));
-  el("option", "Seleziona Utente", user).value = "";
-  for (const u of candidates) {
-    const o = el("option", u.nome + " · " + u.email, user);
-    o.value = u.id;
-  }
-  user.required = true;
-  const planLabel = el("label", "Seleziona Piano di Pagamento", form), plan = el("select", void 0, planLabel);
-  for (const [label2, amount] of [
-    ["Mensile", course.mensile],
-    ["Annuale (3 rate)", course.treRate],
-    ["Annuale (1 rata)", course.annuale]
-  ])
-    if (Number(amount) > 0) {
-      const o = el("option", label2 + " · €" + Number(amount), plan);
-      o.value = label2;
-    }
-  const startLabel = el("label", "Iscrizione valida a partire da", form), start = el("input", void 0, startLabel);
-  start.type = "date";
-  start.min = course.inizio || "";
-  start.max = course.fine || "";
-  start.value = course.inizio || "";
-  start.required = true;
-  const actions = el("div", void 0, form);
-  actions.className = "participant-course-actions";
-  button("Annulla", () => $("detail").close(), actions).className = "participant-cancel";
-  const save = el("button", "Iscrivi", actions);
-  save.type = "submit";
-  form.onsubmit = async (ev) => {
-    ev.preventDefault();
-    save.disabled = true;
-    try {
-      await write("records/enrollments", {
-        record: {
-          utente: user.value,
-          corso: course.id,
-          piano: plan.value,
-          inizio: start.value,
-          sospesa: false
-        }
-      });
-      $("detail").close();
-    } catch (err) {
-      $("status").textContent = err.message;
-    } finally {
-      save.disabled = false;
-    }
-  };
-  $("detail").showModal();
-}
-function showCourseEnrollmentDetail(course, e, due) {
-  $("detail-title").textContent = "Dettaglio Iscrizione";
-  $("detail-body").replaceChildren();
-  const root = $("detail-body"), user = snapshot.state.users.find((u) => u.id === e.utente), payments = snapshot.state.payments.filter((p) => p.iscrizione === e.id).sort((a, b) => String(b.data || "").localeCompare(String(a.data || "")));
-  const intro = el("div", void 0, root);
-  intro.className = "course-enrollment-person";
-  el("strong", user?.nome || ref("users", e.utente), intro);
-  if (user?.email) el("span", user.email, intro);
-  const summary = el("div", void 0, root);
-  summary.className = "course-payment-summary";
-  el("strong", "Riepilogo Stato Pagamenti", summary);
-  const badges = el("div", void 0, summary);
-  badges.className = "course-payment-summary-badges";
-  const paidCount = due?.available ? due.rows.filter((r) => r.remaining === 0).length : payments.length;
-  const lateCount = due?.available ? due.rows.filter(
-    (r) => r.status === "Scaduta" || r.status === "In ritardo" || r.remaining > 0 && r.data < (/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" })
-  ).length : 0;
-  el("span", "Pagate: " + paidCount, badges).className = "ifm-pay-status ok";
-  el("span", "In ritardo: " + lateCount, badges).className = "ifm-pay-status " + (lateCount ? "late" : "ok");
-  const table2 = el("div", void 0, root);
-  table2.className = "course-enrollment-detail-grid";
-  const next = due?.available ? due.rows.find((r) => r.remaining > 0) : null;
-  for (const [label2, value] of [
-    ["Metodo Pagamento", e.piano || "—"],
-    [
-      "Stato Pagamento",
-      due?.available && due.remaining === 0 ? "Pagato" : due?.available ? "Da pagare" : "Da verificare"
-    ],
-    ["Importo", due?.available ? money(due.expected) : "—"],
-    ["Iscritto a partire da", e.inizio || "—"],
-    ["Prossima Scadenza Pagamento", next?.data || "Completato"],
-    ["Rate", due?.available ? paidCount + "/" + due.rows.length : "—"]
-  ]) {
-    const row = el("div", void 0, table2);
-    el("span", label2, row);
-    el("strong", String(value), row);
-  }
-  el("h4", "Storico Pagamenti:", root);
-  const history2 = el("div", void 0, root);
-  history2.className = "course-payment-history";
-  if (!payments.length) el("p", "Nessun pagamento registrato.", history2);
-  for (const p of payments) {
-    const item = el("div", void 0, history2);
-    const text2 = el("div", void 0, item);
-    el(
-      "strong",
-      "Iscrizione - " + Number(p.importo || 0).toLocaleString("it-IT", { style: "currency", currency: "EUR" }),
-      text2
-    );
-    el("small", "Registrato il: " + (p.data || "—"), text2);
-    if (p.note) el("small", p.note, text2);
-    el("span", p.metodo || "—", item).className = "payment-method-badge";
-  }
-  $("detail").showModal();
-}
-function renderAdminCoursePage(course) {
-  $("title").hidden = true;
-  const view = $("view");
-  view.classList.add("ifm-course-page");
-  const enrollments = snapshot.state.enrollments.filter((e) => e.corso === course.id && !e.sospesa), lessons = snapshot.state.lessons.filter((l) => l.corso === course.id && l.stato !== "Annullata").sort((a, b) => a.data.localeCompare(b.data)), attendance = snapshot.state.attendance.filter(
-    (a) => enrollments.some((e) => e.id === a.iscrizione) && lessons.some((l) => l.id === a.lezione)
-  ), payments = snapshot.state.payments.filter((p) => enrollments.some((e) => e.id === p.iscrizione));
-  const head = el("div", void 0, view);
-  head.className = "ifm-course-head";
+});
+
+// public/ui/memberships.js
+function renderMemberships() {
+  const date = (/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" }), admin = ui.snapshot.actor.ruolo === "Amministratore";
   button(
-    "← Corsi",
+    "Verifica numero o QR",
     () => {
-      adminCourseId = null;
-      adminCourseFocus = "";
+      ui.section = "cardCheck";
       render();
     },
-    head
-  ).className = "ifm-back";
-  const title = el("div", void 0, head);
-  el("h2", course.nome, title);
-  el("small", course.docente ? ref("users", course.docente) : "Da assegnare", head).className = "ifm-teacher-name";
-  const mirror = el("span", "InfinityMundi · sola lettura", head);
-  mirror.className = "mirror-readonly-badge";
-  const info = el("article", void 0, view);
-  info.className = "ifm-panel info";
-  info.dataset.courseSection = "info";
-  const ih = el("div", void 0, info);
-  ih.className = "ifm-panel-title";
-  el("strong", "ⓘ  Info Corso", ih);
-  const badge = el("span", course.stato || "—", ih);
-  badge.className = "course-state " + String(course.stato || "").toLowerCase();
-  const ig = el("div", void 0, info);
-  ig.className = "ifm-info-grid";
-  for (const [icon, label2, value] of [
-    ["⌖", "Sede", course.sede || "—"],
-    ["⌂", "Anno di corso", course.anno || "—"],
-    ["♟", "Posti", enrollments.length + "/" + (course.posti || "—")],
-    ["▣", "Data inizio", course.inizio || "—"],
-    ["▣", "Data fine", course.fine || "—"],
-    ["▣", "Giorni", [course.giorni, course.orario].filter(Boolean).join(" · ") || "—"]
-  ]) {
-    const item = el("div", void 0, ig);
-    el("span", icon, item).className = "ifm-info-icon";
-    const txt = el("div", void 0, item);
-    el("small", label2, txt);
-    el("strong", String(value), txt);
-  }
-  const reg = el("article", void 0, view);
-  reg.className = "ifm-panel";
-  reg.dataset.courseSection = "calendar";
-  const rh = el("div", void 0, reg);
-  rh.className = "ifm-panel-title";
-  el("strong", "Registro Presenze", rh);
-  if (enrollments.length && lessons.length) {
-    const wrap2 = el("div", void 0, reg);
-    wrap2.className = "ifm-scroll-table";
-    const t2 = el("table", void 0, wrap2);
-    t2.className = "ifm-attendance";
-    const hr2 = el("tr", void 0, el("thead", void 0, t2));
-    el("th", "Iscritto", hr2);
-    for (const l of lessons) {
-      const th = el("th", void 0, hr2);
-      const d = /* @__PURE__ */ new Date(l.data + "T12:00:00Z");
-      el("small", "🗑", th);
-      el("strong", d.toLocaleDateString("it-IT", { day: "2-digit", month: "2-digit", timeZone: "UTC" }), th);
-      el("small", String(d.getUTCFullYear()), th);
-    }
-    const body2 = el("tbody", void 0, t2);
-    for (const e of enrollments) {
-      const tr = el("tr", void 0, body2);
-      el("th", ref("users", e.utente), tr);
-      for (const l of lessons) {
-        const td = el("td", void 0, tr), cb = el("input", void 0, td);
-        cb.type = "checkbox";
-        const mark = attendance.find((a) => a.lezione === l.id && a.iscrizione === e.id);
-        cb.checked = mark?.presente === true;
-        cb.onchange = () => write("attendance", { lezione: l.id, iscrizione: e.id, presente: cb.checked }).catch(
-          (err) => $("status").textContent = err.message
-        );
-      }
-    }
-  } else {
-    const empty = el("div", void 0, reg);
-    empty.className = "ifm-empty-state";
-    el(
-      "strong",
-      !enrollments.length ? "Nessun iscritto importato per questo corso" : "Nessuna data lezione inserita",
-      empty
-    );
-    el(
-      "span",
-      !enrollments.length ? "Per visualizzare registro, pagamenti e presenze vanno collegate le iscrizioni reali della classe." : "Aggiungi le date del corso per iniziare il registro presenze.",
-      empty
-    );
-  }
-  button("+  Aggiungi Data", () => editor("lessons", { corso: course.id }), reg).className = "ifm-add-date";
-  const visual = el("article", void 0, view);
-  visual.className = "ifm-panel";
-  visual.dataset.courseSection = "payments";
-  const visualTitle = el("div", void 0, visual);
-  visualTitle.className = "ifm-panel-title";
-  el("strong", "Visuale Pagamenti", visualTitle);
-  el("span", "Dati importati · non modificabili", visualTitle).className = "mirror-data-note";
-  if (enrollments.length) {
-    const wrap2 = el("div", void 0, visual);
-    wrap2.className = "ifm-scroll-table";
-    const t2 = el("table", void 0, wrap2);
-    t2.className = "ifm-payment-visual";
-    const months = [];
-    for (let d = /* @__PURE__ */ new Date((course.inizio || "2026-10-01") + "T12:00:00Z"), end = /* @__PURE__ */ new Date((course.fine || course.inizio) + "T12:00:00Z"); d <= end && months.length < 12; d = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1, 12)))
-      months.push(d);
-    const hr2 = el("tr", void 0, el("thead", void 0, t2));
-    el("th", "Iscritto", hr2);
-    months.forEach(
-      (m) => el("th", m.toLocaleDateString("it-IT", { month: "short", year: "2-digit", timeZone: "UTC" }), hr2)
-    );
-    const body2 = el("tbody", void 0, t2);
-    for (const e of enrollments) {
-      const tr = el("tr", void 0, body2);
-      el("th", ref("users", e.utente), tr);
-      const due = snapshot.dues?.find((r) => r.id === e.id);
-      for (const m of months) {
-        const td = el("td", void 0, tr);
-        const rows = due?.available ? due.rows.filter((r) => {
-          const d = /* @__PURE__ */ new Date(r.data + "T12:00:00Z");
-          return d.getUTCFullYear() === m.getUTCFullYear() && d.getUTCMonth() === m.getUTCMonth();
-        }) : [];
-        if (rows.length) {
-          const paid = rows.every((r) => r.remaining === 0);
-          td.textContent = "●";
-          td.className = paid ? "paid-month" : "due-month";
-        }
-      }
-    }
-  }
-  const management = el("article", void 0, view);
-  management.className = "ifm-panel";
-  const managementTitle = el("div", void 0, management);
-  managementTitle.className = "ifm-panel-title";
-  el("strong", "Gestione Pagamenti", managementTitle);
-  el("span", "Sola lettura · modifica su InfinityMundi", managementTitle).className = "mirror-data-note";
-  const wrap = el("div", void 0, management);
-  wrap.className = "ifm-scroll-table";
-  const t = el("table", void 0, wrap);
-  t.className = "ifm-payment-management";
-  const hr = el("tr", void 0, el("thead", void 0, t));
-  ["Iscritto", "Pagamento", "Importo", "Stato", "Azioni"].forEach((x) => el("th", x, hr));
-  const body = el("tbody", void 0, t);
-  for (const e of enrollments) {
-    const due = snapshot.dues?.find((r) => r.id === e.id), tr = el("tr", void 0, body);
-    el("td", ref("users", e.utente), tr);
-    el("td", e.piano || "—", tr);
-    const next = due?.available ? due.rows.find((r) => r.remaining > 0) : null;
-    const amount = next ? next.remaining / 100 : e.piano === "Mensile" ? course.mensile : e.piano === "Annuale (3 rate)" ? course.treRate : course.annuale;
-    el(
-      "td",
-      amount ? Number(amount).toLocaleString("it-IT", { style: "currency", currency: "EUR" }) : "—",
-      tr
-    );
-    const st = el("td", void 0, tr);
-    const paid = due?.available && due.remaining === 0;
-    const sb = el("span", paid ? "Pagato" : "Da Pagare", st);
-    sb.className = "ifm-pay-status " + (paid ? "ok" : "due");
-    const act = el("td", void 0, tr);
-    act.className = "ifm-payment-actions";
-    const eye = button("◉", () => showCourseEnrollmentDetail(course, e, due || {}), act);
-    eye.title = "Dettaglio iscrizione";
-    eye.setAttribute("aria-label", "Dettaglio iscrizione");
-    if (!paid) {
-      const euro = button("€", () => {
-      }, act);
-      euro.disabled = true;
-      euro.title = "Sola consultazione: registra il pagamento su InfinityMundi";
-      euro.setAttribute("aria-label", "Pagamento gestibile solo su InfinityMundi");
-      euro.className = "ifm-euro-action disabled";
-    } else {
-      const euro = el("span", "€", act);
-      euro.className = "ifm-euro-action disabled";
-      euro.title = "Pagamento già registrato su InfinityMundi";
-    }
-  }
-}
-function courseActionButton(kind, label2, fn, parent) {
-  const action = button(label2, fn, parent);
-  action.replaceChildren();
-  action.className = "course-action course-action-" + kind;
-  action.setAttribute("aria-label", label2);
-  action.title = label2 + (action.disabled ? " · " + consultationMessage : "");
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  for (const [name, value] of Object.entries({
-    viewBox: "0 0 24 24",
-    fill: "none",
-    stroke: "currentColor",
-    "stroke-width": "2",
-    "stroke-linecap": "round",
-    "stroke-linejoin": "round",
-    "aria-hidden": "true",
-    focusable: "false"
-  }))
-    svg.setAttribute(name, value);
-  const path = document.createElementNS(svg.namespaceURI, "path");
-  path.setAttribute("d", courseActionPaths[kind]);
-  svg.append(path);
-  action.append(svg);
-  return action;
-}
-function adminCoursesTable(rows) {
-  const view = $("view");
-  const legend = el("div", void 0, view);
-  legend.className = "course-legend";
-  const categories = [
-    ["improv-1", "Impro · 1° anno"],
-    ["improv-2", "Impro · 2° anno"],
-    ["improv-3", "Impro · 3° anno"],
-    ["amatori", "Amatori / Post triennio"],
-    ["teatro", "Teatro"],
-    ["altri", "Altri corsi"]
-  ];
-  for (const [key2, label2] of categories) {
-    const item = el("span", void 0, legend);
-    item.className = "course-legend-item " + key2;
-    el("i", "", item);
-    el("span", label2, item);
-  }
-  const wrap = el("div", void 0, view);
-  wrap.className = "table admin-course-table";
-  const t = el("table", void 0, wrap), thead = el("thead", void 0, t), h = el("tr", void 0, thead);
-  for (const title of [
-    "Categoria",
-    "Corso",
-    "Docente",
-    "Sede",
-    "Fine",
-    "Capienza",
-    "Stato",
-    "Giorni",
-    "Azioni"
-  ])
-    el("th", title, h);
-  const body = el("tbody", void 0, t);
-  for (const row of rows) {
-    const cat = courseVisualCategory(row), tr = el("tr", void 0, body);
-    tr.className = "course-row " + cat.key;
-    const typeCell = el("td", void 0, tr);
-    const badge = el("span", cat.label, typeCell);
-    badge.className = "course-type-badge " + cat.key;
-    const name = el("td", void 0, tr);
-    const courseLink = button(row.nome || "Corso senza nome", () => openAdminCourse(row), name);
-    courseLink.className = "course-name-link";
-    courseLink.setAttribute("aria-label", "Apri scheda corso " + (row.nome || ""));
-    if (row.fonte) el("small", row.fonte, name);
-    const teacher = el("td", void 0, tr);
-    const teacherName = row.docente ? ref("users", row.docente) : "Da assegnare";
-    const teacherBadge = el("span", teacherName, teacher);
-    teacherBadge.className = "course-teacher-badge" + (row.docente ? "" : " unassigned");
-    el("td", row.sede || "—", tr);
-    el("td", row.fine || "—", tr);
-    el("td", String(row.posti ?? "—"), tr);
-    const state = el("td", void 0, tr);
-    const stateBadge = el("span", row.stato || "—", state);
-    stateBadge.className = "course-state " + String(row.stato || "").toLowerCase().replace(/\s+/g, "-");
-    el("td", row.giorni || "—", tr);
-    const actions = el("td", void 0, tr);
-    actions.className = "course-actions";
-    courseActionButton("edit", "Modifica corso", () => editor("courses", row), actions);
-    courseActionButton("duplicate", "Duplica corso", () => courseDuplicate(row), actions);
-    courseActionButton("calendar", "Calendario corso", () => openAdminCourse(row, "calendar"), actions);
-    courseActionButton(
-      "participant",
-      "Aggiungi partecipante al corso",
-      () => addCourseParticipant(row),
-      actions
-    );
-    courseActionButton("trash", "Cestina corso", () => courseTrash(row), actions);
-  }
-  if (!rows.length) el("p", "Nessun corso disponibile.", wrap);
-}
-function paymentsTable(rows) {
-  const view = $("view"), tools = el("div", void 0, view);
-  tools.className = "payment-search-toolbar";
-  const search = el("input", void 0, tools);
+    $("toolbar")
+  );
+  if (admin) button("Aggiungi tessera storica", () => editor("memberships", {}), $("toolbar"));
+  el(
+    "p",
+    "Le nuove richieste conservano la quota della campagna. Il pagamento non attiva automaticamente la tessera: serve la verifica amministrativa. Le tessere importate non producono incassi presunti.",
+    $("view")
+  );
+  const search = el("input", void 0, $("toolbar"));
   search.type = "search";
-  search.placeholder = "Cerca allievo, corso o metodo";
-  search.setAttribute("aria-label", "Cerca nello storico pagamenti");
-  const count = el("p", void 0, tools);
-  count.setAttribute("role", "status");
-  const list = el("div", void 0, view);
-  const info = (row) => {
-    const enrollment = snapshot.state.enrollments.find((e) => e.id === row.iscrizione), user = row.utente || enrollment?.utente, course = row.corso || enrollment?.corso;
-    return {
-      name: user ? ref("users", user) : row.nomeUtente || "Da verificare",
-      course: course ? ref("courses", course) : row.note || row.nome || "Da verificare"
-    };
-  };
-  const draw = () => {
-    list.replaceChildren();
-    const query = search.value.trim().toLocaleLowerCase("it");
-    const filtered = rows.filter((row) => {
-      const x = info(row);
-      return [x.name, x.course, row.metodo, row.data, row.fonte].join(" ").toLocaleLowerCase("it").includes(query);
-    });
-    count.textContent = filtered.length + " pagamenti";
-    const wrap = el("div", void 0, list);
-    wrap.className = "table payment-history-wrap";
-    const t = el("table", void 0, wrap);
-    t.className = "payment-history-table";
-    const head = el("tr", void 0, el("thead", void 0, t));
-    const titles = ["Data pagamento", "Allievo", "Corso / causale", "Metodo", "Importo", "Origine", "Azioni"];
-    for (const title of titles) el("th", title, head);
-    const body = el("tbody", void 0, t);
-    for (const row of filtered) {
-      const x = info(row), tr = el("tr", void 0, body);
-      const rawDate = String(row.data || "");
-      const date = /^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? rawDate.split("-").reverse().join("/") : rawDate || "—";
-      const amount = Number(row.importo);
-      const values = [
-        date,
-        x.name,
-        x.course,
-        row.metodo || "—",
-        Number.isFinite(amount) ? new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR" }).format(amount) : "Da verificare",
-        row.fonte || row.origin || "Gestionale"
-      ];
-      for (const [i, value] of values.entries()) {
-        const td = el("td", value, tr);
-        td.dataset.label = titles[i];
-        if (i === 4) td.className = "payment-history-amount";
-        if (i === 3) td.className = "payment-history-method";
-      }
-      const actions = el("td", void 0, tr);
-      actions.dataset.label = "Azioni";
-      button("Vedi dettaglio", () => detail(row), actions);
+  search.placeholder = "Nome, cognome, email o numero tessera";
+  search.setAttribute("aria-label", "Cerca tesserati");
+  const membershipGrid = el("div", void 0, $("view"));
+  membershipGrid.className = "membership-grid";
+  const searchCount = el("p", void 0, $("view"));
+  searchCount.setAttribute("role", "status");
+  const normalizeSearch = (value) => String(value ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("it").trim();
+  const applySearch = () => {
+    const words = normalizeSearch(search.value).split(/\s+/).filter(Boolean);
+    let count = 0;
+    for (const card of membershipGrid.children) {
+      const match = words.every(
+        (word) => normalizeSearch(card.dataset.searchText || card.textContent).includes(word)
+      );
+      card.hidden = !match;
+      if (match) count++;
     }
-    if (!filtered.length) el("p", "Nessun pagamento trovato.", list);
+    searchCount.textContent = count ? count + " schede trovate" : "Nessun risultato. Prova un altro nome o numero tessera.";
   };
-  button("Cerca", draw, tools);
+  button("Cerca", applySearch, $("toolbar"));
   button(
-    "Azzera",
+    "Azzera ricerca",
     () => {
       search.value = "";
-      draw();
+      applySearch();
+      search.focus();
     },
-    tools
+    $("toolbar")
   );
-  search.oninput = draw;
-  search.onkeydown = (e) => {
-    if (e.key === "Enter") {
-      e.preventDefault();
-      draw();
+  search.oninput = applySearch;
+  search.onkeydown = (event) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      applySearch();
     }
   };
+  for (const card of ui.snapshot.state.memberships) {
+    const report = membershipSummary(ui.snapshot.state, card, date), campaign = ui.snapshot.state.campaigns.find((c) => c.id === card.campagna), root = el("article", void 0, membershipGrid);
+    root.className = "membership-card";
+    root.dataset.cardStatus = card.stato;
+    const user = ui.snapshot.state.users.find((u) => u.id === card.utente);
+    root.dataset.searchText = [user?.nome, user?.email, card.numero, campaign?.nome, card.stato].filter(Boolean).join(" ");
+    el("h2", ref("users", card.utente) + " · " + (card.numero || "Numero da assegnare"), root);
+    el("p", (campaign?.nome || "Campagna da verificare") + " · " + card.stato, root);
+    el("p", "Validità: " + (campaign?.inizio || "—") + " – " + (campaign?.fine || "—"), root);
+    el(
+      "p",
+      report.available ? "Quota " + money(report.quota) + " · Pagato " + money(report.paid) + " · Residuo " + money(report.remaining) + (report.credit ? " · Eccedenza " + money(report.credit) : "") : report.reason,
+      root
+    );
+    for (const payment of (ui.snapshot.state.membershipPayments || []).filter((p) => p.tessera === card.id))
+      el("p", payment.data + " · " + payment.metodo + " · " + money(Math.round(payment.importo * 100)), root);
+    if (card.stato === "Attiva")
+      button("Stampa tessera " + card.numero + " / salva PDF", () => printCard(card), root);
+    if (admin && card.quota === void 0)
+      button("Verifica/modifica tessera storica", () => editor("memberships", card), root);
+    if (!admin && card.stato === "In attesa" && report.available && report.remaining > 0)
+      button(
+        ui.snapshot.demo ? "Simula saldo tessera · nessun addebito" : "Paga quota tessera · Stripe test",
+        async () => {
+          if (ui.snapshot.demo) {
+            await write("offline-payment", { tessera: card.id });
+            return;
+          }
+          const r = await api("membership-checkout", { tessera: card.id, revision: ui.snapshot.revision });
+          location.assign(r.result.url);
+        },
+        root
+      );
+    if (admin && card.quota !== void 0) {
+      if (report.available && report.remaining > 0) {
+        const form = el("form", void 0, root), label2 = el("label", "Pagamento manuale · " + money(report.remaining), form), method = el("select", void 0, label2);
+        ["Contanti", "Bonifico"].forEach((v) => el("option", v, method));
+        el("button", "Registra quota ricevuta", form).type = "submit";
+        form.onsubmit = (event) => {
+          event.preventDefault();
+          write("card-action", {
+            action: "payment",
+            id: card.id,
+            importo: report.remaining / 100,
+            metodo: method.value
+          }).catch((e) => $("status").textContent = e.message);
+        };
+      }
+      if (card.stato !== "Attiva") {
+        const form = el("form", void 0, root), label2 = el("label", "Numero tessera da assegnare", form), number = el("input", void 0, label2);
+        number.required = true;
+        number.maxLength = 80;
+        number.value = card.numero || "";
+        const activate = el("button", "Verifica e attiva tessera", form);
+        activate.type = "submit";
+        activate.disabled = !report.settled;
+        form.onsubmit = (event) => {
+          event.preventDefault();
+          write("card-action", { action: "activate", id: card.id, numero: number.value }).catch(
+            (e) => $("status").textContent = e.message
+          );
+        };
+      }
+    }
+    if (admin && card.stato === "Attiva")
+      button(
+        "Sospendi tessera",
+        () => {
+          if (confirm("Sospendere questa tessera conservando pagamenti e storico?"))
+            return write("card-action", { action: "suspend", id: card.id });
+        },
+        root
+      ).classList.add("membership-suspend");
+  }
+  if (!admin)
+    for (const c of ui.snapshot.state.campaigns.filter((c2) => c2.stato === "Pubblicata")) {
+      const root = el("article", void 0, membershipGrid);
+      root.className = "membership-card membership-campaign-card";
+      el("h2", c.nome, root);
+      el("p", c.inizio + " – " + c.fine + " · " + c.importo + " €", root);
+      const request = button("Richiedi tessera", () => write("membership", { campagna: c.id }), root);
+      request.disabled = ui.snapshot.state.memberships.some((m) => m.campagna === c.id) || date < c.inizio || date > c.fine || c.importo == null;
+    }
+  applySearch();
+}
+var init_memberships2 = __esm({
+  "public/ui/memberships.js"() {
+    init_memberships();
+    init_state();
+    init_communications();
+    init_core();
+    init_editor();
+    init_render();
+  }
+});
+
+// public/ui/session.js
+async function load() {
+  ui.snapshot = await api("state");
+  $("consultation-notice").hidden = Boolean(ui.snapshot.demo) || ui.snapshot.capabilities?.consultation === false;
+  $("login").hidden = true;
+  $("workspace").hidden = false;
+  $("logout").hidden = false;
+  $("identity").textContent = ui.snapshot.actor.nome + " · " + ui.snapshot.actor.ruolo;
+  renderNav();
+  if (ui.snapshot.actor.ruolo === "Amministratore" && ui.section === "overview") ui.section = "users";
+  render();
+}
+var init_session = __esm({
+  "public/ui/session.js"() {
+    init_state();
+    init_core();
+    init_nav();
+    init_render();
+  }
+});
+
+// public/ui/operations.js
+async function renderBetaLab() {
+  const view = $("view");
+  view.classList.add("beta-lab");
+  const hero = el("section", void 0, view);
+  hero.className = "beta-hero";
+  el("span", "AMBIENTE ISOLATO", hero).className = "beta-kicker";
+  el("h2", "Collaudo operativo Beta", hero);
+  el(
+    "p",
+    "Questa branch usa tabelle dedicate e può eseguire test di scrittura senza modificare lo stato gestionale di produzione.",
+    hero
+  );
+  const ready = ui.snapshot.capabilities?.beta === true && !ui.snapshot.capabilities?.consultation;
+  const status = el("div", void 0, view);
+  status.className = "beta-status-grid";
+  for (const [label2, ok, note] of [
+    ["Ambiente Beta", ui.snapshot.capabilities?.beta === true, "Namespace database dedicato"],
+    ["Scritture abilitate", !ui.snapshot.capabilities?.consultation, "Solo su beta-operativa"],
+    ["Dati produzione protetti", ui.snapshot.capabilities?.beta === true, "Test su copia/namespace separato"],
+    ["Stripe reale", true, "Non utilizzato dal collaudo automatico"]
+  ]) {
+    const card = el("article", void 0, status);
+    card.className = ok ? "ok" : "review";
+    el("strong", ok ? "✓" : "!", card);
+    const txt = el("div", void 0, card);
+    el("b", label2, txt);
+    el("span", note, txt);
+  }
+  const panel = el("section", void 0, view);
+  panel.className = "beta-test-panel";
+  el("h3", "Test end-to-end rapido", panel);
+  el(
+    "p",
+    "Verifica creazione campagna, tessera, corso, iscrizione, lezione, presenza e pagamento manuale su uno scenario temporaneo.",
+    panel
+  );
+  const out = el("div", void 0, panel);
+  out.className = "beta-test-results";
+  const run = button(
+    "Esegui collaudo rapido",
+    async () => {
+      run.disabled = true;
+      out.replaceChildren();
+      try {
+        const r = await api("beta-self-test", { revision: ui.snapshot.revision });
+        ui.snapshot.revision = r.revision;
+        for (const c of r.checks) {
+          const row = el("div", void 0, out);
+          row.className = c.ok ? "ok" : "fail";
+          el("span", c.ok ? "✓" : "✕", row);
+          el("strong", c.name, row);
+        }
+        const total = el(
+          "p",
+          r.passed ? "Tutti i test superati." : "Uno o più test non sono stati superati.",
+          out
+        );
+        total.className = r.passed ? "beta-pass" : "beta-fail";
+        $("status").textContent = r.passed ? "Collaudo Beta completato con successo." : "Collaudo Beta completato con anomalie.";
+      } catch (e) {
+        el("p", e.message, out).className = "beta-fail";
+      } finally {
+        run.disabled = false;
+      }
+    },
+    panel
+  );
+  run.disabled = !ready;
+  if (!ready) {
+    const n = el(
+      "p",
+      "La Beta non è ancora armata: le scritture restano bloccate finché l’ambiente non viene riconosciuto come beta isolata.",
+      panel
+    );
+    n.className = "notice";
+  }
+  const next = el("section", void 0, view);
+  next.className = "beta-next";
+  el("h3", "Checklist per passare a Beta pubblica", next);
+  for (const text2 of [
+    "Collaudo automatico end-to-end senza errori",
+    "Login amministratore, docente e studente verificati",
+    "Stripe esclusivamente in test mode",
+    "Email reali disattivate o intercettate",
+    "Backup/ripristino verificato",
+    "Nessuna lettura o scrittura sulle tabelle di produzione"
+  ]) {
+    const p = el("p", "□ " + text2, next);
+    p.className = "beta-check-item";
+  }
+}
+async function renderOperations() {
+  if (ui.snapshot.demo) {
+    renderOfflineStorage();
+    return;
+  }
+  const view = $("view");
+  view.classList.add("operations-page");
+  const intro = el("section", void 0, view);
+  intro.className = "operations-intro-card";
+  el("h2", "Servizi e ripristino", intro);
+  el(
+    "p",
+    "Controlla lo stato dei servizi principali, gestisci gli accessi di test e conserva copie protette dell’archivio. Nessun segreto viene mostrato.",
+    intro
+  );
+  const result = await api("operations");
+  if (ui.section !== "operations") return;
+  const services = el("section", void 0, view);
+  services.className = "operations-services";
+  el("h3", "Stato servizi", services);
+  const grid = el("div", void 0, services);
+  grid.className = "operations-service-grid";
+  for (const service of result.services) {
+    const card = el("article", void 0, grid);
+    card.className = "operations-service-card " + (service.configurato ? "ok" : "warn");
+    const top = el("div", void 0, card);
+    top.className = "operations-service-head";
+    const left = el("div", void 0, top);
+    el("h4", service.nome, left);
+    const badge = el("span", service.configurato ? "Configurazione presente" : "Da configurare", top);
+    badge.className = "operations-status " + (service.configurato ? "ok" : "warn");
+    el("p", service.nota, card);
+  }
+  const testSection = el("section", void 0, view);
+  testSection.className = "operations-section operations-test";
+  const testHead = el("div", void 0, testSection);
+  testHead.className = "operations-section-head";
+  const testText = el("div", void 0, testHead);
+  el("h3", "Collaudo accesso studente", testText);
+  el(
+    "p",
+    "Crea un account Membro verificato e isolato. Al login vedrà automaticamente uno scenario completo di test con corso, iscrizione, tessera, pagamento e calendario, senza modificare i dati reali.",
+    testText
+  );
+  const testCard = el("article", void 0, testSection);
+  testCard.className = "student-test-card";
+  const creds = el("div", void 0, testCard);
+  creds.className = "student-test-creds";
+  const existing = ui.snapshot.state.testAccess;
+  if (existing) {
+    el("strong", "Accesso test già presente", creds);
+    el("span", existing.email, creds);
+  } else {
+    el("strong", "Nessun accesso test attivo", creds);
+    el("span", "Genera credenziali temporanee per il collaudo lato studente.", creds);
+  }
+  const testActions = el("div", void 0, testCard);
+  testActions.className = "operations-actions";
+  const create = button(
+    existing ? "Rigenera accesso studente test" : "Crea accesso studente test",
+    async () => {
+      create.disabled = true;
+      try {
+        const r = await api("student-test-access", { action: "create", revision: ui.snapshot.revision });
+        creds.replaceChildren();
+        el("strong", "Credenziali temporanee", creds);
+        el("code", r.email, creds);
+        el("code", r.password, creds);
+        el("small", "Copiale ora: la password non viene mostrata di nuovo.", creds);
+        $("status").textContent = "Accesso studente test creato. Fai logout e accedi con queste credenziali.";
+        ui.snapshot.revision = r.revision;
+        remove.hidden = false;
+      } catch (e) {
+        $("status").textContent = e.message;
+      } finally {
+        create.disabled = false;
+      }
+    },
+    testActions
+  );
+  create.className = "btn-primary";
+  const remove = button(
+    "Elimina accesso test",
+    async () => {
+      remove.disabled = true;
+      try {
+        const r = await api("student-test-access", { action: "delete", revision: ui.snapshot.revision });
+        ui.snapshot.revision = r.revision;
+        creds.replaceChildren();
+        el("strong", "Nessun accesso test attivo", creds);
+        el("span", "Puoi generarne uno nuovo quando vuoi.", creds);
+        remove.hidden = true;
+        $("status").textContent = "Accesso studente test eliminato.";
+      } catch (e) {
+        $("status").textContent = e.message;
+        remove.disabled = false;
+      }
+    },
+    testActions
+  );
+  remove.className = "btn-danger";
+  remove.hidden = !existing;
+  const pendingSection = el("section", void 0, view);
+  pendingSection.className = "operations-section operations-pending";
+  const pendingHead = el("div", void 0, pendingSection);
+  pendingHead.className = "operations-section-head";
+  const pendingText = el("div", void 0, pendingHead);
+  el("h3", "Account in attesa di attivazione", pendingText);
+  el(
+    "p",
+    "Attiva soltanto account la cui identità è stata verificata direttamente. Ruolo, password e corsi non vengono modificati.",
+    pendingText
+  );
+  try {
+    const pending = await api("pending-access");
+    if (ui.section !== "operations") return;
+    if (!pending.rows.length) {
+      const empty = el("div", void 0, pendingSection);
+      empty.className = "operations-empty";
+      el("span", "✓", empty);
+      el("p", "Nessun account docente o membro in attesa.", empty);
+    }
+    for (const account of pending.rows) {
+      const card = el("article", void 0, pendingSection);
+      card.className = "pending-account-card";
+      const ident = el("div", void 0, card);
+      ident.className = "pending-account-identity";
+      el("strong", account.name, ident);
+      el("span", account.role + " · " + account.email, ident);
+      const label3 = el("label", void 0, card);
+      el("span", "Nota della verifica identità", label3);
+      const note = el("textarea", void 0, label3);
+      note.minLength = 15;
+      note.maxLength = 500;
+      note.setAttribute("aria-label", "Nota attivazione " + account.email);
+      note.placeholder = "Descrivi brevemente come è stata verificata l’identità…";
+      const actions = el("div", void 0, card);
+      actions.className = "operations-actions";
+      const activate = button(
+        "Genera codice di attivazione",
+        async () => {
+          if (note.value.trim().length < 15) {
+            $("status").textContent = "Inserisci una nota di verifica di almeno 15 caratteri.";
+            return;
+          }
+          if (!confirm(
+            "Attivare " + account.email + " con ruolo " + account.role + " dopo verifica diretta dell’identità?"
+          ))
+            return;
+          const issued = await api("activate-access", {
+            accountId: account.accountId,
+            userId: account.userId,
+            note: note.value,
+            revision: ui.snapshot.revision
+          });
+          await load();
+          $("status").textContent = "Codice di attivazione per " + account.email + ": " + issued.code + " (valido fino al " + new Date(issued.expiresAt).toLocaleDateString("it-IT") + "). Consegnalo di persona al titolare: lo inserirà nella schermata di accesso. Il codice non verrà più mostrato.";
+        },
+        actions
+      );
+      activate.className = "btn-success";
+    }
+  } catch (e) {
+    const warning = el(
+      "p",
+      "Attivazioni account non disponibili in questo momento: " + e.message,
+      pendingSection
+    );
+    warning.className = "notice";
+  }
+  const backupSection = el("section", void 0, view);
+  backupSection.className = "operations-section operations-backup";
+  const backupHead = el("div", void 0, backupSection);
+  backupHead.className = "operations-section-head";
+  const backupText = el("div", void 0, backupHead);
+  el("h3", "Backup e ripristino protetto", backupText);
+  el(
+    "p",
+    "Scarica una copia cifrata dell’archivio gestionale. Password e contenuto degli allegati non vengono inclusi.",
+    backupText
+  );
+  const backupActions = el("div", void 0, backupSection);
+  backupActions.className = "operations-actions";
+  const backup = button(
+    ui.snapshot.demo ? "Scarica backup di prova" : "Scarica backup cifrato",
+    async () => {
+      const r = await api("backup", { revision: ui.snapshot.revision });
+      download(r.backup);
+    },
+    backupActions
+  );
+  backup.className = "btn-primary";
+  if (!ui.snapshot.demo || ui.snapshot.state.recoveryBackup) {
+    const recovery = button(
+      "Scarica copia prima dell’ultimo ripristino",
+      async () => {
+        const r = await api("recovery-backup");
+        download(r.backup);
+      },
+      backupActions
+    );
+    recovery.className = "btn-secondary";
+  }
+  if (ui.snapshot.capabilities?.consultation) {
+    const note = el(
+      "p",
+      "Ripristino disattivato durante la consultazione. Per aggiornare la copia usa Importazione e backup.",
+      backupSection
+    );
+    note.className = "operations-notice";
+    return;
+  }
+  const restoreArea = el("div", void 0, backupSection);
+  restoreArea.className = "operations-restore";
+  const label2 = el("label", void 0, restoreArea);
+  el("span", "Backup da verificare", label2);
+  const file = el("input", void 0, label2);
+  file.type = "file";
+  file.accept = ".json";
+  const report = el("pre", void 0, restoreArea);
+  let envelope, plan;
+  const restore = button(
+    "Ripristina il backup verificato",
+    async () => {
+      if (!plan || !envelope || !confirm("Ripristinare l’archivio verificato? Una copia dell’archivio attuale verrà conservata."))
+        return;
+      restore.disabled = true;
+      try {
+        const before = await api("backup", { revision: ui.snapshot.revision });
+        download(before.backup);
+        await write("restore", { backup: envelope, token: plan.token });
+      } finally {
+        restore.disabled = false;
+      }
+    },
+    restoreArea
+  );
+  restore.className = "btn-danger";
+  restore.disabled = true;
+  file.onchange = async () => {
+    plan = void 0;
+    envelope = void 0;
+    restore.disabled = true;
+    try {
+      const f = file.files[0];
+      if (!f) return;
+      if (f.size > 23 * 1024 * 1024) throw Error("Backup oltre 23 MB");
+      envelope = JSON.parse(await f.text());
+      plan = await api("restore-preview", { backup: envelope });
+      report.textContent = "Creato: " + plan.createdAt + "\n" + Object.entries(plan.counts).map(([k, v]) => (names[k] || k) + ": " + v).join("\n");
+      restore.disabled = false;
+    } catch (e) {
+      report.textContent = e.message;
+    }
+  };
+}
+var init_operations = __esm({
+  "public/ui/operations.js"() {
+    init_state();
+    init_core();
+    init_finance();
+    init_nav();
+    init_session();
+  }
+});
+
+// public/ui/reports.js
+async function renderQuality() {
+  const view = $("view");
+  el(
+    "p",
+    "Controlli automatici in sola lettura: nessuna correzione, riconciliazione o riapertura delle iscrizioni. “Bloccante” indica un problema tecnico da verificare, non un nuovo blocco applicato da questo pannello.",
+    view
+  );
+  const result = await api("quality");
+  if (ui.section !== "quality" || ui.snapshot.actor.ruolo !== "Amministratore") return;
+  if (result.comparison) {
+    const card = el("article", void 0, view);
+    card.className = "mirror-comparison";
+    el("h2", "Confronto fonte e copia", card);
+    el(
+      "p",
+      "Confrontiamo gli export archiviati, non i dati live di InfinityMundi. “Non disponibile” indica una fonte assente o non confrontabile.",
+      card
+    );
+    const wrap = el("div", void 0, card);
+    wrap.className = "table";
+    const table2 = el("table", void 0, wrap), head = el("tr", void 0, el("thead", void 0, table2));
+    for (const label2 of ["Dato", "Fonte", "Copia", "Differenza", "Come leggerlo"]) el("th", label2, head);
+    const body = el("tbody", void 0, table2);
+    for (const row of result.comparison.comparisons) {
+      const tr = el("tr", void 0, body);
+      for (const value of [
+        row.label,
+        row.source ?? "Non disponibile",
+        row.copied,
+        row.difference === null ? "—" : row.difference > 0 ? "+" + row.difference : row.difference,
+        row.note
+      ])
+        el("td", String(value), tr);
+      tr.className = row.difference === null ? "comparison-unknown" : row.difference === 0 ? "comparison-match" : "comparison-review";
+    }
+    const coverage = el("details", void 0, card);
+    el("summary", "Confronto degli iscritti per sede e corso", coverage);
+    for (const row of result.comparison.courseCoverage) {
+      const line = el(
+        "p",
+        row.nome + " · " + row.sede + " — Fonte: " + row.source + " · Copia: " + row.copied,
+        coverage
+      );
+      line.className = row.source === row.copied ? "comparison-match" : "comparison-review";
+    }
+    if (!result.comparison.courseCoverage.length)
+      el("p", "Il numero di iscritti dichiarato dalla fonte non è disponibile.", coverage);
+  }
+  const stats = el("div", void 0, view);
+  stats.className = "stats";
+  for (const [name, value] of [
+    ["Segnalazioni", result.total],
+    ["Problemi tecnici", result.counts.blocking],
+    ["Da verificare", result.counts.review]
+  ]) {
+    const card = el("article", void 0, stats);
+    el("span", name, card);
+    el("strong", String(value), card);
+  }
+  el(
+    "p",
+    "Controllo del " + result.generatedAt + ". La completezza dei dati originali non è certificata.",
+    view
+  );
+  if (result.truncated)
+    el(
+      "p",
+      "Visualizzazione e CSV limitati a 1000 segnalazioni con priorità ai problemi tecnici; i conteggi includono tutte quelle rilevate.",
+      view
+    ).className = "notice";
+  button(
+    "Scarica segnalazioni CSV",
+    () => downloadText(qualityCSV(result), "artyou-controlli-archivio.csv", "text/csv;charset=utf-8"),
+    $("toolbar")
+  );
+  const filters = el("div", void 0, view);
+  filters.className = "report-filters";
+  const searchLabel = el("label", "Cerca problema o ID", filters), search = el("input", void 0, searchLabel);
+  search.type = "search";
+  const priorityLabel = el("label", "Priorità", filters), priority = el("select", void 0, priorityLabel);
+  ["Tutte", "Bloccante", "Da verificare"].forEach((v) => el("option", v, priority));
+  const areaLabel = el("label", "Area", filters), area = el("select", void 0, areaLabel);
+  el("option", "Tutte", area).value = "";
+  for (const kind of [...new Set(result.issues.map((i) => i.kind))].sort()) {
+    const o = el("option", names[kind] || kind, area);
+    o.value = kind;
+  }
+  const content = el("div", void 0, view);
+  content.setAttribute("aria-live", "polite");
+  let page = 0;
+  const draw = () => {
+    content.replaceChildren();
+    const rows = result.issues.filter(
+      (i) => (priority.value === "Tutte" || i.severity === priority.value) && (!area.value || i.kind === area.value) && [i.title, i.detail, i.recordId, names[i.kind] || i.kind].join(" ").toLowerCase().includes(search.value.toLowerCase())
+    );
+    page = Math.min(page, Math.max(0, Math.ceil(rows.length / 50) - 1));
+    el(
+      "p",
+      rows.length + " segnalazioni nei risultati disponibili · Pagina " + (page + 1) + " di " + Math.max(1, Math.ceil(rows.length / 50)),
+      content
+    );
+    for (const i of rows.slice(page * 50, page * 50 + 50)) {
+      const card = el("article", void 0, content);
+      el("h2", i.title, card);
+      el(
+        "p",
+        i.severity + " · " + (names[i.kind] || i.kind) + (i.recordId ? " · ID: " + i.recordId : ""),
+        card
+      );
+      el("p", i.detail, card);
+      if (names[i.kind])
+        button(
+          "Consulta " + names[i.kind],
+          () => {
+            ui.section = i.kind;
+            render();
+            $("status").textContent = i.recordId ? "Record da verificare: " + i.recordId : "Consulta i dati originali di quest’area.";
+          },
+          card
+        );
+    }
+    if (!rows.length)
+      el(
+        "p",
+        result.total ? "Nessuna segnalazione per questi filtri." : "Nessuna anomalia rilevata dai controlli disponibili; questo non certifica la completezza.",
+        content
+      );
+    const actions = el("div", void 0, content);
+    actions.className = "actions";
+    const back = button(
+      "Pagina precedente",
+      () => {
+        page--;
+        draw();
+      },
+      actions
+    ), next = button(
+      "Pagina successiva",
+      () => {
+        page++;
+        draw();
+      },
+      actions
+    );
+    back.disabled = page === 0;
+    next.disabled = (page + 1) * 50 >= rows.length;
+  };
+  for (const input of [search, priority, area])
+    input.oninput = () => {
+      page = 0;
+      draw();
+    };
   draw();
 }
-function table(rows) {
-  if (section === "payments") {
-    paymentsTable(rows);
-    return;
+function renderReports() {
+  const role2 = ui.snapshot.actor.ruolo, todayDate = (/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" }), view = el("div", void 0, $("view"));
+  view.className = "report-dashboard";
+  let request = 0, report;
+  const intro = el("div", void 0, view);
+  intro.className = "report-intro";
+  el("h2", "Report dei corsi", intro);
+  el("p", "Scegli il periodo e il corso. Consulta attività, presenze e incassi registrati.", intro);
+  const note = el("details", void 0, intro);
+  el("summary", "Come leggere questi dati", note);
+  el(
+    "p",
+    "Iscrizioni attive: situazione di oggi. Lezioni, presenze e incassi: periodo selezionato. Movimenti storici importati e quote tessere sono separati; i pagamenti Stripe test sono esclusi dagli incassi. La percentuale di presenza considera solo le registrazioni compilate.",
+    note
+  );
+  const form = el("form", void 0, view);
+  form.className = "report-filters";
+  const startLabel = el("label", "Dal", form), start = el("input", void 0, startLabel);
+  start.type = "date";
+  start.required = true;
+  start.value = todayDate.slice(0, 7) + "-01";
+  const endLabel = el("label", "Al", form), end = el("input", void 0, endLabel);
+  end.type = "date";
+  end.required = true;
+  end.value = todayDate;
+  const courseLabel = el("label", "Corso", form), course = el("select", void 0, courseLabel);
+  const all = el("option", "Tutti i corsi accessibili", course);
+  all.value = "";
+  for (const c of ui.snapshot.state.courses) {
+    const o = el("option", c.nome + " · " + c.sede, course);
+    o.value = c.id;
   }
-  if (section === "users" && snapshot.actor.ruolo === "Amministratore") {
-    adminUsersTable(rows);
-    return;
-  }
-  if (section === "courses" && snapshot.actor.ruolo === "Amministratore") {
-    adminCoursesTable(rows);
-    return;
-  }
-  const wrap = el("div", void 0, $("view"));
-  wrap.className = "table";
-  const t = el("table", void 0, wrap);
-  const keys = [...new Set(rows.flatMap((r) => Object.keys(r)))].filter((k) => !["id", "sourceExports", "snapshot"].includes(k)).slice(0, 8);
-  const h = el("tr", void 0, t);
-  keys.forEach((k) => el("th", labels[k] || k, h));
-  el("th", "Azioni", h);
-  for (const r of rows) {
-    const tr = el("tr", void 0, t);
-    for (const k of keys) el("td", formatValue(snapshot.state, k, r[k]), tr);
-    const actions = el("td", void 0, tr);
-    button("Dettaglio", () => detail(r), actions);
-    if (editable[section] && (snapshot.actor.ruolo === "Amministratore" || section === "lessons" && snapshot.actor.ruolo === "Docente"))
-      button("Modifica", () => editor(section, r), actions);
-  }
-  if (!rows.length) el("p", "Nessun dato disponibile.", wrap);
+  el("button", "Aggiorna report", form).type = "submit";
+  const exports = el("div", void 0, view);
+  exports.className = "report-exports";
+  const coursesCSV = button(
+    "CSV corsi",
+    () => downloadText(reportCSV(report), "artyou-report-corsi.csv", "text/csv;charset=utf-8"),
+    exports
+  ), studentsCSV = button(
+    "CSV allievi",
+    () => downloadText(reportCSV(report, "students"), "artyou-report-allievi.csv", "text/csv;charset=utf-8"),
+    exports
+  );
+  coursesCSV.disabled = studentsCSV.disabled = true;
+  const content = el("div", void 0, view);
+  content.setAttribute("aria-live", "polite");
+  const refresh = async () => {
+    const token = ++request;
+    coursesCSV.disabled = studentsCSV.disabled = true;
+    content.replaceChildren();
+    el("p", "Aggiornamento del report…", content);
+    try {
+      const result = await api("reports", { inizio: start.value, fine: end.value, corso: course.value });
+      if (token !== request || ui.section !== "reports" || ui.snapshot.actor.ruolo !== role2) return;
+      report = result;
+      content.replaceChildren();
+      coursesCSV.disabled = studentsCSV.disabled = false;
+      if (report.partial) {
+        const warning = el("div", void 0, content);
+        warning.className = "report-warning";
+        el("strong", "Dati parziali", warning);
+        el(
+          "p",
+          "Iscrizioni e presenze originali non sono ancora complete. Gli zeri indicano i dati presenti nella copia, non certificano assenza di attività o pagamenti su InfinityMundi.",
+          warning
+        );
+      }
+      el("p", "Dati fino al " + report.asOf + " · Lezioni future e annullate escluse.", content).className = "report-period";
+      const stats = el("div", void 0, content);
+      stats.className = "report-summary";
+      for (const [name, value, color] of [
+        ["Corsi nel filtro", report.totals.courses, "blue"],
+        ["Lezioni registrate", report.totals.lessons, "purple"],
+        ["Incassi corsi registrati", money(report.totals.received), "green"]
+      ]) {
+        const card = el("article", void 0, stats);
+        card.className = "report-summary-card " + color;
+        el("span", name, card);
+        el("strong", String(value), card);
+      }
+      if (report.totals.testReceived)
+        el("p", "Pagamenti di collaudo esclusi: " + money(report.totals.testReceived), content).className = "report-period";
+      if (!report.courses.length) el("p", "Nessun corso accessibile per questo filtro.", content);
+      const legend = el("div", void 0, content);
+      legend.className = "report-legend";
+      for (const [text2, color] of [
+        ["Presenze", "green"],
+        ["Assenze", "red"],
+        ["Da verificare", "amber"],
+        ["Incassi", "blue"]
+      ])
+        el("span", text2, legend).className = color;
+      const grid = el("div", void 0, content);
+      grid.className = "report-course-grid";
+      for (const c of report.courses) {
+        const original = ui.snapshot.state.courses.find((row) => row.id === c.id) || c, category = courseVisualCategory(original), card = el("article", void 0, grid);
+        card.className = "report-course " + category.key;
+        const header = el("div", void 0, card);
+        header.className = "report-course-header";
+        el("span", category.label, header).className = "course-type-badge " + category.key;
+        el("h3", c.nome, header);
+        el("p", c.sede || "Sede non indicata", header).className = "report-course-location";
+        el("p", "Docente: " + (c.docente || "Da assegnare"), header).className = "report-teacher";
+        const activity = el("div", void 0, card);
+        activity.className = "report-activity";
+        el("span", "Iscrizioni attive oggi: " + c.currentEnrollments, activity);
+        el("span", "Lezioni nel periodo: " + c.lessons, activity);
+        const metrics = el("div", void 0, card);
+        metrics.className = "report-metrics";
+        for (const [label2, value, color] of [
+          ["Presenze", c.present, "green"],
+          ["Assenze", c.absent, "red"],
+          ["Non compilate", c.unmarked, "amber"],
+          ["Incassi corsi", money(c.received), "blue"]
+        ]) {
+          const metric = el("div", void 0, metrics);
+          metric.className = color;
+          el("span", label2, metric);
+          el("strong", String(value), metric);
+        }
+        if (c.invalidPayments || c.invalidAttendance || c.unknownDates)
+          el(
+            "p",
+            "Da verificare: " + c.invalidPayments + " pagamenti con data/importo invalidi, " + c.invalidAttendance + " presenze nel periodo, " + c.unknownDates + " combinazioni lezione/iscrizione senza data d’iscrizione.",
+            card
+          ).className = "report-warning";
+        if (!c.students.length) {
+          el("p", "Nessuna iscrizione registrata nella copia per questo corso.", card).className = "report-empty";
+          continue;
+        }
+        const details = el("details", void 0, card);
+        details.className = "report-students";
+        el("summary", "Dettaglio allievi (" + c.students.length + ")", details);
+        const wrap = el("div", void 0, details);
+        wrap.className = "table";
+        const table2 = el("table", void 0, wrap);
+        el("caption", "Allievi · " + report.inizio + " – " + report.fine, table2);
+        const head = el("tr", void 0, el("thead", void 0, table2));
+        for (const label2 of [
+          "Allievo",
+          "Stato attuale",
+          "Presenze",
+          "Assenze",
+          "Non compilate",
+          "Presenze %",
+          "Incassi corsi"
+        ])
+          el("th", label2, head).scope = "col";
+        const body = el("tbody", void 0, table2);
+        for (const s of c.students) {
+          const row = el("tr", void 0, body);
+          for (const value of [
+            s.nome,
+            s.sospesa ? "Sospesa" : "Attiva",
+            s.present,
+            s.absent,
+            s.unmarked,
+            s.attendancePercent === null ? "Da verificare" : s.attendancePercent + "%",
+            money(s.received)
+          ])
+            el("td", String(value), row);
+        }
+      }
+    } catch (e) {
+      if (token !== request || ui.section !== "reports") return;
+      content.replaceChildren();
+      el("p", e.message, content);
+    }
+  };
+  form.onsubmit = (event) => {
+    event.preventDefault();
+    refresh();
+  };
+  refresh();
 }
-async function write(path, body) {
-  await api(path, { ...body, revision: snapshot.revision });
-  await load();
-  $("status").textContent = snapshot.demo ? "Simulazione salvata solo in questa preview. Nessun invio o addebito reale." : "Salvato nel database.";
+function renderCardCheck() {
+  $("view").classList.add("card-check-page");
+  el(
+    "p",
+    "Inserisci il numero tessera, l’ID o il testo letto dal QR. Il codice identifica la tessera: la validità viene controllata nell’archivio riservato. La lettura con fotocamera non è ancora integrata.",
+    $("view")
+  );
+  const form = el("form", void 0, $("view")), label2 = el("label", "Numero, ID o contenuto QR", form), input = el("textarea", void 0, label2);
+  input.required = true;
+  input.maxLength = 500;
+  input.rows = 2;
+  input.placeholder = "Numero tessera, ID o codice QR";
+  input.id = "card-check-query";
+  label2.htmlFor = input.id;
+  el("button", "Verifica tessera", form).type = "submit";
+  const report = el("article", void 0, $("view"));
+  report.className = "card-check-result";
+  report.hidden = true;
+  report.setAttribute("aria-live", "polite");
+  form.onsubmit = async (event) => {
+    event.preventDefault();
+    report.hidden = false;
+    report.replaceChildren();
+    try {
+      const r = await api("card-check", { query: input.value });
+      el("h2", r.valida ? "Tessera valida" : "Tessera non valida alla data odierna", report);
+      el("p", r.intestatario + " · " + r.numero, report);
+      el("p", r.campagna + " · " + r.inizio + " – " + r.fine, report);
+      el("p", "Stato: " + r.stato + " · Verifica del " + r.verificataIl, report);
+    } catch (e) {
+      el("p", e.message, report);
+    }
+  };
 }
+var init_reports2 = __esm({
+  "public/ui/reports.js"() {
+    init_reports();
+    init_quality();
+    init_state();
+    init_core();
+    init_courses();
+    init_nav();
+    init_render();
+  }
+});
+
+// public/ui/sync.js
 function parseMirrorCsv(text2) {
   const rows = [];
   let row = [], cell = "", quoted = false;
@@ -4925,7 +6593,7 @@ function openRosterReconciliation(course) {
     ].filter(Boolean).join(" · "),
     dialog
   );
-  const current = (snapshot.state.enrollments || []).filter(
+  const current = (ui.snapshot.state.enrollments || []).filter(
     (e) => e.corso === course.id && !e.sospesa
   ).length, expected = Number.isInteger(course.postiOccupatiFonte) ? course.postiOccupatiFonte : null;
   if (expected !== null)
@@ -4961,11 +6629,11 @@ function openRosterReconciliation(course) {
         hint.textContent = "Inserisci almeno un nominativo.";
         return;
       }
-      const r = await api("mirror-roster", { courseId: course.id, names: names2, revision: snapshot.revision });
+      const r = await api("mirror-roster", { courseId: course.id, names: names2, revision: ui.snapshot.revision });
       dialog.close();
       $("status").textContent = "Aggiunti " + r.result.linked + " iscritti al mirror" + (r.result.duplicates.length ? " · " + r.result.duplicates.length + " già presenti" : "") + ".";
       await load();
-      section = "reconcile";
+      ui.section = "reconcile";
       location.hash = "reconcile";
       render();
     },
@@ -4984,21 +6652,21 @@ function renderMirrorReconciliation() {
     "Qui compaiono solo i dati che non possono essere assegnati automaticamente. Le scelte modificano esclusivamente il mirror in sola lettura.",
     intro
   );
-  const ambiguous = (snapshot.state.ledger || []).filter((r) => r.origin === "InfinityMundi" && !/tesseramento/i.test(String(r.tipo || "")) && !r.corso).map((r) => ({
+  const ambiguous = (ui.snapshot.state.ledger || []).filter((r) => r.origin === "InfinityMundi" && !/tesseramento/i.test(String(r.tipo || "")) && !r.corso).map((r) => ({
     row: r,
-    candidates: (snapshot.state.courses || []).filter((c) => normText(c.nome) === normText(r.nome))
+    candidates: (ui.snapshot.state.courses || []).filter((c) => normText(c.nome) === normText(r.nome))
   })).filter((x) => x.candidates.length > 1);
   const stats = el("div", void 0, view);
   stats.className = "reconcile-stats";
-  const incomplete = (snapshot.state.courses || []).map((c) => ({
+  const incomplete = (ui.snapshot.state.courses || []).map((c) => ({
     course: c,
-    actual: (snapshot.state.enrollments || []).filter((e) => e.corso === c.id && !e.sospesa).length,
+    actual: (ui.snapshot.state.enrollments || []).filter((e) => e.corso === c.id && !e.sospesa).length,
     expected: Number.isInteger(c.postiOccupatiFonte) ? c.postiOccupatiFonte : null
   })).filter((x) => x.expected !== null && x.actual !== x.expected);
   for (const [label2, value] of [
     ["Movimenti ambigui", ambiguous.length],
     ["Classi non allineate", incomplete.length],
-    ["Decisioni registrate", (snapshot.state.mirrorDecisions || []).length]
+    ["Decisioni registrate", (ui.snapshot.state.mirrorDecisions || []).length]
   ]) {
     const box = el("div", void 0, stats);
     el("strong", String(value), box);
@@ -5051,7 +6719,7 @@ function renderMirrorReconciliation() {
         body
       );
       if (Number.isInteger(c.postiOccupatiFonte)) {
-        const actual = (snapshot.state.enrollments || []).filter(
+        const actual = (ui.snapshot.state.enrollments || []).filter(
           (e) => e.corso === c.id && !e.sospesa
         ).length;
         el("small", actual + " / " + c.postiOccupatiFonte + " iscritti ricostruiti", body);
@@ -5063,11 +6731,11 @@ function renderMirrorReconciliation() {
         await api("mirror-reconcile", {
           ledgerId: item.row.id,
           courseId: selected,
-          revision: snapshot.revision
+          revision: ui.snapshot.revision
         });
         $("status").textContent = "Associazione salvata nel mirror.";
         await load();
-        section = "reconcile";
+        ui.section = "reconcile";
         location.hash = "reconcile";
         render();
       },
@@ -5115,7 +6783,7 @@ function renderMirrorReconciliation() {
 function openSyncCourseDetail(course) {
   const dialog = $("detail");
   dialog.replaceChildren();
-  const state = snapshot.state, enrollments = (state.enrollments || []).filter((e) => e.corso === course.id && !e.sospesa), users = new Map((state.users || []).map((u) => [u.id, u]));
+  const state = ui.snapshot.state, enrollments = (state.enrollments || []).filter((e) => e.corso === course.id && !e.sospesa), users = new Map((state.users || []).map((u) => [u.id, u]));
   const expected = Number.isInteger(course.postiOccupatiFonte) ? course.postiOccupatiFonte : null;
   el("h2", course.nome, dialog);
   el(
@@ -5177,11 +6845,15 @@ function openSyncCourseDetail(course) {
     button(
       "Assegna a questa classe",
       async () => {
-        await api("mirror-reconcile", { ledgerId: m.id, courseId: course.id, revision: snapshot.revision });
+        await api("mirror-reconcile", {
+          ledgerId: m.id,
+          courseId: course.id,
+          revision: ui.snapshot.revision
+        });
         dialog.close();
         $("status").textContent = "Movimento assegnato alla classe.";
         await load();
-        section = "sync";
+        ui.section = "sync";
         location.hash = "sync";
         render();
       },
@@ -5211,7 +6883,7 @@ function openSyncCourseDetail(course) {
   dialog.showModal();
 }
 function renderSyncDashboard() {
-  const view = $("view"), state = snapshot.state, runs = Array.isArray(state.syncRuns) ? state.syncRuns : [], meta = state.importMetadata || {};
+  const view = $("view"), state = ui.snapshot.state, runs = Array.isArray(state.syncRuns) ? state.syncRuns : [], meta = state.importMetadata || {};
   const courses = (state.courses || []).filter(
     (c) => String(c.fonte || "").includes("InfinityMundi") || c.sourceId
   );
@@ -5621,7 +7293,7 @@ function renderMirrorImport() {
     if (!prepared) return;
     apply.disabled = true;
     try {
-      const r = await api("mirror-import", { ...prepared, preview: false, revision: snapshot.revision });
+      const r = await api("mirror-import", { ...prepared, preview: false, revision: ui.snapshot.revision });
       $("status").textContent = "Specchio aggiornato: " + (r.stats.usersUpdated || 0) + " utenti aggiornati, " + r.stats.usersCreated + " nuovi utenti, " + r.stats.enrollmentsCreated + " iscrizioni ricostruite, " + r.issueCount + " elementi da riconciliare.";
       await load();
     } catch (e) {
@@ -5637,6 +7309,18 @@ function renderMirrorImport() {
       result.replaceChildren();
     };
 }
+var init_sync = __esm({
+  "public/ui/sync.js"() {
+    init_state();
+    init_core();
+    init_courses();
+    init_nav();
+    init_render();
+    init_session();
+  }
+});
+
+// public/ui/content.js
 function renderContent() {
   $("view").classList.remove(
     "tutorial-view",
@@ -5648,18 +7332,18 @@ function renderContent() {
     "operations-page"
   );
   $("view").classList.add("portal-view");
-  $("view").dataset.section = section;
-  document.body.dataset.role = snapshot.actor.ruolo;
+  $("view").dataset.section = ui.section;
+  document.body.dataset.role = ui.snapshot.actor.ruolo;
   $("title").hidden = false;
   renderAdminShell();
-  $("title").textContent = section === "guide" ? "Tutorial della piattaforma" : snapshot.actor.ruolo === "Amministratore" ? "Gestione " + names[section] : names[section];
+  $("title").textContent = ui.section === "guide" ? "Tutorial della piattaforma" : ui.snapshot.actor.ruolo === "Amministratore" ? "Gestione " + names[ui.section] : names[ui.section];
   $("view").replaceChildren();
   $("toolbar").replaceChildren();
   for (const a of $("nav").querySelectorAll("a"))
-    a.setAttribute("aria-current", a.hash === "#" + section ? "page" : "false");
-  if (snapshot.actor.ruolo === "Membro") {
+    a.setAttribute("aria-current", a.hash === "#" + ui.section ? "page" : "false");
+  if (ui.snapshot.actor.ruolo === "Membro") {
     document.body.classList.add("member-screen");
-    document.body.dataset.memberTopic = section;
+    document.body.dataset.memberTopic = ui.section;
     const titles = {
       overview: "Area socio",
       courses: "Elenco Corsi",
@@ -5669,8 +7353,8 @@ function renderContent() {
       memberships: "Tesseramento",
       payments: "I miei pagamenti"
     };
-    $("title").textContent = titles[section] || names[section];
-    if (renderMemberPage(snapshot, section, {
+    $("title").textContent = titles[ui.section] || names[ui.section];
+    if (renderMemberPage(ui.snapshot, ui.section, {
       view: $("view"),
       toolbar: $("toolbar"),
       el,
@@ -5682,54 +7366,54 @@ function renderContent() {
     }))
       return;
   } else document.body.classList.remove("member-screen");
-  if (section === "beta") {
+  if (ui.section === "beta") {
     renderBetaLab();
     return;
   }
-  if (section === "sync") {
+  if (ui.section === "sync") {
     renderSyncDashboard();
     return;
   }
-  if (section === "quality") {
+  if (ui.section === "quality") {
     renderQuality().catch((e) => $("status").textContent = e.message);
     return;
   }
-  if (section === "reconcile") {
+  if (ui.section === "reconcile") {
     renderMirrorReconciliation();
     return;
   }
-  if (section === "reports") {
+  if (ui.section === "reports") {
     renderReports();
     return;
   }
-  if (section === "cardCheck") {
+  if (ui.section === "cardCheck") {
     renderCardCheck();
     return;
   }
-  if (section === "memberships") {
+  if (ui.section === "memberships") {
     renderMemberships();
     return;
   }
-  if (section === "operations") {
+  if (ui.section === "operations") {
     renderOperations().catch((e) => $("status").textContent = e.message);
     return;
   }
-  if (section === "overview") {
+  if (ui.section === "overview") {
     betaEmptyImportCta($("view"));
     const introductions = {
       Amministratore: "Gestisci anagrafiche, corsi, campagne e comunicazioni della scuola.",
       Docente: "Consulta i tuoi corsi, registra le presenze e aggiorna i pagamenti degli allievi.",
       Membro: "Consulta le tue iscrizioni, la tessera, il calendario e i pagamenti."
     };
-    el("p", introductions[snapshot.actor.ruolo], $("view"));
+    el("p", introductions[ui.snapshot.actor.ruolo], $("view"));
     const stats = el("div", void 0, $("view"));
     stats.className = "stats";
     for (const [label2, value] of [
-      ["Corsi visibili", snapshot.state.courses.length],
-      ["Iscrizioni", snapshot.state.enrollments.length],
+      ["Corsi visibili", ui.snapshot.state.courses.length],
+      ["Iscrizioni", ui.snapshot.state.enrollments.length],
       [
-        snapshot.actor.ruolo === "Docente" ? "Incassi importati dei tuoi corsi" : "Pagamenti registrati",
-        snapshot.state.payments.reduce((n, p) => n + Number(p.importo), 0).toLocaleString("it-IT", { style: "currency", currency: "EUR" })
+        ui.snapshot.actor.ruolo === "Docente" ? "Incassi importati dei tuoi corsi" : "Pagamenti registrati",
+        ui.snapshot.state.payments.reduce((n, p) => n + Number(p.importo), 0).toLocaleString("it-IT", { style: "currency", currency: "EUR" })
       ]
     ]) {
       const card = el("article", void 0, stats);
@@ -5738,21 +7422,21 @@ function renderContent() {
     }
     const actions = el("div", void 0, $("view"));
     actions.className = "actions";
-    for (const kind of snapshot.actor.ruolo === "Amministratore" ? ["courses", "users", "communications"] : snapshot.actor.ruolo === "Docente" ? ["attendance", "lessons", "payments"] : ["enrollments", "memberships", "payments"])
+    for (const kind of ui.snapshot.actor.ruolo === "Amministratore" ? ["courses", "users", "communications"] : ui.snapshot.actor.ruolo === "Docente" ? ["attendance", "lessons", "payments"] : ["enrollments", "memberships", "payments"])
       button(
         names[kind],
         () => {
-          section = kind;
+          ui.section = kind;
           render();
         },
         actions
       );
     el("h2", "Calendario delle lezioni", $("view"));
-    const upcoming = snapshot.state.lessons.filter((l) => l.data >= (/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" })).sort((a, b) => a.data.localeCompare(b.data)).slice(0, 5);
+    const upcoming = ui.snapshot.state.lessons.filter((l) => l.data >= (/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" })).sort((a, b) => a.data.localeCompare(b.data)).slice(0, 5);
     if (!upcoming.length) el("p", "Nessuna lezione futura inserita.", $("view"));
     for (const lesson of upcoming)
-      el("p", lesson.data + " · " + formatValue(snapshot.state, "corso", lesson.corso), $("view"));
-    if (snapshot.demo)
+      el("p", lesson.data + " · " + formatValue(ui.snapshot.state, "corso", lesson.corso), $("view"));
+    if (ui.snapshot.demo)
       el(
         "p",
         "Prova: registra una presenza come docente, poi passa al ruolo allievo. Puoi ripristinare i dati fittizi in qualsiasi momento.",
@@ -5760,8 +7444,8 @@ function renderContent() {
       );
     return;
   }
-  if (section === "data") {
-    if (snapshot.demo) {
+  if (ui.section === "data") {
+    if (ui.snapshot.demo) {
       renderOfflineStorage();
       return;
     }
@@ -5781,7 +7465,7 @@ function renderContent() {
     const backup = button(
       "Scarica backup attuale",
       () => {
-        download(snapshot.state);
+        download(ui.snapshot.state);
         backedUp = true;
         apply.disabled = !pending;
       },
@@ -5791,8 +7475,8 @@ function renderContent() {
       "Importa dati verificati",
       async () => {
         if (!pending) return;
-        if (snapshot.capabilities?.beta === true && !backedUp) {
-          download(snapshot.state);
+        if (ui.snapshot.capabilities?.beta === true && !backedUp) {
+          download(ui.snapshot.state);
           backedUp = true;
         }
         if (!backedUp) return;
@@ -5822,48 +7506,48 @@ function renderContent() {
         if (required.some((k) => !Array.isArray(json[k]))) throw Error("Formato backup non valido");
         pending = json;
         report.textContent = required.map((k) => `${names[k]}: ${json[k].length}`).join("\n");
-        apply.disabled = snapshot.capabilities?.beta === true ? false : !backedUp;
+        apply.disabled = ui.snapshot.capabilities?.beta === true ? false : !backedUp;
       } catch (e) {
         report.textContent = e.message;
       }
     };
     return;
   }
-  if (section === "profile") {
-    const me = snapshot.state.users.find((u) => u.id === snapshot.actor.id);
+  if (ui.section === "profile") {
+    const me = ui.snapshot.state.users.find((u) => u.id === ui.snapshot.actor.id);
     if (!me) return;
     detailProfile(me);
     return;
   }
-  if (section === "dues") {
+  if (ui.section === "dues") {
     renderDues();
     return;
   }
-  if (section === "documents") {
+  if (ui.section === "documents") {
     renderDocuments();
     return;
   }
-  if (section === "lessons") {
+  if (ui.section === "lessons") {
     renderCalendar();
     return;
   }
-  if (section === "guide") {
+  if (ui.section === "guide") {
     renderGuide();
     return;
   }
-  if (section === "ledger" && snapshot.actor.ruolo === "Amministratore" && !snapshot.demo) {
+  if (ui.section === "ledger" && ui.snapshot.actor.ruolo === "Amministratore" && !ui.snapshot.demo) {
     renderImportedFinance(true);
     return;
   }
-  if (section === "finance") {
-    if (snapshot.demo) {
+  if (ui.section === "finance") {
+    if (ui.snapshot.demo) {
       renderOfflineFinance().catch((e) => $("status").textContent = e.message);
       return;
     }
     renderImportedFinance();
     return;
   }
-  if (section === "communications") {
+  if (ui.section === "communications") {
     renderComposer();
     button("Prepara promemoria dei piani registrati", () => write("reminders", {}), $("view"));
     el(
@@ -5871,7 +7555,7 @@ function renderContent() {
       "Le rate stimate non generano promemoria. Nessuna email viene inviata durante la preparazione delle bozze. Gli invii con esito incerto richiedono una verifica nel servizio email.",
       $("view")
     );
-    for (const row of snapshot.state.outbox || []) {
+    for (const row of ui.snapshot.state.outbox || []) {
       const card = el("article", void 0, $("view"));
       el("h3", (row.oggetto || row.tipo) + " · " + row.stato, card);
       el("p", "Destinatario: " + row.email, card);
@@ -5880,10 +7564,10 @@ function renderContent() {
         el("p", attempt.data + " · " + attempt.stato + " · " + (attempt.nota || ""), card);
       if (["Bozza", "Errore configurazione"].includes(row.stato))
         button(
-          snapshot.demo ? "Simula invio · nessuna email" : row.stato === "Bozza" ? "Invia questa bozza" : "Riprova dopo la configurazione",
+          ui.snapshot.demo ? "Simula invio · nessuna email" : row.stato === "Bozza" ? "Invia questa bozza" : "Riprova dopo la configurazione",
           async () => {
             await write("send-draft", { id: row.id });
-            const latest = snapshot.state.outbox.find((r) => r.id === row.id);
+            const latest = ui.snapshot.state.outbox.find((r) => r.id === row.id);
             $("status").textContent = latest?.stato || "Stato aggiornato";
           },
           card
@@ -5891,35 +7575,35 @@ function renderContent() {
     }
     return;
   }
-  if (section === "courses" && snapshot.actor.ruolo === "Amministratore" && adminCourseId) {
-    const course = snapshot.state.courses.find((c) => c.id === adminCourseId);
+  if (ui.section === "courses" && ui.snapshot.actor.ruolo === "Amministratore" && ui.adminCourseId) {
+    const course = ui.snapshot.state.courses.find((c) => c.id === ui.adminCourseId);
     if (course) {
       renderAdminCoursePage(course);
       return;
     }
-    adminCourseId = null;
+    ui.adminCourseId = null;
   }
-  if (section === "courses" && snapshot.actor.ruolo === "Docente") {
+  if (ui.section === "courses" && ui.snapshot.actor.ruolo === "Docente") {
     renderTeacherCourses();
     return;
   }
-  if (section === "courses" && snapshot.actor.ruolo === "Membro") {
-    if (!snapshot.capabilities.newEnrollments)
+  if (ui.section === "courses" && ui.snapshot.actor.ruolo === "Membro") {
+    if (!ui.snapshot.capabilities.newEnrollments)
       el(
         "p",
         "Nuove iscrizioni sospese fino alla riconciliazione delle iscrizioni importate.",
         $("view")
       ).className = "notice";
     const today2 = (/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
-    for (const c of snapshot.state.courses) {
+    for (const c of ui.snapshot.state.courses) {
       const card = el("article", void 0, $("view"));
       card.className = "student-course-card";
       el("h3", c.nome, card);
       el("p", [c.sede, c.giorni, c.orario].filter(Boolean).join(" · "), card);
-      const existing = snapshot.state.enrollments.some((e) => e.corso === c.id);
+      const existing = ui.snapshot.state.enrollments.some((e) => e.corso === c.id);
       const start = today2 < c.inizio ? c.inizio : today2;
-      const hasCard = !c.tessera || snapshot.state.memberships.some(
-        (m) => m.stato === "Attiva" && snapshot.state.campaigns.some(
+      const hasCard = !c.tessera || ui.snapshot.state.memberships.some(
+        (m) => m.stato === "Attiva" && ui.snapshot.state.campaigns.some(
           (cp) => cp.id === m.campagna && cp.inizio <= start && cp.fine >= start
         )
       );
@@ -5952,23 +7636,23 @@ function renderContent() {
         () => write("enroll", { corso: c.id, piano: select2.value }),
         card
       );
-      join.disabled = existing || !snapshot.capabilities.newEnrollments || !select2.options.length || !hasCard;
+      join.disabled = existing || !ui.snapshot.capabilities.newEnrollments || !select2.options.length || !hasCard;
     }
     return;
   }
-  if (section === "payments" && snapshot.demo && snapshot.actor.ruolo === "Membro") {
+  if (ui.section === "payments" && ui.snapshot.demo && ui.snapshot.actor.ruolo === "Membro") {
     renderOfflinePayments();
     return;
   }
-  if (section === "payments") {
-    if (snapshot.state.payments.length) {
+  if (ui.section === "payments") {
+    if (ui.snapshot.state.payments.length) {
       el("h2", "Storico pagamenti", $("view"));
-      table(snapshot.state.payments);
+      table(ui.snapshot.state.payments);
     } else el("p", "Nessun pagamento registrato.", $("view"));
-    if (snapshot.actor.ruolo === "Membro") {
+    if (ui.snapshot.actor.ruolo === "Membro") {
       el("h2", "Rate da pagare", $("view"));
-      for (const e of snapshot.state.enrollments) {
-        const due = snapshot.dues.find((r) => r.id === e.id), card = el("article", void 0, $("view"));
+      for (const e of ui.snapshot.state.enrollments) {
+        const due = ui.snapshot.dues.find((r) => r.id === e.id), card = el("article", void 0, $("view"));
         card.className = "payment-card";
         el("h3", ref("courses", e.corso), card);
         if (!due?.available) {
@@ -5981,7 +7665,7 @@ function renderContent() {
           button(
             "Paga " + money(due.next.remaining),
             async () => {
-              const r = await api("checkout", { iscrizione: e.id, revision: snapshot.revision });
+              const r = await api("checkout", { iscrizione: e.id, revision: ui.snapshot.revision });
               location.assign(r.result.url);
             },
             card
@@ -5995,7 +7679,7 @@ function renderContent() {
       }
       return;
     }
-    if (!snapshot.state.enrollments.length) {
+    if (!ui.snapshot.state.enrollments.length) {
       el("p", "Nessuna iscrizione disponibile per registrare un pagamento.", $("view"));
       return;
     }
@@ -6003,7 +7687,7 @@ function renderContent() {
     form.className = "payment-entry-form";
     const en = el("select", void 0, form);
     en.setAttribute("aria-label", "Iscrizione da saldare");
-    for (const e of snapshot.state.enrollments) {
+    for (const e of ui.snapshot.state.enrollments) {
       const o = el("option", ref("users", e.utente) + " · " + ref("courses", e.corso), en);
       o.value = e.id;
     }
@@ -6026,17 +7710,17 @@ function renderContent() {
     };
     return;
   }
-  if (section === "attendance") {
+  if (ui.section === "attendance") {
     el(
       "p",
       "Per ogni allievo scegli Presente, Assente oppure Non compilata. “Non compilata” non viene conteggiata come assenza.",
       $("view")
     ).className = "notice";
-    for (const l of snapshot.state.lessons.filter((l2) => l2.stato !== "Annullata")) {
+    for (const l of ui.snapshot.state.lessons.filter((l2) => l2.stato !== "Annullata")) {
       const card = el("article", void 0, $("view"));
       card.className = "attendance-card";
       el("h3", ref("courses", l.corso) + " · " + l.data, card);
-      for (const e of snapshot.state.enrollments.filter((e2) => e2.corso === l.corso && !e2.sospesa)) {
+      for (const e of ui.snapshot.state.enrollments.filter((e2) => e2.corso === l.corso && !e2.sospesa)) {
         const row = el("div", void 0, card);
         row.className = "attendance-row";
         el("span", ref("users", e.utente), row);
@@ -6050,7 +7734,7 @@ function renderContent() {
           const option = el("option", label2, select2);
           option.value = value;
         }
-        const mark = snapshot.state.attendance.find((x) => x.lezione === l.id && x.iscrizione === e.id);
+        const mark = ui.snapshot.state.attendance.find((x) => x.lezione === l.id && x.iscrizione === e.id);
         select2.value = mark === void 0 ? "" : mark.presente ? "true" : "false";
         select2.onchange = () => write("attendance", {
           lezione: l.id,
@@ -6061,10 +7745,10 @@ function renderContent() {
     }
     return;
   }
-  if (editable[section] && (snapshot.actor.ruolo === "Amministratore" || section === "lessons" && snapshot.actor.ruolo === "Docente"))
-    button("Aggiungi", () => editor(section, {}), $("toolbar"));
-  if (section === "courses" && snapshot.actor.ruolo === "Amministratore")
-    snapshot.state.courses = snapshot.state.courses.filter((c) => !c.cestinato);
+  if (editable[ui.section] && (ui.snapshot.actor.ruolo === "Amministratore" || ui.section === "lessons" && ui.snapshot.actor.ruolo === "Docente"))
+    button("Aggiungi", () => editor(ui.section, {}), $("toolbar"));
+  if (ui.section === "courses" && ui.snapshot.actor.ruolo === "Amministratore")
+    ui.snapshot.state.courses = ui.snapshot.state.courses.filter((c) => !c.cestinato);
   const search = el("input", void 0, $("toolbar"));
   search.type = "search";
   search.placeholder = "Cerca in tutti i campi";
@@ -6072,18 +7756,18 @@ function renderContent() {
   const draw = () => {
     $("view").replaceChildren();
     table(
-      (snapshot.state[section] || []).filter(
-        (r) => Object.entries(r).map(([k, v]) => formatValue(snapshot.state, k, v)).join(" ").toLowerCase().includes(search.value.toLowerCase())
+      (ui.snapshot.state[ui.section] || []).filter(
+        (r) => Object.entries(r).map(([k, v]) => formatValue(ui.snapshot.state, k, v)).join(" ").toLowerCase().includes(search.value.toLowerCase())
       )
     );
   };
   search.oninput = draw;
-  if (snapshot.actor.ruolo === "Amministratore" && section === "users")
+  if (ui.snapshot.actor.ruolo === "Amministratore" && ui.section === "users")
     button(
       "↓ Esporta CSV",
       () => {
-        const rows = snapshot.state.users.filter(
-          (r) => Object.entries(r).map(([k, v]) => formatValue(snapshot.state, k, v)).join(" ").toLowerCase().includes(search.value.toLowerCase())
+        const rows = ui.snapshot.state.users.filter(
+          (r) => Object.entries(r).map(([k, v]) => formatValue(ui.snapshot.state, k, v)).join(" ").toLowerCase().includes(search.value.toLowerCase())
         );
         const keys = ["nome", "email", "ruolo", "anno", "telefono", "taglia"];
         const cell = (v) => '"' + String(v ?? "").replace(/^[=+@-]/, "'$&").replaceAll('"', '""') + '"';
@@ -6100,39 +7784,386 @@ function renderContent() {
     );
   draw();
 }
-function memberCourseAction(course, parent) {
-  if (snapshot.capabilities?.consultation) {
-    const note = el(
-      "p",
-      snapshot.state.enrollments.some((e) => e.corso === course.id && e.utente === snapshot.actor.id) ? "Già iscritto · consulta le tue iscrizioni" : "Iscrizioni gestite su InfinityMundi · copia in sola consultazione",
-      parent
-    );
-    note.className = "course-status";
-    return;
+var init_content = __esm({
+  "public/ui/content.js"() {
+    init_member_portal();
+    init_fields();
+    init_state();
+    init_calendar();
+    init_communications();
+    init_core();
+    init_courses();
+    init_dues2();
+    init_editor();
+    init_finance();
+    init_guide2();
+    init_memberships2();
+    init_nav();
+    init_operations();
+    init_render();
+    init_reports2();
+    init_sync();
   }
-  const today2 = (/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" }), existing = snapshot.state.enrollments.some(
-    (e) => e.corso === course.id && e.utente === snapshot.actor.id
-  ), start = today2 < course.inizio ? course.inizio : today2, hasCard = !course.tessera || snapshot.state.memberships.some(
-    (m) => m.stato === "Attiva" && snapshot.state.campaigns.some(
-      (cp) => cp.id === m.campagna && cp.inizio <= start && cp.fine >= start
-    )
-  );
-  const select2 = el("select", void 0, parent);
-  select2.setAttribute("aria-label", "Piano per " + course.nome);
-  for (const [label2, value] of [
-    ["Mensile", course.mensile],
-    ["Annuale (3 rate)", course.treRate],
-    ["Annuale (1 rata)", course.annuale]
-  ])
-    if (Number(value) > 0) el("option", label2 + " · " + money(Math.round(value * 100)), select2).value = label2;
-  const full = course.disponibilita?.rimanenti === 0, closed = course.fine < today2;
-  const join = button(
-    existing ? "Già iscritto" : !hasCard ? "Tessera richiesta" : full ? "Corso completo" : closed ? "Corso terminato" : "Iscriviti",
-    () => write("enroll", { corso: course.id, piano: select2.value }),
-    parent
-  );
-  select2.disabled = join.disabled = existing || !hasCard || full || closed || !select2.options.length || !snapshot.capabilities.newEnrollments;
+});
+
+// public/ui/render.js
+function applyConsultationControls() {
+  if (!ui.snapshot?.capabilities?.consultation) return;
+  for (const root of [$("view"), $("toolbar"), $("detail-body")]) {
+    for (const form of root.querySelectorAll("form")) {
+      if (root === $("view") && ["data", "reports", "cardCheck"].includes(ui.section)) continue;
+      for (const input of form.querySelectorAll("input,select,textarea,button")) {
+        input.disabled = true;
+        input.title = consultationMessage;
+      }
+    }
+    for (const select2 of root.querySelectorAll("select"))
+      if (/write\(/.test(String(select2.onchange))) {
+        select2.disabled = true;
+        select2.title = consultationMessage;
+      }
+  }
 }
+function render() {
+  try {
+    renderContent();
+  } finally {
+    $("consultation-notice").hidden = ui.snapshot?.capabilities?.consultation !== true;
+    const teacher = ui.snapshot?.actor?.ruolo === "Docente";
+    document.body.classList.toggle("teacher-screen", teacher);
+    document.body.dataset.teacherTopic = teacher ? ui.section : "";
+    if (teacher) {
+      const topics = {
+        Presenze: "attendance",
+        Calendario: "lessons",
+        "Calendario corsi": "lessons",
+        Pagamenti: "payments",
+        "Apri corso": "courses"
+      };
+      for (const b of $("view").querySelectorAll("button")) {
+        const topic = topics[b.textContent.trim()];
+        if (topic) b.dataset.topic = topic;
+      }
+      for (const [i, card] of [...$("view").querySelectorAll(":scope > .stats > article")].entries())
+        card.dataset.topic = (ui.section === "overview" ? ["courses", "enrollments", "payments"] : ["courses", "enrollments", "attendance"])[i % 3];
+    }
+    applyConsultationControls();
+  }
+}
+var init_render = __esm({
+  "public/ui/render.js"() {
+    init_consultation();
+    init_state();
+    init_content();
+    init_core();
+  }
+});
+
+// public/ui/nav.js
+function renderNav() {
+  $("nav").replaceChildren();
+  const role2 = ui.snapshot.actor.ruolo, allowed2 = role2 === "Amministratore" ? Object.keys(names) : role2 === "Docente" ? [
+    "overview",
+    "courses",
+    "enrollments",
+    "lessons",
+    "attendance",
+    "payments",
+    "reports",
+    "dues",
+    "documents",
+    "cardCheck",
+    "profile",
+    "guide"
+  ] : [
+    "overview",
+    "courses",
+    "memberships",
+    "enrollments",
+    "lessons",
+    "payments",
+    "dues",
+    "documents",
+    "cardCheck",
+    "profile",
+    "trials",
+    "guide"
+  ];
+  if (!allowed2.includes(ui.section)) ui.section = "overview";
+  const primary = role2 === "Docente" ? ["overview", "courses", "lessons", "attendance", "payments", "profile"] : role2 === "Membro" ? ["overview", "courses", "enrollments", "lessons", "memberships", "profile"] : allowed2;
+  for (const kind of allowed2) {
+    const memberNames = {
+      overview: "Area socio",
+      courses: "Elenco Corsi",
+      enrollments: "Le mie iscrizioni",
+      lessons: "Il mio calendario",
+      memberships: "Tesseramento",
+      payments: "I miei pagamenti"
+    };
+    const link = el("a", role2 === "Membro" ? memberNames[kind] || names[kind] : names[kind], $("nav"));
+    link.href = "#" + kind;
+    link.dataset.kind = kind;
+    link.classList.toggle("role-primary-tab", role2 !== "Amministratore" && primary.includes(kind));
+    link.classList.toggle("role-secondary-tab", role2 !== "Amministratore" && !primary.includes(kind));
+    link.onclick = () => {
+      ui.section = kind;
+      location.hash = kind;
+      render();
+    };
+  }
+  if (role2 !== "Amministratore") {
+    const more = el("select", void 0, $("nav"));
+    more.id = "role-more";
+    more.setAttribute("aria-label", "Altre funzioni");
+    const first = el("option", "Altre funzioni…", more);
+    first.value = "";
+    for (const kind of allowed2.filter((k) => !primary.includes(k))) {
+      const option = el("option", names[kind], more);
+      option.value = kind;
+    }
+    more.value = primary.includes(ui.section) ? "" : ui.section;
+    more.onchange = () => {
+      if (more.value) {
+        ui.section = more.value;
+        location.hash = ui.section;
+        render();
+      }
+    };
+  }
+}
+function adminIcon(kind, parent) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  const path = document.createElementNS(svg.namespaceURI, "path");
+  path.setAttribute("d", adminIcons[kind] || adminIcons.operations);
+  svg.append(path);
+  parent.append(svg);
+}
+function goTo(kind) {
+  ui.section = kind;
+  location.hash = kind;
+  render();
+}
+function betaEmptyImportCta(parent) {
+  if (ui.snapshot?.capabilities?.beta !== true || ui.snapshot.state.users.length || ui.snapshot.state.courses.length)
+    return;
+  const card = el("section", void 0, parent);
+  card.className = "beta-empty-import";
+  el("strong", "Beta pronta, archivio ancora vuoto", card);
+  el(
+    "span",
+    "Carica il backup verificato per iniziare i test con utenti, corsi, lezioni e movimenti reali copiati nell’ambiente isolato.",
+    card
+  );
+  const go = button("Carica dati Beta", () => goTo("data"), card);
+  go.className = "btn-primary";
+}
+function renderAdminShell() {
+  const admin = ui.snapshot.actor.ruolo === "Amministratore";
+  document.body.classList.toggle("admin-screen", admin);
+  if (!admin) $("admin-more")?.remove();
+  let dashboard = $("admin-dashboard");
+  if (!dashboard) {
+    dashboard = el("div");
+    dashboard.id = "admin-dashboard";
+    $("workspace").before(dashboard);
+  }
+  dashboard.hidden = !admin || !["users", "overview"].includes(ui.section);
+  dashboard.replaceChildren();
+  let links = $("header-links");
+  if (!links) {
+    links = el("div", void 0, document.querySelector("header"));
+    links.id = "header-links";
+  }
+  links.replaceChildren();
+  if (ui.snapshot.actor.ruolo === "Membro") {
+    button("Tutorial", () => goTo("guide"), links);
+    button("Calendario", () => goTo("lessons"), links);
+    const menu = el("details", void 0, links);
+    menu.className = "member-header-menu";
+    el("summary", "Corsi", menu);
+    const menuItems = el("div", void 0, menu);
+    menuItems.className = "school-menu-items";
+    for (const [kind, label2] of [
+      ["trials", "Lezioni di Prova"],
+      ["courses", "Elenco Corsi"],
+      ["enrollments", "Miei Corsi"]
+    ])
+      button(label2, () => goTo(kind), menuItems);
+    const profile = button(
+      ui.snapshot.actor.nome.split(" ").map((v) => v[0]).slice(0, 2).join("").toUpperCase(),
+      () => goTo("profile"),
+      links
+    );
+    profile.className = "profile-avatar";
+    profile.setAttribute("aria-label", "Il mio profilo");
+  }
+  if (ui.snapshot.actor.ruolo === "Docente") {
+    for (const [kind, label2] of [
+      ["guide", "Tutorial"],
+      ["lessons", "Calendario"],
+      ["courses", "Corsi"]
+    ]) {
+      const shortcut = button(label2, () => goTo(kind), links);
+      shortcut.dataset.topic = kind;
+    }
+    const profile = button(
+      ui.snapshot.actor.nome.split(" ").map((v) => v[0]).slice(0, 2).join("").toUpperCase(),
+      () => goTo("profile"),
+      links
+    );
+    profile.className = "profile-avatar";
+    profile.dataset.topic = "profile";
+    profile.setAttribute("aria-label", "Il mio profilo");
+  }
+  if (admin) {
+    button("Tutorial", () => goTo("guide"), links);
+    button("Amministrazione", () => goTo("users"), links);
+    const profile = button(
+      ui.snapshot.actor.nome.split(" ").map((v) => v[0]).slice(0, 2).join("").toUpperCase(),
+      () => goTo("profile"),
+      links
+    );
+    profile.className = "profile-avatar";
+    profile.setAttribute("aria-label", "Il mio profilo");
+    el("h1", "Pannello Amministrazione", dashboard);
+    const grid = el("div", void 0, dashboard);
+    grid.className = "admin-tiles";
+    const state = ui.snapshot.state;
+    for (const [kind, label2, value, tone] of [
+      ["users", "Utenti", state.users.length, "forest"],
+      ["memberships", "Tesserati", state.memberships.length, "olive"],
+      ["courses", "Corsi", state.courses.length, "red"],
+      ["payments", "Pagamenti", state.payments.length, "orange"],
+      ["finance", "Gestione Finanziaria", null, "forest"],
+      ["communications", "Comunicazioni", null, "red"],
+      ["reports", "Reportistica", null, "olive"],
+      ["sync", "Sincronizzazione", null, "forest"],
+      ["operations", "Avanzate", null, "orange"]
+    ]) {
+      const tile = button("", () => goTo(kind), grid);
+      tile.className = "admin-tile " + tone + (value === null ? " feature-tile" : "");
+      tile.setAttribute("aria-label", label2 + (value === null ? "" : ": " + value));
+      adminIcon(kind, tile);
+      const content = el("span", void 0, tile);
+      if (value !== null) el("strong", String(value), content);
+      el("span", label2, content);
+    }
+    const primary = ["users", "memberships", "campaigns", "courses", "payments", "profile"];
+    for (const a of $("nav").querySelectorAll("a")) {
+      const kind = a.hash.slice(1);
+      a.style.order = String(primary.includes(kind) ? primary.indexOf(kind) : 10);
+      a.classList.toggle("secondary-tab", !primary.includes(kind));
+      a.classList.toggle("primary-admin-tab", primary.includes(kind));
+      let label2 = names[kind] || a.textContent;
+      if (kind === "campaigns") label2 = "Campagne di Tesseramento";
+      if (kind === "payments") label2 = "Pagamenti Corsi";
+      if (primary.includes(kind)) {
+        a.replaceChildren();
+        adminIcon(kind, a);
+        const span = el("span", label2.replace("Tesseramento", "Tessera­mento"), a);
+        span.className = "admin-nav-label";
+        a.setAttribute("aria-label", label2);
+      } else a.textContent = label2;
+    }
+    let more = $("admin-more");
+    if (more) more.remove();
+    more = el("select", void 0, $("nav"));
+    more.id = "admin-more";
+    more.setAttribute("aria-label", "Altre funzioni amministrative");
+    el("option", "Altre funzioni…", more).value = "";
+    for (const kind of Object.keys(names).filter((k) => !primary.includes(k))) {
+      const o = el("option", names[kind], more);
+      o.value = kind;
+    }
+    more.value = primary.includes(ui.section) ? "" : ui.section;
+    more.onchange = () => {
+      if (more.value) goTo(more.value);
+    };
+  }
+}
+function adminUsersTable(rows) {
+  const wrap = el("div", void 0, $("view"));
+  wrap.className = "table admin-user-table";
+  const t = el("table", void 0, wrap);
+  const head = el("thead", void 0, t), h = el("tr", void 0, head);
+  for (const title of ["Nome", "Ruolo", "Anno di Corso", "Foto", "Azioni"]) el("th", title, h);
+  const body = el("tbody", void 0, t);
+  for (const row of rows) {
+    const tr = el("tr", void 0, body), name = el("td", void 0, tr);
+    el("span", row.nome || "Nome non disponibile", name);
+    el("small", row.email || "Email non disponibile", name);
+    const role2 = el("span", row.ruolo, el("td", void 0, tr));
+    role2.className = "role-badge " + (row.ruolo === "Amministratore" ? "admin" : row.ruolo === "Docente" ? "teacher" : "member");
+    const year = el("span", row.anno || "N/A", el("td", void 0, tr));
+    year.className = "year-badge";
+    el("td", row.foto ? "Sì" : "—", tr);
+    const actions = el("td", void 0, tr);
+    actions.className = "user-actions";
+    const view = button("◉", () => detail(row), actions);
+    view.setAttribute("aria-label", "Dettaglio di " + row.nome);
+    view.title = "Dettaglio";
+    const edit = button("✎", () => editor("users", row), actions);
+    edit.setAttribute("aria-label", "Modifica " + row.nome);
+    edit.title = "Modifica";
+    const docs = button("⌕", () => goTo("documents"), actions);
+    docs.setAttribute("aria-label", "Apri gestione documenti");
+    docs.title = "Documenti";
+  }
+  if (!rows.length) el("p", "Nessun utente trovato.", wrap);
+}
+var names, adminIcons;
+var init_nav = __esm({
+  "public/ui/nav.js"() {
+    init_state();
+    init_core();
+    init_editor();
+    init_render();
+    names = {
+      overview: "Panoramica",
+      users: "Utenti",
+      courses: "Corsi",
+      memberships: "Tesserati",
+      campaigns: "Campagne",
+      enrollments: "Iscrizioni",
+      lessons: "Calendario",
+      attendance: "Presenze",
+      payments: "Pagamenti",
+      dues: "Scadenziario e saldi",
+      documents: "Documenti",
+      ledger: "Movimenti importati",
+      reports: "Report operativi",
+      teacherReports: "Report docenti importati",
+      finance: "Finanza",
+      communications: "Comunicazioni",
+      operations: "Servizi e ripristino",
+      beta: "Collaudo Beta",
+      sync: "Sincronizzazione InfinityMundi",
+      quality: "Controlli archivio",
+      reconcile: "Da riconciliare",
+      data: "Importazione e backup",
+      cardCheck: "Verifica tessera",
+      guide: "Tutorial",
+      profile: "Il mio profilo",
+      trials: "Lezioni di Prova"
+    };
+    adminIcons = {
+      users: "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M16 3a4 4 0 0 1 0 8M22 21v-2a4 4 0 0 0-3-3.87M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0",
+      memberships: "M9 6V2h6v4M3 6h18v16H3zM7 11h3M7 16h3M14 11h4M14 16h4",
+      campaigns: "M6 2h9l3 3v17H6zM14 2v4h4M9 11h6M9 15h6",
+      courses: "m2 9 10-6 10 6-10 6zM5 11v7l7 4 7-4v-7M22 9v9",
+      payments: "M3 4h18v16H3zM3 9h18",
+      profile: "M20 21a8 8 0 0 0-16 0M12 13a4 4 0 1 0 0-8 4 4 0 0 0 0 8",
+      finance: "m2 7 10-5 10 5zM5 10v9M10 10v9M15 10v9M20 10v9M2 22h20",
+      communications: "M3 3h18v15H8l-5 4zM7 7h10M7 11h10",
+      reports: "M3 3h18v18H3zM7 16v-5M12 16V7M17 16v-3",
+      operations: "M3 6h18M3 12h18M3 18h18M8 3v6M16 9v6M10 15v6"
+    };
+  }
+});
+
+// public/ui/editor.js
 function editor(kind, row) {
   $("detail-body").replaceChildren();
   $("detail-title").textContent = (row.id ? "Modifica" : "Aggiungi") + " · " + names[kind];
@@ -6145,7 +8176,7 @@ function editor(kind, row) {
     let opts = options[key2];
     if (key2 === "stato")
       opts = kind === "courses" ? ["Bozza", "Pubblicato", "Chiuso"] : kind === "campaigns" ? ["Bozza", "Pubblicata", "Chiusa"] : ["In attesa", "Attiva", "Sospesa"];
-    const related = relationKinds[key2] ? referenceOptions(snapshot.state, key2) : null;
+    const related = relationKinds[key2] ? referenceOptions(ui.snapshot.state, key2) : null;
     const input = el(
       opts || related ? "select" : key2 === "descrizione" ? "textarea" : "input",
       void 0,
@@ -6207,8 +8238,8 @@ function editor(kind, row) {
   $("detail").showModal();
 }
 function detailProfile(me, parent = $("view")) {
-  const admin = snapshot?.actor?.ruolo === "Amministratore" && parent === $("view");
-  const teacher = snapshot?.actor?.ruolo === "Docente" && parent === $("view");
+  const admin = ui.snapshot?.actor?.ruolo === "Amministratore" && parent === $("view");
+  const teacher = ui.snapshot?.actor?.ruolo === "Docente" && parent === $("view");
   if (admin || teacher) {
     parent.classList.add("admin-profile-page");
     const shell = el("section", void 0, parent);
@@ -6235,7 +8266,7 @@ function detailProfile(me, parent = $("view")) {
     el("h3", "Dati personali", head);
     el(
       "p",
-      snapshot.capabilities?.consultation ? "Dati importati dalla scuola · modifiche sospese in modalità consultazione." : "Aggiorna le informazioni di contatto e la taglia associata al profilo.",
+      ui.snapshot.capabilities?.consultation ? "Dati importati dalla scuola · modifiche sospese in modalità consultazione." : "Aggiorna le informazioni di contatto e la taglia associata al profilo.",
       head
     );
     const form2 = el("form", void 0, card);
@@ -6290,2678 +8321,13 @@ function detailProfile(me, parent = $("view")) {
     );
   };
 }
-async function renderQuality() {
-  const view = $("view");
-  el(
-    "p",
-    "Controlli automatici in sola lettura: nessuna correzione, riconciliazione o riapertura delle iscrizioni. “Bloccante” indica un problema tecnico da verificare, non un nuovo blocco applicato da questo pannello.",
-    view
-  );
-  const result = await api("quality");
-  if (section !== "quality" || snapshot.actor.ruolo !== "Amministratore") return;
-  if (result.comparison) {
-    const card = el("article", void 0, view);
-    card.className = "mirror-comparison";
-    el("h2", "Confronto fonte e copia", card);
-    el(
-      "p",
-      "Confrontiamo gli export archiviati, non i dati live di InfinityMundi. “Non disponibile” indica una fonte assente o non confrontabile.",
-      card
-    );
-    const wrap = el("div", void 0, card);
-    wrap.className = "table";
-    const table2 = el("table", void 0, wrap), head = el("tr", void 0, el("thead", void 0, table2));
-    for (const label2 of ["Dato", "Fonte", "Copia", "Differenza", "Come leggerlo"]) el("th", label2, head);
-    const body = el("tbody", void 0, table2);
-    for (const row of result.comparison.comparisons) {
-      const tr = el("tr", void 0, body);
-      for (const value of [
-        row.label,
-        row.source ?? "Non disponibile",
-        row.copied,
-        row.difference === null ? "—" : row.difference > 0 ? "+" + row.difference : row.difference,
-        row.note
-      ])
-        el("td", String(value), tr);
-      tr.className = row.difference === null ? "comparison-unknown" : row.difference === 0 ? "comparison-match" : "comparison-review";
-    }
-    const coverage = el("details", void 0, card);
-    el("summary", "Confronto degli iscritti per sede e corso", coverage);
-    for (const row of result.comparison.courseCoverage) {
-      const line = el(
-        "p",
-        row.nome + " · " + row.sede + " — Fonte: " + row.source + " · Copia: " + row.copied,
-        coverage
-      );
-      line.className = row.source === row.copied ? "comparison-match" : "comparison-review";
-    }
-    if (!result.comparison.courseCoverage.length)
-      el("p", "Il numero di iscritti dichiarato dalla fonte non è disponibile.", coverage);
-  }
-  const stats = el("div", void 0, view);
-  stats.className = "stats";
-  for (const [name, value] of [
-    ["Segnalazioni", result.total],
-    ["Problemi tecnici", result.counts.blocking],
-    ["Da verificare", result.counts.review]
-  ]) {
-    const card = el("article", void 0, stats);
-    el("span", name, card);
-    el("strong", String(value), card);
-  }
-  el(
-    "p",
-    "Controllo del " + result.generatedAt + ". La completezza dei dati originali non è certificata.",
-    view
-  );
-  if (result.truncated)
-    el(
-      "p",
-      "Visualizzazione e CSV limitati a 1000 segnalazioni con priorità ai problemi tecnici; i conteggi includono tutte quelle rilevate.",
-      view
-    ).className = "notice";
-  button(
-    "Scarica segnalazioni CSV",
-    () => downloadText(qualityCSV(result), "artyou-controlli-archivio.csv", "text/csv;charset=utf-8"),
-    $("toolbar")
-  );
-  const filters = el("div", void 0, view);
-  filters.className = "report-filters";
-  const searchLabel = el("label", "Cerca problema o ID", filters), search = el("input", void 0, searchLabel);
-  search.type = "search";
-  const priorityLabel = el("label", "Priorità", filters), priority = el("select", void 0, priorityLabel);
-  ["Tutte", "Bloccante", "Da verificare"].forEach((v) => el("option", v, priority));
-  const areaLabel = el("label", "Area", filters), area = el("select", void 0, areaLabel);
-  el("option", "Tutte", area).value = "";
-  for (const kind of [...new Set(result.issues.map((i) => i.kind))].sort()) {
-    const o = el("option", names[kind] || kind, area);
-    o.value = kind;
-  }
-  const content = el("div", void 0, view);
-  content.setAttribute("aria-live", "polite");
-  let page = 0;
-  const draw = () => {
-    content.replaceChildren();
-    const rows = result.issues.filter(
-      (i) => (priority.value === "Tutte" || i.severity === priority.value) && (!area.value || i.kind === area.value) && [i.title, i.detail, i.recordId, names[i.kind] || i.kind].join(" ").toLowerCase().includes(search.value.toLowerCase())
-    );
-    page = Math.min(page, Math.max(0, Math.ceil(rows.length / 50) - 1));
-    el(
-      "p",
-      rows.length + " segnalazioni nei risultati disponibili · Pagina " + (page + 1) + " di " + Math.max(1, Math.ceil(rows.length / 50)),
-      content
-    );
-    for (const i of rows.slice(page * 50, page * 50 + 50)) {
-      const card = el("article", void 0, content);
-      el("h2", i.title, card);
-      el(
-        "p",
-        i.severity + " · " + (names[i.kind] || i.kind) + (i.recordId ? " · ID: " + i.recordId : ""),
-        card
-      );
-      el("p", i.detail, card);
-      if (names[i.kind])
-        button(
-          "Consulta " + names[i.kind],
-          () => {
-            section = i.kind;
-            render();
-            $("status").textContent = i.recordId ? "Record da verificare: " + i.recordId : "Consulta i dati originali di quest’area.";
-          },
-          card
-        );
-    }
-    if (!rows.length)
-      el(
-        "p",
-        result.total ? "Nessuna segnalazione per questi filtri." : "Nessuna anomalia rilevata dai controlli disponibili; questo non certifica la completezza.",
-        content
-      );
-    const actions = el("div", void 0, content);
-    actions.className = "actions";
-    const back = button(
-      "Pagina precedente",
-      () => {
-        page--;
-        draw();
-      },
-      actions
-    ), next = button(
-      "Pagina successiva",
-      () => {
-        page++;
-        draw();
-      },
-      actions
-    );
-    back.disabled = page === 0;
-    next.disabled = (page + 1) * 50 >= rows.length;
-  };
-  for (const input of [search, priority, area])
-    input.oninput = () => {
-      page = 0;
-      draw();
-    };
-  draw();
-}
-function renderReports() {
-  const role2 = snapshot.actor.ruolo, todayDate = (/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" }), view = el("div", void 0, $("view"));
-  view.className = "report-dashboard";
-  let request = 0, report;
-  const intro = el("div", void 0, view);
-  intro.className = "report-intro";
-  el("h2", "Report dei corsi", intro);
-  el("p", "Scegli il periodo e il corso. Consulta attività, presenze e incassi registrati.", intro);
-  const note = el("details", void 0, intro);
-  el("summary", "Come leggere questi dati", note);
-  el(
-    "p",
-    "Iscrizioni attive: situazione di oggi. Lezioni, presenze e incassi: periodo selezionato. Movimenti storici importati e quote tessere sono separati; i pagamenti Stripe test sono esclusi dagli incassi. La percentuale di presenza considera solo le registrazioni compilate.",
-    note
-  );
-  const form = el("form", void 0, view);
-  form.className = "report-filters";
-  const startLabel = el("label", "Dal", form), start = el("input", void 0, startLabel);
-  start.type = "date";
-  start.required = true;
-  start.value = todayDate.slice(0, 7) + "-01";
-  const endLabel = el("label", "Al", form), end = el("input", void 0, endLabel);
-  end.type = "date";
-  end.required = true;
-  end.value = todayDate;
-  const courseLabel = el("label", "Corso", form), course = el("select", void 0, courseLabel);
-  const all = el("option", "Tutti i corsi accessibili", course);
-  all.value = "";
-  for (const c of snapshot.state.courses) {
-    const o = el("option", c.nome + " · " + c.sede, course);
-    o.value = c.id;
-  }
-  el("button", "Aggiorna report", form).type = "submit";
-  const exports = el("div", void 0, view);
-  exports.className = "report-exports";
-  const coursesCSV = button(
-    "CSV corsi",
-    () => downloadText(reportCSV(report), "artyou-report-corsi.csv", "text/csv;charset=utf-8"),
-    exports
-  ), studentsCSV = button(
-    "CSV allievi",
-    () => downloadText(reportCSV(report, "students"), "artyou-report-allievi.csv", "text/csv;charset=utf-8"),
-    exports
-  );
-  coursesCSV.disabled = studentsCSV.disabled = true;
-  const content = el("div", void 0, view);
-  content.setAttribute("aria-live", "polite");
-  const refresh = async () => {
-    const token = ++request;
-    coursesCSV.disabled = studentsCSV.disabled = true;
-    content.replaceChildren();
-    el("p", "Aggiornamento del report…", content);
-    try {
-      const result = await api("reports", { inizio: start.value, fine: end.value, corso: course.value });
-      if (token !== request || section !== "reports" || snapshot.actor.ruolo !== role2) return;
-      report = result;
-      content.replaceChildren();
-      coursesCSV.disabled = studentsCSV.disabled = false;
-      if (report.partial) {
-        const warning = el("div", void 0, content);
-        warning.className = "report-warning";
-        el("strong", "Dati parziali", warning);
-        el(
-          "p",
-          "Iscrizioni e presenze originali non sono ancora complete. Gli zeri indicano i dati presenti nella copia, non certificano assenza di attività o pagamenti su InfinityMundi.",
-          warning
-        );
-      }
-      el("p", "Dati fino al " + report.asOf + " · Lezioni future e annullate escluse.", content).className = "report-period";
-      const stats = el("div", void 0, content);
-      stats.className = "report-summary";
-      for (const [name, value, color] of [
-        ["Corsi nel filtro", report.totals.courses, "blue"],
-        ["Lezioni registrate", report.totals.lessons, "purple"],
-        ["Incassi corsi registrati", money(report.totals.received), "green"]
-      ]) {
-        const card = el("article", void 0, stats);
-        card.className = "report-summary-card " + color;
-        el("span", name, card);
-        el("strong", String(value), card);
-      }
-      if (report.totals.testReceived)
-        el("p", "Pagamenti di collaudo esclusi: " + money(report.totals.testReceived), content).className = "report-period";
-      if (!report.courses.length) el("p", "Nessun corso accessibile per questo filtro.", content);
-      const legend = el("div", void 0, content);
-      legend.className = "report-legend";
-      for (const [text2, color] of [
-        ["Presenze", "green"],
-        ["Assenze", "red"],
-        ["Da verificare", "amber"],
-        ["Incassi", "blue"]
-      ])
-        el("span", text2, legend).className = color;
-      const grid = el("div", void 0, content);
-      grid.className = "report-course-grid";
-      for (const c of report.courses) {
-        const original = snapshot.state.courses.find((row) => row.id === c.id) || c, category = courseVisualCategory(original), card = el("article", void 0, grid);
-        card.className = "report-course " + category.key;
-        const header = el("div", void 0, card);
-        header.className = "report-course-header";
-        el("span", category.label, header).className = "course-type-badge " + category.key;
-        el("h3", c.nome, header);
-        el("p", c.sede || "Sede non indicata", header).className = "report-course-location";
-        el("p", "Docente: " + (c.docente || "Da assegnare"), header).className = "report-teacher";
-        const activity = el("div", void 0, card);
-        activity.className = "report-activity";
-        el("span", "Iscrizioni attive oggi: " + c.currentEnrollments, activity);
-        el("span", "Lezioni nel periodo: " + c.lessons, activity);
-        const metrics = el("div", void 0, card);
-        metrics.className = "report-metrics";
-        for (const [label2, value, color] of [
-          ["Presenze", c.present, "green"],
-          ["Assenze", c.absent, "red"],
-          ["Non compilate", c.unmarked, "amber"],
-          ["Incassi corsi", money(c.received), "blue"]
-        ]) {
-          const metric = el("div", void 0, metrics);
-          metric.className = color;
-          el("span", label2, metric);
-          el("strong", String(value), metric);
-        }
-        if (c.invalidPayments || c.invalidAttendance || c.unknownDates)
-          el(
-            "p",
-            "Da verificare: " + c.invalidPayments + " pagamenti con data/importo invalidi, " + c.invalidAttendance + " presenze nel periodo, " + c.unknownDates + " combinazioni lezione/iscrizione senza data d’iscrizione.",
-            card
-          ).className = "report-warning";
-        if (!c.students.length) {
-          el("p", "Nessuna iscrizione registrata nella copia per questo corso.", card).className = "report-empty";
-          continue;
-        }
-        const details = el("details", void 0, card);
-        details.className = "report-students";
-        el("summary", "Dettaglio allievi (" + c.students.length + ")", details);
-        const wrap = el("div", void 0, details);
-        wrap.className = "table";
-        const table2 = el("table", void 0, wrap);
-        el("caption", "Allievi · " + report.inizio + " – " + report.fine, table2);
-        const head = el("tr", void 0, el("thead", void 0, table2));
-        for (const label2 of [
-          "Allievo",
-          "Stato attuale",
-          "Presenze",
-          "Assenze",
-          "Non compilate",
-          "Presenze %",
-          "Incassi corsi"
-        ])
-          el("th", label2, head).scope = "col";
-        const body = el("tbody", void 0, table2);
-        for (const s of c.students) {
-          const row = el("tr", void 0, body);
-          for (const value of [
-            s.nome,
-            s.sospesa ? "Sospesa" : "Attiva",
-            s.present,
-            s.absent,
-            s.unmarked,
-            s.attendancePercent === null ? "Da verificare" : s.attendancePercent + "%",
-            money(s.received)
-          ])
-            el("td", String(value), row);
-        }
-      }
-    } catch (e) {
-      if (token !== request || section !== "reports") return;
-      content.replaceChildren();
-      el("p", e.message, content);
-    }
-  };
-  form.onsubmit = (event) => {
-    event.preventDefault();
-    refresh();
-  };
-  refresh();
-}
-function renderCardCheck() {
-  $("view").classList.add("card-check-page");
-  el(
-    "p",
-    "Inserisci il numero tessera, l’ID o il testo letto dal QR. Il codice identifica la tessera: la validità viene controllata nell’archivio riservato. La lettura con fotocamera non è ancora integrata.",
-    $("view")
-  );
-  const form = el("form", void 0, $("view")), label2 = el("label", "Numero, ID o contenuto QR", form), input = el("textarea", void 0, label2);
-  input.required = true;
-  input.maxLength = 500;
-  input.rows = 2;
-  input.placeholder = "Numero tessera, ID o codice QR";
-  input.id = "card-check-query";
-  label2.htmlFor = input.id;
-  el("button", "Verifica tessera", form).type = "submit";
-  const report = el("article", void 0, $("view"));
-  report.className = "card-check-result";
-  report.hidden = true;
-  report.setAttribute("aria-live", "polite");
-  form.onsubmit = async (event) => {
-    event.preventDefault();
-    report.hidden = false;
-    report.replaceChildren();
-    try {
-      const r = await api("card-check", { query: input.value });
-      el("h2", r.valida ? "Tessera valida" : "Tessera non valida alla data odierna", report);
-      el("p", r.intestatario + " · " + r.numero, report);
-      el("p", r.campagna + " · " + r.inizio + " – " + r.fine, report);
-      el("p", "Stato: " + r.stato + " · Verifica del " + r.verificataIl, report);
-    } catch (e) {
-      el("p", e.message, report);
-    }
-  };
-}
-function renderMemberships() {
-  const date = (/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" }), admin = snapshot.actor.ruolo === "Amministratore";
-  button(
-    "Verifica numero o QR",
-    () => {
-      section = "cardCheck";
-      render();
-    },
-    $("toolbar")
-  );
-  if (admin) button("Aggiungi tessera storica", () => editor("memberships", {}), $("toolbar"));
-  el(
-    "p",
-    "Le nuove richieste conservano la quota della campagna. Il pagamento non attiva automaticamente la tessera: serve la verifica amministrativa. Le tessere importate non producono incassi presunti.",
-    $("view")
-  );
-  const search = el("input", void 0, $("toolbar"));
-  search.type = "search";
-  search.placeholder = "Nome, cognome, email o numero tessera";
-  search.setAttribute("aria-label", "Cerca tesserati");
-  const membershipGrid = el("div", void 0, $("view"));
-  membershipGrid.className = "membership-grid";
-  const searchCount = el("p", void 0, $("view"));
-  searchCount.setAttribute("role", "status");
-  const normalizeSearch = (value) => String(value ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("it").trim();
-  const applySearch = () => {
-    const words = normalizeSearch(search.value).split(/\s+/).filter(Boolean);
-    let count = 0;
-    for (const card of membershipGrid.children) {
-      const match = words.every(
-        (word) => normalizeSearch(card.dataset.searchText || card.textContent).includes(word)
-      );
-      card.hidden = !match;
-      if (match) count++;
-    }
-    searchCount.textContent = count ? count + " schede trovate" : "Nessun risultato. Prova un altro nome o numero tessera.";
-  };
-  button("Cerca", applySearch, $("toolbar"));
-  button(
-    "Azzera ricerca",
-    () => {
-      search.value = "";
-      applySearch();
-      search.focus();
-    },
-    $("toolbar")
-  );
-  search.oninput = applySearch;
-  search.onkeydown = (event) => {
-    if (event.key === "Enter") {
-      event.preventDefault();
-      applySearch();
-    }
-  };
-  for (const card of snapshot.state.memberships) {
-    const report = membershipSummary(snapshot.state, card, date), campaign = snapshot.state.campaigns.find((c) => c.id === card.campagna), root = el("article", void 0, membershipGrid);
-    root.className = "membership-card";
-    root.dataset.cardStatus = card.stato;
-    const user = snapshot.state.users.find((u) => u.id === card.utente);
-    root.dataset.searchText = [user?.nome, user?.email, card.numero, campaign?.nome, card.stato].filter(Boolean).join(" ");
-    el("h2", ref("users", card.utente) + " · " + (card.numero || "Numero da assegnare"), root);
-    el("p", (campaign?.nome || "Campagna da verificare") + " · " + card.stato, root);
-    el("p", "Validità: " + (campaign?.inizio || "—") + " – " + (campaign?.fine || "—"), root);
-    el(
-      "p",
-      report.available ? "Quota " + money(report.quota) + " · Pagato " + money(report.paid) + " · Residuo " + money(report.remaining) + (report.credit ? " · Eccedenza " + money(report.credit) : "") : report.reason,
-      root
-    );
-    for (const payment of (snapshot.state.membershipPayments || []).filter((p) => p.tessera === card.id))
-      el("p", payment.data + " · " + payment.metodo + " · " + money(Math.round(payment.importo * 100)), root);
-    if (card.stato === "Attiva")
-      button("Stampa tessera " + card.numero + " / salva PDF", () => printCard(card), root);
-    if (admin && card.quota === void 0)
-      button("Verifica/modifica tessera storica", () => editor("memberships", card), root);
-    if (!admin && card.stato === "In attesa" && report.available && report.remaining > 0)
-      button(
-        snapshot.demo ? "Simula saldo tessera · nessun addebito" : "Paga quota tessera · Stripe test",
-        async () => {
-          if (snapshot.demo) {
-            await write("offline-payment", { tessera: card.id });
-            return;
-          }
-          const r = await api("membership-checkout", { tessera: card.id, revision: snapshot.revision });
-          location.assign(r.result.url);
-        },
-        root
-      );
-    if (admin && card.quota !== void 0) {
-      if (report.available && report.remaining > 0) {
-        const form = el("form", void 0, root), label2 = el("label", "Pagamento manuale · " + money(report.remaining), form), method = el("select", void 0, label2);
-        ["Contanti", "Bonifico"].forEach((v) => el("option", v, method));
-        el("button", "Registra quota ricevuta", form).type = "submit";
-        form.onsubmit = (event) => {
-          event.preventDefault();
-          write("card-action", {
-            action: "payment",
-            id: card.id,
-            importo: report.remaining / 100,
-            metodo: method.value
-          }).catch((e) => $("status").textContent = e.message);
-        };
-      }
-      if (card.stato !== "Attiva") {
-        const form = el("form", void 0, root), label2 = el("label", "Numero tessera da assegnare", form), number = el("input", void 0, label2);
-        number.required = true;
-        number.maxLength = 80;
-        number.value = card.numero || "";
-        const activate = el("button", "Verifica e attiva tessera", form);
-        activate.type = "submit";
-        activate.disabled = !report.settled;
-        form.onsubmit = (event) => {
-          event.preventDefault();
-          write("card-action", { action: "activate", id: card.id, numero: number.value }).catch(
-            (e) => $("status").textContent = e.message
-          );
-        };
-      }
-    }
-    if (admin && card.stato === "Attiva")
-      button(
-        "Sospendi tessera",
-        () => {
-          if (confirm("Sospendere questa tessera conservando pagamenti e storico?"))
-            return write("card-action", { action: "suspend", id: card.id });
-        },
-        root
-      ).classList.add("membership-suspend");
-  }
-  if (!admin)
-    for (const c of snapshot.state.campaigns.filter((c2) => c2.stato === "Pubblicata")) {
-      const root = el("article", void 0, membershipGrid);
-      root.className = "membership-card membership-campaign-card";
-      el("h2", c.nome, root);
-      el("p", c.inizio + " – " + c.fine + " · " + c.importo + " €", root);
-      const request = button("Richiedi tessera", () => write("membership", { campagna: c.id }), root);
-      request.disabled = snapshot.state.memberships.some((m) => m.campagna === c.id) || date < c.inizio || date > c.fine || c.importo == null;
-    }
-  applySearch();
-}
-async function renderBetaLab() {
-  const view = $("view");
-  view.classList.add("beta-lab");
-  const hero = el("section", void 0, view);
-  hero.className = "beta-hero";
-  el("span", "AMBIENTE ISOLATO", hero).className = "beta-kicker";
-  el("h2", "Collaudo operativo Beta", hero);
-  el(
-    "p",
-    "Questa branch usa tabelle dedicate e può eseguire test di scrittura senza modificare lo stato gestionale di produzione.",
-    hero
-  );
-  const ready = snapshot.capabilities?.beta === true && !snapshot.capabilities?.consultation;
-  const status = el("div", void 0, view);
-  status.className = "beta-status-grid";
-  for (const [label2, ok, note] of [
-    ["Ambiente Beta", snapshot.capabilities?.beta === true, "Namespace database dedicato"],
-    ["Scritture abilitate", !snapshot.capabilities?.consultation, "Solo su beta-operativa"],
-    ["Dati produzione protetti", snapshot.capabilities?.beta === true, "Test su copia/namespace separato"],
-    ["Stripe reale", true, "Non utilizzato dal collaudo automatico"]
-  ]) {
-    const card = el("article", void 0, status);
-    card.className = ok ? "ok" : "review";
-    el("strong", ok ? "✓" : "!", card);
-    const txt = el("div", void 0, card);
-    el("b", label2, txt);
-    el("span", note, txt);
-  }
-  const panel = el("section", void 0, view);
-  panel.className = "beta-test-panel";
-  el("h3", "Test end-to-end rapido", panel);
-  el(
-    "p",
-    "Verifica creazione campagna, tessera, corso, iscrizione, lezione, presenza e pagamento manuale su uno scenario temporaneo.",
-    panel
-  );
-  const out = el("div", void 0, panel);
-  out.className = "beta-test-results";
-  const run = button(
-    "Esegui collaudo rapido",
-    async () => {
-      run.disabled = true;
-      out.replaceChildren();
-      try {
-        const r = await api("beta-self-test", { revision: snapshot.revision });
-        snapshot.revision = r.revision;
-        for (const c of r.checks) {
-          const row = el("div", void 0, out);
-          row.className = c.ok ? "ok" : "fail";
-          el("span", c.ok ? "✓" : "✕", row);
-          el("strong", c.name, row);
-        }
-        const total = el(
-          "p",
-          r.passed ? "Tutti i test superati." : "Uno o più test non sono stati superati.",
-          out
-        );
-        total.className = r.passed ? "beta-pass" : "beta-fail";
-        $("status").textContent = r.passed ? "Collaudo Beta completato con successo." : "Collaudo Beta completato con anomalie.";
-      } catch (e) {
-        el("p", e.message, out).className = "beta-fail";
-      } finally {
-        run.disabled = false;
-      }
-    },
-    panel
-  );
-  run.disabled = !ready;
-  if (!ready) {
-    const n = el(
-      "p",
-      "La Beta non è ancora armata: le scritture restano bloccate finché l’ambiente non viene riconosciuto come beta isolata.",
-      panel
-    );
-    n.className = "notice";
-  }
-  const next = el("section", void 0, view);
-  next.className = "beta-next";
-  el("h3", "Checklist per passare a Beta pubblica", next);
-  for (const text2 of [
-    "Collaudo automatico end-to-end senza errori",
-    "Login amministratore, docente e studente verificati",
-    "Stripe esclusivamente in test mode",
-    "Email reali disattivate o intercettate",
-    "Backup/ripristino verificato",
-    "Nessuna lettura o scrittura sulle tabelle di produzione"
-  ]) {
-    const p = el("p", "□ " + text2, next);
-    p.className = "beta-check-item";
-  }
-}
-async function renderOperations() {
-  if (snapshot.demo) {
-    renderOfflineStorage();
-    return;
-  }
-  const view = $("view");
-  view.classList.add("operations-page");
-  const intro = el("section", void 0, view);
-  intro.className = "operations-intro-card";
-  el("h2", "Servizi e ripristino", intro);
-  el(
-    "p",
-    "Controlla lo stato dei servizi principali, gestisci gli accessi di test e conserva copie protette dell’archivio. Nessun segreto viene mostrato.",
-    intro
-  );
-  const result = await api("operations");
-  if (section !== "operations") return;
-  const services = el("section", void 0, view);
-  services.className = "operations-services";
-  el("h3", "Stato servizi", services);
-  const grid = el("div", void 0, services);
-  grid.className = "operations-service-grid";
-  for (const service of result.services) {
-    const card = el("article", void 0, grid);
-    card.className = "operations-service-card " + (service.configurato ? "ok" : "warn");
-    const top = el("div", void 0, card);
-    top.className = "operations-service-head";
-    const left = el("div", void 0, top);
-    el("h4", service.nome, left);
-    const badge = el("span", service.configurato ? "Configurazione presente" : "Da configurare", top);
-    badge.className = "operations-status " + (service.configurato ? "ok" : "warn");
-    el("p", service.nota, card);
-  }
-  const testSection = el("section", void 0, view);
-  testSection.className = "operations-section operations-test";
-  const testHead = el("div", void 0, testSection);
-  testHead.className = "operations-section-head";
-  const testText = el("div", void 0, testHead);
-  el("h3", "Collaudo accesso studente", testText);
-  el(
-    "p",
-    "Crea un account Membro verificato e isolato. Al login vedrà automaticamente uno scenario completo di test con corso, iscrizione, tessera, pagamento e calendario, senza modificare i dati reali.",
-    testText
-  );
-  const testCard = el("article", void 0, testSection);
-  testCard.className = "student-test-card";
-  const creds = el("div", void 0, testCard);
-  creds.className = "student-test-creds";
-  const existing = snapshot.state.testAccess;
-  if (existing) {
-    el("strong", "Accesso test già presente", creds);
-    el("span", existing.email, creds);
-  } else {
-    el("strong", "Nessun accesso test attivo", creds);
-    el("span", "Genera credenziali temporanee per il collaudo lato studente.", creds);
-  }
-  const testActions = el("div", void 0, testCard);
-  testActions.className = "operations-actions";
-  const create = button(
-    existing ? "Rigenera accesso studente test" : "Crea accesso studente test",
-    async () => {
-      create.disabled = true;
-      try {
-        const r = await api("student-test-access", { action: "create", revision: snapshot.revision });
-        creds.replaceChildren();
-        el("strong", "Credenziali temporanee", creds);
-        el("code", r.email, creds);
-        el("code", r.password, creds);
-        el("small", "Copiale ora: la password non viene mostrata di nuovo.", creds);
-        $("status").textContent = "Accesso studente test creato. Fai logout e accedi con queste credenziali.";
-        snapshot.revision = r.revision;
-        remove.hidden = false;
-      } catch (e) {
-        $("status").textContent = e.message;
-      } finally {
-        create.disabled = false;
-      }
-    },
-    testActions
-  );
-  create.className = "btn-primary";
-  const remove = button(
-    "Elimina accesso test",
-    async () => {
-      remove.disabled = true;
-      try {
-        const r = await api("student-test-access", { action: "delete", revision: snapshot.revision });
-        snapshot.revision = r.revision;
-        creds.replaceChildren();
-        el("strong", "Nessun accesso test attivo", creds);
-        el("span", "Puoi generarne uno nuovo quando vuoi.", creds);
-        remove.hidden = true;
-        $("status").textContent = "Accesso studente test eliminato.";
-      } catch (e) {
-        $("status").textContent = e.message;
-        remove.disabled = false;
-      }
-    },
-    testActions
-  );
-  remove.className = "btn-danger";
-  remove.hidden = !existing;
-  const pendingSection = el("section", void 0, view);
-  pendingSection.className = "operations-section operations-pending";
-  const pendingHead = el("div", void 0, pendingSection);
-  pendingHead.className = "operations-section-head";
-  const pendingText = el("div", void 0, pendingHead);
-  el("h3", "Account in attesa di attivazione", pendingText);
-  el(
-    "p",
-    "Attiva soltanto account la cui identità è stata verificata direttamente. Ruolo, password e corsi non vengono modificati.",
-    pendingText
-  );
-  try {
-    const pending = await api("pending-access");
-    if (section !== "operations") return;
-    if (!pending.rows.length) {
-      const empty = el("div", void 0, pendingSection);
-      empty.className = "operations-empty";
-      el("span", "✓", empty);
-      el("p", "Nessun account docente o membro in attesa.", empty);
-    }
-    for (const account of pending.rows) {
-      const card = el("article", void 0, pendingSection);
-      card.className = "pending-account-card";
-      const ident = el("div", void 0, card);
-      ident.className = "pending-account-identity";
-      el("strong", account.name, ident);
-      el("span", account.role + " · " + account.email, ident);
-      const label3 = el("label", void 0, card);
-      el("span", "Nota della verifica identità", label3);
-      const note = el("textarea", void 0, label3);
-      note.minLength = 15;
-      note.maxLength = 500;
-      note.setAttribute("aria-label", "Nota attivazione " + account.email);
-      note.placeholder = "Descrivi brevemente come è stata verificata l’identità…";
-      const actions = el("div", void 0, card);
-      actions.className = "operations-actions";
-      const activate = button(
-        "Genera codice di attivazione",
-        async () => {
-          if (note.value.trim().length < 15) {
-            $("status").textContent = "Inserisci una nota di verifica di almeno 15 caratteri.";
-            return;
-          }
-          if (!confirm(
-            "Attivare " + account.email + " con ruolo " + account.role + " dopo verifica diretta dell’identità?"
-          ))
-            return;
-          const issued = await api("activate-access", {
-            accountId: account.accountId,
-            userId: account.userId,
-            note: note.value,
-            revision: snapshot.revision
-          });
-          await load();
-          $("status").textContent = "Codice di attivazione per " + account.email + ": " + issued.code + " (valido fino al " + new Date(issued.expiresAt).toLocaleDateString("it-IT") + "). Consegnalo di persona al titolare: lo inserirà nella schermata di accesso. Il codice non verrà più mostrato.";
-        },
-        actions
-      );
-      activate.className = "btn-success";
-    }
-  } catch (e) {
-    const warning = el(
-      "p",
-      "Attivazioni account non disponibili in questo momento: " + e.message,
-      pendingSection
-    );
-    warning.className = "notice";
-  }
-  const backupSection = el("section", void 0, view);
-  backupSection.className = "operations-section operations-backup";
-  const backupHead = el("div", void 0, backupSection);
-  backupHead.className = "operations-section-head";
-  const backupText = el("div", void 0, backupHead);
-  el("h3", "Backup e ripristino protetto", backupText);
-  el(
-    "p",
-    "Scarica una copia cifrata dell’archivio gestionale. Password e contenuto degli allegati non vengono inclusi.",
-    backupText
-  );
-  const backupActions = el("div", void 0, backupSection);
-  backupActions.className = "operations-actions";
-  const backup = button(
-    snapshot.demo ? "Scarica backup di prova" : "Scarica backup cifrato",
-    async () => {
-      const r = await api("backup", { revision: snapshot.revision });
-      download(r.backup);
-    },
-    backupActions
-  );
-  backup.className = "btn-primary";
-  if (!snapshot.demo || snapshot.state.recoveryBackup) {
-    const recovery = button(
-      "Scarica copia prima dell’ultimo ripristino",
-      async () => {
-        const r = await api("recovery-backup");
-        download(r.backup);
-      },
-      backupActions
-    );
-    recovery.className = "btn-secondary";
-  }
-  if (snapshot.capabilities?.consultation) {
-    const note = el(
-      "p",
-      "Ripristino disattivato durante la consultazione. Per aggiornare la copia usa Importazione e backup.",
-      backupSection
-    );
-    note.className = "operations-notice";
-    return;
-  }
-  const restoreArea = el("div", void 0, backupSection);
-  restoreArea.className = "operations-restore";
-  const label2 = el("label", void 0, restoreArea);
-  el("span", "Backup da verificare", label2);
-  const file = el("input", void 0, label2);
-  file.type = "file";
-  file.accept = ".json";
-  const report = el("pre", void 0, restoreArea);
-  let envelope, plan;
-  const restore = button(
-    "Ripristina il backup verificato",
-    async () => {
-      if (!plan || !envelope || !confirm("Ripristinare l’archivio verificato? Una copia dell’archivio attuale verrà conservata."))
-        return;
-      restore.disabled = true;
-      try {
-        const before = await api("backup", { revision: snapshot.revision });
-        download(before.backup);
-        await write("restore", { backup: envelope, token: plan.token });
-      } finally {
-        restore.disabled = false;
-      }
-    },
-    restoreArea
-  );
-  restore.className = "btn-danger";
-  restore.disabled = true;
-  file.onchange = async () => {
-    plan = void 0;
-    envelope = void 0;
-    restore.disabled = true;
-    try {
-      const f = file.files[0];
-      if (!f) return;
-      if (f.size > 23 * 1024 * 1024) throw Error("Backup oltre 23 MB");
-      envelope = JSON.parse(await f.text());
-      plan = await api("restore-preview", { backup: envelope });
-      report.textContent = "Creato: " + plan.createdAt + "\n" + Object.entries(plan.counts).map(([k, v]) => (names[k] || k) + ": " + v).join("\n");
-      restore.disabled = false;
-    } catch (e) {
-      report.textContent = e.message;
-    }
-  };
-}
-function renderDues() {
-  $("view").classList.add("dues-page");
-  const search = el("input", void 0, $("toolbar"));
-  search.type = "search";
-  search.placeholder = "Cerca allievo o corso";
-  search.setAttribute("aria-label", "Cerca nello scadenziario");
-  const filter = el("select", void 0, $("toolbar"));
-  filter.setAttribute("aria-label", "Filtra saldi");
-  for (const text2 of ["Tutte", "Con scaduti", "Con residuo", "Da verificare"]) el("option", text2, filter);
-  const reports = () => snapshot.state.enrollments.map((e) => ({
-    e,
-    r: snapshot.dues?.find((r) => r.id === e.id) || { available: false, reason: "Saldo non disponibile" }
-  })).filter(
-    ({ e, r }) => [ref("users", e.utente), formatValue(snapshot.state, "corso", e.corso)].join(" ").toLowerCase().includes(search.value.toLowerCase()) && (filter.value === "Tutte" || filter.value === "Con scaduti" && r.overdue > 0 || filter.value === "Con residuo" && r.remaining > 0 || filter.value === "Da verificare" && !r.available)
-  );
-  const draw = () => {
-    $("view").replaceChildren();
-    el(
-      "p",
-      "I versamenti coprono le rate più vecchie. Un piano “Stimato” va verificato con le quote originali; le iscrizioni sospese o incomplete non generano saldi.",
-      $("view")
-    );
-    const rows = reports(), known = rows.filter((x) => x.r.available), stats = el("div", void 0, $("view"));
-    stats.className = "stats dues-stats";
-    for (const [label2, key2] of [
-      ["Previsto nel piano", "expected"],
-      ["Pagato alla data odierna", "totalPaid"],
-      ["Residuo complessivo", "remaining"],
-      ["Residuo scaduto", "overdue"]
-    ]) {
-      const card = el("article", void 0, stats);
-      el("span", label2, card);
-      el("strong", known.length ? money(known.reduce((n, x) => n + x.r[key2], 0)) : "Non disponibile", card);
-    }
-    if (rows.some((x) => !x.r.available))
-      el(
-        "p",
-        "I totali escludono " + rows.filter((x) => !x.r.available).length + " iscrizioni da verificare.",
-        $("view")
-      );
-    const wrap = el("div", void 0, $("view"));
-    wrap.className = "table";
-    const t = el("table", void 0, wrap), thead = el("thead", void 0, t), head = el("tr", void 0, thead);
-    for (const text2 of ["Allievo e corso", "Piano", "Previsto", "Pagato", "Residuo", "Scaduto", "Azioni"])
-      el("th", text2, head);
-    const body = el("tbody", void 0, t);
-    for (const { e, r } of rows) {
-      const tr = el("tr", void 0, body);
-      const person = el("td", void 0, tr);
-      el("strong", ref("users", e.utente), person);
-      el("small", formatValue(snapshot.state, "corso", e.corso), person);
-      el("td", e.piano + " · " + (r.source || "Da verificare"), tr);
-      for (const key2 of ["expected", "totalPaid", "remaining", "overdue"])
-        el("td", r.available ? money(r[key2]) : "Da verificare", tr);
-      const actions = el("td", void 0, tr);
-      button("Rate e dettagli", () => showDues(e, r), actions);
-    }
-    if (!rows.length) el("p", "Nessuna iscrizione corrisponde al filtro.", $("view"));
-  };
-  search.oninput = draw;
-  filter.onchange = draw;
-  button(
-    "Scarica CSV dei saldi",
-    () => {
-      const quote = (value) => '"' + String(value ?? "").replace(/^[=+\-@\t\r]/, "'$&").replaceAll('"', '""') + '"';
-      const rows = [
-        [
-          "Allievo",
-          "Corso",
-          "Piano",
-          "Origine",
-          "Previsto EUR",
-          "Pagato EUR",
-          "Residuo EUR",
-          "Scaduto EUR",
-          "Credito EUR"
-        ],
-        ...reports().map(({ e, r }) => [
-          ref("users", e.utente),
-          formatValue(snapshot.state, "corso", e.corso),
-          e.piano,
-          r.source || r.reason,
-          ...["expected", "totalPaid", "remaining", "overdue", "credit"].map(
-            (k) => r.available ? (r[k] / 100).toFixed(2) : "Da verificare"
-          )
-        ])
-      ];
-      downloadText(
-        "\uFEFF" + rows.map((row) => row.map(quote).join(";")).join("\r\n"),
-        "artyou-saldi.csv",
-        "text/csv;charset=utf-8"
-      );
-    },
-    $("toolbar")
-  );
-  draw();
-}
-function showDues(e, r) {
-  $("detail-title").textContent = "Rate · " + ref("users", e.utente);
-  $("detail-body").replaceChildren();
-  const root = $("detail-body");
-  el("p", formatValue(snapshot.state, "corso", e.corso) + " · " + e.piano, root);
-  if (!r.available) el("p", r.reason, root).className = "dues-unavailable";
-  else {
-    el("p", "Piano " + r.source.toLowerCase() + " · Credito eccedente: " + money(r.credit), root);
-    const wrap = el("div", void 0, root);
-    wrap.className = "table";
-    const t = el("table", void 0, wrap), h = el("tr", void 0, t);
-    for (const text2 of ["Rata", "Scadenza", "Previsto", "Pagato", "Residuo", "Stato"]) el("th", text2, h);
-    for (const row of r.rows) {
-      const tr = el("tr", void 0, t);
-      for (const value of [
-        row.number,
-        row.data,
-        money(row.amount),
-        money(row.paid),
-        money(row.remaining),
-        row.status
-      ])
-        el("td", String(value), tr);
-    }
-  }
-  button(
-    snapshot.actor.ruolo === "Membro" ? "Vai ai pagamenti" : "Registra pagamento",
-    () => {
-      $("detail").close();
-      section = "payments";
-      render();
-    },
-    root
-  );
-  if (snapshot.actor.ruolo === "Amministratore")
-    button("Inserisci o correggi piano originale", () => planEditor(e, r), root);
-  $("detail").showModal();
-}
-function planEditor(e, r) {
-  $("detail-title").textContent = "Piano originale · " + ref("users", e.utente);
-  $("detail-body").replaceChildren();
-  const form = el("form", void 0, $("detail-body"));
-  el(
-    "p",
-    "Trascrivi le quote originali verificate. Il piano registrato sostituisce le stime; i pagamenti esistenti restano associati e vengono ricalcolati sulle rate. La riconciliazione complessiva dei dati importati resta necessaria.",
-    form
-  );
-  const rows = el("div", void 0, form);
-  let fields = [];
-  const add = (value) => {
-    if (fields.length >= 120) return;
-    const line = el("div", void 0, rows);
-    line.className = "dates";
-    const date = formInput(line, "Data rata", "date", value?.data), amount = formInput(line, "Importo rata (€)", "number", value?.importo);
-    amount.min = "0.01";
-    amount.step = "0.01";
-    const record = { line, date, amount };
-    fields.push(record);
-    button(
-      "Rimuovi rata",
-      () => {
-        line.remove();
-        fields = fields.filter((f) => f !== record);
-      },
-      line
-    );
-  };
-  const originals = e.scadenze || (r.available ? r.rows.map((x) => ({ data: x.data, importo: x.amount / 100 })) : []);
-  for (const row of originals) add(row);
-  if (!fields.length) add();
-  button("Aggiungi rata", () => add(), form);
-  const error = el("p", void 0, form);
-  error.setAttribute("role", "alert");
-  el("button", "Registra piano verificato", form).type = "submit";
-  form.onsubmit = async (ev) => {
-    ev.preventDefault();
-    try {
-      await write("plan", {
-        iscrizione: e.id,
-        scadenze: fields.map((f) => ({ data: f.date.value, importo: Number(f.amount.value) }))
-      });
-      $("detail").close();
-    } catch (e2) {
-      error.textContent = e2.message;
-    }
-  };
-}
-function renderCalendar() {
-  if (snapshot.actor.ruolo === "Membro" && !snapshot.state.enrollments.length) {
-    el(
-      "p",
-      "Non sei iscritto a nessun corso nella copia. Consulta il catalogo per vedere i percorsi disponibili.",
-      $("view")
-    );
-    button("Vai ai Corsi", () => goTo("courses"), $("view"));
-    return;
-  }
-  let calendarLessons = snapshot.state.lessons;
-  if (snapshot.actor.ruolo === "Membro") {
-    const ownIds = new Set(
-      snapshot.state.enrollments.filter((e) => e.utente === snapshot.actor.id).map((e) => e.corso)
-    );
-    if (memberCalendarCourse && !ownIds.has(memberCalendarCourse)) memberCalendarCourse = "";
-    const filter = el("select", void 0, $("toolbar"));
-    filter.setAttribute("aria-label", "Filtra calendario per corso");
-    el("option", "Tutti i miei corsi", filter).value = "";
-    for (const c of snapshot.state.courses.filter((c2) => ownIds.has(c2.id)))
-      el("option", c.nome + " · " + (c.sede || ""), filter).value = c.id;
-    filter.value = memberCalendarCourse;
-    filter.onchange = () => {
-      memberCalendarCourse = filter.value;
-      render();
-    };
-    calendarLessons = calendarLessons.filter(
-      (l) => ownIds.has(l.corso) && (!memberCalendarCourse || l.corso === memberCalendarCourse)
-    );
-    button(
-      "Oggi",
-      () => {
-        calendarMonth = (/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" }).slice(0, 7);
-        render();
-      },
-      $("toolbar")
-    );
-    if (snapshot.state.sourceCoverage?.attendanceComplete === false)
-      el(
-        "p",
-        "Le presenze importate possono essere incomplete. “Non compilata” non significa assenza.",
-        $("view")
-      ).className = "notice";
-  }
-  const [year, month] = calendarMonth.split("-").map(Number), date = new Date(Date.UTC(year, month - 1, 1, 12)), staff = snapshot.actor.ruolo !== "Membro";
-  const change = (step) => {
-    const d = new Date(Date.UTC(year, month - 1 + step, 1, 12));
-    calendarMonth = d.toISOString().slice(0, 7);
-    render();
-  };
-  button("← Mese precedente", () => change(-1), $("toolbar"));
-  el(
-    "strong",
-    date.toLocaleDateString("it-IT", { month: "long", year: "numeric", timeZone: "UTC" }),
-    $("toolbar")
-  );
-  button("Mese successivo →", () => change(1), $("toolbar"));
-  button(
-    "Scarica calendario",
-    () => downloadText(
-      calendarFile(
-        calendarLessons.filter((l) => l.stato !== "Annullata"),
-        snapshot.state.courses
-      ),
-      "artyou-calendario.ics",
-      "text/calendar"
-    ),
-    $("toolbar")
-  );
-  if (staff) {
-    button("Aggiungi lezione", () => editor("lessons", {}), $("toolbar"));
-    button("Crea serie settimanale", () => seriesEditor(), $("toolbar"));
-  }
-  el(
-    "p",
-    staff ? "Le lezioni annullate restano visibili nello storico. Le presenze registrate impediscono spostamenti o annullamenti accidentali." : "Lezioni dei tuoi corsi. Apri una data per consultare sede, orario e presenza registrata.",
-    $("view")
-  );
-  const grid = el("div", void 0, $("view"));
-  grid.className = "calendar-grid";
-  for (const day of ["Lun", "Mar", "Mer", "Gio", "Ven", "Sab", "Dom"]) {
-    const d = el("div", day, grid);
-    d.className = "calendar-weekday";
-  }
-  for (let i = 0; i < (date.getUTCDay() + 6) % 7; i++) el("div", "", grid);
-  const count = new Date(Date.UTC(year, month, 0)).getUTCDate();
-  for (let i = 1; i <= count; i++) {
-    const key2 = calendarMonth + "-" + String(i).padStart(2, "0"), cell = el("div", void 0, grid);
-    cell.className = "calendar-day";
-    el("strong", String(i), cell);
-    for (const l of calendarLessons.filter((l2) => l2.data === key2)) {
-      const b = button(
-        ref("courses", l.corso) + (l.stato === "Annullata" ? " · Annullata" : ""),
-        () => lessonDetail(l),
-        cell
-      );
-      b.className = l.stato === "Annullata" ? "calendar-event cancelled" : "calendar-event";
-    }
-  }
-  const agenda = el("div", void 0, $("view"));
-  agenda.className = "calendar-agenda";
-  const monthLessons = calendarLessons.filter((l) => l.data.startsWith(calendarMonth)).sort(
-    (x, y) => x.data.localeCompare(y.data) || ref("courses", x.corso).localeCompare(ref("courses", y.corso))
-  );
-  if (!monthLessons.length) el("p", "Nessuna lezione in questo mese.", agenda);
-  for (const l of monthLessons) {
-    const item = button("", () => lessonDetail(l), agenda);
-    item.className = "calendar-agenda-item" + (l.stato === "Annullata" ? " cancelled" : "");
-    el(
-      "strong",
-      (/* @__PURE__ */ new Date(l.data + "T12:00:00Z")).toLocaleDateString("it-IT", {
-        weekday: "short",
-        day: "numeric",
-        month: "short",
-        timeZone: "UTC"
-      }),
-      item
-    );
-    el("span", ref("courses", l.corso), item);
-    if (l.stato === "Annullata") el("small", "Annullata", item);
-  }
-}
-function renderTeacherCourses() {
-  const view = $("view"), courses = snapshot.state.courses || [];
-  if (teacherCourseId && !courses.some((c2) => c2.id === teacherCourseId)) teacherCourseId = null;
-  if (!teacherCourseId) {
-    const totals = teacherSummary(snapshot.state), stats = el("div", void 0, view);
-    stats.className = "stats";
-    for (const [label2, value] of [
-      ["Corsi gestiti", totals.courses],
-      ["Studenti totali", totals.students],
-      ["Iscrizioni attive", totals.enrollments]
-    ]) {
-      const card = el("article", void 0, stats);
-      el("strong", String(value), card);
-      el("span", label2, card);
-    }
-    button("Calendario corsi", () => goTo("lessons"), view);
-    el(
-      "p",
-      "Apri un corso per gestire in un’unica schermata informazioni, registro presenze, pagamenti e andamento. ",
-      view
-    ).className = "course-hub-intro";
-    const grid = el("div", void 0, view);
-    grid.className = "teacher-course-grid";
-    for (const c2 of courses) {
-      const card = el("article", void 0, grid);
-      card.className = "teacher-course-summary";
-      const top = el("div", void 0, card);
-      top.className = "teacher-course-summary-head";
-      const title = el("div", void 0, top);
-      el("h2", c2.nome, title);
-      el("p", [c2.sede, c2.giorni, c2.orario].filter(Boolean).join(" · "), title);
-      const badge = el("span", c2.stato || "Corso", top);
-      badge.className = "course-badge";
-      const enrollments2 = snapshot.state.enrollments.filter((e) => e.corso === c2.id && !e.sospesa);
-      const lessons2 = snapshot.state.lessons.filter((l) => l.corso === c2.id && l.stato !== "Annullata");
-      const stats2 = el("div", void 0, card);
-      stats2.className = "teacher-course-mini-stats";
-      for (const [label2, value] of [
-        ["Iscritti", enrollments2.length + "/" + (c2.posti || "—")],
-        ["Lezioni", lessons2.length],
-        ["Anno", c2.anno || "—"]
-      ]) {
-        const item = el("div", void 0, stats2);
-        el("strong", String(value), item);
-        el("span", label2, item);
-      }
-      button(
-        "Apri gestione corso",
-        () => {
-          teacherCourseId = c2.id;
-          render();
-        },
-        card
-      ).className = "course-open-button";
-    }
-    if (!courses.length) el("p", "Nessun corso assegnato.", view);
-    return;
-  }
-  const c = courses.find((x) => x.id === teacherCourseId);
-  const enrollments = snapshot.state.enrollments.filter((e) => e.corso === c.id && !e.sospesa);
-  const lessons = snapshot.state.lessons.filter((l) => l.corso === c.id && l.stato !== "Annullata").sort((a, b) => a.data.localeCompare(b.data));
-  const payments = snapshot.state.payments.filter((p) => enrollments.some((e) => e.id === p.iscrizione));
-  const attendance = snapshot.state.attendance.filter(
-    (a) => lessons.some((l) => l.id === a.lezione) && enrollments.some((e) => e.id === a.iscrizione)
-  );
-  const topbar = el("div", void 0, view);
-  topbar.className = "course-detail-topbar";
-  button(
-    "← Tutti i corsi",
-    () => {
-      teacherCourseId = null;
-      render();
-    },
-    topbar
-  ).className = "secondary-course-button";
-  const heading = el("div", void 0, topbar);
-  el("h2", c.nome, heading);
-  el("p", [c.sede, c.giorni, c.orario].filter(Boolean).join(" · "), heading);
-  const info = el("article", void 0, view);
-  info.className = "course-info-panel";
-  const infoHead = el("div", void 0, info);
-  infoHead.className = "course-section-heading";
-  el("h3", "Info corso", infoHead);
-  el("span", c.stato || "Corso", infoHead).className = "course-badge";
-  const infoGrid = el("div", void 0, info);
-  infoGrid.className = "course-info-grid";
-  for (const [label2, value] of [
-    ["Sede", c.sede || "—"],
-    ["Anno di corso", c.anno || "—"],
-    ["Posti", enrollments.length + "/" + (c.posti || "—")],
-    ["Data inizio", c.inizio || "—"],
-    ["Data fine", c.fine || "—"],
-    ["Giorno e ora", [c.giorni, c.orario].filter(Boolean).join(" · ") || "—"]
-  ]) {
-    const item = el("div", void 0, infoGrid);
-    el("span", label2, item);
-    el("strong", String(value), item);
-  }
-  const overview = el("div", void 0, view);
-  overview.className = "course-kpi-grid";
-  const paid = payments.reduce((n, p) => n + Number(p.importo || 0), 0);
-  const marked = attendance.filter((a) => a.presente === true || a.presente === false).length;
-  const possible = Math.max(1, enrollments.length * lessons.length);
-  for (const [label2, value, tone] of [
-    ["Iscritti attivi", enrollments.length, "blue"],
-    ["Lezioni", lessons.length, "purple"],
-    ["Presenze compilate", Math.round(marked / possible * 100) + "%", "green"],
-    ["Incassi registrati", paid.toLocaleString("it-IT", { style: "currency", currency: "EUR" }), "orange"]
-  ]) {
-    const k = el("article", void 0, overview);
-    k.className = "course-kpi " + tone;
-    el("span", label2, k);
-    el("strong", String(value), k);
-  }
-  const register = el("article", void 0, view);
-  register.className = "course-register-panel";
-  const regHead = el("div", void 0, register);
-  regHead.className = "course-section-heading";
-  const regTitle = el("div", void 0, regHead);
-  el("h3", "Registro presenze", regTitle);
-  el("p", "Aggiorna la presenza direttamente sulla data della lezione.", regTitle);
-  button("+ Aggiungi data", () => editor("lessons", { corso: c.id }), regHead).className = "compact-action";
-  if (!lessons.length || !enrollments.length)
-    el(
-      "p",
-      !lessons.length ? "Aggiungi una lezione per iniziare il registro." : "Nessun iscritto attivo in questo corso.",
-      register
-    );
-  else {
-    const wrap = el("div", void 0, register);
-    wrap.className = "attendance-matrix-wrap";
-    const table2 = el("table", void 0, wrap);
-    table2.className = "attendance-matrix";
-    const thead = el("thead", void 0, table2), hr = el("tr", void 0, thead);
-    el("th", "Iscritto", hr);
-    for (const l of lessons) {
-      const th = el("th", void 0, hr);
-      const d = /* @__PURE__ */ new Date(l.data + "T12:00:00Z");
-      el("strong", d.toLocaleDateString("it-IT", { day: "2-digit", month: "2-digit", timeZone: "UTC" }), th);
-      el("small", d.getUTCFullYear(), th);
-    }
-    const tbody = el("tbody", void 0, table2);
-    for (const e of enrollments) {
-      const tr = el("tr", void 0, tbody);
-      el("th", ref("users", e.utente), tr);
-      for (const l of lessons) {
-        const td = el("td", void 0, tr), select2 = el("select", void 0, td);
-        select2.className = "attendance-compact-select";
-        select2.setAttribute("aria-label", "Presenza di " + ref("users", e.utente) + " il " + l.data);
-        for (const [value, label2] of [
-          ["", "—"],
-          ["true", "P"],
-          ["false", "A"]
-        ]) {
-          const o = el("option", label2, select2);
-          o.value = value;
-        }
-        const mark = attendance.find((a) => a.lezione === l.id && a.iscrizione === e.id);
-        select2.value = mark === void 0 ? "" : mark.presente ? "true" : "false";
-        select2.classList.toggle("present", select2.value === "true");
-        select2.classList.toggle("absent", select2.value === "false");
-        select2.onchange = () => {
-          select2.classList.toggle("present", select2.value === "true");
-          select2.classList.toggle("absent", select2.value === "false");
-          write("attendance", {
-            lezione: l.id,
-            iscrizione: e.id,
-            presente: select2.value === "" ? null : select2.value === "true"
-          }).catch((err) => $("status").textContent = err.message);
-        };
-      }
-    }
-  }
-  const visual = el("article", void 0, view);
-  visual.className = "course-payments-panel";
-  el("h3", "Visuale Pagamenti", visual);
-  el(
-    "p",
-    "Stato per scadenza del piano condiviso con l’amministrazione. I mesi senza rata sono indicati con —. I saldi incompleti restano da verificare.",
-    visual
-  );
-  const matrixWrap = el("div", void 0, visual);
-  matrixWrap.className = "attendance-matrix-wrap";
-  const matrix = el("table", void 0, matrixWrap);
-  matrix.className = "attendance-matrix payment-month-matrix";
-  const mh = el("tr", void 0, el("thead", void 0, matrix));
-  el("th", "Iscritto", mh);
-  const months = paymentMonths(c);
-  for (const month of months)
-    el(
-      "th",
-      (/* @__PURE__ */ new Date(month + "-01T12:00:00Z")).toLocaleDateString("it-IT", {
-        month: "short",
-        year: "numeric",
-        timeZone: "UTC"
-      }),
-      mh
-    );
-  const mb = el("tbody", void 0, matrix);
-  for (const e of enrollments) {
-    const row = el("tr", void 0, mb);
-    el("th", ref("users", e.utente), row);
-    const due = snapshot.dues?.find((r) => r.id === e.id);
-    for (const month of months) {
-      const cell = paymentCell(due, month), td = el("td", void 0, row), badge = el("span", cell.label, td);
-      badge.className = "payment-state " + cell.tone;
-      if (cell.amount !== void 0)
-        badge.title = "Previsto " + money(cell.amount) + " · Versato " + money(cell.paid) + " · Residuo " + money(cell.remaining);
-    }
-  }
-  const pay = el("article", void 0, view);
-  pay.className = "course-payments-panel";
-  const payHead = el("div", void 0, pay);
-  payHead.className = "course-section-heading";
-  const payTitle = el("div", void 0, payHead);
-  el("h3", "Pagamenti del corso", payTitle);
-  el("p", "Situazione economica degli iscritti, senza uscire dal corso.", payTitle);
-  if (!enrollments.length) el("p", "Nessun iscritto a questo corso.", pay);
-  else {
-    const list = el("div", void 0, pay);
-    list.className = "course-payment-list";
-    for (const e of enrollments) {
-      const row = el("div", void 0, list);
-      row.className = "course-payment-row";
-      const who = el("div", void 0, row);
-      el("strong", ref("users", e.utente), who);
-      el("small", e.piano || "Piano da verificare", who);
-      const due = snapshot.dues?.find((r) => r.id === e.id);
-      button(
-        "Dettagli iscrizione e rate",
-        () => showDues(e, due || { available: false, reason: "Iscrizione da verificare" }),
-        who
-      );
-      const figures = el("div", void 0, row);
-      figures.className = "course-payment-figures";
-      if (due?.available) {
-        el("span", "Pagato " + money(due.totalPaid), figures);
-        el("span", "Residuo " + money(due.remaining), figures);
-      } else {
-        const own = payments.filter((p) => p.iscrizione === e.id).reduce((n, p) => n + Number(p.importo || 0), 0);
-        el(
-          "span",
-          "Registrato " + own.toLocaleString("it-IT", { style: "currency", currency: "EUR" }),
-          figures
-        );
-        el("span", "Saldo da verificare", figures);
-      }
-      const form = el("form", void 0, row);
-      form.className = "course-inline-payment";
-      const amount = el("input", void 0, form);
-      amount.type = "number";
-      amount.min = "0.01";
-      amount.step = "0.01";
-      amount.placeholder = "€";
-      amount.required = true;
-      amount.setAttribute("aria-label", "Importo per " + ref("users", e.utente));
-      const method = el("select", void 0, form);
-      ["Contanti", "Bonifico"].forEach((v) => el("option", v, method));
-      const save = el("button", "Registra", form);
-      save.type = "submit";
-      form.onsubmit = (ev) => {
-        ev.preventDefault();
-        write("payment", { iscrizione: e.id, importo: Number(amount.value), metodo: method.value }).catch(
-          (err) => $("status").textContent = err.message
-        );
-      };
-    }
-  }
-}
-function formInput(form, label2, type, value) {
-  const l = el("label", label2, form), input = el(type === "textarea" ? "textarea" : "input", void 0, l);
-  if (type !== "textarea") input.type = type;
-  input.value = value || "";
-  input.required = true;
-  return input;
-}
-function seriesEditor() {
-  $("detail-title").textContent = "Serie di lezioni settimanali";
-  $("detail-body").replaceChildren();
-  const form = el("form", void 0, $("detail-body")), label2 = el("label", "Corso", form), course = el("select", void 0, label2);
-  for (const c of snapshot.state.courses) {
-    const o = el("option", c.nome + " · " + c.sede, course);
-    o.value = c.id;
-  }
-  const start = formInput(form, "Dal", "date"), end = formInput(form, "Al", "date"), dayLabel = el("label", "Giorno della settimana", form), day = el("select", void 0, dayLabel);
-  for (const [value, text2] of [
-    [1, "Lunedì"],
-    [2, "Martedì"],
-    [3, "Mercoledì"],
-    [4, "Giovedì"],
-    [5, "Venerdì"],
-    [6, "Sabato"],
-    [0, "Domenica"]
-  ]) {
-    const o = el("option", text2, day);
-    o.value = value;
-  }
-  const set = () => {
-    const c = snapshot.state.courses.find((c2) => c2.id === course.value);
-    if (c) {
-      start.value = c.inizio;
-      end.value = c.fine;
-    }
-  };
-  course.onchange = set;
-  set();
-  const error = el("p", void 0, form);
-  error.setAttribute("role", "alert");
-  el("p", "Le date già presenti, anche annullate, non vengono duplicate.", form);
-  el("button", "Crea lezioni", form).type = "submit";
-  form.onsubmit = async (e) => {
-    e.preventDefault();
-    try {
-      await write("calendar", {
-        action: "series",
-        corso: course.value,
-        inizio: start.value,
-        fine: end.value,
-        giorno: Number(day.value)
-      });
-      $("detail").close();
-    } catch (e2) {
-      error.textContent = e2.message;
-    }
-  };
-  $("detail").showModal();
-}
-function lessonDetail(l) {
-  $("detail-title").textContent = "Lezione · " + l.data;
-  $("detail-body").replaceChildren();
-  const root = $("detail-body");
-  el("p", formatValue(snapshot.state, "corso", l.corso), root);
-  el("p", l.stato || "Programmata", root);
-  if (snapshot.actor.ruolo !== "Membro" && l.stato !== "Annullata") {
-    const form = el("form", void 0, root), date = formInput(form, "Nuova data", "date", l.data), error = el("p", void 0, form);
-    error.setAttribute("role", "alert");
-    el("button", "Sposta lezione", form).type = "submit";
-    form.onsubmit = async (e) => {
-      e.preventDefault();
-      try {
-        await write("calendar", { action: "move", id: l.id, data: date.value });
-        $("detail").close();
-      } catch (e2) {
-        error.textContent = e2.message;
-      }
-    };
-    button(
-      "Annulla lezione",
-      async () => {
-        await write("calendar", { action: "cancel", id: l.id });
-        $("detail").close();
-      },
-      root
-    );
-  } else if (snapshot.actor.ruolo === "Membro") {
-    const c = snapshot.state.courses.find((c2) => c2.id === l.corso);
-    el("p", [c?.sede, c?.orario].filter(Boolean).join(" · "), root);
-    for (const e of snapshot.state.enrollments.filter(
-      (e2) => e2.corso === l.corso && e2.utente === snapshot.actor.id
-    )) {
-      const mark = snapshot.state.attendance.find((a) => a.lezione === l.id && a.iscrizione === e.id);
-      el(
-        "p",
-        "Presenza: " + (mark?.presente === true ? "Presente" : mark?.presente === false ? "Assente" : "Non compilata"),
-        root
-      );
-    }
-  } else el("p", "Consulta la guida per la gestione delle lezioni e delle presenze.", root);
-  $("detail").showModal();
-}
-function renderComposer() {
-  const box = el("article", void 0, $("view"));
-  el("h2", "Nuova comunicazione", box);
-  const form = el("form", void 0, box), label2 = el("label", "Destinatari del corso", form), course = el("select", void 0, label2);
-  el("option", "Tutti gli utenti", course).value = "";
-  for (const c of snapshot.state.courses) {
-    const o = el("option", c.nome + " · " + c.sede, course);
-    o.value = c.id;
-  }
-  const tplLabel = el("label", "Modello", form), tpl = el("select", void 0, tplLabel);
-  for (const text2 of ["Messaggio libero", "Avviso lezione", "Promemoria documenti"]) el("option", text2, tpl);
-  const subject = formInput(form, "Oggetto", "text"), message = formInput(form, "Messaggio", "textarea");
-  subject.maxLength = 180;
-  message.maxLength = 8e3;
-  el("p", "Personalizzazione: {nome} e {corso}. Prima verifica destinatari e anteprima.", form);
-  tpl.onchange = () => {
-    subject.value = tpl.value === "Avviso lezione" ? "Artyou · Avviso sul corso" : tpl.value === "Promemoria documenti" ? "Artyou · Documenti da verificare" : "";
-    message.value = tpl.value === "Avviso lezione" ? "Ciao {nome}, ti scriviamo per il corso {corso}. [Inserisci l’avviso]" : tpl.value === "Promemoria documenti" ? "Ciao {nome}, consulta la sezione Documenti della tua area riservata." : "";
-  };
-  const recipients = el("div", void 0, form);
-  recipients.className = "recipient-list";
-  let checks = [];
-  const draw = () => {
-    recipients.replaceChildren();
-    checks = [];
-    for (const u of communicationRecipients(snapshot.state, { corso: course.value })) {
-      const l = el(
-        "label",
-        u.nome + " · " + (u.email || "Email mancante") + (u.valid ? "" : " · Escluso: email mancante o ambigua"),
-        recipients
-      ), input = el("input", void 0, l);
-      input.type = "checkbox";
-      input.disabled = !u.valid;
-      checks.push({ u, input });
-    }
-  };
-  course.onchange = draw;
-  draw();
-  button(
-    "Seleziona tutti i destinatari validi",
-    () => checks.forEach(({ input }) => {
-      if (!input.disabled) input.checked = true;
-    }),
-    form
-  );
-  const preview = el("pre", void 0, form);
-  button(
-    "Mostra anteprima",
-    () => {
-      const selected = checks.filter((x) => x.input.checked);
-      preview.textContent = selected.map(
-        ({ u }) => "A: " + u.email + "\nOggetto: " + subject.value + "\n" + message.value.replaceAll("{nome}", u.nome).replaceAll("{corso}", ref("courses", course.value) || "Artyou")
-      ).join("\n\n");
-    },
-    form
-  );
-  const error = el("p", void 0, form);
-  error.setAttribute("role", "alert");
-  el("button", "Crea bozze per i selezionati", form).type = "submit";
-  form.onsubmit = async (e) => {
-    e.preventDefault();
-    try {
-      await write("compose", {
-        corso: course.value,
-        destinatari: checks.filter((x) => x.input.checked).map((x) => x.u.id),
-        oggetto: subject.value,
-        testo: message.value
-      });
-    } catch (e2) {
-      error.textContent = e2.message;
-    }
-  };
-}
-function renderDocuments() {
-  const admin = snapshot.actor.ruolo === "Amministratore", requirements = snapshot.state.documentRequirements || [], docs = snapshot.state.documents || [];
-  el(
-    "p",
-    "Carica PDF, JPEG o PNG fino a 5 MB. I file sono privati; soltanto l’amministratore può verificarli. I requisiti sono configurati dalla scuola.",
-    $("view")
-  );
-  if (admin) {
-    const form = el("form", void 0, $("view")), name = formInput(form, "Nuovo documento richiesto", "text"), label2 = el("label", "Obbligatorio", form), required = el("input", void 0, label2);
-    required.type = "checkbox";
-    el("button", "Aggiungi requisito", form).type = "submit";
-    form.onsubmit = (e) => {
-      e.preventDefault();
-      write("documents", { action: "requirement", nome: name.value, obbligatorio: required.checked }).catch(
-        (e2) => $("status").textContent = e2.message
-      );
-    };
-  }
-  for (const req of requirements) {
-    const card = el("article", void 0, $("view"));
-    el("h2", req.nome + (req.obbligatorio ? " · Obbligatorio" : ""), card);
-    const rows = docs.filter((d) => d.requisito === req.id);
-    if (!rows.length) el("p", "Nessun documento caricato.", card);
-    for (const d of rows) {
-      el("p", ref("users", d.utente) + " · " + d.nome + " · " + d.stato, card);
-      if (d.note) el("p", d.note, card);
-      if (!snapshot.demo) {
-        const link = el("a", "Scarica file privato", card);
-        link.href = "/api/documents/" + encodeURIComponent(d.id) + "/content";
-      }
-      if (admin) {
-        button("Approva", () => write("documents", { action: "review", id: d.id, stato: "Approvato" }), card);
-        const note = el("input", void 0, card);
-        note.placeholder = "Motivo della correzione";
-        note.setAttribute("aria-label", "Motivo correzione per " + d.nome);
-        button(
-          "Richiedi correzione",
-          () => write("documents", { action: "review", id: d.id, stato: "Da correggere", note: note.value }),
-          card
-        );
-      }
-    }
-    const form = el("form", void 0, card);
-    let owner;
-    if (admin) {
-      const label2 = el("label", "Utente", form);
-      owner = el("select", void 0, label2);
-      for (const u of snapshot.state.users) {
-        const o = el("option", u.nome, owner);
-        o.value = u.id;
-      }
-    }
-    if (snapshot.demo) {
-      button(
-        "Simula caricamento documento fittizio",
-        () => write("documents/upload", { requisito: req.id, utente: owner?.value || snapshot.actor.id }),
-        form
-      );
-    } else {
-      const label2 = el("label", "File PDF, JPEG o PNG", form), file = el("input", void 0, label2);
-      file.type = "file";
-      file.accept = ".pdf,.jpg,.jpeg,.png";
-      file.required = true;
-      const error = el("p", void 0, form);
-      error.setAttribute("role", "alert");
-      const submit = el("button", "Carica documento privato", form);
-      submit.type = "submit";
-      form.onsubmit = async (e) => {
-        e.preventDefault();
-        submit.disabled = true;
-        try {
-          const f = file.files[0];
-          if (!f || f.size > 5 * 1024 * 1024) throw Error("File assente o oltre 5 MB");
-          const data = new Uint8Array(await f.arrayBuffer());
-          let binary = "";
-          for (let i = 0; i < data.length; i += 8192)
-            binary += String.fromCharCode(...data.subarray(i, i + 8192));
-          await write("documents/upload", {
-            requisito: req.id,
-            utente: owner?.value || snapshot.actor.id,
-            nome: f.name,
-            mime: f.type,
-            base64: btoa(binary)
-          });
-        } catch (e2) {
-          error.textContent = e2.message;
-        } finally {
-          submit.disabled = false;
-        }
-      };
-    }
-  }
-  if (!requirements.length) el("p", "La scuola non ha ancora configurato documenti richiesti.", $("view"));
-}
-function printCard(card) {
-  const user = snapshot.state.users.find((u) => u.id === card.utente), campaign = snapshot.state.campaigns.find((c) => c.id === card.campagna);
-  if (card.stato !== "Attiva" || !user || !campaign) throw Error("Tessera non stampabile");
-  let root = $("print-area");
-  if (root) root.remove();
-  root = el("section");
-  root.id = "print-area";
-  el("h1", snapshot.demo ? "ARTYOU · TESSERA DEMO" : "ARTYOU · TESSERA ASSOCIATIVA", root);
-  el("h2", user.nome, root);
-  el("p", "Numero tessera: " + (card.numero || "Da assegnare"), root);
-  el("p", campaign.nome + " · " + campaign.inizio + " – " + campaign.fine, root);
-  const qr = qrcode_default(0, "M");
-  qr.addData(JSON.stringify({ tipo: "ARTYOU", tessera: card.id }));
-  qr.make();
-  const image = document.createElement("div");
-  image.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 16, scalable: true });
-  image.className = "card-qr";
-  root.append(image);
-  el(
-    "p",
-    "QR identificativo. Verificare lo stato della tessera nella piattaforma; il codice non concede accesso.",
-    root
-  );
-  el("p", "Usa “Salva come PDF” nella finestra di stampa del browser.", root);
-  document.body.append(root);
-  window.print();
-}
-function downloadText(content, name, type) {
-  const url = URL.createObjectURL(new Blob([content], { type }));
-  const a = el("a");
-  a.href = url;
-  a.download = name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1e3);
-}
-function download(data) {
-  const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
-  const a = el("a");
-  a.href = url;
-  a.download = "artyou-backup.json";
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1e3);
-}
-async function renderOfflineFinance() {
-  const view = $("view");
-  el(
-    "p",
-    "Contabilità della demo locale. Quote corsi e tessere sono conteggiate dai pagamenti registrati; la semplice attivazione di una tessera non genera un incasso. Lo storico richiede una scelta esplicita per evitare duplicati.",
-    view
-  );
-  const filters = el("div", void 0, view);
-  filters.className = "dates";
-  const from = formInput(filters, "Dal", "date", financeFrom), to = formInput(filters, "Al", "date", financeTo);
-  button(
-    "Applica periodo",
-    () => {
-      financeFrom = from.value;
-      financeTo = to.value;
-      render();
-    },
-    filters
-  );
-  for (const [kind, label2] of [
-    ["expenses", "Registra spesa"],
-    ["refunds", "Registra rimborso docente"],
-    ["transfers", "Registra compenso docente"]
-  ])
-    button(label2, () => offlineExpenseEditor(kind), $("toolbar"));
-  const report = await api("offline-finance", { from: financeFrom, to: financeTo });
-  if (section !== "finance") return;
-  const stats = el("div", void 0, view);
-  stats.className = "stats dues-stats";
-  for (const [label2, key2] of [
-    ["Entrate registrate", "incoming"],
-    ["Uscite registrate", "outgoing"],
-    ["Saldo del periodo", "net"]
-  ]) {
-    const card = el("article", void 0, stats);
-    el("span", label2, card);
-    el("strong", money(report[key2]), card);
-  }
-  button(
-    "Esporta movimenti CSV",
-    () => downloadText(offlineFinanceCSV(report), "artyou-contabilita-demo.csv", "text/csv;charset=utf-8"),
-    view
-  );
-  el("h2", "Movimenti del periodo", view);
-  const wrap = el("div", void 0, view);
-  wrap.className = "table";
-  const t = el("table", void 0, wrap), h = el("tr", void 0, t);
-  for (const label2 of ["Data", "Categoria", "Corso / docente", "Metodo", "Entrata", "Uscita", "Descrizione"])
-    el("th", label2, h);
-  for (const r of report.rows) {
-    const tr = el("tr", void 0, t);
-    for (const value of [
-      r.data,
-      r.category,
-      r.corso ? ref("courses", r.corso) : r.docente ? ref("users", r.docente) : "Generale",
-      r.metodo,
-      r.direction === "Entrata" ? money(r.amount) : "—",
-      r.direction === "Uscita" ? money(r.amount) : "—",
-      r.note
-    ])
-      el("td", value, tr);
-  }
-  if (!report.rows.length) el("p", "Nessun movimento nel periodo selezionato.", view);
-  el("h2", "Risultato per corso", view);
-  for (const c of report.courses) {
-    const card = el("article", void 0, view);
-    el("h3", c.nome, card);
-    el(
-      "p",
-      "Entrate " + money(c.incoming) + " · Uscite attribuite " + money(c.outgoing) + " · Saldo " + money(c.net),
-      card
-    );
-  }
-  el(
-    "p",
-    "Le spese generali restano nel saldo complessivo. Rimborsi e compensi incidono sul corso solo quando lo scegli esplicitamente.",
-    view
-  );
-  el("h2", "Riconciliazione dello storico", view);
-  el(
-    "p",
-    report.pending.length + " movimenti ancora da verificare, esclusi dai totali. Collegare un movimento al pagamento corrispondente evita di contarlo due volte.",
-    view
-  );
-  for (const row of snapshot.state.ledger || []) {
-    const card = el("article", void 0, view), decision = (snapshot.state.ledgerDecisions || []).find((d) => d.id === row.id);
-    el("h3", row.data + " · " + money(Math.round(Number(row.importo) * 100)), card);
-    el(
-      "p",
-      "Stato: " + (decision?.mode === "linked" ? "Collegato a pagamento" : decision?.mode === "included" ? "Incluso nello storico" : decision?.mode === "excluded" ? "Escluso" : "Da verificare"),
-      card
-    );
-    const mode = el("select", void 0, card);
-    mode.setAttribute("aria-label", "Trattamento movimento " + row.id);
-    for (const [value, label2] of [
-      ["linked", "Collega a pagamento già registrato"],
-      ["excluded", "Escludi dal riepilogo"],
-      ["included", "Includi come movimento aggiuntivo"]
-    ]) {
-      const o = el("option", label2, mode);
-      o.value = value;
-    }
-    mode.value = decision?.mode || "linked";
-    const target = el("select", void 0, card);
-    target.setAttribute("aria-label", "Pagamento corrispondente " + row.id);
-    for (const collection of ["payments", "membershipPayments"])
-      for (const p of snapshot.state[collection] || []) {
-        const o = el(
-          "option",
-          p.data + " · " + money(Math.round(p.importo * 100)) + " · " + p.metodo + " · " + p.id,
-          target
-        );
-        o.value = collection + ":" + p.id;
-      }
-    if (decision?.target) target.value = decision.collection + ":" + decision.target;
-    const update = () => {
-      target.hidden = mode.value !== "linked";
-    };
-    mode.onchange = update;
-    update();
-    button(
-      "Salva riconciliazione",
-      () => {
-        const [collection, ...id] = target.value.split(":");
-        return write("offline-finance-action", {
-          action: "reconcile",
-          id: row.id,
-          mode: mode.value,
-          collection,
-          target: id.join(":")
-        });
-      },
-      card
-    );
-  }
-}
-function offlineExpenseEditor(kind) {
-  $("detail-title").textContent = kind === "expenses" ? "Spesa" : kind === "refunds" ? "Rimborso docente" : "Compenso docente";
-  $("detail-body").replaceChildren();
-  const form = el("form", void 0, $("detail-body"));
-  const date = formInput(
-    form,
-    "Data movimento",
-    "date",
-    (/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" })
-  ), amount = formInput(form, "Importo (€)", "number", ""), note = formInput(form, "Descrizione", "text", "");
-  amount.min = "0.01";
-  amount.step = "0.01";
-  for (const input of [date, amount, note]) input.required = true;
-  const label2 = el("label", "Attribuzione al corso", form), course = el("select", void 0, label2);
-  el("option", "Generale / non attribuito", course).value = "";
-  for (const c of snapshot.state.courses) el("option", c.nome + " · " + c.sede, course).value = c.id;
-  let teacher;
-  if (kind !== "expenses") {
-    teacher = el("select", void 0, el("label", "Docente", form));
-    for (const u of snapshot.state.users.filter((u2) => u2.ruolo === "Docente"))
-      el("option", u.nome, teacher).value = u.id;
-    teacher.required = true;
-  }
-  const method = el("select", void 0, el("label", "Metodo", form));
-  for (const name of ["Contanti", "Bonifico"]) el("option", name, method);
-  const error = el("p", void 0, form);
-  error.setAttribute("role", "alert");
-  el("button", "Salva movimento offline", form).type = "submit";
-  form.onsubmit = async (e) => {
-    e.preventDefault();
-    try {
-      await write("offline-finance-action", {
-        action: "add",
-        kind,
-        data: date.value,
-        importo: Number(amount.value),
-        note: note.value,
-        corso: course.value,
-        docente: teacher?.value,
-        metodo: method.value
-      });
-      $("detail").close();
-    } catch (err) {
-      error.textContent = err.message;
-    }
-  };
-  $("detail").showModal();
-}
-function renderOfflineStorage() {
-  const view = $("view");
-  el("h2", "Salvataggio e ripristino offline", view);
-  el(
-    "p",
-    "Le modifiche restano in questo browser quando lo spazio locale è disponibile. Scarica un backup per trasferire la demo su un altro computer o riprenderla dopo la chiusura. Il file contiene tutti i dati di prova ed è leggibile, senza password o servizi esterni.",
-    view
-  );
-  button(
-    "Scarica backup offline completo",
-    async () => {
-      const r = await api("offline-backup");
-      download(r.backup);
-    },
-    view
-  );
-  const file = el("input", void 0, el("label", "Backup offline da aprire", view));
-  file.type = "file";
-  file.accept = ".json";
-  const report = el("pre", void 0, view);
-  let backup;
-  const restore = button(
-    "Ripristina demo dal file",
-    async () => {
-      if (!backup || !confirm(
-        "Sostituire i dati di prova con il backup verificato? Verrà prima scaricata una copia completa dello stato attuale."
-      ))
-        return;
-      const current = await api("offline-backup");
-      download(current.backup);
-      await write("offline-restore", { backup });
-    },
-    view
-  );
-  restore.disabled = true;
-  file.onchange = async () => {
-    backup = void 0;
-    restore.disabled = true;
-    try {
-      const f = file.files[0];
-      if (!f) return;
-      if (f.size > 10 * 1024 * 1024) throw Error("Backup oltre 10 MB");
-      const candidate = JSON.parse(await f.text()), preview = await api("offline-restore-preview", { backup: candidate });
-      report.textContent = Object.entries(preview.counts).map(([k, v]) => (names[k] || k) + ": " + v).join("\n");
-      backup = candidate;
-      restore.disabled = false;
-    } catch (err) {
-      report.textContent = err.message;
-    }
-  };
-  el("h2", "Storico delle operazioni", view);
-  for (const row of (snapshot.state.audit || []).slice(-20).reverse())
-    el("p", row.data + " · " + row.azione, view);
-  el(
-    "p",
-    "I documenti sono esempi simulati. Tessere PDF, QR, calendario ICS e CSV vengono generati localmente. Le email non vengono mai spedite.",
-    view
-  );
-}
-function renderOfflinePayments() {
-  const view = $("view");
-  el(
-    "p",
-    "Ogni pulsante mostra il residuo della prossima rata registrata. La simulazione aggiorna scadenziario, storico e contabilità, senza addebiti.",
-    view
-  );
-  for (const enrollment of snapshot.state.enrollments) {
-    const dues = snapshot.dues.find((r) => r.id === enrollment.id), card = el("article", void 0, view);
-    el("h2", ref("courses", enrollment.corso), card);
-    el("p", enrollment.piano, card);
-    if (!dues?.available) {
-      el("p", dues?.reason || "Piano da verificare", card);
-      continue;
-    }
-    el(
-      "p",
-      "Già versato: " + money(dues.totalPaid) + " · Residuo complessivo: " + money(dues.remaining),
-      card
-    );
-    if (dues.next && dues.source === "Registrato") {
-      el("p", "Prossima rata: " + dues.next.data + " · Da saldare " + money(dues.next.remaining), card);
-      button(
-        "Simula pagamento di " + money(dues.next.remaining),
-        () => write("offline-payment", { iscrizione: enrollment.id }),
-        card
-      );
-    } else
-      el(
-        "p",
-        dues.remaining === 0 ? "Piano completamente saldato." : "Inserire un piano registrato prima di simulare il pagamento.",
-        card
-      );
-  }
-  el("h2", "Storico dei tuoi pagamenti", view);
-  table(snapshot.state.payments);
-  button("Consulta tutte le rate", () => goTo("dues"), view);
-}
-function financeIcon(kind, parent) {
-  const paths = {
-    income: "M12 3v12m-4-4 4 4 4-4M4 17v4h16v-4",
-    expense: "M12 15V3m-4 4 4-4 4 4M4 17v4h16v-4",
-    balance: "M4 7h16v14H4zM8 7V3h8v4M8 12h8m-8 4h5",
-    course: "m3 7 9-4 9 4-9 4-9-4Zm4 3v6c3 3 7 3 10 0v-6M21 7v9",
-    search: "M21 21l-5-5M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0",
-    download: "M12 3v12m-4-4 4 4 4-4M4 17v4h16v-4",
-    user: "M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0M4 21v-2a8 8 0 0 1 16 0v2",
-    calendar: "M4 5h16v16H4zM8 3v4m8-4v4M4 11h16",
-    card: "M3 5h18v14H3zM3 9h18M7 15h4"
-  };
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("viewBox", "0 0 24 24");
-  svg.setAttribute("fill", "none");
-  svg.setAttribute("stroke", "currentColor");
-  svg.setAttribute("stroke-width", "1.8");
-  svg.setAttribute("stroke-linecap", "round");
-  svg.setAttribute("stroke-linejoin", "round");
-  svg.setAttribute("aria-hidden", "true");
-  const path = document.createElementNS(svg.namespaceURI, "path");
-  path.setAttribute("d", paths[kind] || paths.balance);
-  svg.append(path);
-  parent.append(svg);
-  return svg;
-}
-function financeStat(parent, label2, value, tone, icon) {
-  const box = el("div", void 0, parent);
-  box.className = "finance-stat " + tone;
-  financeIcon(icon, box);
-  const text2 = el("div", void 0, box);
-  el("span", label2, text2);
-  el("strong", value, text2);
-}
-function renderImportedFinance(ledgerOnly = false) {
-  const root = el("div", void 0, $("view"));
-  root.className = "finance-page";
-  const top = el("div", void 0, root);
-  top.className = "finance-heading";
-  financeIcon("balance", top);
-  const title = el("div", void 0, top);
-  el("h2", ledgerOnly ? "Archivio dei movimenti" : "Finanze della scuola", title);
-  el(
-    "p",
-    ledgerOnly ? "Consulta e filtra gli incassi importati." : "Incassi, bilanci e movimenti in un unico posto.",
-    title
-  );
-  const filters = el("div", void 0, root);
-  filters.className = "finance-toolbar";
-  const from = formInput(filters, "Dal", "date", importedFrom), to = formInput(filters, "Al", "date", importedTo);
-  button(
-    "Applica periodo",
-    () => {
-      importedFrom = from.value;
-      importedTo = to.value;
-      render();
-    },
-    filters
-  );
-  button(
-    "Azzera periodo",
-    () => {
-      importedFrom = "";
-      importedTo = "";
-      render();
-    },
-    filters
-  ).className = "finance-reset";
-  let report;
-  try {
-    report = importedFinance(snapshot.state, { from: importedFrom, to: importedTo });
-  } catch (error) {
-    el("p", error.message, root).setAttribute("role", "alert");
-    return;
-  }
-  const stats = el("div", void 0, root);
-  stats.className = "finance-stats";
-  financeStat(stats, "Ingressi", money(report.incoming), "green", "income");
-  financeStat(stats, "Uscite registrate", money(report.outgoing), "red", "expense");
-  financeStat(stats, "Bilancio complessivo", money(report.net), "blue", "balance");
-  financeStat(stats, "Movimenti nel periodo", String(report.rows.length), "purple", "card");
-  const source = el(
-    "p",
-    "Fonte: " + report.source + ". Storico importato e nuovi pagamenti verificabili; rate e incassi mancanti non sono ricostruiti.",
-    root
-  );
-  source.className = "finance-source";
-  el(
-    "p",
-    "Storico " + money(report.historicalIncoming) + " · Nuovi incassi inclusi " + money(report.newIncoming) + " · " + report.duplicates.length + " duplicati già collegati esclusi.",
-    root
-  ).className = "finance-caption";
-  if (report.testPayments)
-    el("p", report.testPayments + " pagamenti Stripe test esclusi dalla contabilità reale.", root).className = "finance-caption";
-  if (report.pending.length)
-    el(
-      "p",
-      report.pending.length + " nuovi pagamenti potrebbero essere già nello storico: esclusi dai totali fino alla verifica.",
-      root
-    ).className = "finance-warning";
-  if (report.unallocatedOutgoing)
-    el(
-      "p",
-      money(report.unallocatedOutgoing) + " di uscite sono nel bilancio generale ma non attribuibili con certezza a un corso.",
-      root
-    ).className = "finance-warning";
-  const section2 = (name, icon, tone) => {
-    const box = el("section", void 0, root);
-    box.className = "finance-panel " + tone;
-    const header = el("div", void 0, box);
-    header.className = "finance-panel-heading";
-    financeIcon(icon, header);
-    el("h3", name, header);
-    return box;
-  };
-  if (!ledgerOnly) {
-    const monthly = section2("Bilancio mensile", "calendar", "blue");
-    el(
-      "p",
-      "Entrate da corsi, rinnovi e tesseramenti. Uscite da spese generali, spese corsi, rimborsi e compensi registrati.",
-      monthly
-    ).className = "finance-caption";
-    const wrap = el("div", void 0, monthly);
-    wrap.className = "table finance-months";
-    const tableEl = el("table", void 0, wrap), head = el("tr", void 0, tableEl);
-    for (const label2 of ["Mese", "Ingressi", "Uscite", "Bilancio", "Dettagli"]) el("th", label2, head);
-    for (const row of report.monthly) {
-      const tr = el("tr", void 0, tableEl);
-      const date = /* @__PURE__ */ new Date(row.month + "-01T12:00:00Z");
-      const name = new Intl.DateTimeFormat("it-IT", {
-        month: "long",
-        year: "numeric",
-        timeZone: "UTC"
-      }).format(date);
-      for (const [i, value] of [name, money(row.incoming), money(row.outgoing), money(row.net)].entries()) {
-        const td = el("td", value, tr);
-        td.className = i ? "finance-money " + (i === 1 ? "green-text" : i === 2 ? "red-text" : "") : "finance-month-name";
-      }
-      button(
-        "Vedi movimenti",
-        () => {
-          const start = row.month + "-01", date2 = /* @__PURE__ */ new Date(start + "T12:00:00Z");
-          date2.setUTCMonth(date2.getUTCMonth() + 1);
-          date2.setUTCDate(0);
-          importedFrom = start;
-          importedTo = date2.toISOString().slice(0, 10);
-          render();
-        },
-        el("td", void 0, tr)
-      ).className = "finance-detail-button";
-    }
-    const total = el("tr", void 0, tableEl);
-    total.className = "finance-total";
-    for (const value of ["Totale", money(report.incoming), money(report.outgoing), money(report.net), ""])
-      el("td", value, total);
-    const courses = section2("Bilancio per corso", "course", "purple");
-    el(
-      "p",
-      report.unlinked.length + " movimenti corso da riconciliare: inclusi nel totale generale, esclusi dai singoli corsi. Le spese non registrate non possono essere dedotte dallo storico.",
-      courses
-    ).className = "finance-warning";
-    const select2 = el("select", void 0, courses);
-    select2.setAttribute("aria-label", "Corso del bilancio");
-    el("option", "Seleziona un corso", select2).value = "";
-    for (const c of snapshot.state.courses) el("option", c.nome + " · " + c.sede, select2).value = c.id;
-    const result = el("div", void 0, courses);
-    select2.onchange = () => {
-      result.replaceChildren();
-      const c = report.courses.find((c2) => c2.id === select2.value);
-      if (!c) return;
-      const cards = el("div", void 0, result);
-      cards.className = "finance-stats course-finance-stats";
-      financeStat(cards, "Ingressi attribuiti", money(c.incoming), "green", "income");
-      financeStat(cards, "Uscite attribuite", money(c.outgoing), "red", "expense");
-      financeStat(cards, "Bilancio parziale", money(c.net), "blue", "balance");
-      el("p", c.receipts.length + " incassi associati con riferimento al corso.", result).className = "finance-caption";
-    };
-  }
-  if (report.issues.length)
-    el(
-      "p",
-      report.issues.length + " movimenti esclusi per dati invalidi, duplicati o tipo da classificare.",
-      root
-    ).className = "notice";
-  if (report.importedWarnings.length) {
-    const warnings = section2("Incassi importati da verificare", "search", "orange");
-    el(
-      "p",
-      report.importedWarnings.length + " gruppi con dati coincidenti · " + money(report.importedWarnings.reduce((sum, g) => sum + g.additionalAmount, 0)) + " nelle righe aggiuntive. Tutte le righe restano incluse nei totali: verificare le ricevute originali prima di considerarle duplicazioni.",
-      warnings
-    ).className = "finance-warning";
-    for (const group of report.importedWarnings) {
-      const first = group.rows[0], box = el("div", void 0, warnings);
-      box.className = "finance-reconcile-row";
-      el(
-        "span",
-        first.data + " · " + (first.nomeUtente || ref("users", first.utente)) + " · " + first.nome + " · " + money(first.amount) + " · " + group.rows.length + " righe coincidenti",
-        box
-      );
-      for (const row of group.rows)
-        button(
-          "Dettaglio " + row.id,
-          () => detail((snapshot.state.ledger || []).find((r) => r.id === row.id) || row),
-          box
-        ).className = "finance-detail-button";
-    }
-  }
-  const movements = section2("Movimenti importati", "card", "green");
-  const toolbar = el("div", void 0, movements);
-  toolbar.className = "finance-movement-toolbar";
-  const searchBox = el("div", void 0, toolbar);
-  searchBox.className = "finance-search";
-  financeIcon("search", searchBox);
-  const search = el("input", void 0, searchBox);
-  search.type = "search";
-  search.placeholder = "Cerca allievo, corso o metodo";
-  search.setAttribute("aria-label", "Cerca movimenti finanziari");
-  const list = el("div", void 0, movements), count = el("p", void 0, toolbar);
-  count.className = "finance-count";
-  const choices = el("div", void 0, movements);
-  choices.className = "finance-filter-row";
-  movements.insertBefore(choices, list);
-  const makeChoice = (label2, entries) => {
-    const field = el("label", label2, choices), input = el("select", void 0, field);
-    input.setAttribute("aria-label", label2);
-    for (const [value, name] of entries) el("option", name, input).value = value;
-    return input;
-  };
-  const typeFilter = makeChoice("Tipo movimento", [
-    ["", "Tutti i tipi"],
-    ...Array.from(new Set(report.rows.map((r) => r.tipo))).sort().map((x) => [x, x])
-  ]);
-  const methodFilter = makeChoice("Metodo pagamento", [
-    ["", "Tutti i metodi"],
-    ...Array.from(new Set(report.rows.map((r) => r.metodo))).sort().map((x) => [x, x])
-  ]);
-  const linkFilter = makeChoice("Collegamento corso", [
-    ["", "Tutti i movimenti"],
-    ["linked", "Corso associato"],
-    ["unlinked", "Corso da riconciliare"],
-    ["membership", "Tesseramenti"]
-  ]);
-  const order = makeChoice("Ordina per", [
-    ["recent", "Data più recente"],
-    ["old", "Data meno recente"],
-    ["high", "Importo più alto"],
-    ["low", "Importo più basso"]
-  ]);
-  const filtered = () => report.rows.filter(
-    (r) => [r.nome, r.nomeUtente, r.metodo, r.tipo, r.linked ? ref("courses", r.corso) : ""].join(" ").toLowerCase().includes(search.value.toLowerCase()) && (!typeFilter.value || r.tipo === typeFilter.value) && (!methodFilter.value || r.metodo === methodFilter.value) && (!linkFilter.value || (linkFilter.value === "linked" ? r.linked : linkFilter.value === "membership" ? String(r.tipo).toLowerCase() === "tesseramento" : !r.linked && String(r.tipo).toLowerCase() !== "tesseramento"))
-  ).sort(
-    (a, b) => order.value === "high" ? b.amount - a.amount : order.value === "low" ? a.amount - b.amount : order.value === "old" ? a.data.localeCompare(b.data) : b.data.localeCompare(a.data)
-  );
-  const exportBtn = button(
-    "Esporta CSV",
-    () => downloadText(
-      importedFinanceCSV({ ...report, rows: filtered() }),
-      "artyou-finanza-importata.csv",
-      "text/csv;charset=utf-8"
-    ),
-    toolbar
-  );
-  exportBtn.className = "finance-export";
-  financeIcon("download", exportBtn);
-  const person = (td, name, avatar) => {
-    const box = el("div", void 0, td);
-    box.className = "finance-person";
-    if (avatar) {
-      const badge = el(
-        "span",
-        String(name || "").trim().split(/\s+/).slice(0, 2).map((x) => x[0] || "").join("").toUpperCase() || "—",
-        box
-      );
-      badge.className = "finance-avatar";
-      badge.setAttribute("aria-hidden", "true");
-    }
-    el("span", name || "—", box);
-  };
-  const draw = () => {
-    list.replaceChildren();
-    const rows = filtered();
-    count.textContent = rows.length + " movimenti · " + money(rows.reduce((total, row) => total + row.amount, 0));
-    const wrap = el("div", void 0, list);
-    wrap.className = "table finance-ledger-wrap";
-    const t = el("table", void 0, wrap);
-    t.className = "finance-ledger";
-    const h = el("tr", void 0, t);
-    const titles = [
-      "Tipo",
-      "Nome",
-      "Data",
-      "Metodo",
-      "Importo",
-      "Utente",
-      "Registrato da",
-      "Corso",
-      "Dettagli"
-    ];
-    for (const title2 of titles) el("th", title2, h);
-    for (const r of rows) {
-      const tr = el("tr", void 0, t);
-      const cells = titles.map((title2) => {
-        const td = el("td", void 0, tr);
-        td.dataset.label = title2;
-        return td;
-      });
-      const membership = String(r.tipo).toLowerCase() === "tesseramento";
-      const type = el("span", r.tipo, cells[0]);
-      type.className = "finance-badge " + (membership ? "membership" : "course");
-      financeIcon(membership ? "user" : "course", type);
-      el("span", r.nome || "—", cells[1]);
-      cells[1].className = "finance-ledger-name";
-      cells[2].textContent = r.data;
-      const method = el("span", r.metodo || "—", cells[3]);
-      method.className = "finance-badge method";
-      financeIcon("card", method);
-      cells[4].textContent = money(r.amount);
-      cells[4].className = "finance-money green-text";
-      person(cells[5], r.nomeUtente || ref("users", r.utente), true);
-      person(cells[6], r.registratoDa, false);
-      cells[7].textContent = r.linked ? ref("courses", r.corso) : membership ? "—" : "Da riconciliare";
-      if (!r.linked && !membership) cells[7].className = "finance-unlinked";
-      button(
-        "Dettaglio",
-        () => detail(
-          (snapshot.state[r.collection || "ledger"] || []).find(
-            (row) => row.id === (r.originalId || r.id)
-          ) || r
-        ),
-        cells[8]
-      ).className = "finance-detail-button";
-    }
-    if (!rows.length) el("p", "Nessun movimento nel filtro.", list).className = "finance-empty";
-  };
-  search.oninput = draw;
-  for (const field of [typeFilter, methodFilter, linkFilter, order]) field.onchange = draw;
-  button(
-    "Azzera filtri",
-    () => {
-      search.value = "";
-      typeFilter.value = "";
-      methodFilter.value = "";
-      linkFilter.value = "";
-      order.value = "recent";
-      draw();
-    },
-    choices
-  ).className = "finance-reset";
-  draw();
-  const reconcile = section2("Riconciliazione dei movimenti", "course", "purple");
-  el(
-    "p",
-    "I collegamenti si salvano con una nota di verifica e restano nel registro delle modifiche. Non vengono ricostruite iscrizioni o rate.",
-    reconcile
-  ).className = "finance-caption";
-  if (!report.unlinked.length && !report.pending.length)
-    el("p", "Nessun movimento da riconciliare nel periodo.", reconcile);
-  for (const row of report.unlinked) {
-    const box = el("div", void 0, reconcile);
-    box.className = "finance-reconcile-row";
-    el(
-      "span",
-      row.data + " · " + row.nome + " · " + (row.nomeUtente || ref("users", row.utente)) + " · " + money(row.amount),
-      box
-    );
-    button("Associa corso", () => financeReconciliationDialog("course", row), box).className = "finance-detail-button";
-  }
-  for (const pending of report.pending) {
-    const box = el("div", void 0, reconcile);
-    box.className = "finance-reconcile-row";
-    el(
-      "span",
-      pending.row.data + " · " + pending.row.nomeUtente + " · " + money(Math.round(pending.row.importo * 100)) + " · Possibile duplicato",
-      box
-    );
-    button("Verifica pagamento", () => financeReconciliationDialog("payment", pending), box).className = "finance-detail-button";
-  }
-}
-function financeReconciliationDialog(kind, row) {
-  $("detail-title").textContent = kind === "course" ? "Verifica il corso del movimento" : "Verifica il collegamento del pagamento";
-  const body = $("detail-body");
-  body.replaceChildren();
-  const form = el("form", void 0, body);
-  el(
-    "p",
-    "Salva soltanto dopo aver verificato la registrazione originale. La nota verrà conservata nel registro modifiche.",
-    form
-  ).className = "finance-warning";
-  const selector = el(
-    "select",
-    void 0,
-    el("label", kind === "course" ? "Corso verificato" : "Trattamento pagamento", form)
-  );
-  selector.required = true;
-  el("option", "Seleziona…", selector).value = "";
-  if (kind === "course")
-    for (const c of snapshot.state.courses) el("option", c.nome + " · " + c.sede, selector).value = c.id;
-  else {
-    for (const id of row.candidates) {
-      const receipt = snapshot.state.ledger.find((r) => r.id === id);
-      el(
-        "option",
-        "Già nello storico · " + receipt.data + " · " + receipt.nome + " · " + id,
-        selector
-      ).value = id;
-    }
-    el("option", "Incasso aggiuntivo verificato, distinto dallo storico", selector).value = "additional";
-  }
-  const note = el("textarea", void 0, el("label", "Nota e fonte della verifica", form));
-  note.required = true;
-  note.minLength = 8;
-  note.maxLength = 1e3;
-  note.placeholder = "Es. verificato sul registro del corso, data e riferimento…";
-  const error = el("p", void 0, form);
-  error.setAttribute("role", "alert");
-  const save = el("button", "Salva riconciliazione", form);
-  save.type = "submit";
-  form.onsubmit = async (event) => {
-    event.preventDefault();
-    save.disabled = true;
-    try {
-      await write(
-        "finance-action",
-        kind === "course" ? { action: "course", id: row.id, courseId: selector.value, note: note.value } : {
-          action: "payment",
-          id: row.key,
-          mode: selector.value === "additional" ? "additional" : "linked",
-          ledgerId: selector.value === "additional" ? void 0 : selector.value,
-          note: note.value
-        }
-      );
-      $("detail").close();
-    } catch (e) {
-      error.textContent = e.message;
-    } finally {
-      save.disabled = false;
-    }
-  };
-  $("detail").showModal();
-}
-function applyConsultationControls() {
-  if (!snapshot?.capabilities?.consultation) return;
-  for (const root of [$("view"), $("toolbar"), $("detail-body")]) {
-    for (const form of root.querySelectorAll("form")) {
-      if (root === $("view") && ["data", "reports", "cardCheck"].includes(section)) continue;
-      for (const input of form.querySelectorAll("input,select,textarea,button")) {
-        input.disabled = true;
-        input.title = consultationMessage;
-      }
-    }
-    for (const select2 of root.querySelectorAll("select"))
-      if (/write\(/.test(String(select2.onchange))) {
-        select2.disabled = true;
-        select2.title = consultationMessage;
-      }
-  }
-}
-function render() {
-  try {
-    renderContent();
-  } finally {
-    $("consultation-notice").hidden = snapshot?.capabilities?.consultation !== true;
-    const teacher = snapshot?.actor?.ruolo === "Docente";
-    document.body.classList.toggle("teacher-screen", teacher);
-    document.body.dataset.teacherTopic = teacher ? section : "";
-    if (teacher) {
-      const topics = {
-        Presenze: "attendance",
-        Calendario: "lessons",
-        "Calendario corsi": "lessons",
-        Pagamenti: "payments",
-        "Apri corso": "courses"
-      };
-      for (const b of $("view").querySelectorAll("button")) {
-        const topic = topics[b.textContent.trim()];
-        if (topic) b.dataset.topic = topic;
-      }
-      for (const [i, card] of [...$("view").querySelectorAll(":scope > .stats > article")].entries())
-        card.dataset.topic = (section === "overview" ? ["courses", "enrollments", "payments"] : ["courses", "enrollments", "attendance"])[i % 3];
-    }
-    applyConsultationControls();
-  }
-}
-function labelScrollRegions(root) {
-  for (const wrap of (root || document).querySelectorAll(".table,.ifm-scroll-table")) {
-    if (wrap.hasAttribute("tabindex")) continue;
-    wrap.tabIndex = 0;
-    wrap.setAttribute("role", "region");
-    const heading = wrap.closest("section,article,#view")?.querySelector("h1,h2,h3");
-    wrap.setAttribute("aria-label", (heading?.textContent?.trim() || "Tabella") + " (scorrevole)");
-  }
-}
-var $, snapshot, section, signup, emailDelivery, betaEnvironment, resetToken, names, adminIcons, courseActionPaths, editable, money, teacherCourseId, adminCourseId, adminCourseFocus, memberCalendarCourse, calendarMonth, financeFrom, financeTo, importedFrom, importedTo, consultationNotice, consultationObserver;
-var init_app = __esm({
-  "public/app.js"() {
-    init_member_portal();
-    init_teacher_view();
-    init_consultation();
-    init_imported_finance();
-    init_offline_finance();
+var editable;
+var init_editor = __esm({
+  "public/ui/editor.js"() {
     init_fields();
-    init_actions();
-    init_guide();
-    init_qrcode();
-    init_memberships();
-    init_reports();
-    init_quality();
-    $ = (id) => document.getElementById(id);
-    section = location.hash.slice(1) || "overview";
-    signup = false;
-    emailDelivery = false;
-    betaEnvironment = false;
-    resetToken = new URLSearchParams(location.search).get("token");
-    if ($("activation-form"))
-      $("activation-form").onsubmit = async (e) => {
-        e.preventDefault();
-        const f = new FormData(e.currentTarget);
-        const st = $("activation-status");
-        st.textContent = "Verifica in corso…";
-        try {
-          await api("redeem-activation", { email: f.get("email"), code: f.get("code") });
-          st.textContent = "Account attivato: ora puoi accedere con la tua password.";
-          e.currentTarget.reset();
-        } catch (err) {
-          st.textContent = err.message || "Codice non valido o scaduto";
-        }
-      };
-    $("auth-form").onsubmit = async (e) => {
-      e.preventDefault();
-      const f = new FormData(e.currentTarget);
-      try {
-        if (resetToken) {
-          await api("auth/reset-password", { token: resetToken, newPassword: f.get("password") });
-          $("auth-status").textContent = "Password aggiornata. Riapri la pagina senza il link di recupero e accedi.";
-          return;
-        }
-        await api(signup ? "auth/sign-up/email" : "auth/sign-in/email", {
-          email: f.get("email"),
-          password: f.get("password"),
-          ...signup ? { name: f.get("name") } : {},
-          callbackURL: location.origin
-        });
-        if (signup) {
-          if (betaEnvironment) {
-            signup = false;
-            $("name-label").hidden = true;
-            $("auth-form").querySelector("button").textContent = "Accedi";
-            $("register").textContent = "Crea accesso";
-            await load();
-            return;
-          }
-          $("auth-status").textContent = emailDelivery ? "Controlla l’email per verificare l’account." : "Account creato. Accesso in attesa di verifica: gli invii email sono sospesi. Contatta l’amministratore per completare l’attivazione.";
-          signup = false;
-          $("name-label").hidden = true;
-          $("auth-form").querySelector("button").textContent = "Accedi";
-          $("register").textContent = "Crea accesso";
-          $("auth-form").elements.password.value = "";
-        } else await load();
-      } catch (err) {
-        $("auth-status").textContent = err.message === "Invalid email or password" ? "Email o password non valide. Usa le credenziali create per questa piattaforma." : err.message;
-      }
-    };
-    $("register").onclick = () => {
-      signup = !signup;
-      $("name-label").hidden = !signup;
-      $("auth-form").querySelector("button").textContent = signup ? "Crea accesso" : "Accedi";
-      $("register").textContent = signup ? "Torna al login" : "Crea accesso";
-    };
-    $("reset").onclick = async () => {
-      if (!emailDelivery) {
-        $("auth-status").textContent = "Recupero password sospeso: gli invii email sono disattivati.";
-        return;
-      }
-      try {
-        const email = $("auth-form").elements.email.value;
-        await api("auth/request-password-reset", { email, redirectTo: location.origin + "/" });
-        $("auth-status").textContent = "Se l’account esiste, riceverai le istruzioni.";
-      } catch (e) {
-        $("auth-status").textContent = e.message;
-      }
-    };
-    api("access-settings").then((settings) => {
-      emailDelivery = settings.emailEnabled === true;
-      betaEnvironment = settings.beta === true;
-      $("consultation-notice").hidden = settings.consultation !== true;
-      $("reset").disabled = !emailDelivery;
-      $("register").disabled = false;
-      if (betaEnvironment) {
-        $("auth-notice").textContent = "Beta operativa: puoi creare un account e accedere subito. Email e pagamenti reali sono disattivati.";
-        $("register").title = "Crea account Beta";
-      } else if (!emailDelivery) {
-        $("auth-notice").textContent = "Puoi creare il tuo account. Gli invii email sono sospesi: l’accesso resterà in attesa di verifica e il recupero password non è disponibile.";
-        $("register").title = "Crea un account in attesa di verifica";
-      }
-    }).catch(() => {
-    });
-    $("logout").onclick = async () => {
-      await api("auth/sign-out", {});
-      location.reload();
-    };
-    $("close").onclick = () => $("detail").close();
-    window.addEventListener("hashchange", () => {
-      const next = location.hash.slice(1) || "overview";
-      if (snapshot && names[next] && next !== section) {
-        section = next;
-        render();
-      }
-    });
-    names = {
-      overview: "Panoramica",
-      users: "Utenti",
-      courses: "Corsi",
-      memberships: "Tesserati",
-      campaigns: "Campagne",
-      enrollments: "Iscrizioni",
-      lessons: "Calendario",
-      attendance: "Presenze",
-      payments: "Pagamenti",
-      dues: "Scadenziario e saldi",
-      documents: "Documenti",
-      ledger: "Movimenti importati",
-      reports: "Report operativi",
-      teacherReports: "Report docenti importati",
-      finance: "Finanza",
-      communications: "Comunicazioni",
-      operations: "Servizi e ripristino",
-      beta: "Collaudo Beta",
-      sync: "Sincronizzazione InfinityMundi",
-      quality: "Controlli archivio",
-      reconcile: "Da riconciliare",
-      data: "Importazione e backup",
-      cardCheck: "Verifica tessera",
-      guide: "Tutorial",
-      profile: "Il mio profilo",
-      trials: "Lezioni di Prova"
-    };
-    adminIcons = {
-      users: "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M16 3a4 4 0 0 1 0 8M22 21v-2a4 4 0 0 0-3-3.87M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0",
-      memberships: "M9 6V2h6v4M3 6h18v16H3zM7 11h3M7 16h3M14 11h4M14 16h4",
-      campaigns: "M6 2h9l3 3v17H6zM14 2v4h4M9 11h6M9 15h6",
-      courses: "m2 9 10-6 10 6-10 6zM5 11v7l7 4 7-4v-7M22 9v9",
-      payments: "M3 4h18v16H3zM3 9h18",
-      profile: "M20 21a8 8 0 0 0-16 0M12 13a4 4 0 1 0 0-8 4 4 0 0 0 0 8",
-      finance: "m2 7 10-5 10 5zM5 10v9M10 10v9M15 10v9M20 10v9M2 22h20",
-      communications: "M3 3h18v15H8l-5 4zM7 7h10M7 11h10",
-      reports: "M3 3h18v18H3zM7 16v-5M12 16V7M17 16v-3",
-      operations: "M3 6h18M3 12h18M3 18h18M8 3v6M16 9v6M10 15v6"
-    };
-    courseActionPaths = {
-      edit: "M16 3l5 5M3 21l5-1L21 7a2.12 2.12 0 0 0-3-3L5 17l-2 4Z",
-      duplicate: "M9 9h12v12H9zM5 15H3V3h12v2",
-      calendar: "M4 5h16v16H4zM8 3v4M16 3v4M4 10h16M8 14h2M14 14h2M8 18h2",
-      participant: "M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0M2 21v-2a7 7 0 0 1 14 0v2M19 8v6M16 11h6",
-      trash: "M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"
-    };
+    init_state();
+    init_core();
+    init_nav();
     editable = {
       users: ["nome", "email", "ruolo", "anno", "telefono", "taglia"],
       courses: [
@@ -8986,26 +8352,878 @@ var init_app = __esm({
       enrollments: ["utente", "corso", "piano", "inizio", "sospesa"],
       lessons: ["corso", "data"]
     };
+  }
+});
+
+// public/ui/courses.js
+function courseVisualCategory(course) {
+  const name = String(course.nome || "").toLowerCase(), year = String(course.anno || "").trim();
+  if (name.includes("amatori") || Number(year) > 3)
+    return { key: "amatori", label: "Amatori / Post triennio" };
+  if (name.includes("teatro") || name.includes("testo")) return { key: "teatro", label: "Teatro" };
+  if (year === "1" || name.includes("1 anno") || name.includes("1°"))
+    return { key: "improv-1", label: "Improvvisazione · 1° anno" };
+  if (year === "2" || name.includes("2 anno") || name.includes("2°"))
+    return { key: "improv-2", label: "Improvvisazione · 2° anno" };
+  if (year === "3" || name.includes("3 anno") || name.includes("3°"))
+    return { key: "improv-3", label: "Improvvisazione · 3° anno" };
+  return { key: "altri", label: "Altri corsi" };
+}
+function openAdminCourse(course, focus = "") {
+  ui.adminCourseId = course.id;
+  ui.adminCourseFocus = focus;
+  render();
+  requestAnimationFrame(() => {
+    if (focus) {
+      const target = document.querySelector('[data-course-section="' + focus + '"]');
+      if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  });
+}
+function courseDuplicate(course) {
+  const name = "COPIA - " + course.nome;
+  if (!confirm(
+    'Duplicare il corso "' + course.nome + '"? Verrà creato "' + name + '" senza iscritti e in stato Bozza.'
+  ))
+    return;
+  return write("course-action", { action: "duplicate", id: course.id });
+}
+function courseTrash(course) {
+  if (!confirm(
+    'Cestinare "' + course.nome + '"? Il corso verrà chiuso e nascosto dall’elenco operativo, mantenendo lo storico.'
+  ))
+    return;
+  return write("course-action", { action: "trash", id: course.id });
+}
+function addCourseParticipant(course) {
+  $("detail-title").textContent = "Aggiungi Partecipante al Corso";
+  $("detail-body").replaceChildren();
+  const root = $("detail-body");
+  const info = el("div", void 0, root);
+  info.className = "participant-course-info";
+  el("h3", "Informazioni Corso", info);
+  for (const [label2, value] of [
+    ["Nome", course.nome],
+    ["Sede", course.sede || "—"],
+    ["Docente", course.docente ? ref("users", course.docente) : "Da assegnare"],
+    ["Data inizio", course.inizio || "—"],
+    ["Data fine", course.fine || "—"],
+    [
+      "Posti disponibili",
+      Math.max(
+        0,
+        Number(course.posti || 0) - ui.snapshot.state.enrollments.filter((e) => e.corso === course.id && !e.sospesa).length
+      )
+    ],
+    ["Tessera associativa", course.tessera ? "Richiesta" : "Non richiesta"]
+  ]) {
+    const p = el("p", void 0, info);
+    el("strong", label2 + ": ", p);
+    p.append(document.createTextNode(String(value)));
+  }
+  const form = el("form", void 0, root);
+  form.className = "participant-course-form";
+  const userLabel = el("label", "Seleziona Utente", form), user = el("select", void 0, userLabel);
+  const enrolledIds = new Set(
+    ui.snapshot.state.enrollments.filter((e) => e.corso === course.id).map((e) => e.utente)
+  );
+  const candidates = ui.snapshot.state.users.filter((u) => u.ruolo === "Membro" && !enrolledIds.has(u.id));
+  el("option", "Seleziona Utente", user).value = "";
+  for (const u of candidates) {
+    const o = el("option", u.nome + " · " + u.email, user);
+    o.value = u.id;
+  }
+  user.required = true;
+  const planLabel = el("label", "Seleziona Piano di Pagamento", form), plan = el("select", void 0, planLabel);
+  for (const [label2, amount] of [
+    ["Mensile", course.mensile],
+    ["Annuale (3 rate)", course.treRate],
+    ["Annuale (1 rata)", course.annuale]
+  ])
+    if (Number(amount) > 0) {
+      const o = el("option", label2 + " · €" + Number(amount), plan);
+      o.value = label2;
+    }
+  const startLabel = el("label", "Iscrizione valida a partire da", form), start = el("input", void 0, startLabel);
+  start.type = "date";
+  start.min = course.inizio || "";
+  start.max = course.fine || "";
+  start.value = course.inizio || "";
+  start.required = true;
+  const actions = el("div", void 0, form);
+  actions.className = "participant-course-actions";
+  button("Annulla", () => $("detail").close(), actions).className = "participant-cancel";
+  const save = el("button", "Iscrivi", actions);
+  save.type = "submit";
+  form.onsubmit = async (ev) => {
+    ev.preventDefault();
+    save.disabled = true;
+    try {
+      await write("records/enrollments", {
+        record: {
+          utente: user.value,
+          corso: course.id,
+          piano: plan.value,
+          inizio: start.value,
+          sospesa: false
+        }
+      });
+      $("detail").close();
+    } catch (err) {
+      $("status").textContent = err.message;
+    } finally {
+      save.disabled = false;
+    }
+  };
+  $("detail").showModal();
+}
+function showCourseEnrollmentDetail(course, e, due) {
+  $("detail-title").textContent = "Dettaglio Iscrizione";
+  $("detail-body").replaceChildren();
+  const root = $("detail-body"), user = ui.snapshot.state.users.find((u) => u.id === e.utente), payments = ui.snapshot.state.payments.filter((p) => p.iscrizione === e.id).sort((a, b) => String(b.data || "").localeCompare(String(a.data || "")));
+  const intro = el("div", void 0, root);
+  intro.className = "course-enrollment-person";
+  el("strong", user?.nome || ref("users", e.utente), intro);
+  if (user?.email) el("span", user.email, intro);
+  const summary = el("div", void 0, root);
+  summary.className = "course-payment-summary";
+  el("strong", "Riepilogo Stato Pagamenti", summary);
+  const badges = el("div", void 0, summary);
+  badges.className = "course-payment-summary-badges";
+  const paidCount = due?.available ? due.rows.filter((r) => r.remaining === 0).length : payments.length;
+  const lateCount = due?.available ? due.rows.filter(
+    (r) => r.status === "Scaduta" || r.status === "In ritardo" || r.remaining > 0 && r.data < (/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" })
+  ).length : 0;
+  el("span", "Pagate: " + paidCount, badges).className = "ifm-pay-status ok";
+  el("span", "In ritardo: " + lateCount, badges).className = "ifm-pay-status " + (lateCount ? "late" : "ok");
+  const table2 = el("div", void 0, root);
+  table2.className = "course-enrollment-detail-grid";
+  const next = due?.available ? due.rows.find((r) => r.remaining > 0) : null;
+  for (const [label2, value] of [
+    ["Metodo Pagamento", e.piano || "—"],
+    [
+      "Stato Pagamento",
+      due?.available && due.remaining === 0 ? "Pagato" : due?.available ? "Da pagare" : "Da verificare"
+    ],
+    ["Importo", due?.available ? money(due.expected) : "—"],
+    ["Iscritto a partire da", e.inizio || "—"],
+    ["Prossima Scadenza Pagamento", next?.data || "Completato"],
+    ["Rate", due?.available ? paidCount + "/" + due.rows.length : "—"]
+  ]) {
+    const row = el("div", void 0, table2);
+    el("span", label2, row);
+    el("strong", String(value), row);
+  }
+  el("h4", "Storico Pagamenti:", root);
+  const history2 = el("div", void 0, root);
+  history2.className = "course-payment-history";
+  if (!payments.length) el("p", "Nessun pagamento registrato.", history2);
+  for (const p of payments) {
+    const item = el("div", void 0, history2);
+    const text2 = el("div", void 0, item);
+    el(
+      "strong",
+      "Iscrizione - " + Number(p.importo || 0).toLocaleString("it-IT", { style: "currency", currency: "EUR" }),
+      text2
+    );
+    el("small", "Registrato il: " + (p.data || "—"), text2);
+    if (p.note) el("small", p.note, text2);
+    el("span", p.metodo || "—", item).className = "payment-method-badge";
+  }
+  $("detail").showModal();
+}
+function renderAdminCoursePage(course) {
+  $("title").hidden = true;
+  const view = $("view");
+  view.classList.add("ifm-course-page");
+  const enrollments = ui.snapshot.state.enrollments.filter((e) => e.corso === course.id && !e.sospesa), lessons = ui.snapshot.state.lessons.filter((l) => l.corso === course.id && l.stato !== "Annullata").sort((a, b) => a.data.localeCompare(b.data)), attendance = ui.snapshot.state.attendance.filter(
+    (a) => enrollments.some((e) => e.id === a.iscrizione) && lessons.some((l) => l.id === a.lezione)
+  ), payments = ui.snapshot.state.payments.filter((p) => enrollments.some((e) => e.id === p.iscrizione));
+  const head = el("div", void 0, view);
+  head.className = "ifm-course-head";
+  button(
+    "← Corsi",
+    () => {
+      ui.adminCourseId = null;
+      ui.adminCourseFocus = "";
+      render();
+    },
+    head
+  ).className = "ifm-back";
+  const title = el("div", void 0, head);
+  el("h2", course.nome, title);
+  el("small", course.docente ? ref("users", course.docente) : "Da assegnare", head).className = "ifm-teacher-name";
+  const mirror = el("span", "InfinityMundi · sola lettura", head);
+  mirror.className = "mirror-readonly-badge";
+  const info = el("article", void 0, view);
+  info.className = "ifm-panel info";
+  info.dataset.courseSection = "info";
+  const ih = el("div", void 0, info);
+  ih.className = "ifm-panel-title";
+  el("strong", "ⓘ  Info Corso", ih);
+  const badge = el("span", course.stato || "—", ih);
+  badge.className = "course-state " + String(course.stato || "").toLowerCase();
+  const ig = el("div", void 0, info);
+  ig.className = "ifm-info-grid";
+  for (const [icon, label2, value] of [
+    ["⌖", "Sede", course.sede || "—"],
+    ["⌂", "Anno di corso", course.anno || "—"],
+    ["♟", "Posti", enrollments.length + "/" + (course.posti || "—")],
+    ["▣", "Data inizio", course.inizio || "—"],
+    ["▣", "Data fine", course.fine || "—"],
+    ["▣", "Giorni", [course.giorni, course.orario].filter(Boolean).join(" · ") || "—"]
+  ]) {
+    const item = el("div", void 0, ig);
+    el("span", icon, item).className = "ifm-info-icon";
+    const txt = el("div", void 0, item);
+    el("small", label2, txt);
+    el("strong", String(value), txt);
+  }
+  const reg = el("article", void 0, view);
+  reg.className = "ifm-panel";
+  reg.dataset.courseSection = "calendar";
+  const rh = el("div", void 0, reg);
+  rh.className = "ifm-panel-title";
+  el("strong", "Registro Presenze", rh);
+  if (enrollments.length && lessons.length) {
+    const wrap2 = el("div", void 0, reg);
+    wrap2.className = "ifm-scroll-table";
+    const t2 = el("table", void 0, wrap2);
+    t2.className = "ifm-attendance";
+    const hr2 = el("tr", void 0, el("thead", void 0, t2));
+    el("th", "Iscritto", hr2);
+    for (const l of lessons) {
+      const th = el("th", void 0, hr2);
+      const d = /* @__PURE__ */ new Date(l.data + "T12:00:00Z");
+      el("small", "🗑", th);
+      el("strong", d.toLocaleDateString("it-IT", { day: "2-digit", month: "2-digit", timeZone: "UTC" }), th);
+      el("small", String(d.getUTCFullYear()), th);
+    }
+    const body2 = el("tbody", void 0, t2);
+    for (const e of enrollments) {
+      const tr = el("tr", void 0, body2);
+      el("th", ref("users", e.utente), tr);
+      for (const l of lessons) {
+        const td = el("td", void 0, tr), cb = el("input", void 0, td);
+        cb.type = "checkbox";
+        const mark = attendance.find((a) => a.lezione === l.id && a.iscrizione === e.id);
+        cb.checked = mark?.presente === true;
+        cb.onchange = () => write("attendance", { lezione: l.id, iscrizione: e.id, presente: cb.checked }).catch(
+          (err) => $("status").textContent = err.message
+        );
+      }
+    }
+  } else {
+    const empty = el("div", void 0, reg);
+    empty.className = "ifm-empty-state";
+    el(
+      "strong",
+      !enrollments.length ? "Nessun iscritto importato per questo corso" : "Nessuna data lezione inserita",
+      empty
+    );
+    el(
+      "span",
+      !enrollments.length ? "Per visualizzare registro, pagamenti e presenze vanno collegate le iscrizioni reali della classe." : "Aggiungi le date del corso per iniziare il registro presenze.",
+      empty
+    );
+  }
+  button("+  Aggiungi Data", () => editor("lessons", { corso: course.id }), reg).className = "ifm-add-date";
+  const visual = el("article", void 0, view);
+  visual.className = "ifm-panel";
+  visual.dataset.courseSection = "payments";
+  const visualTitle = el("div", void 0, visual);
+  visualTitle.className = "ifm-panel-title";
+  el("strong", "Visuale Pagamenti", visualTitle);
+  el("span", "Dati importati · non modificabili", visualTitle).className = "mirror-data-note";
+  if (enrollments.length) {
+    const wrap2 = el("div", void 0, visual);
+    wrap2.className = "ifm-scroll-table";
+    const t2 = el("table", void 0, wrap2);
+    t2.className = "ifm-payment-visual";
+    const months = [];
+    for (let d = /* @__PURE__ */ new Date((course.inizio || "2026-10-01") + "T12:00:00Z"), end = /* @__PURE__ */ new Date((course.fine || course.inizio) + "T12:00:00Z"); d <= end && months.length < 12; d = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1, 12)))
+      months.push(d);
+    const hr2 = el("tr", void 0, el("thead", void 0, t2));
+    el("th", "Iscritto", hr2);
+    months.forEach(
+      (m) => el("th", m.toLocaleDateString("it-IT", { month: "short", year: "2-digit", timeZone: "UTC" }), hr2)
+    );
+    const body2 = el("tbody", void 0, t2);
+    for (const e of enrollments) {
+      const tr = el("tr", void 0, body2);
+      el("th", ref("users", e.utente), tr);
+      const due = ui.snapshot.dues?.find((r) => r.id === e.id);
+      for (const m of months) {
+        const td = el("td", void 0, tr);
+        const rows = due?.available ? due.rows.filter((r) => {
+          const d = /* @__PURE__ */ new Date(r.data + "T12:00:00Z");
+          return d.getUTCFullYear() === m.getUTCFullYear() && d.getUTCMonth() === m.getUTCMonth();
+        }) : [];
+        if (rows.length) {
+          const paid = rows.every((r) => r.remaining === 0);
+          td.textContent = "●";
+          td.className = paid ? "paid-month" : "due-month";
+        }
+      }
+    }
+  }
+  const management = el("article", void 0, view);
+  management.className = "ifm-panel";
+  const managementTitle = el("div", void 0, management);
+  managementTitle.className = "ifm-panel-title";
+  el("strong", "Gestione Pagamenti", managementTitle);
+  el("span", "Sola lettura · modifica su InfinityMundi", managementTitle).className = "mirror-data-note";
+  const wrap = el("div", void 0, management);
+  wrap.className = "ifm-scroll-table";
+  const t = el("table", void 0, wrap);
+  t.className = "ifm-payment-management";
+  const hr = el("tr", void 0, el("thead", void 0, t));
+  ["Iscritto", "Pagamento", "Importo", "Stato", "Azioni"].forEach((x) => el("th", x, hr));
+  const body = el("tbody", void 0, t);
+  for (const e of enrollments) {
+    const due = ui.snapshot.dues?.find((r) => r.id === e.id), tr = el("tr", void 0, body);
+    el("td", ref("users", e.utente), tr);
+    el("td", e.piano || "—", tr);
+    const next = due?.available ? due.rows.find((r) => r.remaining > 0) : null;
+    const amount = next ? next.remaining / 100 : e.piano === "Mensile" ? course.mensile : e.piano === "Annuale (3 rate)" ? course.treRate : course.annuale;
+    el(
+      "td",
+      amount ? Number(amount).toLocaleString("it-IT", { style: "currency", currency: "EUR" }) : "—",
+      tr
+    );
+    const st = el("td", void 0, tr);
+    const paid = due?.available && due.remaining === 0;
+    const sb = el("span", paid ? "Pagato" : "Da Pagare", st);
+    sb.className = "ifm-pay-status " + (paid ? "ok" : "due");
+    const act = el("td", void 0, tr);
+    act.className = "ifm-payment-actions";
+    const eye = button("◉", () => showCourseEnrollmentDetail(course, e, due || {}), act);
+    eye.title = "Dettaglio iscrizione";
+    eye.setAttribute("aria-label", "Dettaglio iscrizione");
+    if (!paid) {
+      const euro = button("€", () => {
+      }, act);
+      euro.disabled = true;
+      euro.title = "Sola consultazione: registra il pagamento su InfinityMundi";
+      euro.setAttribute("aria-label", "Pagamento gestibile solo su InfinityMundi");
+      euro.className = "ifm-euro-action disabled";
+    } else {
+      const euro = el("span", "€", act);
+      euro.className = "ifm-euro-action disabled";
+      euro.title = "Pagamento già registrato su InfinityMundi";
+    }
+  }
+}
+function courseActionButton(kind, label2, fn, parent) {
+  const action = button(label2, fn, parent);
+  action.replaceChildren();
+  action.className = "course-action course-action-" + kind;
+  action.setAttribute("aria-label", label2);
+  action.title = label2 + (action.disabled ? " · " + consultationMessage : "");
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  for (const [name, value] of Object.entries({
+    viewBox: "0 0 24 24",
+    fill: "none",
+    stroke: "currentColor",
+    "stroke-width": "2",
+    "stroke-linecap": "round",
+    "stroke-linejoin": "round",
+    "aria-hidden": "true",
+    focusable: "false"
+  }))
+    svg.setAttribute(name, value);
+  const path = document.createElementNS(svg.namespaceURI, "path");
+  path.setAttribute("d", courseActionPaths[kind]);
+  svg.append(path);
+  action.append(svg);
+  return action;
+}
+function adminCoursesTable(rows) {
+  const view = $("view");
+  const legend = el("div", void 0, view);
+  legend.className = "course-legend";
+  const categories = [
+    ["improv-1", "Impro · 1° anno"],
+    ["improv-2", "Impro · 2° anno"],
+    ["improv-3", "Impro · 3° anno"],
+    ["amatori", "Amatori / Post triennio"],
+    ["teatro", "Teatro"],
+    ["altri", "Altri corsi"]
+  ];
+  for (const [key2, label2] of categories) {
+    const item = el("span", void 0, legend);
+    item.className = "course-legend-item " + key2;
+    el("i", "", item);
+    el("span", label2, item);
+  }
+  const wrap = el("div", void 0, view);
+  wrap.className = "table admin-course-table";
+  const t = el("table", void 0, wrap), thead = el("thead", void 0, t), h = el("tr", void 0, thead);
+  for (const title of [
+    "Categoria",
+    "Corso",
+    "Docente",
+    "Sede",
+    "Fine",
+    "Capienza",
+    "Stato",
+    "Giorni",
+    "Azioni"
+  ])
+    el("th", title, h);
+  const body = el("tbody", void 0, t);
+  for (const row of rows) {
+    const cat = courseVisualCategory(row), tr = el("tr", void 0, body);
+    tr.className = "course-row " + cat.key;
+    const typeCell = el("td", void 0, tr);
+    const badge = el("span", cat.label, typeCell);
+    badge.className = "course-type-badge " + cat.key;
+    const name = el("td", void 0, tr);
+    const courseLink = button(row.nome || "Corso senza nome", () => openAdminCourse(row), name);
+    courseLink.className = "course-name-link";
+    courseLink.setAttribute("aria-label", "Apri scheda corso " + (row.nome || ""));
+    if (row.fonte) el("small", row.fonte, name);
+    const teacher = el("td", void 0, tr);
+    const teacherName = row.docente ? ref("users", row.docente) : "Da assegnare";
+    const teacherBadge = el("span", teacherName, teacher);
+    teacherBadge.className = "course-teacher-badge" + (row.docente ? "" : " unassigned");
+    el("td", row.sede || "—", tr);
+    el("td", row.fine || "—", tr);
+    el("td", String(row.posti ?? "—"), tr);
+    const state = el("td", void 0, tr);
+    const stateBadge = el("span", row.stato || "—", state);
+    stateBadge.className = "course-state " + String(row.stato || "").toLowerCase().replace(/\s+/g, "-");
+    el("td", row.giorni || "—", tr);
+    const actions = el("td", void 0, tr);
+    actions.className = "course-actions";
+    courseActionButton("edit", "Modifica corso", () => editor("courses", row), actions);
+    courseActionButton("duplicate", "Duplica corso", () => courseDuplicate(row), actions);
+    courseActionButton("calendar", "Calendario corso", () => openAdminCourse(row, "calendar"), actions);
+    courseActionButton(
+      "participant",
+      "Aggiungi partecipante al corso",
+      () => addCourseParticipant(row),
+      actions
+    );
+    courseActionButton("trash", "Cestina corso", () => courseTrash(row), actions);
+  }
+  if (!rows.length) el("p", "Nessun corso disponibile.", wrap);
+}
+function memberCourseAction(course, parent) {
+  if (ui.snapshot.capabilities?.consultation) {
+    const note = el(
+      "p",
+      ui.snapshot.state.enrollments.some((e) => e.corso === course.id && e.utente === ui.snapshot.actor.id) ? "Già iscritto · consulta le tue iscrizioni" : "Iscrizioni gestite su InfinityMundi · copia in sola consultazione",
+      parent
+    );
+    note.className = "course-status";
+    return;
+  }
+  const today2 = (/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" }), existing = ui.snapshot.state.enrollments.some(
+    (e) => e.corso === course.id && e.utente === ui.snapshot.actor.id
+  ), start = today2 < course.inizio ? course.inizio : today2, hasCard = !course.tessera || ui.snapshot.state.memberships.some(
+    (m) => m.stato === "Attiva" && ui.snapshot.state.campaigns.some(
+      (cp) => cp.id === m.campagna && cp.inizio <= start && cp.fine >= start
+    )
+  );
+  const select2 = el("select", void 0, parent);
+  select2.setAttribute("aria-label", "Piano per " + course.nome);
+  for (const [label2, value] of [
+    ["Mensile", course.mensile],
+    ["Annuale (3 rate)", course.treRate],
+    ["Annuale (1 rata)", course.annuale]
+  ])
+    if (Number(value) > 0) el("option", label2 + " · " + money(Math.round(value * 100)), select2).value = label2;
+  const full = course.disponibilita?.rimanenti === 0, closed = course.fine < today2;
+  const join = button(
+    existing ? "Già iscritto" : !hasCard ? "Tessera richiesta" : full ? "Corso completo" : closed ? "Corso terminato" : "Iscriviti",
+    () => write("enroll", { corso: course.id, piano: select2.value }),
+    parent
+  );
+  select2.disabled = join.disabled = existing || !hasCard || full || closed || !select2.options.length || !ui.snapshot.capabilities.newEnrollments;
+}
+var courseActionPaths;
+var init_courses = __esm({
+  "public/ui/courses.js"() {
+    init_consultation();
+    init_state();
+    init_core();
+    init_editor();
+    init_render();
+    courseActionPaths = {
+      edit: "M16 3l5 5M3 21l5-1L21 7a2.12 2.12 0 0 0-3-3L5 17l-2 4Z",
+      duplicate: "M9 9h12v12H9zM5 15H3V3h12v2",
+      calendar: "M4 5h16v16H4zM8 3v4M16 3v4M4 10h16M8 14h2M14 14h2M8 18h2",
+      participant: "M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0M2 21v-2a7 7 0 0 1 14 0v2M19 8v6M16 11h6",
+      trash: "M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"
+    };
+  }
+});
+
+// public/ui/payments.js
+function paymentsTable(rows) {
+  const view = $("view"), tools = el("div", void 0, view);
+  tools.className = "payment-search-toolbar";
+  const search = el("input", void 0, tools);
+  search.type = "search";
+  search.placeholder = "Cerca allievo, corso o metodo";
+  search.setAttribute("aria-label", "Cerca nello storico pagamenti");
+  const count = el("p", void 0, tools);
+  count.setAttribute("role", "status");
+  const list = el("div", void 0, view);
+  const info = (row) => {
+    const enrollment = ui.snapshot.state.enrollments.find((e) => e.id === row.iscrizione), user = row.utente || enrollment?.utente, course = row.corso || enrollment?.corso;
+    return {
+      name: user ? ref("users", user) : row.nomeUtente || "Da verificare",
+      course: course ? ref("courses", course) : row.note || row.nome || "Da verificare"
+    };
+  };
+  const draw = () => {
+    list.replaceChildren();
+    const query = search.value.trim().toLocaleLowerCase("it");
+    const filtered = rows.filter((row) => {
+      const x = info(row);
+      return [x.name, x.course, row.metodo, row.data, row.fonte].join(" ").toLocaleLowerCase("it").includes(query);
+    });
+    count.textContent = filtered.length + " pagamenti";
+    const wrap = el("div", void 0, list);
+    wrap.className = "table payment-history-wrap";
+    const t = el("table", void 0, wrap);
+    t.className = "payment-history-table";
+    const head = el("tr", void 0, el("thead", void 0, t));
+    const titles = ["Data pagamento", "Allievo", "Corso / causale", "Metodo", "Importo", "Origine", "Azioni"];
+    for (const title of titles) el("th", title, head);
+    const body = el("tbody", void 0, t);
+    for (const row of filtered) {
+      const x = info(row), tr = el("tr", void 0, body);
+      const rawDate = String(row.data || "");
+      const date = /^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? rawDate.split("-").reverse().join("/") : rawDate || "—";
+      const amount = Number(row.importo);
+      const values = [
+        date,
+        x.name,
+        x.course,
+        row.metodo || "—",
+        Number.isFinite(amount) ? new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR" }).format(amount) : "Da verificare",
+        row.fonte || row.origin || "Gestionale"
+      ];
+      for (const [i, value] of values.entries()) {
+        const td = el("td", value, tr);
+        td.dataset.label = titles[i];
+        if (i === 4) td.className = "payment-history-amount";
+        if (i === 3) td.className = "payment-history-method";
+      }
+      const actions = el("td", void 0, tr);
+      actions.dataset.label = "Azioni";
+      button("Vedi dettaglio", () => detail(row), actions);
+    }
+    if (!filtered.length) el("p", "Nessun pagamento trovato.", list);
+  };
+  button("Cerca", draw, tools);
+  button(
+    "Azzera",
+    () => {
+      search.value = "";
+      draw();
+    },
+    tools
+  );
+  search.oninput = draw;
+  search.onkeydown = (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      draw();
+    }
+  };
+  draw();
+}
+var init_payments = __esm({
+  "public/ui/payments.js"() {
+    init_state();
+    init_core();
+  }
+});
+
+// public/ui/core.js
+function el(tag, text2, parent) {
+  const e = document.createElement(tag);
+  if (text2 !== void 0) e.textContent = text2;
+  if (parent) parent.append(e);
+  return e;
+}
+function button(label2, fn, parent) {
+  const b = el("button", label2, parent);
+  const consultationSafe = [
+    "Attiva accesso verificato",
+    "Importa dati verificati",
+    "Crea accesso studente test",
+    "Rigenera accesso studente test",
+    "Elimina accesso test"
+  ];
+  if (ui.snapshot?.capabilities?.consultation && !consultationSafe.includes(label2) && (/write\(|editor\(|financeReconciliationDialog\(/.test(String(fn)) || /^(Nuovo|Nuova|Aggiungi|Crea |Iscriviti|Richiedi tessera|Paga |Registra |Salva |Sospendi|Invia |Riprova dopo|Ripristina |Simula )/.test(
+    label2
+  ))) {
+    b.disabled = true;
+    b.title = consultationMessage;
+  }
+  b.type = "button";
+  b.onclick = async () => {
+    const disabled = b.disabled;
+    b.disabled = true;
+    try {
+      await fn();
+    } catch (e) {
+      $("status").textContent = e.message;
+    } finally {
+      if (b.isConnected) b.disabled = disabled;
+    }
+  };
+  return b;
+}
+async function api(path, body) {
+  if (body && ui.snapshot?.capabilities?.consultation && !consultationRequestAllowed("POST", "/api/" + path))
+    throw Error(consultationMessage);
+  let r;
+  try {
+    r = await fetch("/api/" + path, {
+      method: body ? "POST" : "GET",
+      headers: body ? { "Content-Type": "application/json" } : {},
+      body: body ? JSON.stringify(body) : void 0
+    });
+  } catch {
+    throw Error("Connessione al gestionale non disponibile. Riprova tra poco.");
+  }
+  const raw = await r.text();
+  let data;
+  try {
+    data = raw ? JSON.parse(raw) : {};
+  } catch {
+    data = {};
+  }
+  if (!r.ok)
+    throw Error(
+      data.error?.message || data.error || data.message || (r.status >= 500 ? "Servizio temporaneamente non disponibile. Riprova tra poco." : "Operazione non riuscita")
+    );
+  return data;
+}
+function detail(row) {
+  $("detail-title").textContent = "Dettaglio · " + names[ui.section];
+  $("detail-body").replaceChildren();
+  const dl = el("dl", void 0, $("detail-body"));
+  dl.className = "record-details";
+  for (const [k, v] of Object.entries(row)) {
+    el("dt", labels[k] || k, dl);
+    el("dd", formatValue(ui.snapshot.state, k, v), dl);
+  }
+  $("detail").showModal();
+}
+function ref(k, id) {
+  return ui.snapshot.state[k]?.find((r) => r.id === id)?.nome || id;
+}
+function table(rows) {
+  if (ui.section === "payments") {
+    paymentsTable(rows);
+    return;
+  }
+  if (ui.section === "users" && ui.snapshot.actor.ruolo === "Amministratore") {
+    adminUsersTable(rows);
+    return;
+  }
+  if (ui.section === "courses" && ui.snapshot.actor.ruolo === "Amministratore") {
+    adminCoursesTable(rows);
+    return;
+  }
+  const wrap = el("div", void 0, $("view"));
+  wrap.className = "table";
+  const t = el("table", void 0, wrap);
+  const keys = [...new Set(rows.flatMap((r) => Object.keys(r)))].filter((k) => !["id", "sourceExports", "snapshot"].includes(k)).slice(0, 8);
+  const h = el("tr", void 0, t);
+  keys.forEach((k) => el("th", labels[k] || k, h));
+  el("th", "Azioni", h);
+  for (const r of rows) {
+    const tr = el("tr", void 0, t);
+    for (const k of keys) el("td", formatValue(ui.snapshot.state, k, r[k]), tr);
+    const actions = el("td", void 0, tr);
+    button("Dettaglio", () => detail(r), actions);
+    if (editable[ui.section] && (ui.snapshot.actor.ruolo === "Amministratore" || ui.section === "lessons" && ui.snapshot.actor.ruolo === "Docente"))
+      button("Modifica", () => editor(ui.section, r), actions);
+  }
+  if (!rows.length) el("p", "Nessun dato disponibile.", wrap);
+}
+async function write(path, body) {
+  await api(path, { ...body, revision: ui.snapshot.revision });
+  await load();
+  $("status").textContent = ui.snapshot.demo ? "Simulazione salvata solo in questa preview. Nessun invio o addebito reale." : "Salvato nel database.";
+}
+function formInput(form, label2, type, value) {
+  const l = el("label", label2, form), input = el(type === "textarea" ? "textarea" : "input", void 0, l);
+  if (type !== "textarea") input.type = type;
+  input.value = value || "";
+  input.required = true;
+  return input;
+}
+function downloadText(content, name, type) {
+  const url = URL.createObjectURL(new Blob([content], { type }));
+  const a = el("a");
+  a.href = url;
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1e3);
+}
+function download(data) {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
+  const a = el("a");
+  a.href = url;
+  a.download = "artyou-backup.json";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1e3);
+}
+function labelScrollRegions(root) {
+  for (const wrap of (root || document).querySelectorAll(".table,.ifm-scroll-table")) {
+    if (wrap.hasAttribute("tabindex")) continue;
+    wrap.tabIndex = 0;
+    wrap.setAttribute("role", "region");
+    const heading = wrap.closest("section,article,#view")?.querySelector("h1,h2,h3");
+    wrap.setAttribute("aria-label", (heading?.textContent?.trim() || "Tabella") + " (scorrevole)");
+  }
+}
+var $, resetToken, money;
+var init_core = __esm({
+  "public/ui/core.js"() {
+    init_consultation();
+    init_fields();
+    init_state();
+    init_courses();
+    init_editor();
+    init_nav();
+    init_payments();
+    init_session();
+    $ = (id) => document.getElementById(id);
+    resetToken = new URLSearchParams(location.search).get("token");
     money = (cents) => (cents / 100).toLocaleString("it-IT", { style: "currency", currency: "EUR" });
-    teacherCourseId = null;
-    adminCourseId = null;
-    adminCourseFocus = "";
-    memberCalendarCourse = "";
-    calendarMonth = (/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" }).slice(0, 7);
+  }
+});
+
+// public/app.js
+var app_exports = {};
+var consultationNotice, consultationObserver;
+var init_app = __esm({
+  "public/app.js"() {
+    init_consultation();
+    init_state();
+    init_core();
+    init_nav();
+    init_render();
+    init_session();
+    if ($("activation-form"))
+      $("activation-form").onsubmit = async (e) => {
+        e.preventDefault();
+        const f = new FormData(e.currentTarget);
+        const st = $("activation-status");
+        st.textContent = "Verifica in corso…";
+        try {
+          await api("redeem-activation", { email: f.get("email"), code: f.get("code") });
+          st.textContent = "Account attivato: ora puoi accedere con la tua password.";
+          e.currentTarget.reset();
+        } catch (err) {
+          st.textContent = err.message || "Codice non valido o scaduto";
+        }
+      };
+    $("auth-form").onsubmit = async (e) => {
+      e.preventDefault();
+      const f = new FormData(e.currentTarget);
+      try {
+        if (resetToken) {
+          await api("auth/reset-password", { token: resetToken, newPassword: f.get("password") });
+          $("auth-status").textContent = "Password aggiornata. Riapri la pagina senza il link di recupero e accedi.";
+          return;
+        }
+        await api(ui.signup ? "auth/sign-up/email" : "auth/sign-in/email", {
+          email: f.get("email"),
+          password: f.get("password"),
+          ...ui.signup ? { name: f.get("name") } : {},
+          callbackURL: location.origin
+        });
+        if (ui.signup) {
+          if (ui.betaEnvironment) {
+            ui.signup = false;
+            $("name-label").hidden = true;
+            $("auth-form").querySelector("button").textContent = "Accedi";
+            $("register").textContent = "Crea accesso";
+            await load();
+            return;
+          }
+          $("auth-status").textContent = ui.emailDelivery ? "Controlla l’email per verificare l’account." : "Account creato. Accesso in attesa di verifica: gli invii email sono sospesi. Contatta l’amministratore per completare l’attivazione.";
+          ui.signup = false;
+          $("name-label").hidden = true;
+          $("auth-form").querySelector("button").textContent = "Accedi";
+          $("register").textContent = "Crea accesso";
+          $("auth-form").elements.password.value = "";
+        } else await load();
+      } catch (err) {
+        $("auth-status").textContent = err.message === "Invalid email or password" ? "Email o password non valide. Usa le credenziali create per questa piattaforma." : err.message;
+      }
+    };
+    $("register").onclick = () => {
+      ui.signup = !ui.signup;
+      $("name-label").hidden = !ui.signup;
+      $("auth-form").querySelector("button").textContent = ui.signup ? "Crea accesso" : "Accedi";
+      $("register").textContent = ui.signup ? "Torna al login" : "Crea accesso";
+    };
+    $("reset").onclick = async () => {
+      if (!ui.emailDelivery) {
+        $("auth-status").textContent = "Recupero password sospeso: gli invii email sono disattivati.";
+        return;
+      }
+      try {
+        const email = $("auth-form").elements.email.value;
+        await api("auth/request-password-reset", { email, redirectTo: location.origin + "/" });
+        $("auth-status").textContent = "Se l’account esiste, riceverai le istruzioni.";
+      } catch (e) {
+        $("auth-status").textContent = e.message;
+      }
+    };
+    api("access-settings").then((settings) => {
+      ui.emailDelivery = settings.emailEnabled === true;
+      ui.betaEnvironment = settings.beta === true;
+      $("consultation-notice").hidden = settings.consultation !== true;
+      $("reset").disabled = !ui.emailDelivery;
+      $("register").disabled = false;
+      if (ui.betaEnvironment) {
+        $("auth-notice").textContent = "Beta operativa: puoi creare un account e accedere subito. Email e pagamenti reali sono disattivati.";
+        $("register").title = "Crea account Beta";
+      } else if (!ui.emailDelivery) {
+        $("auth-notice").textContent = "Puoi creare il tuo account. Gli invii email sono sospesi: l’accesso resterà in attesa di verifica e il recupero password non è disponibile.";
+        $("register").title = "Crea un account in attesa di verifica";
+      }
+    }).catch(() => {
+    });
+    $("logout").onclick = async () => {
+      await api("auth/sign-out", {});
+      location.reload();
+    };
+    $("close").onclick = () => $("detail").close();
+    window.addEventListener("hashchange", () => {
+      const next = location.hash.slice(1) || "overview";
+      if (ui.snapshot && names[next] && next !== ui.section) {
+        ui.section = next;
+        render();
+      }
+    });
     window.addEventListener("artyou-demo-role", (event) => {
-      if (!snapshot?.demo) return;
-      section = event.detail?.section || "overview";
+      if (!ui.snapshot?.demo) return;
+      ui.section = event.detail?.section || "overview";
       if ($("detail").open) $("detail").close();
       $("status").textContent = "";
       load().then(() => {
-        history.replaceState(null, "", "#" + section);
+        history.replaceState(null, "", "#" + ui.section);
       }).catch((e) => $("status").textContent = e.message);
     });
     window.addEventListener("hashchange", () => {
-      if (!snapshot) return;
+      if (!ui.snapshot) return;
       const target = location.hash.slice(1);
-      if (!target || target === section) return;
-      section = target;
+      if (!target || target === ui.section) return;
+      ui.section = target;
       renderNav();
       render();
     });
@@ -9019,10 +9237,6 @@ var init_app = __esm({
       $("register").hidden = true;
       $("reset").hidden = true;
     } else load().catch((e) => $("auth-status").textContent = e.message);
-    financeFrom = "";
-    financeTo = (/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
-    importedFrom = "";
-    importedTo = "";
     consultationNotice = el("aside", consultationMessage);
     consultationNotice.id = "consultation-notice";
     consultationNotice.hidden = true;

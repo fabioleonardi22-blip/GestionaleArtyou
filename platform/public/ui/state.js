@@ -1,0 +1,18 @@
+// Stato condiviso dell'interfaccia. Prima erano variabili globali di app.js riassegnate ovunque;
+// ora vivono in un solo oggetto, importato dai moduli che le leggono o le modificano.
+export const ui = {
+  snapshot: undefined,
+  section: location.hash.slice(1) || "overview",
+  signup: false,
+  emailDelivery: false,
+  betaEnvironment: false,
+  teacherCourseId: null,
+  adminCourseId: null,
+  adminCourseFocus: "",
+  memberCalendarCourse: "",
+  calendarMonth: new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" }).slice(0, 7),
+  financeFrom: "",
+  financeTo: new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" }),
+  importedFrom: "",
+  importedTo: "",
+};
