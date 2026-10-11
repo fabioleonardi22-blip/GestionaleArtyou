@@ -42,7 +42,7 @@ function showAuthNextStep(label) {
     link = document.createElement("a");
     link.id = "auth-next-step";
     link.href = location.pathname;
-    link.style.cssText = "display:inline-block;margin:8px 0;font-weight:600;";
+    link.style.cssText = "display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:12px 22px;margin:12px 0;border-radius:12px;background:#17643a;color:#fff;text-decoration:none;font-weight:700;";
     $("auth-status").after(link);
   }
   link.textContent = label;
