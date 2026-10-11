@@ -9785,7 +9785,7 @@ var init_app = __esm({
     $("access-area").onchange = () => {
       const area = $("access-area").value;
       if (area === "piano-operativo") {
-        location.href = "https://artyoubeta2691001.vercel.app/calendario-docenti/";
+        location.href = "https://artyoubeta2691001.vercel.app/calendario-docenti/?accedi";
         return;
       }
       ui.activeRole = areaRoles[area] || "";
