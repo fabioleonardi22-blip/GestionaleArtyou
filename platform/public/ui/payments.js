@@ -1,6 +1,7 @@
 // Tabella dei pagamenti corsi.
 import { ui } from "./state.js";
 import { $, button, detail, el, ref } from "./core.js";
+import { paymentMonths } from "../teacher-view.js";
 
 const paymentIcons = {
  calendar:"M8 2v4m8-4v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14H3V6a2 2 0 0 1 2-2Z",
@@ -19,7 +20,55 @@ function paymentIcon(name,parent) {
  svg.classList.add("payment-icon");
  const path=document.createElementNS(svg.namespaceURI,"path");path.setAttribute("d",paymentIcons[name]);svg.append(path);parent.prepend(svg);
 }
+
+function paymentOverview() {
+  const state = ui.snapshot.state;
+  for (const course of state.courses || []) {
+    const enrollments = state.enrollments.filter(e => e.corso === course.id && !e.sospesa);
+    if (!enrollments.length) continue;
+    const months = paymentMonths(course);
+    const panel = el("article", undefined, $("view"));
+    panel.className = "payment-visual-panel";
+    el("h2", course.nome, panel);
+    el("h3", "Visuale Pagamenti", panel);
+    if (!months.length) { el("p", "Date del corso da verificare.", panel); continue; }
+    const wrap = el("div", undefined, panel);
+    wrap.className = "table payment-coverage-wrap";
+    wrap.tabIndex = 0;
+    wrap.setAttribute("role", "region");
+    wrap.setAttribute("aria-label", "Pagamenti mensili " + course.nome + " (scorrevole)");
+    const table = el("table", undefined, wrap);
+    table.className = "payment-coverage-table";
+    const head = el("tr", undefined, el("thead", undefined, table));
+    el("th", "Iscritto", head).scope = "col";
+    for (const month of months)
+      el("th", new Date(month + "-01T12:00:00Z").toLocaleDateString("it-IT", { month: "short", year: "numeric", timeZone: "UTC" }), head).scope = "col";
+    const tbody = el("tbody", undefined, table);
+    for (const enrollment of enrollments) {
+      const row = el("tr", undefined, tbody);
+      const name = ref("users", enrollment.utente);
+      el("th", name, row).scope = "row";
+      const report = ui.snapshot.dues?.find(d => d.id === enrollment.id);
+      const installments = report?.available ? [...report.rows].sort((a,b) => a.data.localeCompare(b.data)) : [];
+      for (const month of months) {
+        const cell = el("td", undefined, row);
+        const eligible = installments.filter(r => r.data.slice(0,7) <= month);
+        const installment = eligible.at(-1);
+        const covered = installment && installment.remaining === 0;
+        const partial = installment && installment.paid > 0 && installment.remaining > 0;
+        const label = !report?.available ? "Da verificare" : !installment ? "Non previsto" : covered ? "Pagato" : partial ? "Parziale" : "Da pagare";
+        cell.className = covered ? "coverage-paid" : partial ? "coverage-partial" : !report?.available ? "coverage-unknown" : "coverage-empty";
+        const marker = el("span", covered ? "●" : partial ? "◐" : !report?.available ? "?" : "", cell);
+        marker.setAttribute("aria-label", name + " · " + month + " · " + label);
+        cell.title = name + " · " + month + " · " + label + (installment ? " · Rata del " + installment.data : "");
+      }
+    }
+    el("p", "● Periodo saldato   ◐ Pagamento parziale   ? Dati da verificare. La copertura segue il piano rateale registrato.", panel).className = "payment-coverage-legend";
+  }
+}
+
 function paymentsTable(rows) {
+  paymentOverview();
   const view = $("view");
   const page = el("div", undefined, view); page.className = "payment-history-page";
   const summary = el("div",undefined,page); summary.className = "payment-history-summary";
