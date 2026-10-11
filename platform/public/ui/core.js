@@ -23,6 +23,7 @@ function button(label, fn, parent) {
   const b = el("button", label, parent);
   const consultationSafe = [
     "Attiva accesso verificato",
+    "Genera codice di attivazione",
     "Importa dati verificati",
     "Crea accesso studente test",
     "Rigenera accesso studente test",

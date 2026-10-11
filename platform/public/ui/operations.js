@@ -240,11 +240,19 @@ async function renderOperations() {
       note.placeholder = "Descrivi brevemente come è stata verificata l’identità…";
       const actions = el("div", undefined, card);
       actions.className = "operations-actions";
+      const feedback = el("p", undefined, card);
+      feedback.className = "pending-account-feedback";
+      feedback.setAttribute("role", "status");
+      const say = (text, isError) => {
+        feedback.textContent = text;
+        feedback.classList.toggle("is-error", Boolean(isError));
+      };
       const activate = button(
         "Genera codice di attivazione",
         async () => {
           if (note.value.trim().length < 15) {
-            $("status").textContent = "Inserisci una nota di verifica di almeno 15 caratteri.";
+            say("Scrivi una nota di verifica di almeno 15 caratteri prima di generare il codice.", true);
+            note.focus();
             return;
           }
           if (
@@ -257,14 +265,22 @@ async function renderOperations() {
             )
           )
             return;
-          const issued = await api("activate-access", {
-            accountId: account.accountId,
-            userId: account.userId,
-            note: note.value,
-            revision: ui.snapshot.revision,
-          });
+          say("Generazione del codice in corso…");
+          let issued;
+          try {
+            issued = await api("activate-access", {
+              accountId: account.accountId,
+              userId: account.userId,
+              note: note.value,
+              revision: ui.snapshot.revision,
+            });
+          } catch (e) {
+            say("Codice non generato: " + e.message, true);
+            return;
+          }
           await load();
-          $("status").textContent =
+          const status = $("status");
+          status.textContent =
             "Codice di attivazione per " +
             account.email +
             ": " +
@@ -272,6 +288,7 @@ async function renderOperations() {
             " (valido fino al " +
             new Date(issued.expiresAt).toLocaleDateString("it-IT") +
             "). Consegnalo di persona al titolare: lo inserirà nella schermata di accesso. Il codice non verrà più mostrato.";
+          status.scrollIntoView({ behavior: "smooth", block: "center" });
         },
         actions,
       );

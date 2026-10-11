@@ -2510,3 +2510,7 @@ body #view .admin-course-table .course-name-link:hover{text-decoration:underline
 #workspace #view .payment-history-page .payment-detail-button{width:100%}
 }
 .member-show{border-top:1px solid #d8e0d5;padding:10px 0}.member-show:first-child{border-top:0;padding-top:0}.member-show p{margin:4px 0;color:#57645a}
+/* Esito del pulsante «Genera codice di attivazione», mostrato accanto al pulsante. */
+.pending-account-feedback{margin:10px 0 0;font-size:13px;color:#12634e}
+.pending-account-feedback:empty{display:none}
+.pending-account-feedback.is-error{color:#9b1237;font-weight:600}
