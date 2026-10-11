@@ -41,11 +41,12 @@ body .school-header:has(#header-links) .back-to-site,body .school-header:has(#lo
 #login:has(#registration-fields:not([hidden])) .copy-signup{display:block}
 #login:has(#registration-fields:not([hidden])) .copy-login{display:none}
 
-.login-photos{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:36px}
+.login-photos{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:32px}
 .login-photos figure{margin:0;overflow:hidden;border-radius:18px;box-shadow:0 18px 40px rgba(0,0,0,.35);background:#0D1115;animation:ag-photo .8s cubic-bezier(.2,.7,.2,1) both}
-.login-photos figure:first-child{grid-column:1/-1;aspect-ratio:3/2;animation-delay:.15s}
-.login-photos figure:nth-child(2){aspect-ratio:4/3;transform:rotate(-2deg);animation-delay:.3s}
-.login-photos figure:nth-child(3){aspect-ratio:4/3;transform:rotate(2deg);animation-delay:.45s}
+.login-photos figure:first-child{grid-column:1/-1;aspect-ratio:12/5;animation-delay:.15s}
+.login-photos figure:first-child img{object-position:center 72%}
+.login-photos figure:nth-child(2){aspect-ratio:16/10;transform:rotate(-2deg);animation-delay:.3s}
+.login-photos figure:nth-child(3){aspect-ratio:16/10;transform:rotate(2deg);animation-delay:.45s}
 .login-photos img{display:block;width:100%;height:100%;object-fit:cover;transition:transform .6s ease}
 .login-photos figure:hover img{transform:scale(1.06)}
 @keyframes ag-photo{from{opacity:0;translate:0 24px}to{opacity:1;translate:0 0}}
