@@ -8,6 +8,8 @@ import { activationTarget } from "./lib/account-activation.js";
 import {
   issueActivationCode,
   redeemActivationCode,
+  checkNewPassword,
+  replaceCredentials,
 } from "./lib/activation-codes.js";
 import { financeAction } from "./lib/finance.js";
 import { toNodeHandler, fromNodeHeaders } from "better-auth/node";
@@ -323,6 +325,16 @@ app.post("/api/redeem-activation", async (req, res, next) => {
       code = String(req.body?.code || "");
     if (!email || !code || email.length > 254 || code.length > 40)
       throw new HttpError(400, "Inserisci email e codice");
+    // La password si sceglie qui, da chi possiede il codice: quella usata alla registrazione
+    // potrebbe essere di qualcun altro che ha registrato per primo questa email.
+    const passwordError = checkNewPassword(
+      req.body?.newPassword,
+      req.body?.confirmPassword,
+    );
+    if (passwordError) throw new HttpError(400, passwordError);
+    const passwordHash = await (await auth().$context).password.hash(
+      req.body.newPassword,
+    );
     const { result } = await mutate(
       undefined,
       async (state, { connection }) => {
@@ -345,10 +357,11 @@ app.post("/api/redeem-activation", async (req, res, next) => {
             status: 409,
             message: "Account cambiato: chiedi un nuovo codice alla segreteria",
           };
+        await replaceCredentials(connection, table, account.id, passwordHash);
         await connection.execute(
           "UPDATE " +
             table("ag_auth_user") +
-            " SET emailVerified=1,updatedAt=CURRENT_TIMESTAMP WHERE id=? AND emailVerified=0",
+            " SET emailVerified=1,updatedAt=CURRENT_TIMESTAMP WHERE id=?",
           [account.id],
         );
         state.audit ??= [];
@@ -360,7 +373,11 @@ app.post("/api/redeem-activation", async (req, res, next) => {
           registratoDa: out.userId,
           recordId: out.userId,
           previous: { accountActive: !!account.emailVerified },
-          next: { accountActive: true },
+          next: {
+            accountActive: true,
+            passwordReplaced: true,
+            sessionsRevoked: true,
+          },
         });
         return { ok: true };
       },
