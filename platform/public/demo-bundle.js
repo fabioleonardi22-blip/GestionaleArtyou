@@ -8249,12 +8249,13 @@ async function load() {
   $("logout").hidden = false;
   $("identity").textContent = ui.snapshot.actor.nome + " · " + ui.snapshot.actor.ruolo;
   renderNav();
-  if (ui.snapshot.actor.ruolo === "Amministratore" && ui.section === "overview") ui.section = "users";
-  if (!ui.landed && ui.snapshot.actor.ruolo === "Docente" && ui.section === "overview") {
+  const role2 = ui.snapshot.actor.ruolo;
+  if (!ui.landed && (role2 === "Amministratore" || role2 === "Docente") && ui.section === "overview") {
     ui.section = "courses";
-    ui.teacherAutoOpen = true;
+    if (role2 === "Docente") ui.teacherAutoOpen = true;
     history.replaceState(null, "", location.pathname + location.search + "#courses");
   }
+  if (role2 === "Amministratore" && ui.section === "overview") ui.section = "users";
   ui.landed = true;
   render();
 }
@@ -8395,6 +8396,7 @@ function renderAdminShell() {
       select2.disabled = true;
       ui.activeRole = select2.value;
       ui.section = "overview";
+      ui.landed = false;
       try {
         await load();
       } catch (error) {

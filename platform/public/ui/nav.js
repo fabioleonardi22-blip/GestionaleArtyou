@@ -189,7 +189,7 @@ function renderAdminShell() {
     const select=el('select',undefined,links);select.setAttribute('aria-label','Vista di accesso');
     for(const role of ui.snapshot.actor.ruoli) el('option','Vista '+role,select).value=role;
     select.value=ui.snapshot.actor.ruolo;
-    select.onchange=async()=>{const previous=ui.activeRole;select.disabled=true;ui.activeRole=select.value;ui.section='overview';try{await load();}catch(error){ui.activeRole=previous;select.value=ui.snapshot.actor.ruolo;$('status').textContent=error.message;}finally{select.disabled=false;}};
+    select.onchange=async()=>{const previous=ui.activeRole;select.disabled=true;ui.activeRole=select.value;ui.section='overview';ui.landed=false;try{await load();}catch(error){ui.activeRole=previous;select.value=ui.snapshot.actor.ruolo;$('status').textContent=error.message;}finally{select.disabled=false;}};
   }
 
   if (ui.snapshot.actor.ruolo === "Membro") {
