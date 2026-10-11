@@ -13,7 +13,7 @@ if (areaRoles[requestedArea]) ui.activeRole = areaRoles[requestedArea];
 $("access-area").value = requestedArea in areaRoles ? requestedArea : "";
 $("access-area").onchange = () => {
   const area = $("access-area").value;
-  if (area === "piano-operativo") { location.href = "https://artyoubeta2691001.vercel.app/calendario-docenti/"; return; }
+  if (area === "piano-operativo") { location.href = "https://artyoubeta2691001.vercel.app/calendario-docenti/?accedi"; return; }
   ui.activeRole = areaRoles[area] || "";
   const url = new URL(location.href);
   if (area) url.searchParams.set("area", area); else url.searchParams.delete("area");
