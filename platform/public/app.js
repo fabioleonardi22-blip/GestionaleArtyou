@@ -48,6 +48,14 @@ function showAuthNextStep(label) {
   link.textContent = label;
 }
 
+const activationBox = $("activation-box");
+if (activationBox) {
+  activationBox.style.cssText = "margin:16px 0;padding:14px 16px;border:1px solid #9dc7e8;border-radius:12px;background:#edf6ff;color:#174f85;";
+  const summary = activationBox.querySelector("summary");
+  summary.style.cssText = "font-weight:700;font-size:17px;cursor:pointer;min-height:28px;";
+  summary.textContent = "Ho ricevuto un codice di attivazione";
+}
+
 if ($("activation-form"))
   $("activation-form").onsubmit = async (e) => {
     e.preventDefault();
