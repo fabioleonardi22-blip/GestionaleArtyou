@@ -6074,7 +6074,7 @@ async function renderOperations() {
       const empty = el("div", void 0, pendingSection);
       empty.className = "operations-empty";
       el("span", "✓", empty);
-      el("p", "Nessun account docente o membro in attesa.", empty);
+      el("p", "Nessun account in attesa di attivazione.", empty);
     }
     for (const account of pending.rows) {
       const card = el("article", void 0, pendingSection);
@@ -6126,7 +6126,7 @@ async function renderOperations() {
           }
           await load();
           const status = $("status");
-          status.textContent = "Codice di attivazione per " + account.email + ": " + issued.code + " (valido fino al " + new Date(issued.expiresAt).toLocaleDateString("it-IT") + "). Consegnalo di persona al titolare: lo inserirà nella schermata di accesso. Il codice non verrà più mostrato.";
+          status.textContent = "Codice di attivazione per " + account.email + ": " + issued.code + " (valido fino al " + new Date(issued.expiresAt).toLocaleDateString("it-IT") + "). Consegnalo di persona al titolare: lo inserirà nella schermata di accesso scegliendo lì la sua password (quella usata alla registrazione non vale più). Il codice non verrà più mostrato.";
           status.scrollIntoView({ behavior: "smooth", block: "center" });
         },
         actions
@@ -9348,8 +9348,15 @@ var init_app = __esm({
         const st = $("activation-status");
         st.textContent = "Verifica in corso…";
         try {
-          await api("redeem-activation", { email: f.get("email"), code: f.get("code") });
-          st.textContent = "Account attivato: ora puoi accedere con la tua password.";
+          if (f.get("newPassword") !== f.get("confirmPassword"))
+            throw new Error("Le due password non coincidono");
+          await api("redeem-activation", {
+            email: f.get("email"),
+            code: f.get("code"),
+            newPassword: f.get("newPassword"),
+            confirmPassword: f.get("confirmPassword")
+          });
+          st.textContent = "Account attivato: accedi con la password che hai appena scelto.";
           e.currentTarget.reset();
         } catch (err) {
           st.textContent = err.message || "Codice non valido o scaduto";

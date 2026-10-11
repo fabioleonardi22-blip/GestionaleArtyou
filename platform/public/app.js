@@ -55,8 +55,15 @@ if ($("activation-form"))
     const st = $("activation-status");
     st.textContent = "Verifica in corso…";
     try {
-      await api("redeem-activation", { email: f.get("email"), code: f.get("code") });
-      st.textContent = "Account attivato: ora puoi accedere con la tua password.";
+      if (f.get("newPassword") !== f.get("confirmPassword"))
+        throw new Error("Le due password non coincidono");
+      await api("redeem-activation", {
+        email: f.get("email"),
+        code: f.get("code"),
+        newPassword: f.get("newPassword"),
+        confirmPassword: f.get("confirmPassword"),
+      });
+      st.textContent = "Account attivato: accedi con la password che hai appena scelto.";
       e.currentTarget.reset();
     } catch (err) {
       st.textContent = err.message || "Codice non valido o scaduto";

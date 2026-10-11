@@ -27,3 +27,7 @@ test("Activation rejects non-admins, missing or ambiguous identities, admins and
   );
   assert.throws(() => activationTarget(state, admin, account, { ...input, note: "breve" }));
 });
+test("Activation accepts an administrator-teacher (code redemption resets the password)", () => {
+  const dual = { users: [{ ...state.users[0], ruolo: "Amministratore + Docente" }] };
+  assert.equal(activationTarget(dual, admin, account, input).user.id, "teacher");
+});
