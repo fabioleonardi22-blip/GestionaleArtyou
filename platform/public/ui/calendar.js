@@ -145,6 +145,10 @@ function renderTeacherCourses() {
   const view = $("view"),
     courses = ui.snapshot.state.courses || [];
   if (ui.teacherCourseId && !courses.some((c) => c.id === ui.teacherCourseId)) ui.teacherCourseId = null;
+  if (ui.teacherAutoOpen) {
+    ui.teacherAutoOpen = false;
+    if (!ui.teacherCourseId && courses.length === 1) ui.teacherCourseId = courses[0].id;
+  }
   if (!ui.teacherCourseId) {
     const totals = teacherSummary(ui.snapshot.state),
       stats = el("div", undefined, view);
