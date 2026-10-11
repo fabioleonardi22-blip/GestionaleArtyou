@@ -1,5 +1,7 @@
 # Artyou: backend riservato
 
+Struttura del codice, regole e comandi: [docs/architettura.md](docs/architettura.md). Archivio in tabelle MySQL: [docs/piano-archivio-relazionale.md](docs/piano-archivio-relazionale.md).
+
 Backend pubblicato su Railway con MySQL e accesso tramite portale Vercel. Le email restano disattivate. I dati reali non sono nel repository. La demo offline usa esclusivamente dati fittizi.
 
 ## Preview senza database

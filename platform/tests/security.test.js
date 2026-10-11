@@ -1,31 +1,211 @@
-import {test} from 'node:test';import assert from 'node:assert/strict';import {actorFor,visibleState,checkOrigin} from '../lib/access.js';import {attendance,enroll,cashPayment,saveRecord,updateProfile,membership} from '../lib/workflows.js';
-const state=()=>({users:[{id:'a',email:'a@test.test',ruolo:'Amministratore'},{id:'t',email:'t@test.test',ruolo:'Docente'},{id:'m',email:'m@test.test',ruolo:'Membro'},{id:'other',email:'private@test.test',ruolo:'Membro'}],courses:[{id:'c',docente:'t',nome:'Corso',stato:'Pubblicato',mensile:75,posti:2,tessera:false,inizio:'2026-01-01',fine:'2027-12-31'},{id:'foreign',docente:'else'}],enrollments:[{id:'e',utente:'m',corso:'c',sospesa:false}],lessons:[{id:'l',corso:'c'},{id:'foreign-l',corso:'foreign'}],attendance:[],payments:[],memberships:[],campaigns:[],ledger:[{emailUtente:'private@test.test'}],sourceExports:{private:1},audit:[]});
-test('Email verification and whitelist required',()=>{assert.throws(()=>actorFor(state(),{user:{email:'a@test.test',emailVerified:false}}));assert.throws(()=>actorFor(state(),{user:{email:'unknown@test.test',emailVerified:true}}));});
-test('Member and teacher receive no ledger or raw exports',()=>{for(const id of ['m','t']){const s=state();const visible=visibleState(s,s.users.find(u=>u.id===id));assert.equal(visible.ledger,undefined);assert.equal(visible.sourceExports,undefined);assert(!visible.users.some(u=>u.id==='other'));assert(!visible.users.some(u=>u.id!==id&&'email' in u));assert.equal(visible.users.find(u=>u.id===id).email,s.users.find(u=>u.id===id).email);}});
-test('Teacher cannot mark another course or invent enrollment',()=>{const s=state();assert.throws(()=>attendance(s,s.users[1],{lezione:'foreign-l',iscrizione:'e',presente:true}));assert.throws(()=>attendance(s,s.users[1],{lezione:'l',iscrizione:'bad',presente:true}));attendance(s,s.users[1],{lezione:'l',iscrizione:'e',presente:true});assert.equal(s.attendance.length,1);});
-test('CSRF requests denied',()=>assert.throws(()=>checkOrigin({method:'POST',headers:{origin:'https://evil.test'}},'https://app.test')));
-test('Incomplete imported enrollment blocks new enrollment',()=>{const s=state();s.importMetadata={iscrizioniComplete:false};assert.throws(()=>enroll(s,s.users[2],{corso:'c',piano:'Mensile'}),/riconciliazione/);});
-test('Payments must refer to managed enrollment and valid amount',()=>{const s=state();assert.throws(()=>cashPayment(s,s.users[1],{iscrizione:'e',metodo:'Contanti',importo:-1}));assert.throws(()=>cashPayment(s,s.users[2],{iscrizione:'e',metodo:'Contanti',importo:75}));});
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { actorFor, visibleState, checkOrigin } from "../lib/access.js";
+import { attendance, enroll, cashPayment, saveRecord, updateProfile, membership } from "../lib/workflows.js";
+const state = () => ({
+  users: [
+    { id: "a", email: "a@test.test", ruolo: "Amministratore" },
+    { id: "t", email: "t@test.test", ruolo: "Docente" },
+    { id: "m", email: "m@test.test", ruolo: "Membro" },
+    { id: "other", email: "private@test.test", ruolo: "Membro" },
+  ],
+  courses: [
+    {
+      id: "c",
+      docente: "t",
+      nome: "Corso",
+      stato: "Pubblicato",
+      mensile: 75,
+      posti: 2,
+      tessera: false,
+      inizio: "2026-01-01",
+      fine: "2027-12-31",
+    },
+    { id: "foreign", docente: "else" },
+  ],
+  enrollments: [{ id: "e", utente: "m", corso: "c", sospesa: false }],
+  lessons: [
+    { id: "l", corso: "c" },
+    { id: "foreign-l", corso: "foreign" },
+  ],
+  attendance: [],
+  payments: [],
+  memberships: [],
+  campaigns: [],
+  ledger: [{ emailUtente: "private@test.test" }],
+  sourceExports: { private: 1 },
+  audit: [],
+});
+test("Email verification and whitelist required", () => {
+  assert.throws(() => actorFor(state(), { user: { email: "a@test.test", emailVerified: false } }));
+  assert.throws(() => actorFor(state(), { user: { email: "unknown@test.test", emailVerified: true } }));
+});
+test("Member and teacher receive no ledger or raw exports", () => {
+  for (const id of ["m", "t"]) {
+    const s = state();
+    const visible = visibleState(
+      s,
+      s.users.find((u) => u.id === id),
+    );
+    assert.equal(visible.ledger, undefined);
+    assert.equal(visible.sourceExports, undefined);
+    assert(!visible.users.some((u) => u.id === "other"));
+    assert(!visible.users.some((u) => u.id !== id && "email" in u));
+    assert.equal(visible.users.find((u) => u.id === id).email, s.users.find((u) => u.id === id).email);
+  }
+});
+test("Teacher cannot mark another course or invent enrollment", () => {
+  const s = state();
+  assert.throws(() => attendance(s, s.users[1], { lezione: "foreign-l", iscrizione: "e", presente: true }));
+  assert.throws(() => attendance(s, s.users[1], { lezione: "l", iscrizione: "bad", presente: true }));
+  attendance(s, s.users[1], { lezione: "l", iscrizione: "e", presente: true });
+  assert.equal(s.attendance.length, 1);
+});
+test("CSRF requests denied", () =>
+  assert.throws(() =>
+    checkOrigin({ method: "POST", headers: { origin: "https://evil.test" } }, "https://app.test"),
+  ));
+test("Incomplete imported enrollment blocks new enrollment", () => {
+  const s = state();
+  s.importMetadata = { iscrizioniComplete: false };
+  assert.throws(() => enroll(s, s.users[2], { corso: "c", piano: "Mensile" }), /riconciliazione/);
+});
+test("Payments must refer to managed enrollment and valid amount", () => {
+  const s = state();
+  assert.throws(() => cashPayment(s, s.users[1], { iscrizione: "e", metodo: "Contanti", importo: -1 }));
+  assert.throws(() => cashPayment(s, s.users[2], { iscrizione: "e", metodo: "Contanti", importo: 75 }));
+});
 
-test('Profile changes cannot change role, email or another user',()=>{const s=state();updateProfile(s,s.users[2],{id:'a',ruolo:'Amministratore',email:'evil@test.test',telefono:'123',taglia:'M'});assert.equal(s.users[2].ruolo,'Membro');assert.equal(s.users[2].email,'m@test.test');assert.equal(s.users[0].telefono,undefined);assert.equal(s.users[2].telefono,'123');assert.throws(()=>updateProfile(s,s.users[2],{telefono:'x'.repeat(41)}));assert.throws(()=>updateProfile(s,s.users[2],{taglia:'invalid'}));});
-test('Teacher can add own lessons but cannot take another teacher lesson',()=>{const s=state();saveRecord(s,s.users[1],'lessons',{corso:'c',data:'2026-10-10'});assert.equal(s.lessons.length,3);assert.throws(()=>saveRecord(s,s.users[1],'lessons',{id:'foreign-l',corso:'c',data:'2026-10-11'}));assert.throws(()=>saveRecord(s,s.users[2],'lessons',{corso:'c',data:'2026-10-11'}));});
-test('Member calendar excludes other catalog courses',()=>{const s=state();s.courses[1].stato='Pubblicato';assert.deepEqual(visibleState(s,s.users[2]).lessons.map(l=>l.id),['l']);});
-test('Membership request rejects expired, future and unpriced campaigns',()=>{const s=state();for(const c of [{inizio:'2000-01-01',fine:'2001-01-01',importo:30},{inizio:'2099-01-01',fine:'2100-01-01',importo:30},{inizio:'2000-01-01',fine:'2100-01-01',importo:null}]){s.campaigns=[{id:'ca',stato:'Pubblicata',...c}];assert.throws(()=>membership(s,s.users[2],{campagna:'ca'}));}});
-test('Generic lesson edits cannot bypass history preservation or calendar validation',()=>{const s=state();s.lessons[0].data='2026-10-01';s.attendance=[{lezione:'l',iscrizione:'e',presente:true}];assert.throws(()=>saveRecord(s,s.users[1],'lessons',{id:'l',corso:'c',data:'2026-10-02'}),/storico/);assert.throws(()=>saveRecord(s,s.users[1],'lessons',{corso:'c',data:'2026-02-30'}),/Data non valida/);});
-test('Document scope excludes other owners and private storage pointers',()=>{const s=state();s.documents=[{id:'own',utente:'m',blobPath:'private-blob-path'},{id:'other',utente:'other',blobPath:'other-path'}];const visible=visibleState(s,s.users[2]);assert.equal(visible.documents.length,1);assert.equal(visible.documents[0].blobPath,undefined);assert.equal(visibleState(s,s.users[1]).documents.length,0);});
+test("Profile changes cannot change role, email or another user", () => {
+  const s = state();
+  updateProfile(s, s.users[2], {
+    id: "a",
+    ruolo: "Amministratore",
+    email: "evil@test.test",
+    telefono: "123",
+    taglia: "M",
+  });
+  assert.equal(s.users[2].ruolo, "Membro");
+  assert.equal(s.users[2].email, "m@test.test");
+  assert.equal(s.users[0].telefono, undefined);
+  assert.equal(s.users[2].telefono, "123");
+  assert.throws(() => updateProfile(s, s.users[2], { telefono: "x".repeat(41) }));
+  assert.throws(() => updateProfile(s, s.users[2], { taglia: "invalid" }));
+});
+test("Teacher can add own lessons but cannot take another teacher lesson", () => {
+  const s = state();
+  saveRecord(s, s.users[1], "lessons", { corso: "c", data: "2026-10-10" });
+  assert.equal(s.lessons.length, 3);
+  assert.throws(() =>
+    saveRecord(s, s.users[1], "lessons", { id: "foreign-l", corso: "c", data: "2026-10-11" }),
+  );
+  assert.throws(() => saveRecord(s, s.users[2], "lessons", { corso: "c", data: "2026-10-11" }));
+});
+test("Member calendar excludes other catalog courses", () => {
+  const s = state();
+  s.courses[1].stato = "Pubblicato";
+  assert.deepEqual(
+    visibleState(s, s.users[2]).lessons.map((l) => l.id),
+    ["l"],
+  );
+});
+test("Membership request rejects expired, future and unpriced campaigns", () => {
+  const s = state();
+  for (const c of [
+    { inizio: "2000-01-01", fine: "2001-01-01", importo: 30 },
+    { inizio: "2099-01-01", fine: "2100-01-01", importo: 30 },
+    { inizio: "2000-01-01", fine: "2100-01-01", importo: null },
+  ]) {
+    s.campaigns = [{ id: "ca", stato: "Pubblicata", ...c }];
+    assert.throws(() => membership(s, s.users[2], { campagna: "ca" }));
+  }
+});
+test("Generic lesson edits cannot bypass history preservation or calendar validation", () => {
+  const s = state();
+  s.lessons[0].data = "2026-10-01";
+  s.attendance = [{ lezione: "l", iscrizione: "e", presente: true }];
+  assert.throws(
+    () => saveRecord(s, s.users[1], "lessons", { id: "l", corso: "c", data: "2026-10-02" }),
+    /storico/,
+  );
+  assert.throws(
+    () => saveRecord(s, s.users[1], "lessons", { corso: "c", data: "2026-02-30" }),
+    /Data non valida/,
+  );
+});
+test("Document scope excludes other owners and private storage pointers", () => {
+  const s = state();
+  s.documents = [
+    { id: "own", utente: "m", blobPath: "private-blob-path" },
+    { id: "other", utente: "other", blobPath: "other-path" },
+  ];
+  const visible = visibleState(s, s.users[2]);
+  assert.equal(visible.documents.length, 1);
+  assert.equal(visible.documents[0].blobPath, undefined);
+  assert.equal(visibleState(s, s.users[1]).documents.length, 0);
+});
 
-test('Admin user edits keep email unique and preserve administrator access',()=>{const s=state();assert.throws(()=>saveRecord(s,s.users[0],'users',{...s.users[2],email:'A@Test.Test'}),/Email già/);assert.throws(()=>saveRecord(s,s.users[0],'users',{...s.users[0],ruolo:'Membro'}),/almeno un amministratore|tua email o il tuo ruolo/);assert.throws(()=>saveRecord(s,s.users[0],'users',{...s.users[0],email:'new-admin@test.test'}),/tua email o il tuo ruolo/);});
+test("Admin user edits keep email unique and preserve administrator access", () => {
+  const s = state();
+  assert.throws(
+    () => saveRecord(s, s.users[0], "users", { ...s.users[2], email: "A@Test.Test" }),
+    /Email già/,
+  );
+  assert.throws(
+    () => saveRecord(s, s.users[0], "users", { ...s.users[0], ruolo: "Membro" }),
+    /almeno un amministratore|tua email o il tuo ruolo/,
+  );
+  assert.throws(
+    () => saveRecord(s, s.users[0], "users", { ...s.users[0], email: "new-admin@test.test" }),
+    /tua email o il tuo ruolo/,
+  );
+});
 
-test('Enrollment validation errors remain actionable client errors',()=>{const x=state();x.courses[0].posti=1;assert.throws(()=>enroll(x,x.users[3],{corso:'c',piano:'Mensile'}),err=>err?.status===409&&/Corso completo/.test(err.message));});
+test("Enrollment validation errors remain actionable client errors", () => {
+  const x = state();
+  x.courses[0].posti = 1;
+  assert.throws(
+    () => enroll(x, x.users[3], { corso: "c", piano: "Mensile" }),
+    (err) => err?.status === 409 && /Corso completo/.test(err.message),
+  );
+});
 
-test('Attendance can distinguish unmarked, present and absent states',()=>{const x=state();attendance(x,x.users[1],{lezione:'l',iscrizione:'e',presente:false});assert.equal(x.attendance[0].presente,false);attendance(x,x.users[1],{lezione:'l',iscrizione:'e',presente:true});assert.equal(x.attendance[0].presente,true);attendance(x,x.users[1],{lezione:'l',iscrizione:'e',presente:null});assert.equal(x.attendance.length,0);assert.throws(()=>attendance(x,x.users[1],{lezione:'l',iscrizione:'e',presente:'yes'}));});
+test("Attendance can distinguish unmarked, present and absent states", () => {
+  const x = state();
+  attendance(x, x.users[1], { lezione: "l", iscrizione: "e", presente: false });
+  assert.equal(x.attendance[0].presente, false);
+  attendance(x, x.users[1], { lezione: "l", iscrizione: "e", presente: true });
+  assert.equal(x.attendance[0].presente, true);
+  attendance(x, x.users[1], { lezione: "l", iscrizione: "e", presente: null });
+  assert.equal(x.attendance.length, 0);
+  assert.throws(() => attendance(x, x.users[1], { lezione: "l", iscrizione: "e", presente: "yes" }));
+});
 
-test('Admin record validation rejects malformed core data',()=>{
- const x=state(),admin=x.users[0];
- assert.throws(()=>saveRecord(x,admin,'courses',{...x.courses[0],stato:'Live'}),/Stato corso/);
- assert.throws(()=>saveRecord(x,admin,'courses',{...x.courses[0],mensile:-1}),/Prezzo corso/);
- assert.throws(()=>saveRecord(x,admin,'courses',{...x.courses[0],docente:'missing'}),/Docente/);
- x.campaigns=[{id:'ca',nome:'Campagna',descrizione:'',importo:30,valuta:'EUR',inizio:'2026-01-01',fine:'2026-12-31',stato:'Pubblicata'}];
- assert.throws(()=>saveRecord(x,admin,'campaigns',{...x.campaigns[0],importo:-1}),/Periodo o importo/);
- assert.throws(()=>saveRecord(x,admin,'enrollments',{...x.enrollments[0],piano:'Inventato',inizio:'2026-10-01'}),/Piano iscrizione/);
+test("Admin record validation rejects malformed core data", () => {
+  const x = state(),
+    admin = x.users[0];
+  assert.throws(() => saveRecord(x, admin, "courses", { ...x.courses[0], stato: "Live" }), /Stato corso/);
+  assert.throws(() => saveRecord(x, admin, "courses", { ...x.courses[0], mensile: -1 }), /Prezzo corso/);
+  assert.throws(() => saveRecord(x, admin, "courses", { ...x.courses[0], docente: "missing" }), /Docente/);
+  x.campaigns = [
+    {
+      id: "ca",
+      nome: "Campagna",
+      descrizione: "",
+      importo: 30,
+      valuta: "EUR",
+      inizio: "2026-01-01",
+      fine: "2026-12-31",
+      stato: "Pubblicata",
+    },
+  ];
+  assert.throws(
+    () => saveRecord(x, admin, "campaigns", { ...x.campaigns[0], importo: -1 }),
+    /Periodo o importo/,
+  );
+  assert.throws(
+    () =>
+      saveRecord(x, admin, "enrollments", { ...x.enrollments[0], piano: "Inventato", inizio: "2026-10-01" }),
+    /Piano iscrizione/,
+  );
 });

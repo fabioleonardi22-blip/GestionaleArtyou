@@ -1,17 +1,58 @@
-import {test} from 'node:test';
-import assert from 'node:assert/strict';
-import {consultationMode,consultationRequestAllowed} from '../public/consultation.js';
-test('Consultation blocks all operational writes, webhook ingestion and unknown actions',()=>{
- assert.equal(consultationMode,true);
- for(const path of ['records/users','records/courses','enroll','attendance','payment','membership','profile','calendar','compose','documents','documents/upload','plan','card-action','finance-action','restore','reminders','send-draft','checkout','membership-checkout','stripe-webhook','unknown-new-action','auth/request-password-reset','auth/reset-password'])
-  assert.equal(consultationRequestAllowed('POST','/api/'+path),false,path);
- assert.equal(consultationRequestAllowed('GET','/api/auth/verify-email'),false);
- assert.equal(consultationRequestAllowed('DELETE','/api/records/users'),false);
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { consultationMode, consultationRequestAllowed } from "../public/consultation.js";
+test("Consultation blocks all operational writes, webhook ingestion and unknown actions", () => {
+  assert.equal(consultationMode, true);
+  for (const path of [
+    "records/users",
+    "records/courses",
+    "enroll",
+    "attendance",
+    "payment",
+    "membership",
+    "profile",
+    "calendar",
+    "compose",
+    "documents",
+    "documents/upload",
+    "plan",
+    "card-action",
+    "finance-action",
+    "restore",
+    "reminders",
+    "send-draft",
+    "checkout",
+    "membership-checkout",
+    "stripe-webhook",
+    "unknown-new-action",
+    "auth/request-password-reset",
+    "auth/reset-password",
+  ])
+    assert.equal(consultationRequestAllowed("POST", "/api/" + path), false, path);
+  assert.equal(consultationRequestAllowed("GET", "/api/auth/verify-email"), false);
+  assert.equal(consultationRequestAllowed("DELETE", "/api/records/users"), false);
 });
-test('Consultation preserves protected sign in, read operations, reports and import',()=>{
- for(const path of ['auth/sign-in/email','auth/sign-up/email','activate-access','auth/sign-out','import','backup','restore-preview','card-check','reports'])
-  assert.equal(consultationRequestAllowed('POST','/api/'+path),true,path);
- for(const path of ['state','operations','quality','access-settings','documents/id/content','auth/get-session'])
-  assert.equal(consultationRequestAllowed('GET','/api/'+path),true,path);
- assert.equal(consultationRequestAllowed('POST','/api/import/extra'),false);
+test("Consultation preserves protected sign in, read operations, reports and import", () => {
+  for (const path of [
+    "auth/sign-in/email",
+    "auth/sign-up/email",
+    "activate-access",
+    "auth/sign-out",
+    "import",
+    "backup",
+    "restore-preview",
+    "card-check",
+    "reports",
+  ])
+    assert.equal(consultationRequestAllowed("POST", "/api/" + path), true, path);
+  for (const path of [
+    "state",
+    "operations",
+    "quality",
+    "access-settings",
+    "documents/id/content",
+    "auth/get-session",
+  ])
+    assert.equal(consultationRequestAllowed("GET", "/api/" + path), true, path);
+  assert.equal(consultationRequestAllowed("POST", "/api/import/extra"), false);
 });

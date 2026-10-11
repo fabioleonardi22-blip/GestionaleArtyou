@@ -129,9 +129,7 @@ async function loadState(revision) {
     }
     console.warn("Copia relazionale non allineata alla revisione " + revision + ": lettura dal JSON");
   }
-  const [rows] = await db().execute(
-    "SELECT revision,payload FROM " + table("ag_state") + " WHERE id=1",
-  );
+  const [rows] = await db().execute("SELECT revision,payload FROM " + table("ag_state") + " WHERE id=1");
   if (!rows.length) throw new HttpError(503, "Eseguire migrazione del database");
   return parsePayload(rows[0].payload);
 }
