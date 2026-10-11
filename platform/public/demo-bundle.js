@@ -9438,7 +9438,7 @@ var init_app = __esm({
         $("auth-notice").textContent = "Crea il tuo account: riceverai un’email con il link per attivarlo. Pagamenti reali disattivati.";
         $("register").title = "Crea account";
       } else if (ui.betaEnvironment) {
-        $("auth-notice").textContent = "Beta operativa: puoi creare un account e accedere subito. Email e pagamenti reali sono disattivati.";
+        $("auth-notice").textContent = "Beta operativa: crea il tuo account, poi attivalo con il codice che ti consegna l’amministrazione. Email e pagamenti reali sono disattivati.";
         $("register").title = "Crea account Beta";
       } else if (!ui.emailDelivery) {
         $("auth-notice").textContent = "Puoi creare il tuo account. Gli invii email sono sospesi: l’accesso resterà in attesa di verifica e il recupero password non è disponibile.";
