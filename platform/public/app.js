@@ -27,6 +27,27 @@ function syncPasswordConfirmation() {
 }
 syncPasswordConfirmation();
 
+function authFeedback(message, kind = "info") {
+  const status = $("auth-status");
+  status.textContent = message;
+  status.setAttribute("role", kind === "error" ? "alert" : "status");
+  status.style.cssText = "padding:14px 16px;border:1px solid;border-radius:12px;font-weight:600;";
+  status.style.background = kind === "error" ? "#fff1f0" : kind === "success" ? "#eaf7ee" : "#edf5ff";
+  status.style.color = kind === "error" ? "#a12622" : kind === "success" ? "#17643a" : "#174f85";
+  status.scrollIntoView({ block: "nearest" });
+}
+function showAuthNextStep(label) {
+  let link = $("auth-next-step");
+  if (!link) {
+    link = document.createElement("a");
+    link.id = "auth-next-step";
+    link.href = location.pathname;
+    link.style.cssText = "display:inline-block;margin:8px 0;font-weight:600;";
+    $("auth-status").after(link);
+  }
+  link.textContent = label;
+}
+
 if ($("activation-form"))
   $("activation-form").onsubmit = async (e) => {
     e.preventDefault();
@@ -46,15 +67,24 @@ $("auth-form").onsubmit = async (e) => {
   e.preventDefault();
   const f = new FormData(e.currentTarget);
   if ((resetToken || ui.signup) && f.get("password") !== f.get("passwordConfirm")) {
-    $("auth-status").textContent = "Le password non coincidono. Riscrivile uguali per confermare.";
+    authFeedback("Le password non coincidono. Riscrivile uguali per confermare.", "error");
     passwordConfirmInput.focus();
     return;
+  }
+  const submit = e.currentTarget.querySelector('button[type="submit"]');
+  const submitText = submit.textContent;
+  submit.disabled = true;
+  if (resetToken) {
+    submit.textContent = "Salvataggio in corso…";
+    authFeedback("Salvataggio della nuova password in corso…");
   }
   try {
     if (resetToken) {
       await api("auth/reset-password", { token: resetToken, newPassword: f.get("password") });
-      $("auth-status").textContent =
-        "Password aggiornata. Riapri la pagina senza il link di recupero e accedi.";
+      authFeedback("✓ Password aggiornata con successo. Ora puoi accedere con la nuova password.", "success");
+      $("auth-form").hidden = true;
+      showAuthNextStep("Torna al login");
+      history.replaceState(null, "", location.pathname);
       return;
     }
     await api(ui.signup ? "auth/sign-up/email" : "auth/sign-in/email", {
@@ -84,12 +114,18 @@ $("auth-form").onsubmit = async (e) => {
       $("auth-form").elements.password.value = "";
     } else await load();
   } catch (err) {
-    $("auth-status").textContent =
+    authFeedback(
       err.message === "Invalid email or password"
         ? "Email o password non valide. Usa le credenziali create per questa piattaforma."
         : err.message === "Invalid token"
-          ? "Link di recupero non valido o scaduto. Richiedi una nuova email di recupero."
-          : err.message;
+          ? "Password non aggiornata: il link di recupero non è valido o è scaduto. Richiedi un nuovo link e apri l’email più recente."
+          : err.message || "Salvataggio non riuscito. Riprova.",
+      "error",
+    );
+    if (resetToken && err.message === "Invalid token") showAuthNextStep("Torna al login e richiedi un nuovo link");
+  } finally {
+    submit.disabled = false;
+    submit.textContent = submitText;
   }
 };
 
