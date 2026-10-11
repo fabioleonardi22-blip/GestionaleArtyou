@@ -66,7 +66,11 @@ export function enrollmentPaymentSummary(report) {
 export function paymentMethodLabel(method) {
   const value = String(method || "").trim();
   if (/^stripe/i.test(value)) return "Stripe";
-  return value || "Da verificare";
+  if (/^(cash|contant)/i.test(value)) return "Contanti";
+  if (/^(bonific|bank|wire)/i.test(value)) return "Bonifico";
+  if (/^(carta|card|pos)\b/i.test(value)) return "Carta";
+  if (/^paypal/i.test(value)) return "PayPal";
+  return value ? value.charAt(0).toUpperCase() + value.slice(1) : "Da verificare";
 }
 export function paymentCell(report, month) {
   if (!report?.available) return { label: "Da verificare", tone: "unknown" };

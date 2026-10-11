@@ -2687,6 +2687,32 @@ dialog#detail .pay-form label.pay-form-check{display:flex;align-items:center;gap
 .pay-form-error{margin:0;color:#a8383b;font-size:13px}
 .pay-form-error:empty{display:none}
 @media(max-width:640px){body #workspace #view .pay-panel{padding:14px!important}body #workspace #view table.pay-manage{min-width:520px!important}body #workspace #view .pay-manage th,body #workspace #view .pay-manage td{padding:12px 9px!important}body #workspace #view .pay-manage th:first-child{position:sticky!important;left:0;z-index:1;background:#f3eee8!important;box-shadow:2px 0 0 #e1dbd2}body #workspace #view .pay-coverage th:first-child{min-width:128px;padding:0 10px}.pay-detail-facts div{grid-template-columns:1fr 1fr;padding:9px 6px}dialog#detail.pay-dialog #detail-body{padding:16px}}
+
+/* ── Storico pagamenti: colonne proporzionate, testo su una riga dove serve, righe più compatte ── */
+#workspace #view .payment-history-page .payment-history-wrap{overflow-x:auto}
+#workspace #view .payment-history-page .payment-history-table{width:100%;min-width:920px;table-layout:auto}
+#workspace #view .payment-history-page .payment-history-table th{padding:12px 14px!important;font-size:13px!important;font-weight:700;white-space:nowrap!important;vertical-align:middle}
+#workspace #view .payment-history-page .payment-history-table td{padding:11px 14px!important;font-size:14px!important;line-height:1.35!important;vertical-align:middle}
+#workspace #view .payment-history-page .payment-column-label{gap:6px;white-space:nowrap}
+#workspace #view .payment-history-page .payment-column-label svg{width:16px;height:16px;flex-shrink:0}
+#workspace #view .payment-history-page .ph-date{white-space:nowrap!important;width:1%;font-variant-numeric:tabular-nums}
+#workspace #view .payment-history-page td.ph-student{min-width:150px;font-weight:600;color:#243447}
+#workspace #view .payment-history-page td.ph-course{min-width:180px;color:#4b5b6b}
+#workspace #view .payment-history-page .ph-method{white-space:nowrap!important;width:1%}
+#workspace #view .payment-history-page .ph-amount{white-space:nowrap!important;width:1%;text-align:right!important}
+#workspace #view .payment-history-page th.ph-amount .payment-column-label{justify-content:flex-end;width:100%}
+#workspace #view .payment-history-page td.ph-amount{font-size:15px!important}
+#workspace #view .payment-history-page .ph-origin{width:1%}
+#workspace #view .payment-history-page .ph-actions{white-space:nowrap!important;width:1%;text-align:right!important}
+#workspace #view .payment-history-page th.ph-actions .payment-column-label{justify-content:flex-end;width:100%}
+#workspace #view .payment-history-page .payment-method-badge{white-space:nowrap;padding:4px 9px;font-size:12.5px;gap:6px;text-transform:none}
+#workspace #view .payment-history-page .payment-method-badge svg,#workspace #view .payment-history-page .payment-origin-badge svg{width:15px;height:15px;flex-shrink:0}
+#workspace #view .payment-history-page .payment-origin-badge{white-space:nowrap;padding:4px 9px;font-size:12px;gap:6px;max-width:190px;overflow:hidden;text-overflow:ellipsis}
+#workspace #view .payment-history-page .payment-detail-button{min-height:34px!important;padding:6px 11px!important;font-size:13px!important;gap:6px!important;border-radius:8px!important}
+#workspace #view .payment-history-page .payment-detail-button svg{width:16px;height:16px}
+@media(max-width:700px){#workspace #view .payment-history-page .payment-history-table{min-width:0}#workspace #view .payment-history-page .payment-history-table td{padding:6px 4px!important;width:auto}#workspace #view .payment-history-page .ph-amount,#workspace #view .payment-history-page .ph-actions{text-align:left!important}#workspace #view .payment-history-page .payment-origin-badge{max-width:100%}}
+#workspace #view .payment-history-page .payment-summary-card{margin:0!important}
+@media(max-width:700px){#workspace #view .payment-history-page .payment-history-summary{gap:8px;margin-bottom:12px}#workspace #view .payment-history-page .payment-summary-card{padding:12px 14px}#workspace #view .payment-history-page .payment-summary-symbol{width:38px;height:38px}#workspace #view .payment-history-page .payment-summary-card strong{font-size:20px}#workspace #view .payment-history-page .payment-history-table tr{padding:10px 12px!important;row-gap:2px}}
 </style><script type="module" src="./canonical-portal.js?v=20261010"></script><style>
 @font-face{font-family:'Bricolage Grotesque';font-weight:800;font-display:swap;src:url('./fonts/bricolage-grotesque-800.woff') format('woff')}
 @font-face{font-family:'Instrument Sans';font-weight:400;font-display:swap;src:url('./fonts/instrument-sans-400.woff') format('woff')}
