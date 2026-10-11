@@ -294,3 +294,136 @@ test("A manual change to the tables is detected and repaired by the next save", 
   await store.rebuildRelationalCopy();
   await assertAligned("dopo il riallineamento");
 });
+
+test("Per-record conflicts: different records save, the same record conflicts", { skip }, async () => {
+  process.env.AG_RELATIONAL_MIRROR = "true";
+  await store.rebuildRelationalCopy();
+  const seen = (await jsonState()).revision; // revisione "vista" da due persone
+  // Persona A modifica l'utente u100.
+  await store.mutate(
+    seen,
+    (s) => {
+      s.users.find((u) => u.id === "u100").telefono = "06 100";
+    },
+    { perRecord: true },
+  );
+  // Persona B, ancora sulla revisione vecchia, modifica un altro utente: accettato.
+  const b = await store.mutate(
+    seen,
+    (s) => {
+      s.users.find((u) => u.id === "u200").telefono = "06 200";
+    },
+    { perRecord: true },
+  );
+  assert.equal(b.revision, seen + 2);
+  // Persona C, sulla revisione vecchia, modifica lo stesso utente di A: conflitto, niente salvato.
+  await assert.rejects(
+    store.mutate(
+      seen,
+      (s) => {
+        s.users.find((u) => u.id === "u100").telefono = "06 999";
+      },
+      { perRecord: true },
+    ),
+    (e) => e.status === 409 && e.conflicts?.[0]?.chiave === "id:u100",
+  );
+  const { state } = await jsonState();
+  assert.equal(state.users.find((u) => u.id === "u100").telefono, "06 100");
+  assert.equal(state.users.find((u) => u.id === "u200").telefono, "06 200");
+  // Cancellare un record modificato da altri è un conflitto.
+  await assert.rejects(
+    store.mutate(
+      seen,
+      (s) => {
+        s.users = s.users.filter((u) => u.id !== "u200");
+      },
+      { perRecord: true },
+    ),
+    (e) => e.status === 409,
+  );
+  await assertAligned("dopo i salvataggi concorrenti per record");
+});
+
+test(
+  "Per-record conflicts: moving position is not a change, strict routes stay strict",
+  { skip },
+  async () => {
+    const seen = (await jsonState()).revision;
+    // Una cancellazione in testa sposta tutti i pagamenti successivi di una posizione.
+    await store.mutate(
+      seen,
+      (s) => {
+        s.payments.shift();
+      },
+      { perRecord: true },
+    );
+    const shifted = await store.mutate(
+      seen,
+      (s) => {
+        s.payments[10].note = "modifica dopo lo spostamento";
+      },
+      { perRecord: true },
+    );
+    assert.equal(shifted.revision, seen + 2, "lo spostamento non crea un falso conflitto");
+    // Nuovi record (iscrizioni, presenze) da revisione vecchia: accettati.
+    await store.mutate(
+      seen,
+      (s) => {
+        s.attendance.push({ id: "a-nuova", lezione: "l1", iscrizione: "e1", presente: true });
+      },
+      { perRecord: true },
+    );
+    // Senza perRecord (importazioni, ripristini) resta il controllo globale.
+    await assert.rejects(
+      store.mutate(seen, () => {}),
+      (e) => e.status === 409,
+    );
+    // Con la funzione spenta resta il controllo globale.
+    process.env.AG_CONFLICTS_PER_RECORD = "false";
+    await assert.rejects(
+      store.mutate(
+        seen,
+        (s) => {
+          s.users[1].telefono = "x";
+        },
+        { perRecord: true },
+      ),
+      (e) => e.status === 409,
+    );
+    delete process.env.AG_CONFLICTS_PER_RECORD;
+    // Copia non allineata: non si può decidere, quindi conflitto.
+    const now = (await jsonState()).revision;
+    await store.db().query("UPDATE ag_rec_meta SET revision=revision-1 WHERE collection='users'");
+    await assert.rejects(
+      store.mutate(
+        now - 1,
+        (s) => {
+          s.users[2].telefono = "y";
+        },
+        { perRecord: true },
+      ),
+      (e) => e.status === 409,
+    );
+    await store.rebuildRelationalCopy();
+    // Valori generali (importMetadata) modificati da altri: conflitto.
+    const seen2 = (await jsonState()).revision;
+    await store.mutate(
+      seen2,
+      (s) => {
+        s.importMetadata.nota = "A";
+      },
+      { perRecord: true },
+    );
+    await assert.rejects(
+      store.mutate(
+        seen2,
+        (s) => {
+          s.importMetadata.nota = "B";
+        },
+        { perRecord: true },
+      ),
+      (e) => e.status === 409 && e.conflicts?.[0]?.collezione === "(valori generali)",
+    );
+    await assertAligned("dopo i controlli di posizione e valori generali");
+  },
+);

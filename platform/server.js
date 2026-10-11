@@ -781,8 +781,10 @@ app.post("/api/import", async (req, res, next) => {
 });
 app.post("/api/records/:kind", async (req, res, next) => {
   try {
-    const result = await mutate(req.body.revision, (state) =>
-      saveRecord(state, actorFor(state, req.session), req.params.kind, req.body.record),
+    const result = await mutate(
+      req.body.revision,
+      (state) => saveRecord(state, actorFor(state, req.session), req.params.kind, req.body.record),
+      { perRecord: true },
     );
     res.json(result);
   } catch (e) {
@@ -791,8 +793,10 @@ app.post("/api/records/:kind", async (req, res, next) => {
 });
 app.post("/api/course-action", async (req, res, next) => {
   try {
-    const result = await mutate(req.body.revision, (state) =>
-      courseAction(state, actorFor(state, req.session), req.body),
+    const result = await mutate(
+      req.body.revision,
+      (state) => courseAction(state, actorFor(state, req.session), req.body),
+      { perRecord: true },
     );
     res.json(result);
   } catch (e) {
@@ -841,8 +845,10 @@ app.post("/api/relational-rebuild", async (req, res, next) => {
 app.post("/api/card-action", async (req, res, next) => {
   try {
     res.json(
-      await mutate(req.body.revision, (state) =>
-        membershipAction(state, actorFor(state, req.session), req.body),
+      await mutate(
+        req.body.revision,
+        (state) => membershipAction(state, actorFor(state, req.session), req.body),
+        { perRecord: true },
       ),
     );
   } catch (e) {
@@ -903,8 +909,10 @@ for (const [path, fn] of [
 ])
   app.post("/api/" + path, async (req, res, next) => {
     try {
-      const result = await mutate(req.body.revision, (state) =>
-        fn(state, actorFor(state, req.session), req.body),
+      const result = await mutate(
+        req.body.revision,
+        (state) => fn(state, actorFor(state, req.session), req.body),
+        { perRecord: true },
       );
       res.json(result);
     } catch (e) {

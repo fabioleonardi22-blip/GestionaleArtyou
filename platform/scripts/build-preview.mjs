@@ -36,7 +36,8 @@ export async function buildPreview() {
     plugins: [stripVersionQuery],
     logLevel: "silent",
   });
-  const bundle = "// Generato da scripts/build-preview.mjs: non modificare a mano.\n" + result.outputFiles[0].text;
+  const bundle =
+    "// Generato da scripts/build-preview.mjs: non modificare a mano.\n" + result.outputFiles[0].text;
   let html = await readFile(join(publicDir, "index.html"), "utf8");
   const css = await readFile(join(publicDir, "style.css"), "utf8");
   const assetVersion = html.match(/app\.js\?v=([^"']+)/)?.[1] || "preview";
@@ -82,6 +83,12 @@ if (isMain) {
   } else {
     await writeFile(join(publicDir, "demo-bundle.js"), bundle);
     await writeFile(join(publicDir, "demo.html"), hosted);
-    console.log(JSON.stringify({ file: join(publicDir, "demo.html"), bytes: Buffer.byteLength(hosted), externalAssets: true }));
+    console.log(
+      JSON.stringify({
+        file: join(publicDir, "demo.html"),
+        bytes: Buffer.byteLength(hosted),
+        externalAssets: true,
+      }),
+    );
   }
 }

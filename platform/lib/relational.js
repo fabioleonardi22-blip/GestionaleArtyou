@@ -223,7 +223,13 @@ const CHUNK = 200;
 async function upsertCollection(connection, collection, rows, revision) {
   const extra = COLUMNS[collection] || [];
   const names = ["rkey", "pos", "record", "hash", "revision", ...extra.map((c) => c.name)];
-  const updates = names.filter((n) => n !== "rkey").map((n) => `${n}=VALUES(${n})`);
+  // La revisione di una riga cambia solo se cambia il contenuto: uno spostamento di posizione
+  // (per esempio dopo una cancellazione più in alto nella lista) non conta come modifica del record.
+  // `revision` è assegnata per prima, quando `hash` contiene ancora il valore precedente.
+  const updates = [
+    "revision=IF(hash=VALUES(hash),revision,VALUES(revision))",
+    ...names.filter((n) => n !== "rkey" && n !== "revision").map((n) => `${n}=VALUES(${n})`),
+  ];
   const placeholder = "(" + names.map(() => "?").join(",") + ")";
   for (let i = 0; i < rows.length; i += CHUNK) {
     const chunk = rows.slice(i, i + CHUNK);
@@ -380,4 +386,57 @@ export async function compareRelational(connection, state, revision, { deep = fa
   // la cache dell'ultima scrittura: il salvataggio successivo riconfronterà con le tabelle vere.
   if (!allineata) lastWritten.clear();
   return { revisione: revision, allineata, collezioni };
+}
+
+// Conflitti per record (fase 4).
+// Il client salva indicando la revisione dell'archivio che stava guardando. Se nel frattempo qualcuno
+// ha salvato altro, prima l'operazione veniva sempre rifiutata. Ora si confrontano solo i record che
+// questa operazione modifica: il conflitto c'è se almeno uno di loro è stato cambiato da altri dopo
+// quella revisione. L'operazione stessa gira sempre sullo stato attuale, quindi i suoi controlli
+// (posti, duplicati, permessi) valgono sui dati aggiornati.
+// Restituisce null se non si può decidere (copia relazionale assente o non allineata): in quel caso
+// il chiamante mantiene il comportamento rigido di prima.
+export async function recordConflicts(connection, before, after, expected, current) {
+  const [meta] = await connection.query(`SELECT collection,revision FROM ${table("ag_rec_meta")}`);
+  const revisions = new Map(meta.map((m) => [m.collection, Number(m.revision)]));
+  const touched = [];
+  for (const collection of COLLECTIONS) {
+    const a = JSON.stringify(before[collection] ?? []);
+    const b = JSON.stringify(after[collection] ?? []);
+    if (a === b) continue;
+    if (revisions.get(collection) !== current) return null;
+    const old = new Map(collectionRows(collection, before[collection]).map((r) => [r.rkey, r.hash]));
+    const keys = [];
+    for (const r of collectionRows(collection, after[collection])) {
+      if (old.has(r.rkey) && old.get(r.rkey) !== r.hash) keys.push(r.rkey);
+      old.delete(r.rkey);
+    }
+    keys.push(...old.keys()); // record cancellati
+    if (keys.length) touched.push([collection, keys]);
+  }
+  const rootKeys = new Set([...Object.keys(before), ...Object.keys(after)]);
+  const changedRoots = [...rootKeys].filter(
+    (k) =>
+      !(COLLECTIONS.includes(k) && (Array.isArray(before[k]) || Array.isArray(after[k]))) &&
+      JSON.stringify(before[k]) !== JSON.stringify(after[k]),
+  );
+  if (changedRoots.length && revisions.get(ROOT) !== current) return null;
+  const conflicts = [];
+  for (const [collection, keys] of touched)
+    for (let i = 0; i < keys.length; i += CHUNK) {
+      const chunk = keys.slice(i, i + CHUNK);
+      const [rows] = await connection.query(
+        `SELECT rkey FROM ${table(tableFor(collection))} WHERE revision>? AND rkey IN (${chunk.map(() => "?").join(",")})`,
+        [expected, ...chunk],
+      );
+      for (const r of rows) conflicts.push({ collezione: collection, chiave: r.rkey });
+    }
+  if (changedRoots.length) {
+    const [rows] = await connection.query(
+      `SELECT k FROM ${table("ag_rec_root")} WHERE revision>? AND k IN (${changedRoots.map(() => "?").join(",")})`,
+      [expected, ...changedRoots],
+    );
+    for (const r of rows) conflicts.push({ collezione: "(valori generali)", chiave: r.k });
+  }
+  return conflicts;
 }
