@@ -278,7 +278,20 @@ async function renderOperations() {
             say("Codice non generato: " + e.message, true);
             return;
           }
-          await load();
+          issued = issued?.result ?? issued;
+          if (
+            typeof issued?.code !== "string" ||
+            !issued.code ||
+            !Number.isFinite(new Date(issued.expiresAt).getTime())
+          ) {
+            say("Il server non ha restituito un codice valido. Ricarica la pagina e genera un nuovo codice.", true);
+            return;
+          }
+          try {
+            await load();
+          } catch {
+            // Il codice monouso va mostrato anche se l'aggiornamento della pagina fallisce.
+          }
           const status = $("status");
           status.textContent =
             "Codice di attivazione per " +
