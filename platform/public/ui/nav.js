@@ -339,9 +339,12 @@ function adminUsersTable(rows) {
     const view = button("◉", () => detail(row), actions);
     view.setAttribute("aria-label", "Dettaglio di " + row.nome);
     view.title = "Dettaglio";
-    const edit = button("✎", () => editor("users", row), actions);
-    edit.setAttribute("aria-label", "Modifica " + row.nome);
-    edit.title = "Modifica";
+    // Solo gli amministratori autorizzati dal server modificano le anagrafiche.
+    if (ui.snapshot.capabilities?.registryEdit === true) {
+      const edit = button("✎", () => editor("users", row), actions);
+      edit.setAttribute("aria-label", "Modifica " + row.nome);
+      edit.title = "Modifica";
+    }
     const docs = button("⌕", () => goTo("documents"), actions);
     docs.setAttribute("aria-label", "Apri gestione documenti");
     docs.title = "Documenti";

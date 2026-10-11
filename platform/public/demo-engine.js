@@ -243,7 +243,7 @@ export function createDemoEngine(initial = demoSeed(), initialRevision = 1) {
         demo: true,
         actor: { id: actor.id, nome: actor.nome, ruolo: actor.ruolo },
         revision,
-        capabilities: { newEnrollments: true },
+        capabilities: { newEnrollments: true, registryEdit: true },
         dues: visible.enrollments.map((e) => ({ id: e.id, ...enrollmentDues(state, e, today()) })),
         state: structuredClone(visible),
       };

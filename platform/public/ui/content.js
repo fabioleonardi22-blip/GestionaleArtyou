@@ -481,7 +481,8 @@ function renderContent() {
   if (
     editable[ui.section] &&
     (ui.snapshot.actor.ruolo === "Amministratore" ||
-      (ui.section === "lessons" && ui.snapshot.actor.ruolo === "Docente"))
+      (ui.section === "lessons" && ui.snapshot.actor.ruolo === "Docente")) &&
+    (ui.section !== "users" || ui.snapshot.capabilities?.registryEdit === true)
   )
     button("Aggiungi", () => editor(ui.section, {}), $("toolbar"));
   if (ui.section === "courses" && ui.snapshot.actor.ruolo === "Amministratore")

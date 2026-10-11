@@ -761,6 +761,10 @@ function renderMirrorImport() {
   usersInput.type = "file";
   usersInput.accept = ".csv,text/csv";
   usersInput.setAttribute("aria-label", "CSV Utenti");
+  if (ui.snapshot.capabilities?.registryEdit !== true) {
+    usersInput.disabled = true;
+    el("span", "Riservato agli amministratori autorizzati a modificare le anagrafiche.", usersBox);
+  }
   const courseBox = el("label", undefined, grid);
   el("strong", "CSV Corsi", courseBox);
   el("span", "Esporta l’elenco corsi da InfinityMundi.", courseBox);
