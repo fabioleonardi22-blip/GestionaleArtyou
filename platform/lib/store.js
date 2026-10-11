@@ -171,7 +171,13 @@ export async function mutate(expected, fn, { perRecord = false } = {}) {
     const before = scoped ? structuredClone(state) : null;
     const result = await fn(state, { connection, revision });
     if (scoped) {
-      const conflicts = await recordConflicts(connection, before, state, Number(expected), revision);
+      // Se il confronto non riesce si resta prudenti: conflitto, come prima della fase 4.
+      const conflicts = await recordConflicts(connection, before, state, Number(expected), revision).catch(
+        (error) => {
+          console.error("Controllo conflitti per record non riuscito:", error?.code || error?.message);
+          return null;
+        },
+      );
       if (conflicts === null || conflicts.length) {
         const error = new HttpError(409, CONFLICT);
         if (conflicts?.length) error.conflicts = conflicts.slice(0, 20);
@@ -248,6 +254,43 @@ export async function rebuildRelationalCopy() {
   } finally {
     connection.release();
   }
+}
+
+// Eseguita da migrate.js a ogni avvio quando la copia relazionale è attiva.
+// Se la copia non è allineata (prima attivazione, o dopo scritture esterne): salva prima un backup
+// cifrato dell'archivio in ag_backups, poi riscrive la copia e la verifica. Non modifica mai ag_state.
+// Stampa solo conteggi, mai dati personali.
+export async function prepareRelationalCopy(log = console) {
+  if (!relationalMirrorEnabled()) return { attiva: false };
+  const before = await checkRelationalCopy();
+  if (before.allineata) {
+    log.log(`Copia relazionale già allineata alla revisione ${before.revisione}`);
+    return { attiva: true, allineata: true, riallineata: false };
+  }
+  let backup = "non creato: BACKUP_ENCRYPTION_KEY assente";
+  if (/^[a-f\d]{64}$/i.test(process.env.BACKUP_ENCRYPTION_KEY || "")) {
+    const { encryptBackup } = await import("./operations.js");
+    const { randomUUID } = await import("node:crypto");
+    const [rows] = await db().execute("SELECT revision,payload FROM " + table("ag_state") + " WHERE id=1");
+    const id = randomUUID();
+    await db().execute("INSERT INTO " + table("ag_backups") + "(id,revision,payload) VALUES(?,?,?)", [
+      id,
+      Number(rows[0].revision),
+      JSON.stringify(encryptBackup(parsePayload(rows[0].payload), Number(rows[0].revision))),
+    ]);
+    backup = `cifrato ${id} (revisione ${rows[0].revision})`;
+  }
+  log.log("Backup prima del riallineamento: " + backup);
+  const stats = await rebuildRelationalCopy();
+  const after = await checkRelationalCopy({ deep: true });
+  const righe = after.collezioni.reduce((a, c) => a + c.tabella, 0);
+  log.log(
+    `Copia relazionale riallineata: ${stats.written} righe scritte in ${after.collezioni.length} collezioni ` +
+      `(${righe} righe totali), revisione ${after.revisione}: ${after.allineata ? "ALLINEATA" : "NON ALLINEATA"}`,
+  );
+  for (const c of after.collezioni.filter((c) => !c.allineata))
+    log.log(`  differenza in ${c.collezione}: JSON ${c.json}, tabella ${c.tabella}`);
+  return { attiva: true, allineata: after.allineata, riallineata: true, backup };
 }
 
 export function importState(raw) {
