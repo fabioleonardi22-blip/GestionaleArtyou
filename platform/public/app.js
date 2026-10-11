@@ -6,6 +6,27 @@ import { names, renderNav } from "./ui/nav.js";
 import { applyConsultationControls, render } from "./ui/render.js";
 import { load } from "./ui/session.js";
 
+
+const passwordConfirmLabel = document.createElement("label");
+passwordConfirmLabel.id = "password-confirm-label";
+passwordConfirmLabel.append("Conferma password");
+const passwordConfirmInput = document.createElement("input");
+passwordConfirmInput.name = "passwordConfirm";
+passwordConfirmInput.type = "password";
+passwordConfirmInput.autocomplete = "new-password";
+passwordConfirmInput.minLength = 12;
+passwordConfirmLabel.append(passwordConfirmInput);
+$("auth-form").elements.password.closest("label").after(passwordConfirmLabel);
+function syncPasswordConfirmation() {
+  const enabled = Boolean(resetToken || ui.signup);
+  passwordConfirmLabel.hidden = !enabled;
+  passwordConfirmInput.disabled = !enabled;
+  passwordConfirmInput.required = enabled;
+  if (!enabled) passwordConfirmInput.value = "";
+  $("auth-form").elements.password.autocomplete = enabled ? "new-password" : "current-password";
+}
+syncPasswordConfirmation();
+
 if ($("activation-form"))
   $("activation-form").onsubmit = async (e) => {
     e.preventDefault();
@@ -24,6 +45,11 @@ if ($("activation-form"))
 $("auth-form").onsubmit = async (e) => {
   e.preventDefault();
   const f = new FormData(e.currentTarget);
+  if ((resetToken || ui.signup) && f.get("password") !== f.get("passwordConfirm")) {
+    $("auth-status").textContent = "Le password non coincidono. Riscrivile uguali per confermare.";
+    passwordConfirmInput.focus();
+    return;
+  }
   try {
     if (resetToken) {
       await api("auth/reset-password", { token: resetToken, newPassword: f.get("password") });
@@ -40,6 +66,7 @@ $("auth-form").onsubmit = async (e) => {
     if (ui.signup) {
       if (ui.betaEnvironment) {
         ui.signup = false;
+      syncPasswordConfirmation();
         $("name-label").hidden = true;
         $("auth-form").querySelector("button").textContent = "Accedi";
         $("register").textContent = "Crea accesso";
@@ -50,6 +77,7 @@ $("auth-form").onsubmit = async (e) => {
         ? "Controlla l’email per verificare l’account."
         : "Account creato. Accesso in attesa di verifica: gli invii email sono sospesi. Contatta l’amministratore per completare l’attivazione.";
       ui.signup = false;
+      syncPasswordConfirmation();
       $("name-label").hidden = true;
       $("auth-form").querySelector("button").textContent = "Accedi";
       $("register").textContent = "Crea accesso";
@@ -59,12 +87,15 @@ $("auth-form").onsubmit = async (e) => {
     $("auth-status").textContent =
       err.message === "Invalid email or password"
         ? "Email o password non valide. Usa le credenziali create per questa piattaforma."
-        : err.message;
+        : err.message === "Invalid token"
+          ? "Link di recupero non valido o scaduto. Richiedi una nuova email di recupero."
+          : err.message;
   }
 };
 
 $("register").onclick = () => {
   ui.signup = !ui.signup;
+  syncPasswordConfirmation();
   $("name-label").hidden = !ui.signup;
   $("auth-form").querySelector("button").textContent = ui.signup ? "Crea accesso" : "Accedi";
   $("register").textContent = ui.signup ? "Torna al login" : "Crea accesso";
