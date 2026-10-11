@@ -24,7 +24,9 @@ const normalize = (t) =>
 (async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
   const result = {};
-  const login = process.env.LOGIN_EMAIL ? { email: process.env.LOGIN_EMAIL, password: process.env.LOGIN_PASSWORD } : null;
+  const login = process.env.LOGIN_EMAIL
+    ? { email: process.env.LOGIN_EMAIL, password: process.env.LOGIN_PASSWORD }
+    : null;
   for (const role of login ? ["Accesso"] : ["Amministratore", "Docente", "Membro"]) {
     const context = await browser.newContext({ timezoneId: "Europe/Rome", locale: "it-IT" });
     const page = await context.newPage();

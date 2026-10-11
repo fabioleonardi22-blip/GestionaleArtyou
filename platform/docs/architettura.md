@@ -48,6 +48,7 @@ platform/
 | `npm test` | test unitari e verifica che la preview sia aggiornata |
 | `npm run test:db` | test su database vero; serve `TEST_DATABASE_URL` verso un database **vuoto e usa e getta** |
 | `npm run test:e2e -- <url> uscita.json [--compare riferimento.json]` | visita ogni sezione nel browser e confronta con un riferimento; con `LOGIN_EMAIL`/`LOGIN_PASSWORD` prova la piattaforma vera |
+| `node tests/e2e/links-scenario.mjs` | scenario completo su un server **di prova**: admin crea docente, allievo, corso e iscrizione; il docente crea il calendario, segna presenze, registra pagamenti; l'allievo vede tutto ciò che lo riguarda; i permessi vietati vengono rifiutati; riassegnazione del corso (49 controlli) |
 | `npm run build:preview` | rigenera `demo-bundle.js` e `demo.html` |
 | `npm run check` | controllo sintassi e preview aggiornata |
 | `node scripts/relational-check.mjs [--deep] [--rebuild]` | stato della copia relazionale |
