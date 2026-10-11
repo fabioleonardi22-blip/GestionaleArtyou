@@ -103,7 +103,62 @@ function ref(k, id) {
   return ui.snapshot.state[k]?.find((r) => r.id === id)?.nome || id;
 }
 
+
+function enrollmentsTable(rows) {
+  const groups = new Map();
+  for (const row of rows) {
+    const courseId = row.corso || "";
+    if (!groups.has(courseId)) groups.set(courseId, []);
+    groups.get(courseId).push(row);
+  }
+  for (const [courseId, entries] of groups) {
+    const card = el("article", undefined, $("view"));
+    card.className = "enrollment-course-card";
+    const head = el("div", undefined, card);
+    head.className = "enrollment-course-heading";
+    const course = ui.snapshot.state.courses.find(c => c.id === courseId);
+    const title = el("div", undefined, head);
+    el("h2", course?.nome || courseId || "Corso da assegnare", title);
+    if (course?.sede) el("p", "📍 " + course.sede, title);
+    const count = el("span", entries.length + (entries.length === 1 ? " allievo" : " allievi"), head);
+    count.className = "enrollment-count";
+    const wrap = el("div", undefined, card);
+    wrap.className = "table enrollment-table";
+    const t = el("table", undefined, wrap);
+    const header = el("tr", undefined, el("thead", undefined, t));
+    for (const label of ["Allievo", "Pagamento", "Data inizio", "Stato", "Azioni"]) {
+      const th = el("th", label, header);
+      th.scope = "col";
+    }
+    const body = el("tbody", undefined, t);
+    for (const row of entries) {
+      const tr = el("tr", undefined, body);
+      const student = el("td", undefined, tr);
+      el("strong", formatValue(ui.snapshot.state, "utente", row.utente), student);
+      const planCell = el("td", undefined, tr);
+      const plan = el("span", row.piano || "Da verificare", planCell);
+      plan.className = "enrollment-badge " + (row.piano === "Mensile" ? "plan-monthly" : "plan-annual");
+      const date = typeof row.inizio === "string" && /^\d{4}-\d{2}-\d{2}$/.test(row.inizio)
+        ? row.inizio.split("-").reverse().join("/") : (row.inizio || "Da verificare");
+      el("td", date, tr);
+      const statusCell = el("td", undefined, tr);
+      const status = el("span", row.sospesa === true ? "Sospesa" : row.sospesa === false ? "Attiva" : "Da verificare", statusCell);
+      status.className = "enrollment-badge " + (row.sospesa === true ? "is-suspended" : row.sospesa === false ? "is-active" : "is-unknown");
+      const actions = el("td", undefined, tr);
+      const details = button("Dettagli", () => detail(row), actions);
+      details.setAttribute("aria-label", "Dettagli iscrizione " + formatValue(ui.snapshot.state, "utente", row.utente));
+      if (ui.snapshot.actor.ruolo === "Amministratore" && editable.enrollments)
+        button("Modifica", () => editor("enrollments", row), actions);
+    }
+  }
+  if (!rows.length) el("p", "Nessuna iscrizione disponibile.", $("view"));
+}
+
 function table(rows) {
+  if (ui.section === "enrollments") {
+    enrollmentsTable(rows);
+    return;
+  }
   if (ui.section === "payments") {
     paymentsTable(rows);
     return;
