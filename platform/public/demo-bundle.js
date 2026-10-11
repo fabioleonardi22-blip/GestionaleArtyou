@@ -7254,6 +7254,10 @@ function renderMirrorImport() {
   usersInput.type = "file";
   usersInput.accept = ".csv,text/csv";
   usersInput.setAttribute("aria-label", "CSV Utenti");
+  if (ui.snapshot.capabilities?.registryEdit !== true) {
+    usersInput.disabled = true;
+    el("span", "Riservato agli amministratori autorizzati a modificare le anagrafiche.", usersBox);
+  }
   const courseBox = el("label", void 0, grid);
   el("strong", "CSV Corsi", courseBox);
   el("span", "Esporta l’elenco corsi da InfinityMundi.", courseBox);
@@ -7794,7 +7798,7 @@ function renderContent() {
     }
     return;
   }
-  if (editable[ui.section] && (ui.snapshot.actor.ruolo === "Amministratore" || ui.section === "lessons" && ui.snapshot.actor.ruolo === "Docente"))
+  if (editable[ui.section] && (ui.snapshot.actor.ruolo === "Amministratore" || ui.section === "lessons" && ui.snapshot.actor.ruolo === "Docente") && (ui.section !== "users" || ui.snapshot.capabilities?.registryEdit === true))
     button("Aggiungi", () => editor(ui.section, {}), $("toolbar"));
   if (ui.section === "courses" && ui.snapshot.actor.ruolo === "Amministratore")
     ui.snapshot.state.courses = ui.snapshot.state.courses.filter((c) => !c.cestinato);
@@ -8195,9 +8199,11 @@ function adminUsersTable(rows) {
     const view = button("◉", () => detail(row), actions);
     view.setAttribute("aria-label", "Dettaglio di " + row.nome);
     view.title = "Dettaglio";
-    const edit = button("✎", () => editor("users", row), actions);
-    edit.setAttribute("aria-label", "Modifica " + row.nome);
-    edit.title = "Modifica";
+    if (ui.snapshot.capabilities?.registryEdit === true) {
+      const edit = button("✎", () => editor("users", row), actions);
+      edit.setAttribute("aria-label", "Modifica " + row.nome);
+      edit.title = "Modifica";
+    }
     const docs = button("⌕", () => goTo("documents"), actions);
     docs.setAttribute("aria-label", "Apri gestione documenti");
     docs.title = "Documenti";
@@ -9208,7 +9214,7 @@ function table(rows) {
     for (const k of keys) el("td", formatValue(ui.snapshot.state, k, r[k]), tr);
     const actions = el("td", void 0, tr);
     button("Dettaglio", () => detail(r), actions);
-    if (editable[ui.section] && (ui.snapshot.actor.ruolo === "Amministratore" || ui.section === "lessons" && ui.snapshot.actor.ruolo === "Docente"))
+    if (editable[ui.section] && (ui.snapshot.actor.ruolo === "Amministratore" || ui.section === "lessons" && ui.snapshot.actor.ruolo === "Docente") && (ui.section !== "users" || ui.snapshot.capabilities?.registryEdit === true))
       button("Modifica", () => editor(ui.section, r), actions);
   }
   if (!rows.length) el("p", "Nessun dato disponibile.", wrap);
@@ -9968,7 +9974,7 @@ function createDemoEngine(initial = demoSeed(), initialRevision = 1) {
         demo: true,
         actor: { id: actor.id, nome: actor.nome, ruolo: actor.ruolo },
         revision,
-        capabilities: { newEnrollments: true },
+        capabilities: { newEnrollments: true, registryEdit: true },
         dues: visible.enrollments.map((e) => ({ id: e.id, ...enrollmentDues(state, e, today()) })),
         state: structuredClone(visible)
       };

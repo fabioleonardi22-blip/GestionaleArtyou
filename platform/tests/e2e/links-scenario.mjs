@@ -4,6 +4,7 @@
 //   BASE=http://localhost:4002 ADMIN_EMAIL=a@example.test PASSWORD=... node tests/e2e/links-scenario.mjs
 // Gli account docente/allievo nuovi vanno verificati: lo script stampa le email da segnare come verificate
 // e attende il comando VERIFY_SQL (eseguito dal chiamante) se impostato.
+// L'amministratore di prova crea utenti: sul server di prova impostare ANAGRAFICHE_EDITORS con il suo nome.
 import { execSync } from "node:child_process";
 
 const BASE = process.env.BASE || "http://localhost:4002";

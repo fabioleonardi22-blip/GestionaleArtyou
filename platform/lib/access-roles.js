@@ -1,8 +1,10 @@
 import { accessRoles, rolesFor } from "../public/access-roles.js";
 import { allowed, fail } from "./access.js";
+import { checkRegistryEditor } from "./registry-editors.js";
 import { randomUUID } from "node:crypto";
 export function changeAccessRole(state, actor, input) {
   allowed(actor, ["Amministratore"]);
+  checkRegistryEditor(state, actor);
   const row = state.users.find((user) => user.id === input.userId);
   if (!row) fail(404, "Utente non trovato");
   if (!accessRoles.includes(input.ruolo)) fail(400, "Ruolo non valido");

@@ -7,7 +7,7 @@ import {consultationRequestAllowed} from '../public/consultation.js';
 const state=()=>({users:[{id:'admin',email:'admin@example.test',ruolo:'Amministratore'},{id:'fabio',email:'fabio@example.test',ruolo:'Docente'},{id:'student',ruolo:'Membro'},{id:'private',ruolo:'Membro'}],courses:[{id:'own',docente:'fabio'},{id:'other',docente:'else'}],enrollments:[{id:'e',utente:'student',corso:'own'}],lessons:[],attendance:[],payments:[],memberships:[],campaigns:[],audit:[],ledger:[{private:true}]});
 const session=role=>({user:{email:'fabio@example.test',emailVerified:true},requestedRole:role});
 test('dual role preserves identity and contacts and allows both scoped views',()=>{
- const s=state();s.users[1].telefono='123';changeAccessRole(s,s.users[0],{userId:'fabio',ruolo:'Amministratore + Docente'});
+ const s=state();s.users[0].nome='Giulia Scarpino';s.users[1].telefono='123';changeAccessRole(s,s.users[0],{userId:'fabio',ruolo:'Amministratore + Docente'});
  assert.equal(s.users.length,4);assert.equal(s.users[1].telefono,'123');assert.equal(s.audit.length,1);
  const admin=actorFor(s,session());assert.equal(admin.ruolo,'Amministratore');assert.deepEqual(admin.ruoli,['Amministratore','Docente']);assert.equal(visibleState(s,admin),s);
  const teacher=actorFor(s,session('Docente'));assert.equal(teacher.id,'fabio');const visible=visibleState(s,teacher);

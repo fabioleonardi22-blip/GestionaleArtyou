@@ -147,6 +147,7 @@ test("Document scope excludes other owners and private storage pointers", () => 
 
 test("Admin user edits keep email unique and preserve administrator access", () => {
   const s = state();
+  s.users[0].nome = "Fabio Leonardi";
   assert.throws(
     () => saveRecord(s, s.users[0], "users", { ...s.users[2], email: "A@Test.Test" }),
     /Email già/,

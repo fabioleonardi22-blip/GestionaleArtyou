@@ -2,6 +2,7 @@ import { accessRoles, rolesFor } from "../public/access-roles.js";
 import Model from "./model.cjs";
 import { checkMembershipEdit } from "../public/memberships.js";
 import { fail, allowed, checkTeacherCourse } from "./access.js";
+import { checkRegistryEditor } from "./registry-editors.js";
 import { randomUUID } from "node:crypto";
 import { installmentSchedule, validDate } from "../public/dues.js";
 function modelSave(state, kind, record) {
@@ -178,6 +179,7 @@ export function saveRecord(state, actor, kind, input) {
   )
     fail(400, "Sezione non modificabile");
   if (kind === "users") {
+    checkRegistryEditor(state, actor);
     const email = String(input.email || "")
       .trim()
       .toLowerCase();

@@ -84,6 +84,7 @@ import {
   reconcileMirrorRoster,
 } from "./lib/mirror-import.js";
 import { mergeMirrorUsers } from "./lib/mirror-users.js";
+import { canEditRegistry, checkRegistryUnchangedOrEditor } from "./lib/registry-editors.js";
 function studentTestScenario(state, userId) {
   const copy = structuredClone(state),
     today = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" }),
@@ -413,6 +414,7 @@ app.get("/api/state", (req, res) => {
         (!source.importMetadata ||
           source.importMetadata.iscrizioniComplete === true),
       studentTestScenario: req.actor.testAccount === true,
+      registryEdit: canEditRegistry(req.snapshot.state, req.actor),
     },
     dues: visible.enrollments.map((e) => ({
       id: e.id,
@@ -823,6 +825,7 @@ app.post("/api/restore", async (req, res, next) => {
             "(id,revision,payload) VALUES(?,?,?)",
           [randomUUID(), revision, JSON.stringify(checkpoint)],
         );
+        checkRegistryUnchangedOrEditor(state, plan.state, actorFor(state, req.session));
         for (const k of Object.keys(state)) delete state[k];
         Object.assign(state, plan.state);
         state.audit.push({
@@ -842,13 +845,16 @@ app.post("/api/restore", async (req, res, next) => {
 app.post("/api/mirror-roster", async (req, res, next) => {
   try {
     allowed(req.actor, ["Amministratore"]);
-    const result = await mutate(req.body.revision, (state) =>
-      reconcileMirrorRoster(state, {
+    const result = await mutate(req.body.revision, (state) => {
+      const before = structuredClone(state.users || []);
+      const out = reconcileMirrorRoster(state, {
         courseId: req.body.courseId,
         names: req.body.names,
         actorId: req.actor.id,
-      }),
-    );
+      });
+      checkRegistryUnchangedOrEditor({ ...state, users: before }, state, actorFor(state, req.session));
+      return out;
+    });
     res.json({ ok: true, revision: result.revision, result: result.result });
   } catch (e) {
     next(e);
@@ -922,8 +928,10 @@ app.post("/api/mirror-import", async (req, res, next) => {
       });
     }
     const result = await mutate(req.body.revision, (state) => {
-      allowed(actorFor(state, req.session), ["Amministratore"]);
+      const actor = actorFor(state, req.session);
+      allowed(actor, ["Amministratore"]);
       const plan = planFor(state);
+      checkRegistryUnchangedOrEditor(state, plan.state, actor);
       for (const k of Object.keys(state)) delete state[k];
       Object.assign(state, plan.state);
       return {
@@ -954,6 +962,7 @@ app.post("/api/import", async (req, res, next) => {
           "Importazione sostitutiva bloccata dopo invii o pagamenti online: usa il ripristino protetto",
         );
       allowed(actorFor(imported, req.session), ["Amministratore"]);
+      checkRegistryUnchangedOrEditor(state, imported, actorFor(state, req.session));
       for (const k of Object.keys(state)) delete state[k];
       Object.assign(state, imported);
     });
