@@ -6092,25 +6092,42 @@ async function renderOperations() {
       note.placeholder = "Descrivi brevemente come è stata verificata l’identità…";
       const actions = el("div", void 0, card);
       actions.className = "operations-actions";
+      const feedback = el("p", void 0, card);
+      feedback.className = "pending-account-feedback";
+      feedback.setAttribute("role", "status");
+      const say = (text2, isError) => {
+        feedback.textContent = text2;
+        feedback.classList.toggle("is-error", Boolean(isError));
+      };
       const activate = button(
         "Genera codice di attivazione",
         async () => {
           if (note.value.trim().length < 15) {
-            $("status").textContent = "Inserisci una nota di verifica di almeno 15 caratteri.";
+            say("Scrivi una nota di verifica di almeno 15 caratteri prima di generare il codice.", true);
+            note.focus();
             return;
           }
           if (!confirm(
             "Attivare " + account.email + " con ruolo " + account.role + " dopo verifica diretta dell’identità?"
           ))
             return;
-          const issued = await api("activate-access", {
-            accountId: account.accountId,
-            userId: account.userId,
-            note: note.value,
-            revision: ui.snapshot.revision
-          });
+          say("Generazione del codice in corso…");
+          let issued;
+          try {
+            issued = await api("activate-access", {
+              accountId: account.accountId,
+              userId: account.userId,
+              note: note.value,
+              revision: ui.snapshot.revision
+            });
+          } catch (e) {
+            say("Codice non generato: " + e.message, true);
+            return;
+          }
           await load();
-          $("status").textContent = "Codice di attivazione per " + account.email + ": " + issued.code + " (valido fino al " + new Date(issued.expiresAt).toLocaleDateString("it-IT") + "). Consegnalo di persona al titolare: lo inserirà nella schermata di accesso. Il codice non verrà più mostrato.";
+          const status = $("status");
+          status.textContent = "Codice di attivazione per " + account.email + ": " + issued.code + " (valido fino al " + new Date(issued.expiresAt).toLocaleDateString("it-IT") + "). Consegnalo di persona al titolare: lo inserirà nella schermata di accesso. Il codice non verrà più mostrato.";
+          status.scrollIntoView({ behavior: "smooth", block: "center" });
         },
         actions
       );
@@ -9124,6 +9141,7 @@ function button(label2, fn, parent) {
   const b = el("button", label2, parent);
   const consultationSafe = [
     "Attiva accesso verificato",
+    "Genera codice di attivazione",
     "Importa dati verificati",
     "Crea accesso studente test",
     "Rigenera accesso studente test",
@@ -9426,7 +9444,7 @@ var init_app = __esm({
         $("auth-notice").textContent = "Crea il tuo account: riceverai un’email con il link per attivarlo. Pagamenti reali disattivati.";
         $("register").title = "Crea account";
       } else if (ui.betaEnvironment) {
-        $("auth-notice").textContent = "Beta operativa: puoi creare un account e accedere subito. Email e pagamenti reali sono disattivati.";
+        $("auth-notice").textContent = "Beta operativa: crea il tuo account, poi attivalo con il codice che ti consegna l’amministrazione. Email e pagamenti reali sono disattivati.";
         $("register").title = "Crea account Beta";
       } else if (!ui.emailDelivery) {
         $("auth-notice").textContent = "Puoi creare il tuo account. Gli invii email sono sospesi: l’accesso resterà in attesa di verifica e il recupero password non è disponibile.";

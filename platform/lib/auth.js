@@ -28,7 +28,12 @@ export async function sendEmail({ to, subject, text, id }) {
     },
     body: JSON.stringify({ from: process.env.EMAIL_FROM, to: [to], subject, text }),
   });
-  if (!response.ok) throw new Error("Invio email fallito");
+  if (!response.ok) {
+    // Il motivo del rifiuto (es. dominio mittente non verificato su Resend) finisce nei log di Railway.
+    const detail = (await response.text().catch(() => "")).slice(0, 300);
+    console.error("Resend ha rifiutato l’email (" + response.status + "): " + detail);
+    throw new Error("Invio email fallito");
+  }
   const result = await response.json();
   if (typeof result.id !== "string" || !result.id) throw new Error("Esito email non verificabile");
   return { id: result.id };

@@ -164,7 +164,7 @@ api("access-settings")
       $("register").title = "Crea account";
     } else if (ui.betaEnvironment) {
       $("auth-notice").textContent =
-        "Beta operativa: puoi creare un account e accedere subito. Email e pagamenti reali sono disattivati.";
+        "Beta operativa: crea il tuo account, poi attivalo con il codice che ti consegna l’amministrazione. Email e pagamenti reali sono disattivati.";
       $("register").title = "Crea account Beta";
     } else if (!ui.emailDelivery) {
       $("auth-notice").textContent =
