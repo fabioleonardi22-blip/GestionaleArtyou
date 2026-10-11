@@ -1,7 +1,7 @@
 // Tabella dei pagamenti corsi.
 import { ui } from "./state.js";
 import { $, button, detail, el, ref } from "./core.js";
-import { coverageCell, monthLabel, paymentMonths } from "../teacher-view.js";
+import { coverageCell, monthLabel, paymentMethodLabel, paymentMonths } from "../teacher-view.js";
 
 const paymentIcons = {
  calendar:"M8 2v4m8-4v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14H3V6a2 2 0 0 1 2-2Z",
@@ -92,7 +92,7 @@ function paymentsTable(rows) {
     const query = search.value.trim().toLocaleLowerCase("it");
     const filtered = rows.filter((row) => {
       const x = info(row);
-      return [x.name, x.course, row.metodo, row.data, row.fonte]
+      return [x.name, x.course, row.metodo, paymentMethodLabel(row.metodo), row.data, row.fonte]
         .join(" ")
         .toLocaleLowerCase("it")
         .includes(query);
@@ -116,7 +116,7 @@ function paymentsTable(rows) {
     t.className = "payment-history-table";
     const head = el("tr", undefined, el("thead", undefined, t));
     const titles = ["Data pagamento", "Allievo", "Corso / causale", "Metodo", "Importo", "Origine", "Azioni"];
-    for (const [i,title] of titles.entries()) { const th=el("th",undefined,head);th.scope="col";const label=el("span",title,th);label.className="payment-column-label";paymentIcon(["calendar","user","course","card","money","origin","eye"][i],label); }
+    for (const [i,title] of titles.entries()) { const th=el("th",undefined,head);th.scope="col";th.className="ph-"+["date","student","course","method","amount","origin","actions"][i];const label=el("span",title,th);label.className="payment-column-label";paymentIcon(["calendar","user","course","card","money","origin","eye"][i],label); }
     const body = el("tbody", undefined, t);
     for (const row of filtered) {
       const x = info(row),
@@ -130,18 +130,20 @@ function paymentsTable(rows) {
         date,
         x.name,
         x.course,
-        row.metodo || "—",
+        paymentMethodLabel(row.metodo),
         Number.isFinite(amount)
           ? new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR" }).format(amount)
           : "Da verificare",
         row.fonte || row.origin || "Gestionale",
       ];
+      const columns = ["date", "student", "course", "method", "amount", "origin"];
       for (const [i, value] of values.entries()) {
         const td = el("td", value, tr);
         td.dataset.label = titles[i];
-        if (i === 4) td.className = "payment-history-amount";
+        td.className = "ph-" + columns[i];
+        if (i === 4) td.classList.add("payment-history-amount");
         if(i===3) {
-          td.className="payment-history-method";td.replaceChildren();
+          td.classList.add("payment-history-method");td.replaceChildren();
           const badge=el("span",value,td);badge.className="payment-method-badge";
           const method=String(row.metodo||"").toLowerCase();
           badge.dataset.tone=/stripe|carta|card|pos/.test(method)?"blue":/contant|cash/.test(method)?"green":/bonific|bank/.test(method)?"sand":/paypal/.test(method)?"sky":"neutral";
@@ -151,6 +153,7 @@ function paymentsTable(rows) {
       }
       const actions = el("td", undefined, tr);
       actions.dataset.label = "Azioni";
+      actions.className = "ph-actions";
       const open=button("Vedi dettaglio",()=>detail(row),actions);
       open.className="payment-detail-button";open.setAttribute("aria-label","Vedi dettaglio pagamento di "+x.name+" del "+date);paymentIcon("eye",open);
     }

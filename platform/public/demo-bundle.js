@@ -2036,7 +2036,11 @@ function enrollmentPaymentSummary(report) {
 function paymentMethodLabel(method) {
   const value = String(method || "").trim();
   if (/^stripe/i.test(value)) return "Stripe";
-  return value || "Da verificare";
+  if (/^(cash|contant)/i.test(value)) return "Contanti";
+  if (/^(bonific|bank|wire)/i.test(value)) return "Bonifico";
+  if (/^(carta|card|pos)\b/i.test(value)) return "Carta";
+  if (/^paypal/i.test(value)) return "PayPal";
+  return value ? value.charAt(0).toUpperCase() + value.slice(1) : "Da verificare";
 }
 var init_teacher_view = __esm({
   "public/teacher-view.js"() {
@@ -9372,7 +9376,7 @@ function paymentsTable(rows) {
     const query = search.value.trim().toLocaleLowerCase("it");
     const filtered = rows.filter((row) => {
       const x = info(row);
-      return [x.name, x.course, row.metodo, row.data, row.fonte].join(" ").toLocaleLowerCase("it").includes(query);
+      return [x.name, x.course, row.metodo, paymentMethodLabel(row.metodo), row.data, row.fonte].join(" ").toLocaleLowerCase("it").includes(query);
     });
     count.textContent = filtered.length + " / " + rows.length + " pagamenti";
     summary.replaceChildren();
@@ -9401,6 +9405,7 @@ function paymentsTable(rows) {
     for (const [i, title] of titles.entries()) {
       const th = el("th", void 0, head);
       th.scope = "col";
+      th.className = "ph-" + ["date", "student", "course", "method", "amount", "origin", "actions"][i];
       const label2 = el("span", title, th);
       label2.className = "payment-column-label";
       paymentIcon(["calendar", "user", "course", "card", "money", "origin", "eye"][i], label2);
@@ -9415,16 +9420,18 @@ function paymentsTable(rows) {
         date,
         x.name,
         x.course,
-        row.metodo || "—",
+        paymentMethodLabel(row.metodo),
         Number.isFinite(amount) ? new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR" }).format(amount) : "Da verificare",
         row.fonte || row.origin || "Gestionale"
       ];
+      const columns = ["date", "student", "course", "method", "amount", "origin"];
       for (const [i, value] of values.entries()) {
         const td = el("td", value, tr);
         td.dataset.label = titles[i];
-        if (i === 4) td.className = "payment-history-amount";
+        td.className = "ph-" + columns[i];
+        if (i === 4) td.classList.add("payment-history-amount");
         if (i === 3) {
-          td.className = "payment-history-method";
+          td.classList.add("payment-history-method");
           td.replaceChildren();
           const badge2 = el("span", value, td);
           badge2.className = "payment-method-badge";
@@ -9441,6 +9448,7 @@ function paymentsTable(rows) {
       }
       const actions = el("td", void 0, tr);
       actions.dataset.label = "Azioni";
+      actions.className = "ph-actions";
       const open = button("Vedi dettaglio", () => detail(row), actions);
       open.className = "payment-detail-button";
       open.setAttribute("aria-label", "Vedi dettaglio pagamento di " + x.name + " del " + date);
