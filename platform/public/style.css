@@ -2539,3 +2539,25 @@ body #view .admin-course-table .course-name-link:hover{text-decoration:underline
 .enrollment-badge.is-suspended{background:#fde6e2;color:#973f36}
 .enrollment-badge.is-unknown{background:#eef0f2;color:#606770}
 @media(max-width:700px){.enrollment-course-heading{padding:16px;align-items:flex-start}.enrollment-course-heading h2{font-size:18px}.enrollment-count{font-size:12px;padding:7px 10px}.enrollment-table th,.enrollment-table td{display:table-cell!important;padding:13px 14px}}
+
+.attendance-register-card{margin:0 0 24px;border:1px solid #dce5e0;border-radius:16px;background:white;overflow:hidden;box-shadow:0 4px 16px #183c2510}
+.attendance-course-info{padding:22px;border-top:4px solid #3382c3;background:#f8fbfd}
+.attendance-course-info h2{margin:0 0 16px;font-size:23px;color:#234838}
+.attendance-course-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 24px;font-size:15px}
+.attendance-register-body{padding:20px}
+.attendance-register-body h3{margin:0 0 14px;font-size:17px;letter-spacing:0}
+.attendance-matrix{max-width:100%;overflow:auto;border:0;border-radius:0}
+.attendance-matrix table{width:max-content;min-width:100%;table-layout:auto;border-collapse:separate;border-spacing:0}
+.attendance-matrix th,.attendance-matrix td{display:table-cell!important;text-align:center;vertical-align:middle;min-width:78px;padding:13px 12px;white-space:nowrap;border-bottom:1px solid #e0e5e2}
+.attendance-matrix th small{display:block;font-size:11px;font-weight:400;color:#63736b;margin-top:5px}
+.attendance-matrix th:first-child{position:sticky;left:0;z-index:2;text-align:left;min-width:190px;background:white;border-right:3px solid #e2e7e4}
+.attendance-matrix thead th{background:#f7faf8;color:#284638}
+.attendance-matrix tbody th{font-size:14px;font-weight:500}
+.attendance-matrix tbody tr:hover td{background:#f5faf7}
+.attendance-matrix td button.attendance-mark{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;min-height:28px;padding:0;margin:0;border-radius:5px;font-size:18px;font-weight:700}
+.attendance-mark.mark-present{background:#669340;color:#fff;border:1px solid #578435}
+.attendance-mark.mark-absent{background:#fce4e0;color:#a54236;border:1px solid #e9b4aa}
+.attendance-mark.mark-empty{background:#fff;color:#9ba39e;border:1px solid #b2bab4}
+.attendance-register-footer{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;margin-top:16px}
+.attendance-register-footer span{font-size:13px;color:#596d61}
+@media(max-width:700px){.attendance-course-summary{grid-template-columns:1fr 1fr;font-size:14px}.attendance-course-info{padding:16px}.attendance-register-body{padding:14px}.attendance-matrix th:first-child{min-width:155px}}
