@@ -17,14 +17,15 @@ async function load() {
   $("logout").hidden = false;
   $("identity").textContent = ui.snapshot.actor.nome + " · " + ui.snapshot.actor.ruolo;
   renderNav();
-  if (ui.snapshot.actor.ruolo === "Amministratore" && ui.section === "overview") ui.section = "users";
-  // Dopo il login il docente entra direttamente in "Corsi" (gestione del corso), non in Panoramica.
-  // Solo al primo caricamento: se poi apre Panoramica dal menu, ci resta.
-  if (!ui.landed && ui.snapshot.actor.ruolo === "Docente" && ui.section === "overview") {
+  // Dopo il login (o il cambio di vista) amministratore e docente entrano direttamente in "Corsi".
+  // Solo al primo caricamento: se poi aprono un'altra sezione dal menu, ci restano.
+  const role = ui.snapshot.actor.ruolo;
+  if (!ui.landed && (role === "Amministratore" || role === "Docente") && ui.section === "overview") {
     ui.section = "courses";
-    ui.teacherAutoOpen = true;
+    if (role === "Docente") ui.teacherAutoOpen = true;
     history.replaceState(null, "", location.pathname + location.search + "#courses");
   }
+  if (role === "Amministratore" && ui.section === "overview") ui.section = "users";
   ui.landed = true;
   render();
 }
