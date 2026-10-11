@@ -80,7 +80,7 @@ let memberCategory = "all",
   memberHideEnded = false;
 export function renderMemberPage(snapshot, section, ctx) {
   if (snapshot.actor.ruolo !== "Membro") return false;
-  const { view, toolbar, el, button, goTo, money, courseAction, editProfile } = ctx,
+  const { view, toolbar, el, button, goTo, money, courseAction, editProfile, loadShowBookings } = ctx,
     state = snapshot.state,
     actor = snapshot.actor,
     date = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" }),
@@ -219,6 +219,7 @@ export function renderMemberPage(snapshot, section, ctx) {
         next,
       );
     quick("lessons", "Apri il mio calendario", next);
+    renderShowBookings(el("article", undefined, view), el, loadShowBookings);
     el("h2", "I nostri servizi", view);
     const services = el("div", undefined, view);
     services.className = "member-services";
@@ -500,4 +501,54 @@ export function renderMemberPage(snapshot, section, ctx) {
     return true;
   }
   return false;
+}
+
+// Spettacoli ed eventi prenotati sul sito: dati letti dal sito tramite il gestionale.
+export function showBookingWhen(booking) {
+  const date = booking.startsAt ? new Date(booking.startsAt) : null;
+  if (date && !Number.isNaN(date.getTime()))
+    return new Intl.DateTimeFormat("it-IT", {
+      weekday: "long",
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      timeZone: "Europe/Rome",
+    }).format(date);
+  return booking.dateLabel || "Data da definire";
+}
+export function renderShowBookings(panel, el, load) {
+  panel.className = "member-panel";
+  panel.dataset.topic = "shows";
+  el("h2", "Spettacoli prenotati", panel);
+  const body = el("div", undefined, panel);
+  const message = (text) => {
+    body.replaceChildren();
+    el("p", text, body);
+  };
+  if (typeof load !== "function") return message("Prenotazioni del sito non disponibili.");
+  message("Caricamento delle prenotazioni…");
+  Promise.resolve()
+    .then(load)
+    .then((result) => {
+      if (!result?.available) return message(result?.reason || "Prenotazioni del sito non disponibili.");
+      if (!result.bookings.length) return message("Nessuna prenotazione sul sito con la tua email.");
+      body.replaceChildren();
+      for (const b of result.bookings) {
+        const item = el("div", undefined, body);
+        item.className = "member-show";
+        el("strong", b.event || "Evento", item);
+        el("p", [showBookingWhen(b), b.venue].filter(Boolean).join(" · "), item);
+        el(
+          "p",
+          [b.statusLabel, b.seats + (b.seats === 1 ? " posto" : " posti"), b.checkedIn ? "ingresso registrato" : ""]
+            .filter(Boolean)
+            .join(" · "),
+          item,
+        );
+        if (b.checkinCode) el("p", "Codice ingresso: " + b.checkinCode, item);
+      }
+    })
+    .catch(() => message("Prenotazioni del sito non disponibili in questo momento."));
 }

@@ -1,0 +1,64 @@
+// Collegamento gestionale → sito Artyou: prenotazioni a spettacoli ed eventi di un'email.
+// Il sito risponde solo con la chiave condivisa ARTYOU_INTEGRATION_SECRET; il gestionale
+// chiede soltanto l'email dell'account collegato, già autorizzato dal login.
+const TIMEOUT_MS = 8000;
+
+export function siteIntegrationConfig(env = process.env) {
+  const origin = String(env.ARTYOU_SITE_ORIGIN || "").trim().replace(/\/+$/, "");
+  const secret = String(env.ARTYOU_INTEGRATION_SECRET || "");
+  let valid = false;
+  try {
+    const url = new URL(origin);
+    valid = url.protocol === "https:" && url.origin === origin && secret.length >= 32;
+  } catch {
+    valid = false;
+  }
+  return valid ? { origin, secret } : null;
+}
+
+const text = (v, max = 255) => String(v ?? "").slice(0, max);
+
+export function sanitizeBookings(raw) {
+  if (!Array.isArray(raw)) return [];
+  return raw.slice(0, 200).map((b) => ({
+    id: text(b?.id, 190),
+    event: text(b?.event),
+    venue: text(b?.venue),
+    address: text(b?.address, 500),
+    startsAt: /^\d{4}-\d{2}-\d{2}T/.test(String(b?.startsAt || "")) ? text(b.startsAt, 40) : "",
+    dateLabel: text(b?.dateLabel),
+    seats: Number.isInteger(b?.seats) && b.seats > 0 ? b.seats : 1,
+    status: ["RISERVATO", "PAGATO", "ANNULLATO"].includes(b?.status) ? b.status : "",
+    statusLabel: text(b?.statusLabel, 40),
+    checkinCode: text(b?.checkinCode, 64),
+    checkedIn: b?.checkedIn === true,
+  }));
+}
+
+export async function fetchSiteBookings(email, { env = process.env, fetchImpl = fetch } = {}) {
+  const config = siteIntegrationConfig(env);
+  const normalized = String(email || "").trim().toLowerCase();
+  if (!config) return { available: false, reason: "Collegamento con il sito non configurato", bookings: [] };
+  if (!normalized) return { available: false, reason: "Email dell'account mancante", bookings: [] };
+  let response;
+  try {
+    response = await fetchImpl(config.origin + "/api/integrazione-prenotazioni", {
+      method: "POST",
+      redirect: "error",
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+      headers: { Authorization: "Bearer " + config.secret, "Content-Type": "application/json" },
+      body: JSON.stringify({ email: normalized }),
+    });
+  } catch {
+    return { available: false, reason: "Il sito non risponde in questo momento", bookings: [] };
+  }
+  let data = null;
+  try {
+    data = await response.json();
+  } catch {
+    data = null;
+  }
+  if (!response.ok || !data?.ok)
+    return { available: false, reason: "Prenotazioni del sito non disponibili", bookings: [] };
+  return { available: true, reason: "", bookings: sanitizeBookings(data.bookings) };
+}
