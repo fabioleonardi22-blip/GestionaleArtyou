@@ -1,9 +1,10 @@
 // Calendario, corsi del docente, serie di lezioni e dettaglio lezione.
-import { teacherSummary, paymentMonths, paymentCell } from "../teacher-view.js";
+import { teacherSummary } from "../teacher-view.js";
 import { formatValue, calendarFile } from "../fields.js";
 import { ui } from "./state.js";
-import { $, button, downloadText, el, formInput, money, ref, write } from "./core.js";
-import { showDues } from "./dues.js";
+import { $, button, downloadText, el, formInput, ref, write } from "./core.js";
+import { attendanceLegend, attendanceToggle } from "./attendance-toggle.js";
+import { renderCoursePayments } from "./course-payments.js";
 import { editor } from "./editor.js";
 import { goTo } from "./nav.js";
 import { render } from "./render.js";
@@ -264,7 +265,7 @@ function renderTeacherCourses() {
   regHead.className = "course-section-heading";
   const regTitle = el("div", undefined, regHead);
   el("h3", "Registro presenze", regTitle);
-  el("p", "Aggiorna la presenza direttamente sulla data della lezione.", regTitle);
+  el("p", "Clic sulla casella: verde presente, giallo ocra assente, vuota da compilare.", regTitle);
   button("+ Aggiungi data", () => editor("lessons", { corso: c.id }), regHead).className = "compact-action";
   if (!lessons.length || !enrollments.length)
     el(
@@ -277,6 +278,7 @@ function renderTeacherCourses() {
   else {
     const wrap = el("div", undefined, register);
     wrap.className = "attendance-matrix-wrap";
+    wrap.dataset.attendanceScroll = "corso-" + c.id;
     const table = el("table", undefined, wrap);
     table.className = "attendance-matrix";
     const thead = el("thead", undefined, table),
@@ -294,138 +296,19 @@ function renderTeacherCourses() {
       el("th", ref("users", e.utente), tr);
       for (const l of lessons) {
         const td = el("td", undefined, tr),
-          select = el("select", undefined, td);
-        select.className = "attendance-compact-select";
-        select.setAttribute("aria-label", "Presenza di " + ref("users", e.utente) + " il " + l.data);
-        for (const [value, label] of [
-          ["", "—"],
-          ["true", "P"],
-          ["false", "A"],
-        ]) {
-          const o = el("option", label, select);
-          o.value = value;
-        }
-        const mark = attendance.find((a) => a.lezione === l.id && a.iscrizione === e.id);
-        select.value = mark === undefined ? "" : mark.presente ? "true" : "false";
-        select.classList.toggle("present", select.value === "true");
-        select.classList.toggle("absent", select.value === "false");
-        select.onchange = () => {
-          select.classList.toggle("present", select.value === "true");
-          select.classList.toggle("absent", select.value === "false");
-          write("attendance", {
-            lezione: l.id,
-            iscrizione: e.id,
-            presente: select.value === "" ? null : select.value === "true",
-          }).catch((err) => ($("status").textContent = err.message));
-        };
+          mark = attendance.find((a) => a.lezione === l.id && a.iscrizione === e.id);
+        attendanceToggle(td, {
+          lesson: l,
+          enrollment: e,
+          mark,
+          name: ref("users", e.utente),
+          dateLabel: l.data,
+        });
       }
     }
+    attendanceLegend(register, el);
   }
-  const visual = el("article", undefined, view);
-  visual.className = "course-payments-panel";
-  el("h3", "Visuale Pagamenti", visual);
-  el(
-    "p",
-    "Stato per scadenza del piano condiviso con l’amministrazione. I mesi senza rata sono indicati con —. I saldi incompleti restano da verificare.",
-    visual,
-  );
-  const matrixWrap = el("div", undefined, visual);
-  matrixWrap.className = "attendance-matrix-wrap";
-  const matrix = el("table", undefined, matrixWrap);
-  matrix.className = "attendance-matrix payment-month-matrix";
-  const mh = el("tr", undefined, el("thead", undefined, matrix));
-  el("th", "Iscritto", mh);
-  const months = paymentMonths(c);
-  for (const month of months)
-    el(
-      "th",
-      new Date(month + "-01T12:00:00Z").toLocaleDateString("it-IT", {
-        month: "short",
-        year: "numeric",
-        timeZone: "UTC",
-      }),
-      mh,
-    );
-  const mb = el("tbody", undefined, matrix);
-  for (const e of enrollments) {
-    const row = el("tr", undefined, mb);
-    el("th", ref("users", e.utente), row);
-    const due = ui.snapshot.dues?.find((r) => r.id === e.id);
-    for (const month of months) {
-      const cell = paymentCell(due, month),
-        td = el("td", undefined, row),
-        badge = el("span", cell.label, td);
-      badge.className = "payment-state " + cell.tone;
-      if (cell.amount !== undefined)
-        badge.title =
-          "Previsto " +
-          money(cell.amount) +
-          " · Versato " +
-          money(cell.paid) +
-          " · Residuo " +
-          money(cell.remaining);
-    }
-  }
-  const pay = el("article", undefined, view);
-  pay.className = "course-payments-panel";
-  const payHead = el("div", undefined, pay);
-  payHead.className = "course-section-heading";
-  const payTitle = el("div", undefined, payHead);
-  el("h3", "Pagamenti del corso", payTitle);
-  el("p", "Situazione economica degli iscritti, senza uscire dal corso.", payTitle);
-  if (!enrollments.length) el("p", "Nessun iscritto a questo corso.", pay);
-  else {
-    const list = el("div", undefined, pay);
-    list.className = "course-payment-list";
-    for (const e of enrollments) {
-      const row = el("div", undefined, list);
-      row.className = "course-payment-row";
-      const who = el("div", undefined, row);
-      el("strong", ref("users", e.utente), who);
-      el("small", e.piano || "Piano da verificare", who);
-      const due = ui.snapshot.dues?.find((r) => r.id === e.id);
-      button(
-        "Dettagli iscrizione e rate",
-        () => showDues(e, due || { available: false, reason: "Iscrizione da verificare" }),
-        who,
-      );
-      const figures = el("div", undefined, row);
-      figures.className = "course-payment-figures";
-      if (due?.available) {
-        el("span", "Pagato " + money(due.totalPaid), figures);
-        el("span", "Residuo " + money(due.remaining), figures);
-      } else {
-        const own = payments
-          .filter((p) => p.iscrizione === e.id)
-          .reduce((n, p) => n + Number(p.importo || 0), 0);
-        el(
-          "span",
-          "Registrato " + own.toLocaleString("it-IT", { style: "currency", currency: "EUR" }),
-          figures,
-        );
-        el("span", "Saldo da verificare", figures);
-      }
-      const form = el("form", undefined, row);
-      form.className = "course-inline-payment";
-      const amount = el("input", undefined, form);
-      amount.type = "number";
-      amount.min = "0.01";
-      amount.step = "0.01";
-      amount.placeholder = "€";
-      amount.required = true;
-      amount.setAttribute("aria-label", "Importo per " + ref("users", e.utente));
-      const method = el("select", undefined, form);
-      ["Contanti", "Bonifico"].forEach((v) => el("option", v, method));
-      const save = el("button", "Registra", form);
-      save.type = "submit";
-      form.onsubmit = (ev) => {
-        ev.preventDefault();
-        write("payment", { iscrizione: e.id, importo: Number(amount.value), metodo: method.value }).catch(
-          (err) => ($("status").textContent = err.message),
-        );
-      };
-    }
-  }
+  renderCoursePayments(view, c, enrollments, payments);
 }
 
 function seriesEditor() {

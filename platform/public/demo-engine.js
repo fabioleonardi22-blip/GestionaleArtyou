@@ -502,14 +502,14 @@ export function createDemoEngine(initial = demoSeed(), initialRevision = 1) {
       const e = next.enrollments.find((e) => e.id === body.iscrizione);
       if (!e) throw Error("Iscrizione assente");
       checkTeacherCourse(next, actor, e.corso);
-      if (!["Contanti", "Bonifico"].includes(body.metodo)) throw Error("Metodo non consentito");
+      if (!["Contanti", "Carta", "Bonifico"].includes(body.metodo)) throw Error("Metodo non consentito");
       result = Model.save(next, "payments", {
         iscrizione: e.id,
         importo: Number(body.importo),
         data: today(),
         metodo: body.metodo,
         registratoDa: actor.id,
-        note: "Simulazione locale",
+        note: String(body.note || "").slice(0, 2000) || "Simulazione locale",
       });
     } else if (path === "checkout" || path === "membership-checkout")
       throw Error(

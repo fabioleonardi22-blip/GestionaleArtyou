@@ -2577,3 +2577,107 @@ body #view .admin-course-table .course-name-link:hover{text-decoration:underline
 .payment-coverage-table td.coverage-empty{background:white}
 .payment-coverage-legend{font-size:12px;color:#5c6f61;margin:12px 0 0;line-height:1.5}
 @media(max-width:700px){.payment-visual-panel{padding:15px}.payment-coverage-table th:first-child{min-width:150px}}
+
+/* ── Docenti: registro presenze a clic (neutro trasparente · presente verde · assente ocra) ── */
+body #workspace #view .attendance-mark,body #workspace #view .attendance-legend .attendance-mark{display:inline-flex!important;align-items:center;justify-content:center;width:26px!important;height:26px!important;min-width:26px!important;min-height:26px!important;padding:0!important;margin:0!important;border-radius:6px!important;font:700 16px/1 system-ui,sans-serif!important;box-shadow:none!important;cursor:pointer;transition:background-color .12s,border-color .12s,transform .08s;text-shadow:none}
+body #workspace #view .attendance-mark.mark-empty{background:transparent!important;border:1.5px solid #b9c4bd!important;color:transparent!important}
+body #workspace #view .attendance-mark.mark-empty:hover{border-color:#5f9a3c!important;background:#f1f7ed!important}
+body #workspace #view .attendance-mark.mark-present{background:#5f9a3c!important;border:1.5px solid #4f8530!important;color:#fff!important}
+body #workspace #view .attendance-mark.mark-absent{background:#c99a2e!important;border:1.5px solid #b08422!important;color:#fff!important}
+body #workspace #view .attendance-mark:active{transform:scale(.92)}
+body #workspace #view .attendance-mark:focus-visible{outline:3px solid #1f6f8b;outline-offset:2px}
+body #workspace #view .attendance-mark:disabled{cursor:wait;opacity:.75}
+body #workspace #view .attendance-legend{display:flex;flex-wrap:wrap;gap:16px;margin-top:12px;font-size:12px;color:#55665c}
+body #workspace #view .attendance-legend span{display:inline-flex;align-items:center;gap:7px}
+body #workspace #view .attendance-legend .attendance-mark{width:16px!important;height:16px!important;min-width:16px!important;min-height:16px!important;border-radius:4px!important;font-size:11px!important;cursor:default;font-style:normal}
+
+/* ── Docenti: Visuale Pagamenti (fasce verdi contigue) ── */
+body #workspace #view .pay-panel{background:#fff!important;border:1px solid #e3e7e3!important;border-top:1px solid #e3e7e3!important;border-radius:14px!important;box-shadow:0 2px 6px #1d392514!important;padding:20px 22px!important}
+body #workspace #view .pay-panel>h3{margin:0 0 14px;font-size:17px;font-weight:600;color:#25302a}
+.pay-coverage-wrap{overflow-x:auto;max-width:100%}
+.pay-coverage-wrap:focus-visible{outline:3px solid #1f6f8b;outline-offset:2px}
+body #workspace #view table.pay-coverage{width:max-content!important;border-collapse:collapse!important;border-spacing:0!important;background:transparent!important;table-layout:auto!important}
+body #workspace #view .pay-coverage th,body #workspace #view .pay-coverage td{display:table-cell!important;height:33px!important;padding:0 6px!important;border:0!important;border-bottom:1px solid #e3e7e3!important;font-size:12px!important;white-space:nowrap!important;text-align:center!important;background:transparent!important}
+body #workspace #view .pay-coverage thead th{font-weight:700!important;color:#25302a!important;min-width:62px!important;padding:8px 6px!important}
+body #workspace #view .pay-coverage th:first-child{position:sticky!important;left:0!important;z-index:1!important;background:#fff!important;text-align:left!important;min-width:170px!important;padding:0 14px!important;border-right:3px solid #dfe3df!important;font-weight:500!important;font-size:12.5px!important;color:#25302a!important}
+body #workspace #view .pay-coverage thead th:first-child{font-weight:700!important;font-size:13px!important}
+body #workspace #view .pay-coverage td.cov-paid{background:#8fbe63!important}
+body #workspace #view .pay-coverage td.cov-partial{background:#e9dca6!important}
+body #workspace #view .pay-coverage td.cov-unknown{background:#eef0ee!important}
+.pay-coverage .cov-dot{display:inline-block;width:15px;height:15px;border-radius:50%;vertical-align:middle}
+.pay-coverage td.cov-paid .cov-dot{background:#5d8b3a}
+.pay-coverage td.cov-partial .cov-dot{background:#b79a3a}
+.pay-coverage td.cov-unknown .cov-dot{width:7px;height:7px;background:#a7b0a9}
+.pay-coverage-legend{display:flex;flex-wrap:wrap;gap:16px;margin:12px 0 0;font-size:12px;color:#55665c}
+.pay-coverage-legend span{display:inline-flex;align-items:center;gap:6px}
+.cov-swatch{display:inline-block;width:18px;height:12px;border-radius:3px}
+.cov-swatch.cov-paid{background:#8fbe63}.cov-swatch.cov-partial{background:#e9dca6}.cov-swatch.cov-unknown{background:#eef0ee;border:1px solid #d7ddd8}
+
+/* ── Docenti: Gestione Pagamenti ── */
+.pay-manage-wrap{overflow-x:auto;background:#f3eee8;border:1px solid #e3ddd5;border-radius:10px;padding-bottom:28px}
+body #workspace #view table.pay-manage{width:100%!important;min-width:640px!important;border-collapse:collapse!important;background:transparent!important;table-layout:auto!important}
+body #workspace #view .pay-manage th,body #workspace #view .pay-manage td{display:table-cell!important;padding:14px 12px!important;border:0!important;border-bottom:1px solid #e1dbd2!important;text-align:left!important;font-size:13px!important;color:#2a2f2c!important;background:transparent!important;font-weight:400!important;position:static!important}
+body #workspace #view .pay-manage thead th{font-weight:600!important;padding:16px 12px!important;border-bottom:1px solid #ddd6cc!important}
+body #workspace #view .pay-manage thead th+th{border-left:1px solid #e3ddd5!important}
+body #workspace #view .pay-manage tbody tr:hover th,body #workspace #view .pay-manage tbody tr:hover td{background:#e8e3dc!important}
+.pay-badge{display:inline-block!important;padding:4px 9px!important;border-radius:999px!important;font-size:11.5px!important;font-weight:700!important;line-height:1.2!important;white-space:nowrap;border:0!important}
+.pay-badge.pay-badge-paid{background:#5d8b3a!important;color:#fff!important}
+.pay-badge.pay-badge-late{background:#b23a3a!important;color:#fff!important}
+.pay-badge.pay-badge-late-zero{background:#c24a4a!important;color:#fff!important}
+.pay-badge.pay-badge-pending{background:#c99a2e!important;color:#fff!important}
+.pay-badge.pay-badge-unknown{background:#e3e6e3!important;color:#4f5a53!important}
+.pay-badge.pay-badge-method{background:#5d8b3a!important;color:#fff!important}
+body #workspace #view .pay-actions{white-space:nowrap}
+body #workspace #view .pay-action{position:relative;display:inline-flex;align-items:center;justify-content:center;width:34px!important;min-width:34px!important;height:30px!important;min-height:30px!important;margin:0 4px 0 0!important;padding:0!important;border:0!important;border-radius:8px!important;background:transparent!important;box-shadow:none!important;color:#24392c!important;cursor:pointer}
+body #workspace #view .pay-action:hover{background:#ddd6cc!important}
+body #workspace #view .pay-action:focus-visible{outline:3px solid #1f6f8b;outline-offset:1px}
+body #workspace #view .pay-action-add{color:#a9aca8!important}
+body #workspace #view .pay-action-add:not(.is-settled){color:#5d8b3a!important}
+body #workspace #view .pay-action-add:hover{color:#3f6b25!important}
+body #workspace #view .pay-action:disabled{cursor:not-allowed;opacity:.5}
+.pay-action-icon{width:22px;height:22px}
+.pay-action-icon-eye path{fill:currentColor;fill-rule:evenodd}
+.pay-action-icon-euro path{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+body #workspace #view .pay-action[data-tip]:hover::after,body #workspace #view .pay-action[data-tip]:focus-visible::after{content:attr(data-tip);position:absolute;top:calc(100% + 6px);left:50%;transform:translateX(-50%);z-index:5;padding:5px 9px;border-radius:7px;background:#555b57;color:#fff;font-size:12px;font-weight:500;white-space:nowrap;pointer-events:none}
+
+/* ── Finestre: Dettaglio Iscrizione e Registra pagamento ── */
+dialog#detail.pay-dialog{width:min(600px,94vw);max-height:92vh;padding:0;border:0;border-radius:12px;box-shadow:0 18px 50px #0004;overflow:auto;color:#2a2f2c}
+dialog#detail.pay-dialog::backdrop{background:#0008}
+dialog#detail.pay-dialog #detail-title{margin:0;padding:20px 24px;font-size:17px;font-weight:600;color:#25302a!important;border-bottom:1px solid #e3e6e3}
+dialog#detail.pay-dialog-form #close{display:none!important}
+dialog#detail.pay-dialog .pay-detail-history,dialog#detail.pay-dialog .pay-detail-recap{box-shadow:none!important}
+dialog#detail.pay-dialog .pay-detail-history{border:0!important;padding:0!important;background:transparent!important}
+dialog#detail.pay-dialog #detail-body{padding:20px 24px 8px}
+dialog#detail.pay-dialog #close{display:block;margin:0 0 0 auto;padding:16px 24px;width:100%;text-align:right;background:#fff;color:#2a2f2c;border:0;border-top:1px solid #e3e6e3;border-radius:0;font-weight:600;box-shadow:none}
+dialog#detail.pay-dialog #close:hover{background:#f6f6f4}
+.pay-detail-who{padding-bottom:16px;border-bottom:1px solid #e3e6e3;margin-bottom:16px}
+.pay-detail-who h3{margin:0;font-size:16px;font-weight:600}
+.pay-detail-who p{margin:8px 0 0;color:#6a6f6c}
+.pay-detail-recap{padding:16px;border:1px solid #e6e8e6;border-radius:10px;background:#fafaf9;margin-bottom:12px}
+.pay-detail-recap h4{margin:0 0 10px;font-size:13px}
+.pay-detail-recap div{display:flex;gap:8px;flex-wrap:wrap}
+.pay-detail-facts{margin:0 0 4px;padding-bottom:16px;border-bottom:1px solid #e3e6e3}
+.pay-detail-facts div{display:grid;grid-template-columns:1fr minmax(120px,40%);align-items:center;gap:12px;padding:9px 14px;border-bottom:1px solid #eceeec;font-size:13px}
+.pay-detail-facts dt{margin:0}.pay-detail-facts dd{margin:0}
+.pay-detail-facts dd.pay-detail-amount{font-size:16px;font-weight:700}
+.pay-detail-history h4{margin:16px 0 10px!important;font-size:13px}
+.pay-history-item{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 12px;margin-bottom:8px;border-radius:7px;background:#f3eee8;font-size:13px}
+.pay-history-item div{display:flex;flex-direction:column;gap:3px}
+.pay-history-item span,.pay-history-item small{color:#6a6f6c}.pay-history-item small{font-size:11.5px}
+.pay-history-item em{font-style:normal;color:#3b4a40;font-size:12px;white-space:pre-wrap}
+.pay-detail-note{font-size:12.5px;color:#6a6f6c;margin:8px 0 0}
+.pay-detail-actions{display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap;margin:16px 0 12px}
+dialog#detail .pay-primary-button{min-height:38px;padding:8px 16px;border:0;border-radius:8px;background:#3f6b25;color:#fff;font-weight:600}
+dialog#detail .pay-primary-button:hover{background:#335a1c}
+dialog#detail .pay-primary-button:disabled{opacity:.6;cursor:wait}
+dialog#detail .pay-link-button{min-height:38px;padding:8px 14px;border:1px solid #d6dad6;border-radius:8px;background:#fff;color:#2a2f2c;font-weight:600}
+.pay-form-intro{margin:0 0 14px;color:#55615a;font-size:13px}
+.pay-form{display:grid;gap:14px}
+.pay-form label{display:grid;gap:6px;font-size:13px;font-weight:600}
+.pay-form input[type=number],.pay-form select,.pay-form textarea{width:100%;min-height:40px;padding:8px 10px;border:1px solid #cfd5d0;border-radius:8px;font:inherit;font-weight:400}
+.pay-form textarea{resize:vertical;min-height:72px}
+.pay-form label.pay-form-check{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid #d8e5cf;border-radius:8px;background:#f2f8ee;cursor:pointer}
+.pay-form-check input{width:18px;height:18px;margin:0;accent-color:#5d8b3a}
+.pay-form-error{margin:0;color:#a3302f;font-size:13px;min-height:0}
+.pay-form-error:empty{display:none}
+@media(max-width:640px){body #workspace #view .pay-panel{padding:14px!important}body #workspace #view table.pay-manage{min-width:520px!important}body #workspace #view .pay-manage th,body #workspace #view .pay-manage td{padding:12px 9px!important}body #workspace #view .pay-manage th:first-child{position:sticky!important;left:0;z-index:1;background:#f3eee8!important;box-shadow:2px 0 0 #e1dbd2}body #workspace #view .pay-coverage th:first-child{min-width:128px;padding:0 10px}.pay-detail-facts div{grid-template-columns:1fr 1fr;padding:9px 6px}dialog#detail.pay-dialog #detail-body{padding:16px}}

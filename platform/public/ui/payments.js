@@ -1,7 +1,7 @@
 // Tabella dei pagamenti corsi.
 import { ui } from "./state.js";
 import { $, button, detail, el, ref } from "./core.js";
-import { paymentMonths } from "../teacher-view.js";
+import { coverageCell, monthLabel, paymentMonths } from "../teacher-view.js";
 
 const paymentIcons = {
  calendar:"M8 2v4m8-4v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14H3V6a2 2 0 0 1 2-2Z",
@@ -42,21 +42,18 @@ function paymentOverview() {
     const head = el("tr", undefined, el("thead", undefined, table));
     el("th", "Iscritto", head).scope = "col";
     for (const month of months)
-      el("th", new Date(month + "-01T12:00:00Z").toLocaleDateString("it-IT", { month: "short", year: "numeric", timeZone: "UTC" }), head).scope = "col";
+      el("th", monthLabel(month), head).scope = "col";
     const tbody = el("tbody", undefined, table);
     for (const enrollment of enrollments) {
       const row = el("tr", undefined, tbody);
       const name = ref("users", enrollment.utente);
       el("th", name, row).scope = "row";
       const report = ui.snapshot.dues?.find(d => d.id === enrollment.id);
-      const installments = report?.available ? [...report.rows].sort((a,b) => a.data.localeCompare(b.data)) : [];
       for (const month of months) {
         const cell = el("td", undefined, row);
-        const eligible = installments.filter(r => r.data.slice(0,7) <= month);
-        const installment = eligible.at(-1);
-        const covered = installment && installment.remaining === 0;
-        const partial = installment && installment.paid > 0 && installment.remaining > 0;
-        const label = !report?.available ? "Da verificare" : !installment ? "Non previsto" : covered ? "Pagato" : partial ? "Parziale" : "Da pagare";
+        const coverage = coverageCell(report, month), installment = coverage.installment;
+        const covered = coverage.tone === "paid", partial = coverage.tone === "partial";
+        const label = coverage.label;
         cell.className = covered ? "coverage-paid" : partial ? "coverage-partial" : !report?.available ? "coverage-unknown" : "coverage-empty";
         const marker = el("span", covered ? "●" : partial ? "◐" : !report?.available ? "?" : "", cell);
         marker.setAttribute("aria-label", name + " · " + month + " · " + label);
