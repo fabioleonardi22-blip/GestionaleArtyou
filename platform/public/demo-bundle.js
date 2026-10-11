@@ -9362,7 +9362,7 @@ var init_app = __esm({
           callbackURL: location.origin
         });
         if (ui.signup) {
-          if (ui.betaEnvironment) {
+          if (ui.betaEnvironment && !ui.emailDelivery) {
             ui.signup = false;
             syncPasswordConfirmation();
             $("name-label").hidden = true;
@@ -9371,7 +9371,7 @@ var init_app = __esm({
             await load();
             return;
           }
-          $("auth-status").textContent = ui.emailDelivery ? "Controlla l’email per verificare l’account." : "Account creato. Accesso in attesa di verifica: gli invii email sono sospesi. Contatta l’amministratore per completare l’attivazione.";
+          $("auth-status").textContent = ui.emailDelivery ? "Ti abbiamo inviato un’email: apri il link per attivare l’account, poi accedi." : "Account creato. Accesso in attesa di verifica: gli invii email sono sospesi. Contatta l’amministratore per completare l’attivazione.";
           ui.signup = false;
           syncPasswordConfirmation();
           $("name-label").hidden = true;
@@ -9416,7 +9416,10 @@ var init_app = __esm({
       $("consultation-notice").hidden = settings.consultation !== true;
       $("reset").disabled = !ui.emailDelivery;
       $("register").disabled = false;
-      if (ui.betaEnvironment) {
+      if (ui.betaEnvironment && ui.emailDelivery) {
+        $("auth-notice").textContent = "Crea il tuo account: riceverai un’email con il link per attivarlo. Pagamenti reali disattivati.";
+        $("register").title = "Crea account";
+      } else if (ui.betaEnvironment) {
         $("auth-notice").textContent = "Beta operativa: puoi creare un account e accedere subito. Email e pagamenti reali sono disattivati.";
         $("register").title = "Crea account Beta";
       } else if (!ui.emailDelivery) {

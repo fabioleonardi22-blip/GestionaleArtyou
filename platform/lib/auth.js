@@ -90,14 +90,16 @@ export function auth() {
           }),
       },
       emailVerification: {
-        sendOnSignUp: !betaMode() && emailEnabled(),
-        sendOnSignIn: !betaMode() && emailEnabled(),
+        // Attivazione automatica: alla registrazione parte l'email con il link di conferma,
+        // anche in beta. L'accesso resta limitato alle email presenti nell'anagrafica.
+        sendOnSignUp: emailEnabled(),
+        sendOnSignIn: emailEnabled(),
         autoSignInAfterVerification: false,
         sendVerificationEmail: async ({ user, url }) =>
           sendEmail({
             to: user.email,
-            subject: "Artyou · Verifica email",
-            text: `Conferma la tua email: ${url}`,
+            subject: "Artyou · Conferma il tuo account",
+            text: `Ciao, per attivare il tuo accesso al gestionale Artyou apri questo link:\n\n${url}\n\nSe non hai creato tu l'account, ignora questa email.`,
           }),
       },
     });
