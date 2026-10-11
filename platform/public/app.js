@@ -137,6 +137,9 @@ $("register").onclick = () => {
   $("register").textContent = ui.signup ? "Torna al login" : "Crea accesso";
 };
 
+// Link diretto alla registrazione (es. footer del sito: /?registrazione)
+if (!resetToken && new URLSearchParams(location.search).has("registrazione") && !ui.signup) $("register").click();
+
 $("reset").onclick = async () => {
   if (!ui.emailDelivery) {
     $("auth-status").textContent = "Recupero password sospeso: gli invii email sono disattivati.";
