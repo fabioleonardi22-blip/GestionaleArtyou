@@ -69,6 +69,7 @@ import {
 } from "./lib/documents.js";
 import { Readable } from "node:stream";
 import { sendEmail } from "./lib/auth.js";
+import { fetchSiteBookings } from "./lib/site-bookings.js";
 import { fileURLToPath } from "node:url";
 import {
   readiness,
@@ -419,6 +420,17 @@ app.get("/api/state", (req, res) => {
     })),
     state: visible,
   });
+});
+// Prenotazioni a spettacoli ed eventi fatte sul sito con l'email dell'account collegato.
+// Gli account di prova non interrogano il sito: mostrerebbero dati di una persona reale.
+app.get("/api/my-show-bookings", async (req, res, next) => {
+  try {
+    if (req.actor.testAccount === true)
+      return res.json({ available: false, reason: "Non disponibile per l'account di prova", bookings: [] });
+    res.json(await fetchSiteBookings(req.session?.user?.email));
+  } catch (e) {
+    next(e);
+  }
 });
 app.get("/api/operations", (req, res, next) => {
   try {
