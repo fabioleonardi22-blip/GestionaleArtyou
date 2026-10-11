@@ -14,7 +14,12 @@ const check = (label, ok, extra = "") => {
   console.log(`${ok ? "✔" : "✘"} ${label}${extra ? " · " + extra : ""}`);
 };
 
+// Il login è limitato (protezione contro i tentativi ripetuti): tra un accesso e l'altro si aspetta.
+let lastLogin = 0;
 async function session(email) {
+  const wait = lastLogin + 11000 - Date.now();
+  if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+  lastLogin = Date.now();
   const res = await fetch(BASE + "/api/auth/sign-in/email", {
     method: "POST",
     headers: { Origin: BASE, "Content-Type": "application/json" },
@@ -350,7 +355,54 @@ check(
   other.nome,
 );
 
-// 8. Copia relazionale allineata dopo tutte le operazioni (se attiva).
+// 8. Due persone al lavoro insieme: conflitto solo se toccano lo stesso record.
+const rc0 = await admin.call("relational-check");
+if (rc0.data.attiva) {
+  const adminSeen = (await admin.state()).revision;
+  const teacher2 = await session(other.email);
+  const newTeacherState = await teacher2.state();
+  const myLessons = newTeacherState.state.lessons.filter(
+    (l) => l.corso === course.id && l.stato !== "Annullata",
+  );
+  const free = myLessons.filter((l) => !newTeacherState.state.attendance.some((a) => a.lezione === l.id));
+  const w1 = await teacher2.call("attendance", {
+    lezione: free[0].id,
+    iscrizione: enrollment.id,
+    presente: true,
+    revision: adminSeen,
+  });
+  check("Docente segna una presenza mentre l'admin ha la pagina aperta", w1.status === 200, w1.data.error);
+  const w2 = await admin.call("records/users", {
+    record: { ...as.users.find((u) => u.id === s.id), telefono: "06 555" },
+    revision: adminSeen,
+  });
+  check(
+    "L'admin salva un'altra cosa con la pagina non aggiornata: accettato",
+    w2.status === 200,
+    w2.data.error,
+  );
+  const lessonRecord = (await admin.state()).state.lessons.find((l) => l.id === free[1].id);
+  const seenByTeacher = (await teacher2.state()).revision;
+  const w3 = await admin.call("records/lessons", { record: { ...lessonRecord, note: "aula cambiata" } });
+  check("L'admin modifica una lezione", w3.status === 200, w3.data.error);
+  const w4 = await teacher2.call("calendar", { action: "cancel", id: free[1].id, revision: seenByTeacher });
+  check(
+    "Il docente annulla la stessa lezione con la pagina vecchia: conflitto",
+    w4.status === 409,
+    w4.data.error,
+  );
+  const fresh = (await teacher2.state()).revision;
+  const w5 = await teacher2.call("calendar", { action: "cancel", id: free[1].id, revision: fresh });
+  check("Dopo aver aggiornato la pagina il docente può annullarla", w5.status === 200, w5.data.error);
+  const w6 = await admin.call("import", { revision: adminSeen });
+  check(
+    "Le importazioni restano bloccate con la pagina non aggiornata",
+    w6.status === 409 || w6.status === 400,
+    w6.status + " " + w6.data.error,
+  );
+}
+
+// 9. Copia relazionale allineata dopo tutte le operazioni (se attiva).
 const rc = await admin.call("relational-check?deep=1");
 if (rc.data.attiva) check("Copia relazionale allineata dopo lo scenario", rc.data.allineata === true);
 

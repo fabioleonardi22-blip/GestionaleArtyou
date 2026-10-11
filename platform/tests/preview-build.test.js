@@ -8,6 +8,10 @@ import { buildPreview } from "../scripts/build-preview.mjs";
 test("Published preview is up to date with the sources", async () => {
   const { bundle, hosted } = await buildPreview();
   const dir = new URL("../public/", import.meta.url);
-  assert.equal(await readFile(new URL("demo-bundle.js", dir), "utf8"), bundle, "demo-bundle.js non aggiornato");
+  assert.equal(
+    await readFile(new URL("demo-bundle.js", dir), "utf8"),
+    bundle,
+    "demo-bundle.js non aggiornato",
+  );
   assert.equal(await readFile(new URL("demo.html", dir), "utf8"), hosted, "demo.html non aggiornato");
 });

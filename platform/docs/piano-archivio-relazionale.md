@@ -51,10 +51,24 @@ Nessun passo cancella dati. Ognuno si annulla togliendo la variabile.
 
 Le vecchie tabelle `ag_users` e `ag_payments` del primo passo non sono più usate né cancellate.
 
+## Conflitti per record (fase 4)
+
+Prima, se una persona salvava qualcosa, chiunque altro avesse la pagina aperta riceveva «Dati modificati da un altro utente» al salvataggio successivo, anche se toccava tutt'altro. Esempio: il docente segna una presenza e l'amministratore non riesce più a correggere un telefono.
+
+Ora ogni riga di `ag_rec_*` ricorda la revisione in cui il suo contenuto è cambiato l'ultima volta. Lo spostamento di posizione non conta. Quando un salvataggio parte da una revisione vecchia:
+
+1. l'operazione viene eseguita sullo stato **attuale**, quindi i suoi controlli (posti, duplicati, permessi, presenze già registrate) valgono sui dati aggiornati;
+2. si individuano i record che l'operazione modifica o cancella;
+3. se almeno uno è stato cambiato da altri dopo la revisione del client, il salvataggio è rifiutato come prima; altrimenti viene accettato.
+
+I salvataggi restano serializzati: nessuno va perso. Vale per anagrafiche, corsi, campagne, tessere, iscrizioni, lezioni e calendario, presenze, pagamenti, profilo, comunicazioni, documenti, piani e decisioni contabili. **Importazioni, ripristini, sincronizzazione InfinityMundi e checkout mantengono il controllo globale.**
+
+Si attiva da sola con `AG_RELATIONAL_MIRROR=true`; `AG_CONFLICTS_PER_RECORD=false` la spegne. Se la copia non è allineata, il sistema torna al controllo globale. Questa fase sostituisce la PR #8, chiusa senza merge, e ne copre lo scopo (salvataggi indipendenti dei profili) per tutte le operazioni ordinarie.
+
 ## Passi successivi (non ancora fatti)
 
 1. **Letture mirate:** report, scadenziario e ricerche interrogano direttamente le colonne tipizzate invece di caricare tutto lo stato.
-2. **Scrittura per record:** i salvataggi aggiornano solo le righe toccate, con lock per record. Questo elimina il blocco dell'intero archivio e l'errore «Dati modificati da un altro utente». Richiede di riscrivere le funzioni di `lib/workflows.js` una per una.
+2. **Scrittura per record:** i salvataggi aggiornano solo le righe toccate, con lock per record invece del lock sull'intero archivio, per reggere molti salvataggi contemporanei. Richiede di riscrivere le funzioni di `lib/workflows.js` una per una.
 3. **Vincoli:** chiavi esterne e indici unici (email, numero tessera) dopo la pulizia delle anomalie segnalate da «Controlli archivio».
 4. **Dismissione di `ag_state`**, che resta come istantanea per backup e ripristino.
 

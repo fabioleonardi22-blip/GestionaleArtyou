@@ -17,6 +17,7 @@ import {
   readRelational,
   syncRelational,
   compareRelational,
+  recordConflicts,
 } from "./relational.js";
 
 let pool;
@@ -145,7 +146,14 @@ export async function readState() {
   return { revision, state };
 }
 
-export async function mutate(expected, fn) {
+// Con { perRecord: true } un salvataggio partito da una revisione vecchia viene accettato se nessun
+// record che modifica è stato cambiato da altri nel frattempo (vedi recordConflicts). Serve la copia
+// relazionale attiva e allineata; altrimenti, e per importazioni e ripristini, il controllo resta globale.
+export const conflictsPerRecordEnabled = (env = process.env) =>
+  relationalMirrorEnabled(env) && env.AG_CONFLICTS_PER_RECORD !== "false";
+const CONFLICT = "Dati modificati da un altro utente: aggiorna la pagina";
+
+export async function mutate(expected, fn, { perRecord = false } = {}) {
   await ensureBetaStorage();
   const connection = await db().getConnection();
   try {
@@ -155,11 +163,21 @@ export async function mutate(expected, fn) {
     );
     if (!rows.length) throw new HttpError(503, "Database non inizializzato");
     const revision = Number(rows[0].revision);
-    if (expected !== undefined && expected !== revision)
-      throw new HttpError(409, "Dati modificati da un altro utente: aggiorna la pagina");
+    const stale = expected !== undefined && Number(expected) !== revision;
+    const scoped = stale && perRecord && conflictsPerRecordEnabled() && Number(expected) < revision;
+    if (stale && !scoped) throw new HttpError(409, CONFLICT);
     const state = parsePayload(rows[0].payload);
     await automaticCheckpoint(connection, state, revision);
+    const before = scoped ? structuredClone(state) : null;
     const result = await fn(state, { connection, revision });
+    if (scoped) {
+      const conflicts = await recordConflicts(connection, before, state, Number(expected), revision);
+      if (conflicts === null || conflicts.length) {
+        const error = new HttpError(409, CONFLICT);
+        if (conflicts?.length) error.conflicts = conflicts.slice(0, 20);
+        throw error;
+      }
+    }
     const json = JSON.stringify(state);
     if (Buffer.byteLength(json) > MAX_ARCHIVE_BYTES) throw new HttpError(413, "Archivio oltre limite");
     await connection.execute("UPDATE " + table("ag_state") + " SET revision=?,payload=? WHERE id=1", [
