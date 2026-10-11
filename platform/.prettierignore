@@ -1,0 +1,6 @@
+node_modules
+public/vendor
+public/demo-bundle.js
+public/demo.html
+package-lock.json
+*.md

@@ -75,10 +75,7 @@ export const COLUMNS = {
     col("inizio", "DATE NULL", (r) => date(r.inizio)),
     col("sospesa", "TINYINT(1) NULL", (r) => bool(r.sospesa)),
   ],
-  lessons: [
-    col("corso", ID, (r) => str(64)(r.corso)),
-    col("data", "DATE NULL", (r) => date(r.data)),
-  ],
+  lessons: [col("corso", ID, (r) => str(64)(r.corso)), col("data", "DATE NULL", (r) => date(r.data))],
   attendance: [
     col("lezione", ID, (r) => str(64)(r.lezione)),
     col("iscrizione", ID, (r) => str(64)(r.iscrizione)),
@@ -111,10 +108,7 @@ export const COLUMNS = {
     col("importo_cent", "BIGINT NULL", (r) => cents(r.importo)),
     col("data", "DATE NULL", (r) => date(r.data)),
   ],
-  documents: [
-    col("utente", ID, (r) => str(64)(r.utente)),
-    col("requisito", ID, (r) => str(64)(r.requisito)),
-  ],
+  documents: [col("utente", ID, (r) => str(64)(r.utente)), col("requisito", ID, (r) => str(64)(r.requisito))],
 };
 
 // Collezioni sempre presenti nello stato (stesso elenco di emptyState in store.js).
@@ -341,15 +335,12 @@ export async function mirrorInTransaction(connection, state, revision, log = con
 export async function readRelational(connection, expectedRevision) {
   const [meta] = await connection.query(`SELECT collection,revision FROM ${table("ag_rec_meta")}`);
   const revisions = new Map(meta.map((m) => [m.collection, Number(m.revision)]));
-  for (const name of [...COLLECTIONS, ROOT])
-    if (revisions.get(name) !== expectedRevision) return null;
+  for (const name of [...COLLECTIONS, ROOT]) if (revisions.get(name) !== expectedRevision) return null;
   const state = {};
   const [roots] = await connection.query(`SELECT k,record FROM ${table("ag_rec_root")}`);
   for (const r of roots) state[r.k] = JSON.parse(r.record);
   for (const collection of COLLECTIONS) {
-    const [rows] = await connection.query(
-      `SELECT record FROM ${table(tableFor(collection))} ORDER BY pos`,
-    );
+    const [rows] = await connection.query(`SELECT record FROM ${table(tableFor(collection))} ORDER BY pos`);
     state[collection] = rows.map((r) => JSON.parse(r.record));
   }
   return state;
@@ -379,7 +370,9 @@ export async function compareRelational(connection, state, revision, { deep = fa
     const corrupted = deep ? rows.filter((r) => sha(r.record) !== r.hash).length : 0;
     push(collection, collectionRows(collection, state[collection]), rows, corrupted);
   }
-  const [roots] = await connection.query(`SELECT k,hash${deep ? ",record" : ""} FROM ${table("ag_rec_root")}`);
+  const [roots] = await connection.query(
+    `SELECT k,hash${deep ? ",record" : ""} FROM ${table("ag_rec_root")}`,
+  );
   const corrupted = deep ? roots.filter((r) => sha(r.record) !== r.hash).length : 0;
   push(ROOT, byKey(rootRows(state)), byKey(roots), corrupted);
   const allineata = collezioni.every((r) => r.allineata);

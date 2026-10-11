@@ -1606,7 +1606,7 @@ button.ifm-euro-action:disabled{
 
 /* Colori per argomento, con etichette sempre visibili. */
 .member-screen[data-member-topic="overview"],.member-screen [data-topic="overview"],.member-screen #nav a[href="#overview"]{--topic-ink:#335b80;--topic-soft:#edf4fc}
-.member-screen[data-member-topic="courses"],.member-screen [data-topic="courses"],.member-screen #nav a[href="#courses"]{--topic-ink:#4f46a5;--topic-soft:#f0effc}
+.member-screen[data-member-topic="courses"],.member-screen [data-topic="courses"],.member-screen #nav a[href="#courses"]{--topic-ink:#176c83;--topic-soft:#eaf6fa}
 .member-screen[data-member-topic="enrollments"],.member-screen [data-topic="enrollments"],.member-screen #nav a[href="#enrollments"]{--topic-ink:#176c83;--topic-soft:#eaf6fa}
 .member-screen[data-member-topic="lessons"],.member-screen [data-topic="lessons"],.member-screen #nav a[href="#lessons"]{--topic-ink:#266d46;--topic-soft:#eaf6ee}
 .member-screen[data-member-topic="memberships"],.member-screen [data-topic="memberships"],.member-screen #nav a[href="#memberships"]{--topic-ink:#9a570f;--topic-soft:#fff4e5}
@@ -1707,7 +1707,7 @@ button.ifm-euro-action:disabled{
 /* Area docente: stessa palette per argomento dell’area socio. */
 /* Colori per argomento, con etichette sempre visibili. */
 .teacher-screen[data-teacher-topic="overview"],.teacher-screen [data-topic="overview"],.teacher-screen #nav a[href="#overview"]{--topic-ink:#335b80;--topic-soft:#edf4fc}
-.teacher-screen[data-teacher-topic="courses"],.teacher-screen [data-topic="courses"],.teacher-screen #nav a[href="#courses"]{--topic-ink:#4f46a5;--topic-soft:#f0effc}
+.teacher-screen[data-teacher-topic="courses"],.teacher-screen [data-topic="courses"],.teacher-screen #nav a[href="#courses"]{--topic-ink:#176c83;--topic-soft:#eaf6fa}
 .teacher-screen[data-teacher-topic="enrollments"],.teacher-screen [data-topic="enrollments"],.teacher-screen #nav a[href="#enrollments"]{--topic-ink:#176c83;--topic-soft:#eaf6fa}
 .teacher-screen[data-teacher-topic="lessons"],.teacher-screen [data-topic="lessons"],.teacher-screen #nav a[href="#lessons"]{--topic-ink:#266d46;--topic-soft:#eaf6ee}
 .teacher-screen[data-teacher-topic="memberships"],.teacher-screen [data-topic="memberships"],.teacher-screen #nav a[href="#memberships"]{--topic-ink:#9a570f;--topic-soft:#fff4e5}
@@ -1721,7 +1721,7 @@ button.ifm-euro-action:disabled{
 .teacher-screen #nav a{color:var(--topic-ink,#526057);border-left:3px solid var(--topic-ink,#dce5ef);border-radius:7px}.teacher-screen #nav a:hover,.teacher-screen #nav a[aria-current=page]{background:var(--topic-soft,#edf4fc);color:var(--topic-ink,#335b80)}
 
 .teacher-screen[data-teacher-topic="attendance"],.teacher-screen [data-topic="attendance"],.teacher-screen #nav a[href="#attendance"]{--topic-ink:#266d46;--topic-soft:#eaf6ee}
-.teacher-screen[data-teacher-topic="reports"],.teacher-screen #nav a[href="#reports"]{--topic-ink:#4f46a5;--topic-soft:#f0effc}
+.teacher-screen[data-teacher-topic="reports"],.teacher-screen #nav a[href="#reports"]{--topic-ink:#176c83;--topic-soft:#eaf6fa}
 .teacher-screen{--topic-ink:#335b80;--topic-soft:#edf4fc}
 .teacher-screen #title{color:var(--topic-ink)}
 .teacher-screen #view{border-top:3px solid var(--topic-ink)}
@@ -1729,8 +1729,8 @@ button.ifm-euro-action:disabled{
 .teacher-screen #view button:hover,.teacher-screen #toolbar button:hover{filter:brightness(.9)}
 .teacher-screen #view button:disabled,.teacher-screen #toolbar button:disabled{background:#e5e8eb;color:#58626b;filter:none}
 .teacher-screen .stats article{background:var(--topic-soft);color:var(--topic-ink);border:1px solid color-mix(in srgb,var(--topic-ink) 25%,white);border-top:3px solid var(--topic-ink)}
-.teacher-screen .teacher-course-summary{border-top:3px solid #4f46a5!important;background:#faf9ff}
-.teacher-screen .teacher-course-mini-stats>div{background:#f0effc;border-color:#dedaf4}
+.teacher-screen .teacher-course-summary{border-top:3px solid #176c83!important;background:#f4fafc}
+.teacher-screen .teacher-course-mini-stats>div{background:#eaf6fa;border-color:#cce3eb}
 .teacher-screen .course-register-panel{border-top:3px solid #266d46!important}
 .teacher-screen .course-payments-panel{border-top:3px solid #9c365e!important}
 .teacher-screen button:focus-visible,.teacher-screen #nav a:focus-visible{outline:3px solid var(--topic-ink);outline-offset:3px}
@@ -1774,7 +1774,7 @@ button.ifm-euro-action:disabled{
 .teacher-screen #view th{background:var(--topic-soft);color:var(--topic-ink)}
 .teacher-screen #view td button{background:var(--topic-ink);color:white}
 .teacher-screen #view td button:disabled{background:#e5e8eb;color:#58626b}
-.teacher-screen .course-info-panel{background:#f0effc;border-top:3px solid #4f46a5!important}
+.teacher-screen .course-info-panel{background:#eaf6fa;border-top:3px solid #176c83!important}
 .teacher-screen .course-register-panel{background:#f4faf6}
 .teacher-screen .course-payments-panel{background:#fdf4f7}
 .teacher-screen .calendar-day{background:#f4faf6;border-color:#cfe1d5}
@@ -2318,4 +2318,146 @@ dialog button{border-radius:9px}
 .admin-screen .membership-grid .membership-card .membership-suspend:hover{background:#fbe1e8}
 @media(max-width:1199px){.admin-screen .membership-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:639px){.admin-screen .membership-grid{grid-template-columns:1fr}}
-</style></head><body><header class="school-header"><a class="school-brand" href="#overview" aria-label="Artyou Roma · Panoramica"><img src="./img/artyou-logo.png" alt="Artyou Roma" width="150" height="54"><span>Gestionale · Preview</span></a><button id="logout" hidden aria-label="Ricarica la preview">Ricarica</button></header><main id="login"><h1>Accedi ad Artyou</h1><p>Accedi per consultare corsi e utenti importati nel database della scuola. Usa la password creata per questa piattaforma: le password di InfinityMundi non sono state importate.</p><p id="auth-notice" class="muted"></p><form id="auth-form"><label>Email<input name="email" type="email" autocomplete="username" required></label><label>Password<input name="password" type="password" autocomplete="current-password" minlength="12" required></label><label id="name-label" hidden>Nome<input name="name" autocomplete="name"></label><button type="submit">Accedi</button></form><div class="actions"><button id="register">Crea accesso</button><button id="reset">Recupera password</button></div><p id="auth-status" role="status"></p><details id="activation-box"><summary>Ho ricevuto un codice di attivazione</summary><form id="activation-form"><label>Email dell’account<input name="email" type="email" autocomplete="username" required></label><label>Codice<input name="code" autocomplete="one-time-code" required maxlength="20" placeholder="ABCDE-FGHJK"></label><button type="submit">Attiva l’account</button></form><p id="activation-status" role="status"></p></details><p><a href="./demo.html">Esplora subito la preview con dati fittizi</a></p></main><div class="layout" id="workspace" hidden><nav id="nav" aria-label="Sezioni gestionali"></nav><main><p id="identity"></p><h1 id="title">Gestionale</h1><p id="status" role="status"></p><div id="toolbar"></div><section id="view"></section></main></div><dialog id="detail"><h2 id="detail-title">Dettaglio</h2><div id="detail-body"></div><button id="close">Chiudi</button></dialog><script type="module" src="./demo-bundle.js?v=20261010-audit-v5"></script></body></html>
+
+/* Tesserati: sfondi pastello leggeri sull'intera scheda. */
+.admin-screen .membership-grid .membership-card{background:#f0f7ff}
+.admin-screen .membership-grid .membership-card:nth-child(4n+2){background:#f0f8f2}
+.admin-screen .membership-grid .membership-card:nth-child(4n+3){background:#fff7ec}
+.admin-screen .membership-grid .membership-card:nth-child(4n+4){background:#faf1f6}
+.admin-screen .membership-grid .membership-card p:nth-of-type(1),
+.admin-screen .membership-grid .membership-card p:nth-of-type(3),
+.admin-screen .membership-grid .membership-card form{background:#ffffffb3}
+
+/* Palette docenti condivisa da tutti i ruoli e tutte le sezioni. */
+body:has(#view[data-section="overview"]),#view[data-section="overview"],#nav a[href="#overview"],[data-topic="overview"],body:has(#view[data-section="users"]),#view[data-section="users"],#nav a[href="#users"],[data-topic="users"],body:has(#view[data-section="quality"]),#view[data-section="quality"],#nav a[href="#quality"],[data-topic="quality"],body:has(#view[data-section="data"]),#view[data-section="data"],#nav a[href="#data"],[data-topic="data"],body:has(#view[data-section="operations"]),#view[data-section="operations"],#nav a[href="#operations"],[data-topic="operations"]{--topic-ink:#335b80;--topic-soft:#edf4fc;--section-accent:#335b80}
+body:has(#view[data-section="courses"]),#view[data-section="courses"],#nav a[href="#courses"],[data-topic="courses"],body:has(#view[data-section="reports"]),#view[data-section="reports"],#nav a[href="#reports"],[data-topic="reports"],body:has(#view[data-section="teacherReports"]),#view[data-section="teacherReports"],#nav a[href="#teacherReports"],[data-topic="teacherReports"],body:has(#view[data-section="beta"]),#view[data-section="beta"],#nav a[href="#beta"],[data-topic="beta"],body:has(#view[data-section="sync"]),#view[data-section="sync"],#nav a[href="#sync"],[data-topic="sync"]{--topic-ink:#176c83;--topic-soft:#eaf6fa;--section-accent:#176c83}
+body:has(#view[data-section="enrollments"]),#view[data-section="enrollments"],#nav a[href="#enrollments"],[data-topic="enrollments"]{--topic-ink:#176c83;--topic-soft:#eaf6fa;--section-accent:#176c83}
+body:has(#view[data-section="lessons"]),#view[data-section="lessons"],#nav a[href="#lessons"],[data-topic="lessons"],body:has(#view[data-section="attendance"]),#view[data-section="attendance"],#nav a[href="#attendance"],[data-topic="attendance"]{--topic-ink:#266d46;--topic-soft:#eaf6ee;--section-accent:#266d46}
+body:has(#view[data-section="memberships"]),#view[data-section="memberships"],#nav a[href="#memberships"],[data-topic="memberships"],body:has(#view[data-section="campaigns"]),#view[data-section="campaigns"],#nav a[href="#campaigns"],[data-topic="campaigns"],body:has(#view[data-section="cardCheck"]),#view[data-section="cardCheck"],#nav a[href="#cardCheck"],[data-topic="cardCheck"],body:has(#view[data-section="reconcile"]),#view[data-section="reconcile"],#nav a[href="#reconcile"],[data-topic="reconcile"]{--topic-ink:#9a570f;--topic-soft:#fff4e5;--section-accent:#9a570f}
+body:has(#view[data-section="payments"]),#view[data-section="payments"],#nav a[href="#payments"],[data-topic="payments"],body:has(#view[data-section="dues"]),#view[data-section="dues"],#nav a[href="#dues"],[data-topic="dues"],body:has(#view[data-section="finance"]),#view[data-section="finance"],#nav a[href="#finance"],[data-topic="finance"],body:has(#view[data-section="ledger"]),#view[data-section="ledger"],#nav a[href="#ledger"],[data-topic="ledger"],body:has(#view[data-section="communications"]),#view[data-section="communications"],#nav a[href="#communications"],[data-topic="communications"]{--topic-ink:#9c365e;--topic-soft:#fceef3;--section-accent:#9c365e}
+body:has(#view[data-section="documents"]),#view[data-section="documents"],#nav a[href="#documents"],[data-topic="documents"]{--topic-ink:#536174;--topic-soft:#eef2f7;--section-accent:#536174}
+body:has(#view[data-section="profile"]),#view[data-section="profile"],#nav a[href="#profile"],[data-topic="profile"]{--topic-ink:#1d658a;--topic-soft:#eaf5fb;--section-accent:#1d658a}
+body:has(#view[data-section="trials"]),#view[data-section="trials"],#nav a[href="#trials"],[data-topic="trials"],body:has(#view[data-section="guide"]),#view[data-section="guide"],#nav a[href="#guide"],[data-topic="guide"]{--topic-ink:#9a4826;--topic-soft:#fff0e9;--section-accent:#9a4826}
+
+:root{--portal-bg:#f3f6fa;--portal-line:#dce4ed;--portal-ink:#243447;--portal-muted:#58697b;--portal-blue:#335b80;--portal-indigo:#176c83;--portal-green:#266d46;--portal-orange:#9a570f;--portal-red:#9c365e;--portal-violet:#176c83}
+body.admin-screen,body.member-screen,body.teacher-screen{background:var(--portal-bg);--green:var(--topic-ink,#335b80)}
+body .layout main{background:#f8fafc}
+body #title{color:var(--topic-ink,#335b80)!important}
+body #toolbar{background:var(--topic-soft,#edf4fc);border-color:#dce4ed}
+body #view.portal-view{background:color-mix(in srgb,var(--topic-soft,#edf4fc) 45%,white);border-top:3px solid var(--topic-ink,#335b80)}
+body #nav a{color:var(--topic-ink,#335b80)!important;background:var(--topic-soft,#edf4fc)!important;border-color:color-mix(in srgb,var(--topic-ink,#335b80) 25%,white)!important;border-radius:9px}
+body #nav a:hover{box-shadow:inset 0 0 0 1px var(--topic-ink,#335b80)}
+body #nav a[aria-current=page]{background:var(--topic-ink,#335b80)!important;color:white!important}
+body #nav a svg{color:inherit}
+body #view button:not(:disabled):not(.btn-danger):not(.btn-success):not(.btn-secondary):not(.membership-suspend),body #toolbar button:not(:disabled){background:var(--topic-ink,#335b80)!important;color:white!important;border-color:var(--topic-ink,#335b80)!important}
+body #view button:not(:disabled):hover,body #toolbar button:not(:disabled):hover{filter:brightness(.92)}
+body #view button:disabled,body #toolbar button:disabled{background:#e5e8eb!important;color:#58626b!important;border-color:#d5dce3!important;filter:none}
+body #view.portal-view th{background:var(--topic-soft,#edf4fc)!important;color:var(--topic-ink,#335b80)!important;border-bottom-color:#dce4ed!important}
+body #view.portal-view td{border-bottom-color:#e7edf3!important}
+body #view.portal-view tbody tr:nth-child(even) td{background:color-mix(in srgb,var(--topic-soft,#edf4fc) 35%,white)!important}
+body #view.portal-view tr:hover td{background:var(--topic-soft,#edf4fc)!important}
+body #view .stats article,body #view .generic-card,body #view.portal-view>article{background:var(--topic-soft,#edf4fc);border-top-color:var(--topic-ink,#335b80)!important}
+body #view .stats strong{color:var(--topic-ink,#335b80)}
+body .membership-grid .membership-card{background:#fff4e5!important;border-top-color:#9a570f!important}
+body .membership-grid .membership-card[data-card-status="Attiva"]{border-top-color:#266d46!important}
+body .membership-grid .membership-card p:nth-of-type(1){color:#71410e}
+body .teacher-course-summary,body .course-info-panel{background:#eaf6fa!important;border-top-color:#176c83!important}
+body .course-register-panel{background:#f4faf6!important;border-top-color:#266d46!important}
+body .course-payments-panel{background:#fdf4f7!important;border-top-color:#9c365e!important}
+body .calendar-day{background:#f4faf6;border-color:#cfe1d5}
+body .calendar-weekday{color:#266d46}
+body .finance-page{--fin-green:#266d46;--fin-blue:#335b80;--fin-purple:#176c83}
+body .finance-panel{border-top-color:var(--topic-ink,#9c365e);background:#fff9fb}
+body .admin-tile{background:#edf4fc!important;color:#335b80!important;border-top:3px solid #335b80}
+body .admin-tile.olive{background:#eaf6ee!important;color:#266d46!important;border-top-color:#266d46}
+body .admin-tile.red{background:#eaf6fa!important;color:#176c83!important;border-top-color:#176c83}
+body .admin-tile.orange{background:#fceef3!important;color:#9c365e!important;border-top-color:#9c365e}
+body .admin-tile svg,body .admin-tile span span{color:inherit}
+body dialog{border-top:4px solid var(--topic-ink,#335b80)!important}
+body dialog h2{color:var(--topic-ink,#335b80)}
+body dialog button:not(:disabled){background:var(--topic-ink,#335b80);color:#fff}
+body input:focus-visible,body select:focus-visible,body textarea:focus-visible,body button:focus-visible{outline:3px solid var(--topic-ink,#335b80);outline-offset:3px}
+@media(prefers-reduced-motion:reduce){body .portal-view button{transition:none}body .portal-view button:hover{transform:none}}
+
+/* Azioni corsi: pulsanti separati, icone leggibili e colori per funzione. */
+body #view .admin-course-table .course-actions{min-width:240px;padding:10px 12px!important}
+body #view .admin-course-table .course-actions .course-action{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;min-height:40px;margin:3px!important;padding:8px!important;border:1px solid #cce1e9!important;border-radius:10px;background:#eaf6fa!important;color:#176c83!important;box-shadow:0 2px 5px #1735470a!important}
+body #view .admin-course-table .course-actions .course-action svg{width:22px;height:22px;stroke-width:1.8}
+body #view .admin-course-table .course-actions .course-action-edit{background:#edf4fc!important;color:#335b80!important;border-color:#cbdcec!important}
+body #view .admin-course-table .course-actions .course-action-duplicate{background:#eaf6fa!important;color:#176c83!important;border-color:#cce1e9!important}
+body #view .admin-course-table .course-actions .course-action-calendar{background:#eaf6ee!important;color:#266d46!important;border-color:#cce3d4!important}
+body #view .admin-course-table .course-actions .course-action-participant{background:#fff4e5!important;color:#9a570f!important;border-color:#ecd8bb!important}
+body #view .admin-course-table .course-actions .course-action-trash{background:#fceef3!important;color:#9c365e!important;border-color:#ebcbd7!important}
+body #view .admin-course-table .course-actions .course-action:hover:not(:disabled){filter:brightness(.95);border-color:currentColor!important;box-shadow:0 3px 8px #17354720!important}
+body #view .admin-course-table .course-actions .course-action:disabled{background:#eef1f4!important;color:#687784!important;border-color:#dce3e8!important;opacity:.65;box-shadow:none!important}
+body #view .admin-course-table .course-name-link{background:transparent!important;color:#176c83!important;text-align:left;padding:0!important;min-height:32px;border:0!important;border-radius:0;box-shadow:none!important}
+body #view .admin-course-table .course-name-link:hover{text-decoration:underline;filter:none}
+
+/* Azioni separate e nome corso verde pastello: precedenza sui pulsanti di sezione. */
+#workspace #view .admin-course-table .course-name-link{display:inline-flex;align-items:center;background:#e4f3e8!important;color:#266d46!important;border:1px solid #c7e2d0!important;border-radius:12px!important;padding:8px 12px!important;min-height:38px;line-height:1.4;text-align:left;white-space:normal;box-shadow:none!important}
+#workspace #view .admin-course-table .course-name-link:hover{background:#d7ecde!important;text-decoration:none}
+#workspace #view .admin-course-table .course-actions .course-action{width:42px;height:42px;min-height:42px;border-radius:12px!important;margin:3px!important;box-shadow:none!important}
+#workspace #view .admin-course-table .course-actions .course-action-edit{background:#e7f0fc!important;color:#275c9a!important;border-color:#c6d9f0!important}
+#workspace #view .admin-course-table .course-actions .course-action-duplicate{background:#e6f6f7!important;color:#13727a!important;border-color:#bfe2e5!important}
+#workspace #view .admin-course-table .course-actions .course-action-calendar{background:#e8f5ec!important;color:#267244!important;border-color:#c4e2ce!important}
+#workspace #view .admin-course-table .course-actions .course-action-participant{background:#fff2df!important;color:#a15f0b!important;border-color:#f0d7b3!important}
+#workspace #view .admin-course-table .course-actions .course-action-trash{background:#fdebef!important;color:#ad3453!important;border-color:#efc2cf!important}
+#workspace #view .admin-course-table .course-actions .course-action svg{width:23px;height:23px;stroke-width:2}
+#workspace #view .admin-course-table .course-actions .course-action:disabled{background:#edf0f3!important;color:#687784!important;border-color:#d7dfe6!important;opacity:.65}
+
+/* Tesserati: quattro tonalità pastello e azioni distinte. */
+#workspace #view .membership-grid .membership-card{--card-ink:#335b80;background:#edf4fc!important;border-color:#cedeee!important}
+#workspace #view .membership-grid .membership-card:nth-child(4n+2){--card-ink:#266d46;background:#edf7f0!important;border-color:#cce3d4!important}
+#workspace #view .membership-grid .membership-card:nth-child(4n+3){--card-ink:#176c83;background:#eaf6fa!important;border-color:#cce3eb!important}
+#workspace #view .membership-grid .membership-card:nth-child(4n+4){--card-ink:#9c365e;background:#fceff4!important;border-color:#ecd0dc!important}
+#workspace #view .membership-grid .membership-card h2{color:var(--card-ink)}
+#workspace #view .membership-grid .membership-card>button:not(:disabled):not(.membership-suspend){background:var(--card-ink)!important;color:#fff!important;border-color:var(--card-ink)!important}
+#workspace #view .membership-grid .membership-card form{background:#ffffffc9!important;border-color:#dce4ed!important}
+#workspace #view .membership-grid .membership-card form button:not(:disabled){background:#266d46!important;color:#fff!important;border-color:#266d46!important}
+#workspace #view .membership-grid .membership-card p:nth-of-type(1){color:var(--card-ink)!important;background:#ffffffb3!important}
+#workspace #view .membership-grid .membership-card .membership-suspend:not(:disabled){background:#fff1f4!important;color:#9c365e!important;border:1px solid #ebc6d3!important}
+#workspace #view .membership-grid .membership-card button:disabled{background:#e5e8eb!important;color:#58626b!important;border-color:#d5dce3!important}
+
+/* Schede corsi e tesserati: stessa geometria, gerarchia e palette. */
+#workspace #view .ifm-course-head{padding:16px!important;margin:0 0 14px!important;background:#eaf6fa;border:1px solid #cce3eb;border-radius:14px;gap:12px}
+#workspace #view .ifm-course-head h2{font-size:24px!important;line-height:1.3;color:#176c83;margin:0}
+#workspace #view .ifm-course-head .ifm-teacher-name{font-size:14px!important;color:#526577}
+#workspace #view .ifm-panel{padding:18px!important;margin:14px 0!important;border:1px solid #dce4ed!important;border-radius:14px!important;box-shadow:0 3px 12px #17354708!important;background:#f8fbfd!important}
+#workspace #view .ifm-panel.info{background:#eaf6fa!important;border-top:3px solid #176c83!important}
+#workspace #view .ifm-panel:has(.ifm-attendance-table),#workspace #view .ifm-panel:has(.attendance-matrix),#workspace #view .ifm-panel:has(.ifm-add-date){background:#edf7f0!important;border-top:3px solid #266d46!important}
+#workspace #view .ifm-panel:has(.ifm-payment-management),#workspace #view .ifm-panel:has(.ifm-monthly-table){background:#fceff4!important;border-top:3px solid #9c365e!important}
+#workspace #view .ifm-panel-title,#workspace #view .ifm-panel-title strong{font-size:17px!important;line-height:1.4;color:#243447}
+#workspace #view .ifm-info-grid{gap:12px 20px!important}
+#workspace #view .ifm-info-grid>div{padding:10px 12px;background:#ffffffb8;border:1px solid #dce8ee;border-radius:10px}
+#workspace #view .ifm-info-grid small{font-size:13px!important;line-height:1.5!important;color:#58697b}
+#workspace #view .ifm-info-grid strong{font-size:15px!important;line-height:1.5!important;color:#243447}
+#workspace #view .ifm-info-icon{color:#176c83;font-size:16px!important}
+#workspace #view .ifm-panel>p{font-size:14px;line-height:1.6;color:#58697b}
+#workspace #view .membership-card{border-radius:14px!important;box-shadow:0 3px 12px #17354708!important}
+#workspace #view .membership-card h2{font-size:17px;line-height:1.4}
+#workspace #view .ifm-course-page button{border-radius:10px;min-height:40px;padding:9px 13px;font-size:14px}
+#workspace #view .ifm-course-page .table,#workspace #view .ifm-scroll-table{border-radius:10px;overflow:auto;border:1px solid #dce4ed;background:#fff}
+#workspace #view .ifm-course-page .mirror-data-note{font-size:12px;line-height:1.5;color:#58697b}
+@media(max-width:700px){#workspace #view .ifm-panel{padding:14px!important}#workspace #view .ifm-course-head h2{font-size:21px!important}#workspace #view .ifm-panel-title{flex-wrap:wrap}#workspace #view .ifm-info-grid{grid-template-columns:1fr!important}}
+
+/* Storico pagamenti leggibile su desktop e mobile. */
+#workspace #view .payment-search-toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:14px;margin:0 0 16px;background:#fff;border:1px solid #e5d3dc;border-radius:12px}
+#workspace #view .payment-search-toolbar input{flex:1 1 280px;min-width:0;min-height:42px;font-size:15px}
+#workspace #view .payment-search-toolbar p{margin:0;color:#58697b;font-size:14px}
+#workspace #view .payment-history-table{min-width:850px}
+#workspace #view .payment-history-table th,#workspace #view .payment-history-table td{font-size:15px!important;padding:16px!important;line-height:1.5;vertical-align:middle}
+#workspace #view .payment-history-table td.payment-history-amount{font-size:17px!important;font-weight:700;color:#266d46;white-space:nowrap!important}
+#workspace #view .payment-history-table td.payment-history-method{text-transform:capitalize}
+#workspace #view .payment-entry-form{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:20px;padding:16px;background:#fff;border:1px solid #e5d3dc;border-radius:12px}
+#workspace #view .payment-entry-form input{max-width:180px}
+@media(max-width:700px){#workspace #view .payment-history-table{display:block;min-width:0}#workspace #view .payment-history-table thead{display:none}#workspace #view .payment-history-table tbody{display:grid;gap:12px}#workspace #view .payment-history-table tr{display:grid;grid-template-columns:1fr 1fr;padding:14px;border:1px solid #e5d3dc;border-radius:12px;background:white}#workspace #view .payment-history-table td{display:block;min-width:0;max-width:none;padding:8px!important;border:0!important;font-size:14px!important;background:transparent!important}#workspace #view .payment-history-table td::before{content:attr(data-label);display:block;margin-bottom:4px;font-size:12px;font-weight:600;color:#657388}#workspace #view .payment-history-table td:nth-child(2),#workspace #view .payment-history-table td:nth-child(3){grid-column:1/-1}#workspace #view .payment-history-wrap{border:0;background:transparent;box-shadow:none}#workspace #view .payment-entry-form>*{width:100%;max-width:none!important}}
+/* Menu principale: tonalità pastello distinguibili, stato attivo pieno. */
+#workspace #nav a[href="#users"]{--topic-ink:#335b80;--topic-soft:#eaf2fc}
+#workspace #nav a[href="#memberships"]{--topic-ink:#266d46;--topic-soft:#eaf6ee}
+#workspace #nav a[href="#campaigns"]{--topic-ink:#a4542d;--topic-soft:#fff0e8}
+#workspace #nav a[href="#courses"]{--topic-ink:#176c83;--topic-soft:#eaf6fa}
+#workspace #nav a[href="#payments"]{--topic-ink:#9c365e;--topic-soft:#fceef3}
+#workspace #nav a[href="#profile"]{--topic-ink:#416783;--topic-soft:#edf3f8}
+#workspace #nav a.primary-admin-tab{background:var(--topic-soft)!important;color:var(--topic-ink)!important;border:1px solid color-mix(in srgb,var(--topic-ink) 25%,white)!important;box-shadow:none}
+#workspace #nav a.primary-admin-tab[aria-current=page]{background:var(--topic-ink)!important;color:white!important;border-color:var(--topic-ink)!important}
+</style><script type="module" src="./canonical-portal.js?v=20261010"></script></head><body><header class="school-header"><a class="school-brand" href="#overview" aria-label="Artyou Roma · Panoramica"><img src="./img/artyou-logo.png" alt="Artyou Roma" width="150" height="54"><span>Gestionale · Preview</span></a><button id="logout" hidden aria-label="Ricarica la preview">Ricarica</button></header><main id="login"><h1>Accedi ad Artyou</h1><p>Accedi per consultare corsi e utenti importati nel database della scuola. Usa la password creata per questa piattaforma: le password di InfinityMundi non sono state importate.</p><p id="auth-notice" class="muted"></p><form id="auth-form"><label>Email<input name="email" type="email" autocomplete="username" required></label><label>Password<input name="password" type="password" autocomplete="current-password" minlength="12" required></label><label id="name-label" hidden>Nome<input name="name" autocomplete="name"></label><button type="submit">Accedi</button></form><div class="actions"><button id="register">Crea accesso</button><button id="reset">Recupera password</button></div><p id="auth-status" role="status"></p><details id="activation-box"><summary>Ho ricevuto un codice di attivazione</summary><form id="activation-form"><label>Email dell’account<input name="email" type="email" autocomplete="username" required></label><label>Codice<input name="code" autocomplete="one-time-code" required maxlength="20" placeholder="ABCDE-FGHJK"></label><button type="submit">Attiva l’account</button></form><p id="activation-status" role="status"></p></details><p><a href="./demo.html">Esplora subito la preview con dati fittizi</a></p></main><div class="layout" id="workspace" hidden><nav id="nav" aria-label="Sezioni gestionali"></nav><main><p id="identity"></p><h1 id="title">Gestionale</h1><p id="status" role="status"></p><div id="toolbar"></div><section id="view"></section></main></div><dialog id="detail"><h2 id="detail-title">Dettaglio</h2><div id="detail-body"></div><button id="close">Chiudi</button></dialog><script type="module" src="./demo-bundle.js?v=20261010-audit-v5"></script></body></html>

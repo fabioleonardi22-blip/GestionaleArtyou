@@ -38,21 +38,30 @@ test("Typed columns normalize values without ever throwing", () => {
   const [user] = collectionRows("users", [{ id: "u1", email: " Anna@Example.TEST ", ruolo: "Membro" }]);
   assert.deepEqual(user.columns, [null, "anna@example.test", "Membro", null]);
   assert.equal(JSON.parse(user.data).email, " Anna@Example.TEST ", "il JSON originale resta intatto");
-  assert.deepEqual(collectionRows("audit", [null]).map((r) => r.data), ["null"]);
+  assert.deepEqual(
+    collectionRows("audit", [null]).map((r) => r.data),
+    ["null"],
+  );
 });
 
 test("Diff writes only changed or moved rows and deletes missing ones", () => {
   const before = collectionRows("courses", [{ id: "a" }, { id: "b" }, { id: "c" }]);
   const after = collectionRows("courses", [{ id: "a" }, { id: "c", nome: "nuovo" }, { id: "d" }]);
   const { upserts, deletes } = diffRows(after, before);
-  assert.deepEqual(upserts.map((r) => r.rkey), ["id:c", "id:d"]);
+  assert.deepEqual(
+    upserts.map((r) => r.rkey),
+    ["id:c", "id:d"],
+  );
   assert.deepEqual(deletes, ["id:b"]);
   assert.deepEqual(diffRows(before, before), { upserts: [], deletes: [] });
 });
 
 test("Root values keep everything that is not a known collection", () => {
   const roots = rootRows({ users: [], importMetadata: { iscrizioniComplete: false }, futura: [1] });
-  assert.deepEqual(roots.map((r) => r.k), ["importMetadata", "futura"]);
+  assert.deepEqual(
+    roots.map((r) => r.k),
+    ["importMetadata", "futura"],
+  );
   assert.notEqual(digestOf(roots), digestOf(roots.slice(0, 1)));
 });
 

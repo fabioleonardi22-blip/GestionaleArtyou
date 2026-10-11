@@ -102,7 +102,11 @@ async function assertAligned(label) {
   const connection = await store.db().getConnection();
   try {
     const report = await relational.compareRelational(connection, state, revision, { deep: true });
-    assert.equal(report.allineata, true, label + ": " + JSON.stringify(report.collezioni.filter((c) => !c.allineata)));
+    assert.equal(
+      report.allineata,
+      true,
+      label + ": " + JSON.stringify(report.collezioni.filter((c) => !c.allineata)),
+    );
     const rebuilt = await relational.readRelational(connection, revision);
     assert.deepEqual(rebuilt, state, label + ": stato ricostruito diverso dal JSON");
   } finally {
@@ -134,35 +138,45 @@ test("Without the flag nothing is written to the relational tables", { skip }, a
   assert.equal(Number(meta.n), 0);
 });
 
-test("First save with the flag backfills the whole archive, then saves are incremental", { skip }, async () => {
-  process.env.AG_RELATIONAL_MIRROR = "true";
-  const state = bigState();
-  let t = Date.now();
-  await store.mutate(undefined, (s) => {
-    Object.assign(s, state);
-  });
-  const backfillMs = Date.now() - t;
-  await assertAligned("dopo il riempimento iniziale");
+test(
+  "First save with the flag backfills the whole archive, then saves are incremental",
+  { skip },
+  async () => {
+    process.env.AG_RELATIONAL_MIRROR = "true";
+    const state = bigState();
+    let t = Date.now();
+    await store.mutate(undefined, (s) => {
+      Object.assign(s, state);
+    });
+    const backfillMs = Date.now() - t;
+    await assertAligned("dopo il riempimento iniziale");
 
-  t = Date.now();
-  await store.mutate(undefined, (s) => {
-    s.payments.push({ id: "p-new", iscrizione: "e1", importo: 40.5, data: "2026-10-11", metodo: "Bonifico" });
-    s.users[20].telefono = "06 1234";
-    s.attendance.pop();
-    s.audit.push({ azione: "creazione", tipo: "payments", id: "p-new" });
-  });
-  const incrementalMs = Date.now() - t;
-  await assertAligned("dopo una modifica piccola");
-  const [[changed]] = await store.db().query(
-    "SELECT COUNT(*) n FROM ag_rec_payments WHERE revision=(SELECT MAX(revision) FROM ag_rec_meta)",
-  );
-  assert.equal(Number(changed.n), 1, "solo il pagamento nuovo è stato riscritto");
-  const [[typed]] = await store.db().query(
-    "SELECT importo_cent,data FROM ag_rec_payments WHERE rkey='id:p-new'",
-  );
-  assert.equal(Number(typed.importo_cent), 4050);
-  console.log(`riempimento iniziale ${backfillMs} ms, salvataggio incrementale ${incrementalMs} ms`);
-});
+    t = Date.now();
+    await store.mutate(undefined, (s) => {
+      s.payments.push({
+        id: "p-new",
+        iscrizione: "e1",
+        importo: 40.5,
+        data: "2026-10-11",
+        metodo: "Bonifico",
+      });
+      s.users[20].telefono = "06 1234";
+      s.attendance.pop();
+      s.audit.push({ azione: "creazione", tipo: "payments", id: "p-new" });
+    });
+    const incrementalMs = Date.now() - t;
+    await assertAligned("dopo una modifica piccola");
+    const [[changed]] = await store
+      .db()
+      .query("SELECT COUNT(*) n FROM ag_rec_payments WHERE revision=(SELECT MAX(revision) FROM ag_rec_meta)");
+    assert.equal(Number(changed.n), 1, "solo il pagamento nuovo è stato riscritto");
+    const [[typed]] = await store
+      .db()
+      .query("SELECT importo_cent,data FROM ag_rec_payments WHERE rkey='id:p-new'");
+    assert.equal(Number(typed.importo_cent), 4050);
+    console.log(`riempimento iniziale ${backfillMs} ms, salvataggio incrementale ${incrementalMs} ms`);
+  },
+);
 
 test("Reorders, deletions, duplicate ids and root values stay identical", { skip }, async () => {
   await store.mutate(undefined, (s) => {
@@ -188,10 +202,17 @@ test("A failing copy never blocks the save and repairs itself on the next one", 
   });
   const saved = await jsonState();
   assert.equal(saved.revision, revision);
-  assert(saved.state.payments.some((p) => p.id === "p-during-failure"), "il JSON è stato salvato");
+  assert(
+    saved.state.payments.some((p) => p.id === "p-during-failure"),
+    "il JSON è stato salvato",
+  );
   const connection = await store.db().getConnection();
   try {
-    assert.equal(await relational.readRelational(connection, revision), null, "copia indietro: niente lettura");
+    assert.equal(
+      await relational.readRelational(connection, revision),
+      null,
+      "copia indietro: niente lettura",
+    );
   } finally {
     connection.release();
   }
@@ -226,9 +247,9 @@ test("The cache returns independent copies and follows external writes", { skip 
   first.state.users.length = 0;
   const second = await store.readState();
   assert(second.state.users.length > 0, "modificare una copia non tocca la cache");
-  await store.db().query(
-    "UPDATE ag_state SET revision=revision+1, payload=JSON_SET(payload,'$.esterno',true) WHERE id=1",
-  );
+  await store
+    .db()
+    .query("UPDATE ag_state SET revision=revision+1, payload=JSON_SET(payload,'$.esterno',true) WHERE id=1");
   const third = await store.readState();
   assert.equal(third.revision, second.revision + 1);
   assert.equal(third.state.esterno, true, "una scrittura esterna invalida la cache");
@@ -248,9 +269,9 @@ test("Concurrent saves are serialized and none is lost", { skip }, async () => {
 });
 
 test("A manual change to the tables is detected and repaired by the next save", { skip }, async () => {
-  await store.db().query("UPDATE ag_rec_users SET record=? WHERE rkey='id:u5'", [
-    JSON.stringify({ id: "manomesso" }),
-  ]);
+  await store
+    .db()
+    .query("UPDATE ag_rec_users SET record=? WHERE rkey='id:u5'", [JSON.stringify({ id: "manomesso" })]);
   await store.db().query("DELETE FROM ag_rec_payments WHERE rkey='id:p7'");
   const { revision, state } = await jsonState();
   const connection = await store.db().getConnection();
