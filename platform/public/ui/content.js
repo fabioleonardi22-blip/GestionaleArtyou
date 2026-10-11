@@ -70,6 +70,7 @@ function renderContent() {
         money,
         courseAction: memberCourseAction,
         editProfile: (me, parent) => detailProfile(me, parent),
+        loadShowBookings: () => api("my-show-bookings"),
       })
     )
       return;
