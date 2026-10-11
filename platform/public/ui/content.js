@@ -443,39 +443,73 @@ function renderContent() {
     return;
   }
   if (ui.section === "attendance") {
-    el(
-      "p",
-      "Per ogni allievo scegli Presente, Assente oppure Non compilata. “Non compilata” non viene conteggiata come assenza.",
-      $("view"),
-    ).className = "notice";
-    for (const l of ui.snapshot.state.lessons.filter((l) => l.stato !== "Annullata")) {
+    el("p", "Clicca una cella per passare da Non compilata a Presente, poi Assente. Le presenze non compilate non contano come assenze.", $("view")).className = "notice";
+    const state = ui.snapshot.state;
+    const dates = value => /^\d{4}-\d{2}-\d{2}$/.test(value || "") ? value.split("-").reverse().join("/") : value || "Da verificare";
+    const courseIds = [...new Set(state.lessons.filter(l => l.stato !== "Annullata").map(l => l.corso))];
+    for (const courseId of courseIds) {
+      const course = state.courses.find(c => c.id === courseId) || {};
+      const lessons = state.lessons.filter(l => l.corso === courseId && l.stato !== "Annullata").sort((a,b) => String(a.data).localeCompare(String(b.data)));
+      const enrollments = state.enrollments.filter(e => e.corso === courseId && !e.sospesa);
       const card = el("article", undefined, $("view"));
-      card.className = "attendance-card";
-      el("h3", ref("courses", l.corso) + " · " + l.data, card);
-      for (const e of ui.snapshot.state.enrollments.filter((e) => e.corso === l.corso && !e.sospesa)) {
-        const row = el("div", undefined, card);
-        row.className = "attendance-row";
-        el("span", ref("users", e.utente), row);
-        const select = el("select", undefined, row);
-        select.setAttribute("aria-label", "Presenza di " + ref("users", e.utente) + " il " + l.data);
-        for (const [value, label] of [
-          ["", "Non compilata"],
-          ["true", "Presente"],
-          ["false", "Assente"],
-        ]) {
-          const option = el("option", label, select);
-          option.value = value;
-        }
-        const mark = ui.snapshot.state.attendance.find((x) => x.lezione === l.id && x.iscrizione === e.id);
-        select.value = mark === undefined ? "" : mark.presente ? "true" : "false";
-        select.onchange = () =>
-          write("attendance", {
-            lezione: l.id,
-            iscrizione: e.id,
-            presente: select.value === "" ? null : select.value === "true",
-          }).catch((err) => ($("status").textContent = err.message));
+      card.className = "attendance-register-card";
+      const info = el("div", undefined, card);
+      info.className = "attendance-course-info";
+      el("h2", course.nome || courseId, info);
+      const summary = el("div", undefined, info);
+      summary.className = "attendance-course-summary";
+      el("span", "📍 Sede: " + (course.sede || "Da verificare"), summary);
+      el("span", "🎓 Anno: " + (course.anno || "Da verificare"), summary);
+      el("span", "👥 Iscritti: " + enrollments.length + (course.posti ? " / " + course.posti : ""), summary);
+      el("span", "📅 Inizio: " + dates(course.inizio), summary);
+      el("span", "📅 Fine: " + dates(course.fine), summary);
+      el("span", "🕒 " + [course.giorni, course.orario].filter(Boolean).join(" · "), summary);
+      const register = el("div", undefined, card);
+      register.className = "attendance-register-body";
+      el("h3", "Registro Presenze", register);
+      const wrap = el("div", undefined, register);
+      wrap.className = "table attendance-matrix";
+      wrap.tabIndex = 0;
+      wrap.setAttribute("role", "region");
+      wrap.setAttribute("aria-label", "Registro presenze " + (course.nome || courseId) + " (scorrevole)");
+      const t = el("table", undefined, wrap);
+      const header = el("tr", undefined, el("thead", undefined, t));
+      const studentHead = el("th", "Iscritto", header);
+      studentHead.scope = "col";
+      for (const lesson of lessons) {
+        const th = el("th", undefined, header);
+        th.scope = "col";
+        const pieces = dates(lesson.data).split("/");
+        el("strong", pieces.slice(0,2).join("/"), th);
+        el("small", pieces[2] || "", th);
       }
+      const tbody = el("tbody", undefined, t);
+      for (const enrollment of enrollments) {
+        const row = el("tr", undefined, tbody);
+        const name = ref("users", enrollment.utente);
+        const nameCell = el("th", name, row);
+        nameCell.scope = "row";
+        for (const lesson of lessons) {
+          const cell = el("td", undefined, row);
+          const mark = state.attendance.find(a => a.lezione === lesson.id && a.iscrizione === enrollment.id);
+          const value = mark?.presente === true ? true : mark?.presente === false ? false : null;
+          const label = value === true ? "Presente" : value === false ? "Assente" : "Non compilata";
+          const control = button(value === true ? "✓" : value === false ? "×" : "–", async () => {
+            await write("attendance", { lezione: lesson.id, iscrizione: enrollment.id, presente: value === null ? true : value === true ? false : null });
+          }, cell);
+          control.className = "attendance-mark " + (value === true ? "mark-present" : value === false ? "mark-absent" : "mark-empty");
+          control.title = label + " · " + name + " · " + dates(lesson.data);
+          control.setAttribute("aria-label", control.title + ". Cambia presenza");
+        }
+      }
+      if (!enrollments.length) el("p", "Nessun allievo iscritto al corso.", register);
+      const foot = el("div", undefined, register);
+      foot.className = "attendance-register-footer";
+      el("span", "✓ Presente   × Assente   – Non compilata", foot);
+      if (ui.snapshot.actor.ruolo === "Amministratore" || ui.snapshot.actor.ruolo === "Docente")
+        button("+ Aggiungi data", () => editor("lessons", { corso: courseId }), foot);
     }
+    if (!courseIds.length) el("p", "Nessuna lezione disponibile.", $("view"));
     return;
   }
   if (
