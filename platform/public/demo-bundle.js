@@ -6074,7 +6074,7 @@ async function renderOperations() {
       const empty = el("div", void 0, pendingSection);
       empty.className = "operations-empty";
       el("span", "✓", empty);
-      el("p", "Nessun account docente o membro in attesa.", empty);
+      el("p", "Nessun account in attesa di attivazione.", empty);
     }
     for (const account of pending.rows) {
       const card = el("article", void 0, pendingSection);

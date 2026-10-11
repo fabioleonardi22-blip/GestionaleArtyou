@@ -4,7 +4,7 @@ import {
   consultationRequestAllowed,
 } from "./public/consultation.js";
 import express from "express";
-import { activationTarget } from "./lib/account-activation.js";
+import { activationTarget, ACTIVATABLE_ROLES } from "./lib/account-activation.js";
 import {
   issueActivationCode,
   redeemActivationCode,
@@ -585,7 +585,7 @@ app.get("/api/pending-access", async (req, res, next) => {
       );
       if (
         users.length === 1 &&
-        ["Docente", "Membro"].includes(users[0].ruolo) &&
+        ACTIVATABLE_ROLES.includes(users[0].ruolo) &&
         !users[0].testAccount
       )
         rows.push({
