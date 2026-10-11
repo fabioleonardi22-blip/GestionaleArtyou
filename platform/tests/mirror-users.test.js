@@ -98,7 +98,14 @@ test("Role scopes keep import metadata, finance and private CSV exports exclusiv
     assert.equal(visible.sourceExports, undefined);
     assert.equal(visible.importMetadata, undefined);
     assert.equal(visible.ledger, undefined);
-    assert(!visible.users.some((u) => u.id !== actor.id && u.email));
+    // Gli allievi non vedono l'email di nessun altro; il docente solo quella degli allievi dei suoi corsi.
+    const taught = new Set(s.courses.filter((c) => c.docente === actor.id).map((c) => c.id));
+    const ownStudents = new Set(s.enrollments.filter((e) => taught.has(e.corso)).map((e) => e.utente));
+    assert(
+      !visible.users.some(
+        (u) => u.id !== actor.id && u.email && !(actor.ruolo === "Docente" && ownStudents.has(u.id)),
+      ),
+    );
   }
   assert.equal(visibleState(s, s.users[0]).sourceExports, s.sourceExports);
 });

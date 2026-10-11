@@ -52,7 +52,15 @@ function visibleState(state, actor) {
     membershipPayments: (state.membershipPayments || []).filter(
       (p) => state.memberships.some((m) => m.id === p.tessera && m.utente === actor.id)
     ),
-    users: state.users.filter((u) => studentIds.has(u.id)).map((u) => u.id === actor.id ? { ...u } : { id: u.id, nome: u.nome, ruolo: u.ruolo, anno: u.anno }),
+    users: state.users.filter((u) => studentIds.has(u.id)).map(
+      (u) => u.id === actor.id ? { ...u } : {
+        id: u.id,
+        nome: u.nome,
+        ruolo: u.ruolo,
+        anno: u.anno,
+        ...actor.ruolo === "Docente" && u.email ? { email: u.email } : {}
+      }
+    ),
     courses,
     enrollments,
     lessons,
@@ -1292,6 +1300,7 @@ var init_consultation = __esm({
       "/api/access-role",
       "/api/auth/sign-in/email",
       "/api/auth/sign-up/email",
+      "/api/register",
       "/api/auth/sign-out",
       "/api/import",
       "/api/mirror-import",
@@ -1487,7 +1496,7 @@ function renderMemberPage(snapshot, section, ctx) {
     el2("p", text2, box);
     return box;
   };
-  const badge = (text2, parent, tone = "") => {
+  const badge2 = (text2, parent, tone = "") => {
     const item = el2("span", text2, parent);
     item.className = "member-badge " + tone;
     return item;
@@ -1524,7 +1533,7 @@ function renderMemberPage(snapshot, section, ctx) {
       const row = el2("div", void 0, details);
       row.className = "member-attendance-row";
       el2("span", lesson.data || "Data da verificare", row);
-      badge(
+      badge2(
         lesson.stato === "Annullata" ? "Annullata" : mark?.presente === true ? "Presente" : mark?.presente === false ? "Assente" : "Non compilata",
         row,
         mark?.presente === true ? "green" : ""
@@ -1550,7 +1559,7 @@ function renderMemberPage(snapshot, section, ctx) {
     const hero = el2("article", void 0, view);
     hero.className = "member-hero";
     hero.dataset.topic = "overview";
-    badge("Area socio", hero);
+    badge2("Area socio", hero);
     el2("h2", "Benvenuto, " + (me?.nome || actor.nome), hero);
     el2("p", "Accedi ai tuoi corsi, consulta la tessera e segui le attività di Artyou Roma.", hero);
     const stats = el2("div", void 0, hero);
@@ -1644,10 +1653,10 @@ function renderMemberPage(snapshot, section, ctx) {
       for (const c of courses) {
         const box = el2("article", void 0, grid);
         box.className = "member-course";
-        badge(memberCategories.find(([key2]) => key2 === memberCourseCategory(c))?.[1] || "Corso", box);
+        badge2(memberCategories.find(([key2]) => key2 === memberCourseCategory(c))?.[1] || "Corso", box);
         el2("h2", c.nome, box);
         const available = memberAvailability(c);
-        badge(
+        badge2(
           available ? available.remaining + " posti disponibili · " + (available.source === "Export InfinityMundi" ? "ultimo export" : "archivio verificato") : "Disponibilità da verificare",
           box,
           available?.remaining > 0 ? "green" : ""
@@ -1713,7 +1722,7 @@ function renderMemberPage(snapshot, section, ctx) {
         const box = el2("article", void 0, grid);
         box.className = "member-enrollment";
         el2("h2", c?.nome || "Corso originale da verificare", box);
-        badge(
+        badge2(
           e.sospesa ? "Sospesa" : validDate(c?.fine) && c.fine < date ? "Terminato" : "Iscrizione registrata",
           box,
           e.sospesa ? "" : "green"
@@ -1810,7 +1819,7 @@ function renderMemberPage(snapshot, section, ctx) {
     for (const p of rows) {
       const box = el2("article", void 0, history2);
       box.className = "member-panel";
-      badge(p.kind, box);
+      badge2(p.kind, box);
       el2("h2", p.title, box);
       const dl = el2("dl", void 0, box);
       dl.className = "member-info";
@@ -1821,8 +1830,8 @@ function renderMemberPage(snapshot, section, ctx) {
         typeof p.importo === "number" && Number.isFinite(p.importo) ? money2(Math.round(p.importo * 100)) : "Da verificare"
       );
       info(dl, "Metodo", p.metodo);
-      if (/test|demo/i.test(p.metodo || "")) badge("Pagamento di prova", box);
-      if (p.data > date) badge("Data futura", box);
+      if (/test|demo/i.test(p.metodo || "")) badge2("Pagamento di prova", box);
+      if (p.data > date) badge2("Data futura", box);
     }
     el2("h2", "Rate e saldi dei miei corsi", view);
     if (!own.length) el2("p", "Nessuna iscrizione personale importata.", view);
@@ -1923,6 +1932,56 @@ var init_member_portal = __esm({
   }
 });
 
+// public/ui/attendance-toggle.js
+function nextAttendance(value) {
+  return value === null ? true : value === true ? false : null;
+}
+function attendanceToggle(cell, { lesson, enrollment, mark, name, dateLabel }) {
+  const value = mark?.presente === true ? true : mark?.presente === false ? false : null;
+  const label2 = value === true ? "Presente" : value === false ? "Assente" : "Non compilata";
+  const control = button(
+    value === true ? "✓" : value === false ? "×" : "",
+    async () => {
+      const wrap = control.closest("[data-attendance-scroll]");
+      const key2 = wrap?.dataset.attendanceScroll;
+      const left = wrap?.scrollLeft || 0, top = window.scrollY;
+      await write("attendance", {
+        lezione: lesson.id,
+        iscrizione: enrollment.id,
+        presente: nextAttendance(value)
+      });
+      const again = key2 && document.querySelector('[data-attendance-scroll="' + CSS.escape(key2) + '"]');
+      if (again) again.scrollLeft = left;
+      window.scrollTo({ top });
+    },
+    cell
+  );
+  control.className = "attendance-mark " + (value === true ? "mark-present" : value === false ? "mark-absent" : "mark-empty");
+  control.title = label2 + " · " + name + " · " + dateLabel;
+  control.setAttribute("aria-label", control.title + ". Clic per cambiare");
+  control.setAttribute("aria-pressed", value === null ? "false" : "true");
+  return control;
+}
+function attendanceLegend(parent, el2) {
+  const legend = el2("div", void 0, parent);
+  legend.className = "attendance-legend";
+  for (const [cls, symbol, text2] of [
+    ["mark-present", "✓", "Presente"],
+    ["mark-absent", "×", "Assente"],
+    ["mark-empty", "", "Non compilata"]
+  ]) {
+    const item = el2("span", void 0, legend);
+    el2("i", symbol, item).className = "attendance-mark " + cls;
+    item.append(text2);
+  }
+  return legend;
+}
+var init_attendance_toggle = __esm({
+  "public/ui/attendance-toggle.js"() {
+    init_core();
+  }
+});
+
 // public/teacher-view.js
 function teacherSummary(state) {
   const courses = state.courses || [], ids = new Set(courses.map((c) => c.id)), enrollments = (state.enrollments || []).filter((e) => ids.has(e.corso) && !e.sospesa);
@@ -1939,18 +1998,42 @@ function paymentMonths(course) {
     months.push(d.toISOString().slice(0, 7));
   return months;
 }
-function paymentCell(report, month) {
+function monthLabel(month) {
+  const text2 = (/* @__PURE__ */ new Date(month + "-01T12:00:00Z")).toLocaleDateString("it-IT", { month: "short", year: "numeric", timeZone: "UTC" }).replace(".", "");
+  return text2.charAt(0).toUpperCase() + text2.slice(1);
+}
+function coverageCell(report, month) {
+  if (!report?.available) return { tone: "unknown", label: "Da verificare" };
+  const installment = [...report.rows].sort((a, b) => a.data.localeCompare(b.data)).filter((r) => r.data.slice(0, 7) <= month).at(-1);
+  if (!installment) return { tone: "empty", label: "Non previsto" };
+  if (installment.remaining === 0) return { tone: "paid", label: "Pagato", installment };
+  if (installment.paid > 0) return { tone: "partial", label: "Parziale", installment };
+  return { tone: "empty", label: installment.late ? "In ritardo" : "Da pagare", installment };
+}
+function enrollmentPaymentStatus(report) {
   if (!report?.available) return { label: "Da verificare", tone: "unknown" };
-  const rows = report.rows.filter((r) => r.data.startsWith(month));
-  if (!rows.length) return { label: "—", tone: "empty" };
-  const paid = rows.reduce((n, r) => n + r.paid, 0), remaining = rows.reduce((n, r) => n + r.remaining, 0);
+  if (report.rows.some((r) => r.late)) return { label: "In ritardo", tone: "late" };
+  if (report.remaining === 0) return { label: "Pagato", tone: "paid" };
+  if (report.rows.some((r) => r.remaining > 0 && r.status === "In scadenza"))
+    return { label: "Da pagare", tone: "pending" };
+  return { label: "Pagato", tone: "paid" };
+}
+function enrollmentPaymentSummary(report) {
+  if (!report?.available) return { available: false, paid: 0, late: 0, total: 0, amount: null, next: null };
+  const rows = report.rows;
   return {
-    label: remaining === 0 ? "Pagato" : paid ? "Parziale" : rows.some((r) => r.late) ? "In ritardo" : "Da pagare",
-    tone: remaining === 0 ? "paid" : rows.some((r) => r.late) ? "late" : "pending",
-    amount: rows.reduce((n, r) => n + r.amount, 0),
-    paid,
-    remaining
+    available: true,
+    paid: rows.filter((r) => r.remaining === 0).length,
+    late: rows.filter((r) => r.late).length,
+    total: rows.length,
+    amount: (report.next || rows.at(-1))?.amount ?? null,
+    next: report.next || null
   };
+}
+function paymentMethodLabel(method) {
+  const value = String(method || "").trim();
+  if (/^stripe/i.test(value)) return "Stripe";
+  return value || "Da verificare";
 }
 var init_teacher_view = __esm({
   "public/teacher-view.js"() {
@@ -2155,6 +2238,288 @@ var init_dues2 = __esm({
   }
 });
 
+// public/ui/course-payments.js
+function icon(name, parent) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  for (const [k, v] of Object.entries({
+    viewBox: "0 0 24 24",
+    "aria-hidden": "true",
+    focusable: "false"
+  }))
+    svg.setAttribute(k, v);
+  svg.classList.add("pay-action-icon", "pay-action-icon-" + name);
+  const path = document.createElementNS(svg.namespaceURI, "path");
+  path.setAttribute("d", icons[name]);
+  svg.append(path);
+  parent.replaceChildren(svg);
+}
+function badge(text2, tone, parent) {
+  const b = el("span", text2, parent);
+  b.className = "pay-badge pay-badge-" + tone;
+  return b;
+}
+function reportFor(enrollment) {
+  return ui.snapshot.dues?.find((r) => r.id === enrollment.id) || { available: false, reason: "Da verificare" };
+}
+function registeredBy(payment, enrollment) {
+  if (payment.registratoDa) {
+    const name = ref("users", payment.registratoDa);
+    return name === payment.registratoDa ? "Segreteria" : name;
+  }
+  if (/^stripe/i.test(payment.metodo || "")) return ref("users", enrollment.utente);
+  return "Archivio importato";
+}
+function openDialog(title, kind) {
+  const dialog = $("detail");
+  $("detail-title").textContent = title;
+  $("detail-body").replaceChildren();
+  dialog.classList.add("pay-dialog", "pay-dialog-" + kind);
+  dialog.addEventListener("close", () => dialog.classList.remove("pay-dialog", "pay-dialog-" + kind), {
+    once: true
+  });
+  return $("detail-body");
+}
+function showEnrollmentDetail(enrollment, payments) {
+  const report = reportFor(enrollment), summary = enrollmentPaymentSummary(report), status = enrollmentPaymentStatus(report), student = ui.snapshot.state.users?.find((u) => u.id === enrollment.utente);
+  const root = openDialog("Dettaglio Iscrizione", "detail");
+  const who = el("div", void 0, root);
+  who.className = "pay-detail-who";
+  el("h3", ref("users", enrollment.utente), who);
+  if (student?.email) el("p", student.email, who);
+  const recap = el("section", void 0, root);
+  recap.className = "pay-detail-recap";
+  el("h4", "Riepilogo Stato Pagamenti", recap);
+  const chips = el("div", void 0, recap);
+  badge("Pagate: " + summary.paid, "paid", chips);
+  badge("In ritardo: " + summary.late, summary.late ? "late" : "late-zero", chips);
+  if (!report.available)
+    el("p", report.reason || "Piano da verificare.", recap).className = "pay-detail-note";
+  const facts = el("dl", void 0, root);
+  facts.className = "pay-detail-facts";
+  const fact = (label2, value) => {
+    const row = el("div", void 0, facts);
+    el("dt", label2, row);
+    const dd = el("dd", void 0, row);
+    if (value instanceof Node) dd.append(value);
+    else dd.textContent = value;
+    return dd;
+  };
+  fact("Metodo Pagamento", enrollment.piano || "Da verificare");
+  const statusBadge = document.createElement("span");
+  statusBadge.textContent = status.label;
+  statusBadge.className = "pay-badge pay-badge-" + status.tone;
+  fact("Stato Pagamento", statusBadge);
+  fact("Importo", summary.amount === null ? "—" : money(summary.amount)).className = "pay-detail-amount";
+  fact("Iscritto a partire da", monthYear(enrollment.inizio));
+  fact("Prossima Scadenza Pagamento", summary.next ? longDate(summary.next.data) : "Nessuna");
+  fact("Rate", summary.available ? summary.paid + "/" + summary.total : "—");
+  const history2 = el("section", void 0, root);
+  history2.className = "pay-detail-history";
+  el("h4", "Storico Pagamenti:", history2);
+  const own = payments.filter((p) => p.iscrizione === enrollment.id).sort((a, b) => String(b.data).localeCompare(String(a.data)));
+  if (!own.length) el("p", "Nessun pagamento registrato.", history2).className = "pay-detail-note";
+  for (const p of own) {
+    const item = el("article", void 0, history2);
+    item.className = "pay-history-item";
+    const text2 = el("div", void 0, item);
+    el("strong", "Pagamento - " + euro(p.importo), text2);
+    el("span", "Registrato da: " + registeredBy(p, enrollment), text2);
+    el("small", "Registrato il: " + longDate(p.data), text2);
+    if (p.note) el("em", p.note, text2);
+    badge(paymentMethodLabel(p.metodo), "method", item);
+  }
+  const actions = el("div", void 0, root);
+  actions.className = "pay-detail-actions";
+  button("Piano rate completo", () => showDues(enrollment, report), actions).className = "pay-link-button";
+  button("Registra pagamento", () => showPaymentForm(enrollment), actions).className = "pay-primary-button";
+  if (!$("detail").open) $("detail").showModal();
+}
+function showPaymentForm(enrollment) {
+  const report = reportFor(enrollment), name = ref("users", enrollment.utente);
+  const root = openDialog("Registra pagamento", "form");
+  el("p", name + " · " + (enrollment.piano || "Piano da verificare"), root).className = "pay-form-intro";
+  const form = el("form", void 0, root);
+  form.className = "pay-form";
+  const amountLabel = el("label", "Importo (€)", form);
+  const amount = el("input", void 0, amountLabel);
+  amount.type = "number";
+  amount.min = "0.01";
+  amount.step = "0.01";
+  amount.required = true;
+  amount.inputMode = "decimal";
+  if (report.available && report.next?.remaining) amount.value = (report.next.remaining / 100).toFixed(2);
+  const cashLabel = el("label", void 0, form);
+  cashLabel.className = "pay-form-check";
+  const cash = el("input", void 0, cashLabel);
+  cash.type = "checkbox";
+  cash.checked = true;
+  cashLabel.append("Pagamento in contanti");
+  const methodLabel = el("label", "Altro metodo", form);
+  methodLabel.className = "pay-form-method";
+  const method = el("select", void 0, methodLabel);
+  for (const [value, text2] of [
+    ["Bonifico", "Bonifico"],
+    ["Carta", "Carta (POS)"]
+  ])
+    el("option", text2, method).value = value;
+  const syncMethod = () => {
+    methodLabel.hidden = cash.checked;
+    method.disabled = cash.checked;
+  };
+  cash.onchange = syncMethod;
+  syncMethod();
+  const noteLabel = el("label", "Note", form);
+  const note = el("textarea", void 0, noteLabel);
+  note.maxLength = 2e3;
+  note.rows = 3;
+  note.placeholder = "Es. rata di novembre consegnata a lezione";
+  const error = el("p", void 0, form);
+  error.className = "pay-form-error";
+  error.setAttribute("role", "alert");
+  const actions = el("div", void 0, form);
+  actions.className = "pay-detail-actions";
+  const back = el("button", "Annulla", actions);
+  back.type = "button";
+  back.className = "pay-link-button";
+  back.onclick = () => $("detail").close();
+  const save = el("button", "Registra pagamento", actions);
+  save.type = "submit";
+  save.className = "pay-primary-button";
+  if (ui.snapshot?.capabilities?.consultation) save.disabled = true;
+  form.onsubmit = async (ev) => {
+    ev.preventDefault();
+    const value = Number(amount.value);
+    if (!Number.isFinite(value) || value <= 0) {
+      error.textContent = "Inserisci un importo maggiore di zero.";
+      return;
+    }
+    save.disabled = true;
+    error.textContent = "";
+    try {
+      await write("payment", {
+        iscrizione: enrollment.id,
+        importo: value,
+        metodo: cash.checked ? "Contanti" : method.value,
+        note: note.value.trim()
+      });
+      $("detail").close();
+    } catch (err) {
+      error.textContent = err.message;
+      save.disabled = false;
+    }
+  };
+  if (!$("detail").open) $("detail").showModal();
+  amount.focus();
+}
+function renderCoursePayments(view, course, enrollments, payments) {
+  const months = paymentMonths(course);
+  const visual = el("article", void 0, view);
+  visual.className = "course-payments-panel pay-panel";
+  el("h3", "Visuale Pagamenti", visual);
+  if (!enrollments.length) el("p", "Nessun iscritto a questo corso.", visual);
+  else if (!months.length) el("p", "Date del corso da verificare.", visual);
+  else {
+    const wrap2 = el("div", void 0, visual);
+    wrap2.className = "pay-coverage-wrap";
+    wrap2.tabIndex = 0;
+    wrap2.setAttribute("role", "region");
+    wrap2.setAttribute("aria-label", "Visuale pagamenti " + course.nome + " (scorrevole)");
+    const table3 = el("table", void 0, wrap2);
+    table3.className = "pay-coverage";
+    const head2 = el("tr", void 0, el("thead", void 0, table3));
+    el("th", "Iscritto", head2).scope = "col";
+    for (const month of months) el("th", monthLabel(month), head2).scope = "col";
+    const body2 = el("tbody", void 0, table3);
+    for (const e of enrollments) {
+      const row = el("tr", void 0, body2), name = ref("users", e.utente), report = reportFor(e);
+      el("th", name, row).scope = "row";
+      for (const month of months) {
+        const cell = coverageCell(report, month), td = el("td", void 0, row);
+        td.className = "cov-" + cell.tone;
+        const dot = el("span", void 0, td);
+        dot.className = "cov-dot";
+        td.title = name + " · " + monthLabel(month) + " · " + cell.label + (cell.installment ? " · rata del " + longDate(cell.installment.data) : "");
+        dot.setAttribute("aria-label", td.title);
+        dot.setAttribute("role", "img");
+      }
+    }
+    const legend = el("p", void 0, visual);
+    legend.className = "pay-coverage-legend";
+    for (const [tone, text2] of [
+      ["paid", "Mese coperto"],
+      ["partial", "Rata versata in parte"],
+      ["unknown", "Piano da verificare"]
+    ]) {
+      const item = el("span", void 0, legend);
+      el("i", void 0, item).className = "cov-swatch cov-" + tone;
+      item.append(text2);
+    }
+  }
+  const manage = el("article", void 0, view);
+  manage.className = "course-payments-panel pay-panel";
+  el("h3", "Gestione Pagamenti", manage);
+  if (!enrollments.length) {
+    el("p", "Nessun iscritto a questo corso.", manage);
+    return;
+  }
+  const wrap = el("div", void 0, manage);
+  wrap.className = "pay-manage-wrap";
+  const table2 = el("table", void 0, wrap);
+  table2.className = "pay-manage";
+  const head = el("tr", void 0, el("thead", void 0, table2));
+  for (const label2 of ["Iscritto", "Pagamento", "Importo", "Stato", "Azioni"])
+    el("th", label2, head).scope = "col";
+  const body = el("tbody", void 0, table2);
+  for (const e of enrollments) {
+    const report = reportFor(e), summary = enrollmentPaymentSummary(report), status = enrollmentPaymentStatus(report), name = ref("users", e.utente);
+    const row = el("tr", void 0, body);
+    el("th", name, row).scope = "row";
+    el("td", e.piano || "Da verificare", row).dataset.label = "Pagamento";
+    el("td", summary.amount === null ? "—" : money(summary.amount), row).dataset.label = "Importo";
+    const statusCell = el("td", void 0, row);
+    statusCell.dataset.label = "Stato";
+    badge(status.label, status.tone, statusCell);
+    const actions = el("td", void 0, row);
+    actions.className = "pay-actions";
+    const eye = button("Dettaglio iscrizione", () => showEnrollmentDetail(e, payments), actions);
+    eye.className = "pay-action pay-action-view";
+    icon("eye", eye);
+    eye.setAttribute("aria-label", "Dettaglio iscrizione di " + name);
+    eye.dataset.tip = "Dettaglio iscrizione";
+    const add = button("Registra pagamento", () => showPaymentForm(e), actions);
+    const settled = report.available && report.remaining === 0;
+    add.className = "pay-action pay-action-add" + (settled ? " is-settled" : "");
+    icon("euro", add);
+    add.setAttribute("aria-label", "Registra pagamento per " + name);
+    add.dataset.tip = "Registra pagamento";
+  }
+}
+var icons, euro, longDate, monthYear;
+var init_course_payments = __esm({
+  "public/ui/course-payments.js"() {
+    init_teacher_view();
+    init_state();
+    init_core();
+    init_dues2();
+    icons = {
+      eye: "M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Zm10 3.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4Z",
+      euro: "M17.5 6.2A7 7 0 0 0 7.8 9.5M17.5 17.8a7 7 0 0 1-9.7-3.3M4 10.5h10M4 13.5h10"
+    };
+    euro = (value) => Number(value || 0).toLocaleString("it-IT", { style: "currency", currency: "EUR" });
+    longDate = (value) => /^\d{4}-\d{2}-\d{2}$/.test(value || "") ? (/* @__PURE__ */ new Date(value + "T12:00:00Z")).toLocaleDateString("it-IT", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+      timeZone: "UTC"
+    }) : "—";
+    monthYear = (value) => /^\d{4}-\d{2}/.test(value || "") ? (/* @__PURE__ */ new Date(value.slice(0, 7) + "-01T12:00:00Z")).toLocaleDateString("it-IT", {
+      month: "long",
+      year: "numeric",
+      timeZone: "UTC"
+    }) : "—";
+  }
+});
+
 // public/ui/calendar.js
 function renderCalendar() {
   if (ui.snapshot.actor.ruolo === "Membro" && !ui.snapshot.state.enrollments.length) {
@@ -2309,8 +2674,8 @@ function renderTeacherCourses() {
       const title = el("div", void 0, top);
       el("h2", c2.nome, title);
       el("p", [c2.sede, c2.giorni, c2.orario].filter(Boolean).join(" · "), title);
-      const badge = el("span", c2.stato || "Corso", top);
-      badge.className = "course-badge";
+      const badge2 = el("span", c2.stato || "Corso", top);
+      badge2.className = "course-badge";
       const enrollments2 = ui.snapshot.state.enrollments.filter((e) => e.corso === c2.id && !e.sospesa);
       const lessons2 = ui.snapshot.state.lessons.filter((l) => l.corso === c2.id && l.stato !== "Annullata");
       const stats2 = el("div", void 0, card);
@@ -2398,7 +2763,7 @@ function renderTeacherCourses() {
   regHead.className = "course-section-heading";
   const regTitle = el("div", void 0, regHead);
   el("h3", "Registro presenze", regTitle);
-  el("p", "Aggiorna la presenza direttamente sulla data della lezione.", regTitle);
+  el("p", "Clic sulla casella: verde presente, giallo ocra assente, vuota da compilare.", regTitle);
   button("+ Aggiungi data", () => editor("lessons", { corso: c.id }), regHead).className = "compact-action";
   if (!lessons.length || !enrollments.length)
     el(
@@ -2409,6 +2774,7 @@ function renderTeacherCourses() {
   else {
     const wrap = el("div", void 0, register);
     wrap.className = "attendance-matrix-wrap";
+    wrap.dataset.attendanceScroll = "corso-" + c.id;
     const table2 = el("table", void 0, wrap);
     table2.className = "attendance-matrix";
     const thead = el("thead", void 0, table2), hr = el("tr", void 0, thead);
@@ -2424,128 +2790,19 @@ function renderTeacherCourses() {
       const tr = el("tr", void 0, tbody);
       el("th", ref("users", e.utente), tr);
       for (const l of lessons) {
-        const td = el("td", void 0, tr), select2 = el("select", void 0, td);
-        select2.className = "attendance-compact-select";
-        select2.setAttribute("aria-label", "Presenza di " + ref("users", e.utente) + " il " + l.data);
-        for (const [value, label2] of [
-          ["", "—"],
-          ["true", "P"],
-          ["false", "A"]
-        ]) {
-          const o = el("option", label2, select2);
-          o.value = value;
-        }
-        const mark = attendance.find((a) => a.lezione === l.id && a.iscrizione === e.id);
-        select2.value = mark === void 0 ? "" : mark.presente ? "true" : "false";
-        select2.classList.toggle("present", select2.value === "true");
-        select2.classList.toggle("absent", select2.value === "false");
-        select2.onchange = () => {
-          select2.classList.toggle("present", select2.value === "true");
-          select2.classList.toggle("absent", select2.value === "false");
-          write("attendance", {
-            lezione: l.id,
-            iscrizione: e.id,
-            presente: select2.value === "" ? null : select2.value === "true"
-          }).catch((err) => $("status").textContent = err.message);
-        };
+        const td = el("td", void 0, tr), mark = attendance.find((a) => a.lezione === l.id && a.iscrizione === e.id);
+        attendanceToggle(td, {
+          lesson: l,
+          enrollment: e,
+          mark,
+          name: ref("users", e.utente),
+          dateLabel: l.data
+        });
       }
     }
+    attendanceLegend(register, el);
   }
-  const visual = el("article", void 0, view);
-  visual.className = "course-payments-panel";
-  el("h3", "Visuale Pagamenti", visual);
-  el(
-    "p",
-    "Stato per scadenza del piano condiviso con l’amministrazione. I mesi senza rata sono indicati con —. I saldi incompleti restano da verificare.",
-    visual
-  );
-  const matrixWrap = el("div", void 0, visual);
-  matrixWrap.className = "attendance-matrix-wrap";
-  const matrix = el("table", void 0, matrixWrap);
-  matrix.className = "attendance-matrix payment-month-matrix";
-  const mh = el("tr", void 0, el("thead", void 0, matrix));
-  el("th", "Iscritto", mh);
-  const months = paymentMonths(c);
-  for (const month of months)
-    el(
-      "th",
-      (/* @__PURE__ */ new Date(month + "-01T12:00:00Z")).toLocaleDateString("it-IT", {
-        month: "short",
-        year: "numeric",
-        timeZone: "UTC"
-      }),
-      mh
-    );
-  const mb = el("tbody", void 0, matrix);
-  for (const e of enrollments) {
-    const row = el("tr", void 0, mb);
-    el("th", ref("users", e.utente), row);
-    const due = ui.snapshot.dues?.find((r) => r.id === e.id);
-    for (const month of months) {
-      const cell = paymentCell(due, month), td = el("td", void 0, row), badge = el("span", cell.label, td);
-      badge.className = "payment-state " + cell.tone;
-      if (cell.amount !== void 0)
-        badge.title = "Previsto " + money(cell.amount) + " · Versato " + money(cell.paid) + " · Residuo " + money(cell.remaining);
-    }
-  }
-  const pay = el("article", void 0, view);
-  pay.className = "course-payments-panel";
-  const payHead = el("div", void 0, pay);
-  payHead.className = "course-section-heading";
-  const payTitle = el("div", void 0, payHead);
-  el("h3", "Pagamenti del corso", payTitle);
-  el("p", "Situazione economica degli iscritti, senza uscire dal corso.", payTitle);
-  if (!enrollments.length) el("p", "Nessun iscritto a questo corso.", pay);
-  else {
-    const list = el("div", void 0, pay);
-    list.className = "course-payment-list";
-    for (const e of enrollments) {
-      const row = el("div", void 0, list);
-      row.className = "course-payment-row";
-      const who = el("div", void 0, row);
-      el("strong", ref("users", e.utente), who);
-      el("small", e.piano || "Piano da verificare", who);
-      const due = ui.snapshot.dues?.find((r) => r.id === e.id);
-      button(
-        "Dettagli iscrizione e rate",
-        () => showDues(e, due || { available: false, reason: "Iscrizione da verificare" }),
-        who
-      );
-      const figures = el("div", void 0, row);
-      figures.className = "course-payment-figures";
-      if (due?.available) {
-        el("span", "Pagato " + money(due.totalPaid), figures);
-        el("span", "Residuo " + money(due.remaining), figures);
-      } else {
-        const own = payments.filter((p) => p.iscrizione === e.id).reduce((n, p) => n + Number(p.importo || 0), 0);
-        el(
-          "span",
-          "Registrato " + own.toLocaleString("it-IT", { style: "currency", currency: "EUR" }),
-          figures
-        );
-        el("span", "Saldo da verificare", figures);
-      }
-      const form = el("form", void 0, row);
-      form.className = "course-inline-payment";
-      const amount = el("input", void 0, form);
-      amount.type = "number";
-      amount.min = "0.01";
-      amount.step = "0.01";
-      amount.placeholder = "€";
-      amount.required = true;
-      amount.setAttribute("aria-label", "Importo per " + ref("users", e.utente));
-      const method = el("select", void 0, form);
-      ["Contanti", "Bonifico"].forEach((v) => el("option", v, method));
-      const save = el("button", "Registra", form);
-      save.type = "submit";
-      form.onsubmit = (ev) => {
-        ev.preventDefault();
-        write("payment", { iscrizione: e.id, importo: Number(amount.value), metodo: method.value }).catch(
-          (err) => $("status").textContent = err.message
-        );
-      };
-    }
-  }
+  renderCoursePayments(view, c, enrollments, payments);
 }
 function seriesEditor() {
   $("detail-title").textContent = "Serie di lezioni settimanali";
@@ -2647,7 +2904,8 @@ var init_calendar = __esm({
     init_fields();
     init_state();
     init_core();
-    init_dues2();
+    init_attendance_toggle();
+    init_course_payments();
     init_editor();
     init_nav();
     init_render();
@@ -5080,10 +5338,10 @@ function financeIcon(kind, parent) {
   parent.append(svg);
   return svg;
 }
-function financeStat(parent, label2, value, tone, icon) {
+function financeStat(parent, label2, value, tone, icon2) {
   const box = el("div", void 0, parent);
   box.className = "finance-stat " + tone;
-  financeIcon(icon, box);
+  financeIcon(icon2, box);
   const text2 = el("div", void 0, box);
   el("span", label2, text2);
   el("strong", value, text2);
@@ -5160,12 +5418,12 @@ function renderImportedFinance(ledgerOnly = false) {
       money(report.unallocatedOutgoing) + " di uscite sono nel bilancio generale ma non attribuibili con certezza a un corso.",
       root
     ).className = "finance-warning";
-  const section = (name, icon, tone) => {
+  const section = (name, icon2, tone) => {
     const box = el("section", void 0, root);
     box.className = "finance-panel " + tone;
     const header = el("div", void 0, box);
     header.className = "finance-panel-heading";
-    financeIcon(icon, header);
+    financeIcon(icon2, header);
     el("h3", name, header);
     return box;
   };
@@ -5322,13 +5580,13 @@ function renderImportedFinance(ledgerOnly = false) {
     const box = el("div", void 0, td);
     box.className = "finance-person";
     if (avatar) {
-      const badge = el(
+      const badge2 = el(
         "span",
         String(name || "").trim().split(/\s+/).slice(0, 2).map((x) => x[0] || "").join("").toUpperCase() || "—",
         box
       );
-      badge.className = "finance-avatar";
-      badge.setAttribute("aria-hidden", "true");
+      badge2.className = "finance-avatar";
+      badge2.setAttribute("aria-hidden", "true");
     }
     el("span", name || "—", box);
   };
@@ -5579,7 +5837,7 @@ function renderGuide() {
   el("span", "Funzionalità", summary);
   const grid = el("div", void 0, features);
   grid.className = "tutorial-grid";
-  const icons = ["●", "▣", "€", "▦", "✉", "▤", "i"];
+  const icons2 = ["●", "▣", "€", "▦", "✉", "▤", "i"];
   for (const [i, g] of (ui.snapshot.demo ? guideSections.map((g2, i2) => ({
     ...g2,
     text: i2 === 0 ? "Scegli Allievo, Docente o Amministratore dal selettore Esplora come. Non servono password o login. I dati sono fittizi, salvati nel browser. Scarica un backup completo prima di cambiare computer." : i2 === 1 ? g2.text.replace(
@@ -5594,7 +5852,7 @@ function renderGuide() {
     card.className = "tutorial-card";
     const top = el("div", void 0, card);
     top.className = "tutorial-heading";
-    el("span", icons[i], top).className = "tutorial-icon";
+    el("span", icons2[i], top).className = "tutorial-icon";
     el("h3", g.title, top);
     const parts = g.text.match(/[^.!?]+[.!?]+|[^.!?]+$/g) || [g.text];
     el("p", parts[0].trim(), card);
@@ -5983,8 +6241,8 @@ async function renderOperations() {
     top.className = "operations-service-head";
     const left = el("div", void 0, top);
     el("h4", service.nome, left);
-    const badge = el("span", service.configurato ? "Configurazione presente" : "Da configurare", top);
-    badge.className = "operations-status " + (service.configurato ? "ok" : "warn");
+    const badge2 = el("span", service.configurato ? "Configurazione presente" : "Da configurare", top);
+    badge2.className = "operations-status " + (service.configurato ? "ok" : "warn");
     el("p", service.nota, card);
   }
   const testSection = el("section", void 0, view);
@@ -6124,7 +6382,15 @@ async function renderOperations() {
             say("Codice non generato: " + e.message, true);
             return;
           }
-          await load();
+          issued = issued?.result ?? issued;
+          if (typeof issued?.code !== "string" || !issued.code || !Number.isFinite(new Date(issued.expiresAt).getTime())) {
+            say("Il server non ha restituito un codice valido. Ricarica la pagina e genera un nuovo codice.", true);
+            return;
+          }
+          try {
+            await load();
+          } catch {
+          }
           const status = $("status");
           status.textContent = "Codice di attivazione per " + account.email + ": " + issued.code + " (valido fino al " + new Date(issued.expiresAt).toLocaleDateString("it-IT") + "). Consegnalo di persona al titolare: lo inserirà nella schermata di accesso scegliendo lì la sua password (quella usata alla registrazione non vale più). Il codice non verrà più mostrato.";
           status.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -6970,12 +7236,12 @@ function renderSyncDashboard() {
     "InfinityMundi resta la fonte ufficiale. Artyou conserva la copia, le riconciliazioni e lo storico delle differenze.",
     title
   );
-  const badge = el(
+  const badge2 = el(
     "span",
     rows.length && rows.every((r) => r.aligned) && ambiguous === 0 ? "Allineato" : "Da verificare",
     head
   );
-  badge.className = "sync-overall " + (rows.length && rows.every((r) => r.aligned) && ambiguous === 0 ? "ok" : "review");
+  badge2.className = "sync-overall " + (rows.length && rows.every((r) => r.aligned) && ambiguous === 0 ? "ok" : "review");
   const coverage = el("div", void 0, view);
   coverage.className = "sync-coverage-grid";
   for (const [label2, status, note, tone] of [
@@ -7781,38 +8047,67 @@ function renderContent() {
     return;
   }
   if (ui.section === "attendance") {
-    el(
-      "p",
-      "Per ogni allievo scegli Presente, Assente oppure Non compilata. “Non compilata” non viene conteggiata come assenza.",
-      $("view")
-    ).className = "notice";
-    for (const l of ui.snapshot.state.lessons.filter((l2) => l2.stato !== "Annullata")) {
+    el("p", "Clicca una casella: vuota → Presente (verde) → Assente (giallo ocra) → di nuovo vuota. Le presenze non compilate non contano come assenze.", $("view")).className = "notice";
+    const state = ui.snapshot.state;
+    const dates = (value) => /^\d{4}-\d{2}-\d{2}$/.test(value || "") ? value.split("-").reverse().join("/") : value || "Da verificare";
+    const courseIds = [...new Set(state.lessons.filter((l) => l.stato !== "Annullata").map((l) => l.corso))];
+    for (const courseId of courseIds) {
+      const course = state.courses.find((c) => c.id === courseId) || {};
+      const lessons = state.lessons.filter((l) => l.corso === courseId && l.stato !== "Annullata").sort((a, b) => String(a.data).localeCompare(String(b.data)));
+      const enrollments = state.enrollments.filter((e) => e.corso === courseId && !e.sospesa);
       const card = el("article", void 0, $("view"));
-      card.className = "attendance-card";
-      el("h3", ref("courses", l.corso) + " · " + l.data, card);
-      for (const e of ui.snapshot.state.enrollments.filter((e2) => e2.corso === l.corso && !e2.sospesa)) {
-        const row = el("div", void 0, card);
-        row.className = "attendance-row";
-        el("span", ref("users", e.utente), row);
-        const select2 = el("select", void 0, row);
-        select2.setAttribute("aria-label", "Presenza di " + ref("users", e.utente) + " il " + l.data);
-        for (const [value, label2] of [
-          ["", "Non compilata"],
-          ["true", "Presente"],
-          ["false", "Assente"]
-        ]) {
-          const option = el("option", label2, select2);
-          option.value = value;
-        }
-        const mark = ui.snapshot.state.attendance.find((x) => x.lezione === l.id && x.iscrizione === e.id);
-        select2.value = mark === void 0 ? "" : mark.presente ? "true" : "false";
-        select2.onchange = () => write("attendance", {
-          lezione: l.id,
-          iscrizione: e.id,
-          presente: select2.value === "" ? null : select2.value === "true"
-        }).catch((err) => $("status").textContent = err.message);
+      card.className = "attendance-register-card";
+      const info = el("div", void 0, card);
+      info.className = "attendance-course-info";
+      el("h2", course.nome || courseId, info);
+      const summary = el("div", void 0, info);
+      summary.className = "attendance-course-summary";
+      el("span", "📍 Sede: " + (course.sede || "Da verificare"), summary);
+      el("span", "🎓 Anno: " + (course.anno || "Da verificare"), summary);
+      el("span", "👥 Iscritti: " + enrollments.length + (course.posti ? " / " + course.posti : ""), summary);
+      el("span", "📅 Inizio: " + dates(course.inizio), summary);
+      el("span", "📅 Fine: " + dates(course.fine), summary);
+      el("span", "🕒 " + [course.giorni, course.orario].filter(Boolean).join(" · "), summary);
+      const register = el("div", void 0, card);
+      register.className = "attendance-register-body";
+      el("h3", "Registro Presenze", register);
+      const wrap = el("div", void 0, register);
+      wrap.className = "table attendance-matrix";
+      wrap.tabIndex = 0;
+      wrap.setAttribute("role", "region");
+      wrap.setAttribute("aria-label", "Registro presenze " + (course.nome || courseId) + " (scorrevole)");
+      wrap.dataset.attendanceScroll = "presenze-" + courseId;
+      const t = el("table", void 0, wrap);
+      const header = el("tr", void 0, el("thead", void 0, t));
+      const studentHead = el("th", "Iscritto", header);
+      studentHead.scope = "col";
+      for (const lesson of lessons) {
+        const th = el("th", void 0, header);
+        th.scope = "col";
+        const pieces = dates(lesson.data).split("/");
+        el("strong", pieces.slice(0, 2).join("/"), th);
+        el("small", pieces[2] || "", th);
       }
+      const tbody = el("tbody", void 0, t);
+      for (const enrollment of enrollments) {
+        const row = el("tr", void 0, tbody);
+        const name = ref("users", enrollment.utente);
+        const nameCell = el("th", name, row);
+        nameCell.scope = "row";
+        for (const lesson of lessons) {
+          const cell = el("td", void 0, row);
+          const mark = state.attendance.find((a) => a.lezione === lesson.id && a.iscrizione === enrollment.id);
+          attendanceToggle(cell, { lesson, enrollment, mark, name, dateLabel: dates(lesson.data) });
+        }
+      }
+      if (!enrollments.length) el("p", "Nessun allievo iscritto al corso.", register);
+      const foot = el("div", void 0, register);
+      foot.className = "attendance-register-footer";
+      attendanceLegend(foot, el);
+      if (ui.snapshot.actor.ruolo === "Amministratore" || ui.snapshot.actor.ruolo === "Docente")
+        button("+ Aggiungi data", () => editor("lessons", { corso: courseId }), foot);
     }
+    if (!courseIds.length) el("p", "Nessuna lezione disponibile.", $("view"));
     return;
   }
   if (editable[ui.section] && (ui.snapshot.actor.ruolo === "Amministratore" || ui.section === "lessons" && ui.snapshot.actor.ruolo === "Docente") && (ui.section !== "users" || ui.snapshot.capabilities?.registryEdit === true))
@@ -7859,6 +8154,7 @@ var init_content = __esm({
     init_member_portal();
     init_fields();
     init_state();
+    init_attendance_toggle();
     init_calendar();
     init_communications();
     init_core();
@@ -7932,6 +8228,10 @@ var init_render = __esm({
 // public/ui/session.js
 async function load() {
   ui.snapshot = await api("state");
+  if (ui.activeRole && ui.snapshot.actor.ruolo !== ui.activeRole) {
+    ui.snapshot = void 0;
+    throw Error("Questa area non è consentita per il tuo account. Scegli l’area corretta.");
+  }
   $("consultation-notice").hidden = Boolean(ui.snapshot.demo) || ui.snapshot.capabilities?.consultation === false;
   $("login").hidden = true;
   $("workspace").hidden = false;
@@ -8373,8 +8673,8 @@ function detailProfile(me, parent = $("view")) {
     el("span", teacher ? "Profilo docente" : "Profilo amministratore", identity).className = "admin-profile-eyebrow";
     el("h2", me.nome || "Amministratore", identity);
     el("p", me.email || "Email non disponibile", identity);
-    const badge = el("span", me.ruolo || "Amministratore", hero);
-    badge.className = "admin-profile-role";
+    const badge2 = el("span", me.ruolo || "Amministratore", hero);
+    badge2.className = "admin-profile-role";
     const card = el("article", void 0, shell);
     card.className = "admin-profile-card";
     const head = el("div", void 0, card);
@@ -8677,11 +8977,11 @@ function renderAdminCoursePage(course) {
   const ih = el("div", void 0, info);
   ih.className = "ifm-panel-title";
   el("strong", "ⓘ  Info Corso", ih);
-  const badge = el("span", course.stato || "—", ih);
-  badge.className = "course-state " + String(course.stato || "").toLowerCase();
+  const badge2 = el("span", course.stato || "—", ih);
+  badge2.className = "course-state " + String(course.stato || "").toLowerCase();
   const ig = el("div", void 0, info);
   ig.className = "ifm-info-grid";
-  for (const [icon, label2, value] of [
+  for (const [icon2, label2, value] of [
     ["⌖", "Sede", course.sede || "—"],
     ["⌂", "Anno di corso", course.anno || "—"],
     ["♟", "Posti", enrollments.length + "/" + (course.posti || "—")],
@@ -8690,7 +8990,7 @@ function renderAdminCoursePage(course) {
     ["▣", "Giorni", [course.giorni, course.orario].filter(Boolean).join(" · ") || "—"]
   ]) {
     const item = el("div", void 0, ig);
-    el("span", icon, item).className = "ifm-info-icon";
+    el("span", icon2, item).className = "ifm-info-icon";
     const txt = el("div", void 0, item);
     el("small", label2, txt);
     el("strong", String(value), txt);
@@ -8817,16 +9117,16 @@ function renderAdminCoursePage(course) {
     eye.title = "Dettaglio iscrizione";
     eye.setAttribute("aria-label", "Dettaglio iscrizione");
     if (!paid) {
-      const euro = button("€", () => {
+      const euro2 = button("€", () => {
       }, act);
-      euro.disabled = true;
-      euro.title = "Sola consultazione: registra il pagamento su InfinityMundi";
-      euro.setAttribute("aria-label", "Pagamento gestibile solo su InfinityMundi");
-      euro.className = "ifm-euro-action disabled";
+      euro2.disabled = true;
+      euro2.title = "Sola consultazione: registra il pagamento su InfinityMundi";
+      euro2.setAttribute("aria-label", "Pagamento gestibile solo su InfinityMundi");
+      euro2.className = "ifm-euro-action disabled";
     } else {
-      const euro = el("span", "€", act);
-      euro.className = "ifm-euro-action disabled";
-      euro.title = "Pagamento già registrato su InfinityMundi";
+      const euro2 = el("span", "€", act);
+      euro2.className = "ifm-euro-action disabled";
+      euro2.title = "Pagamento già registrato su InfinityMundi";
     }
   }
 }
@@ -8892,8 +9192,8 @@ function adminCoursesTable(rows) {
     const cat = courseVisualCategory(row), tr = el("tr", void 0, body);
     tr.className = "course-row " + cat.key;
     const typeCell = el("td", void 0, tr);
-    const badge = el("span", cat.label, typeCell);
-    badge.className = "course-type-badge " + cat.key;
+    const badge2 = el("span", cat.label, typeCell);
+    badge2.className = "course-type-badge " + cat.key;
     const name = el("td", void 0, tr);
     const courseLink = button(row.nome || "Corso senza nome", () => openAdminCourse(row), name);
     courseLink.className = "course-name-link";
@@ -8986,7 +9286,53 @@ function paymentIcon(name, parent) {
   svg.append(path);
   parent.prepend(svg);
 }
+function paymentOverview() {
+  const state = ui.snapshot.state;
+  for (const course of state.courses || []) {
+    const enrollments = state.enrollments.filter((e) => e.corso === course.id && !e.sospesa);
+    if (!enrollments.length) continue;
+    const months = paymentMonths(course);
+    const panel = el("article", void 0, $("view"));
+    panel.className = "payment-visual-panel";
+    el("h2", course.nome, panel);
+    el("h3", "Visuale Pagamenti", panel);
+    if (!months.length) {
+      el("p", "Date del corso da verificare.", panel);
+      continue;
+    }
+    const wrap = el("div", void 0, panel);
+    wrap.className = "table payment-coverage-wrap";
+    wrap.tabIndex = 0;
+    wrap.setAttribute("role", "region");
+    wrap.setAttribute("aria-label", "Pagamenti mensili " + course.nome + " (scorrevole)");
+    const table2 = el("table", void 0, wrap);
+    table2.className = "payment-coverage-table";
+    const head = el("tr", void 0, el("thead", void 0, table2));
+    el("th", "Iscritto", head).scope = "col";
+    for (const month of months)
+      el("th", monthLabel(month), head).scope = "col";
+    const tbody = el("tbody", void 0, table2);
+    for (const enrollment of enrollments) {
+      const row = el("tr", void 0, tbody);
+      const name = ref("users", enrollment.utente);
+      el("th", name, row).scope = "row";
+      const report = ui.snapshot.dues?.find((d) => d.id === enrollment.id);
+      for (const month of months) {
+        const cell = el("td", void 0, row);
+        const coverage = coverageCell(report, month), installment = coverage.installment;
+        const covered = coverage.tone === "paid", partial = coverage.tone === "partial";
+        const label2 = coverage.label;
+        cell.className = covered ? "coverage-paid" : partial ? "coverage-partial" : !report?.available ? "coverage-unknown" : "coverage-empty";
+        const marker = el("span", covered ? "●" : partial ? "◐" : !report?.available ? "?" : "", cell);
+        marker.setAttribute("aria-label", name + " · " + month + " · " + label2);
+        cell.title = name + " · " + month + " · " + label2 + (installment ? " · Rata del " + installment.data : "");
+      }
+    }
+    el("p", "● Periodo saldato   ◐ Pagamento parziale   ? Dati da verificare. La copertura segue il piano rateale registrato.", panel).className = "payment-coverage-legend";
+  }
+}
 function paymentsTable(rows) {
+  paymentOverview();
   const view = $("view");
   const page = el("div", void 0, view);
   page.className = "payment-history-page";
@@ -9019,7 +9365,7 @@ function paymentsTable(rows) {
     summary.replaceChildren();
     const total = filtered.reduce((sum, row) => sum + (Number.isFinite(Number(row.importo)) ? Number(row.importo) : 0), 0);
     const methods = new Set(filtered.map((row) => String(row.metodo || "").trim().toLowerCase()).filter(Boolean));
-    for (const [label2, value, icon, tone] of [
+    for (const [label2, value, icon2, tone] of [
       ["Pagamenti visualizzati", String(filtered.length), "origin", "blue"],
       ["Totale visualizzato", new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR" }).format(total), "money", "green"],
       ["Metodi di pagamento", String(methods.size), "card", "sand"]
@@ -9028,7 +9374,7 @@ function paymentsTable(rows) {
       card.className = "payment-summary-card " + tone;
       const symbol = el("span", void 0, card);
       symbol.className = "payment-summary-symbol";
-      paymentIcon(icon, symbol);
+      paymentIcon(icon2, symbol);
       const text2 = el("div", void 0, card);
       el("span", label2, text2);
       el("strong", value, text2);
@@ -9067,17 +9413,17 @@ function paymentsTable(rows) {
         if (i === 3) {
           td.className = "payment-history-method";
           td.replaceChildren();
-          const badge = el("span", value, td);
-          badge.className = "payment-method-badge";
+          const badge2 = el("span", value, td);
+          badge2.className = "payment-method-badge";
           const method = String(row.metodo || "").toLowerCase();
-          badge.dataset.tone = /stripe|carta|card|pos/.test(method) ? "blue" : /contant|cash/.test(method) ? "green" : /bonific|bank/.test(method) ? "sand" : /paypal/.test(method) ? "sky" : "neutral";
-          paymentIcon("card", badge);
+          badge2.dataset.tone = /stripe|carta|card|pos/.test(method) ? "blue" : /contant|cash/.test(method) ? "green" : /bonific|bank/.test(method) ? "sand" : /paypal/.test(method) ? "sky" : "neutral";
+          paymentIcon("card", badge2);
         }
         if (i === 5) {
           td.replaceChildren();
-          const badge = el("span", value, td);
-          badge.className = "payment-origin-badge";
-          paymentIcon("origin", badge);
+          const badge2 = el("span", value, td);
+          badge2.className = "payment-origin-badge";
+          paymentIcon("origin", badge2);
         }
       }
       const actions = el("td", void 0, tr);
@@ -9116,6 +9462,7 @@ var init_payments = __esm({
   "public/ui/payments.js"() {
     init_state();
     init_core();
+    init_teacher_view();
     paymentIcons = {
       calendar: "M8 2v4m8-4v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14H3V6a2 2 0 0 1 2-2Z",
       user: "M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4 21v-2a8 8 0 0 1 16 0v2",
@@ -9207,7 +9554,59 @@ function detail(row) {
 function ref(k, id) {
   return ui.snapshot.state[k]?.find((r) => r.id === id)?.nome || id;
 }
+function enrollmentsTable(rows) {
+  const groups = /* @__PURE__ */ new Map();
+  for (const row of rows) {
+    const courseId = row.corso || "";
+    if (!groups.has(courseId)) groups.set(courseId, []);
+    groups.get(courseId).push(row);
+  }
+  for (const [courseId, entries] of groups) {
+    const card = el("article", void 0, $("view"));
+    card.className = "enrollment-course-card";
+    const head = el("div", void 0, card);
+    head.className = "enrollment-course-heading";
+    const course = ui.snapshot.state.courses.find((c) => c.id === courseId);
+    const title = el("div", void 0, head);
+    el("h2", course?.nome || courseId || "Corso da assegnare", title);
+    if (course?.sede) el("p", "📍 " + course.sede, title);
+    const count = el("span", entries.length + (entries.length === 1 ? " allievo" : " allievi"), head);
+    count.className = "enrollment-count";
+    const wrap = el("div", void 0, card);
+    wrap.className = "table enrollment-table";
+    const t = el("table", void 0, wrap);
+    const header = el("tr", void 0, el("thead", void 0, t));
+    for (const label2 of ["Allievo", "Pagamento", "Data inizio", "Stato", "Azioni"]) {
+      const th = el("th", label2, header);
+      th.scope = "col";
+    }
+    const body = el("tbody", void 0, t);
+    for (const row of entries) {
+      const tr = el("tr", void 0, body);
+      const student = el("td", void 0, tr);
+      el("strong", formatValue(ui.snapshot.state, "utente", row.utente), student);
+      const planCell = el("td", void 0, tr);
+      const plan = el("span", row.piano || "Da verificare", planCell);
+      plan.className = "enrollment-badge " + (row.piano === "Mensile" ? "plan-monthly" : "plan-annual");
+      const date = typeof row.inizio === "string" && /^\d{4}-\d{2}-\d{2}$/.test(row.inizio) ? row.inizio.split("-").reverse().join("/") : row.inizio || "Da verificare";
+      el("td", date, tr);
+      const statusCell = el("td", void 0, tr);
+      const status = el("span", row.sospesa === true ? "Sospesa" : row.sospesa === false ? "Attiva" : "Da verificare", statusCell);
+      status.className = "enrollment-badge " + (row.sospesa === true ? "is-suspended" : row.sospesa === false ? "is-active" : "is-unknown");
+      const actions = el("td", void 0, tr);
+      const details = button("Dettagli", () => detail(row), actions);
+      details.setAttribute("aria-label", "Dettagli iscrizione " + formatValue(ui.snapshot.state, "utente", row.utente));
+      if (ui.snapshot.actor.ruolo === "Amministratore" && editable.enrollments)
+        button("Modifica", () => editor("enrollments", row), actions);
+    }
+  }
+  if (!rows.length) el("p", "Nessuna iscrizione disponibile.", $("view"));
+}
 function table(rows) {
+  if (ui.section === "enrollments") {
+    enrollmentsTable(rows);
+    return;
+  }
   if (ui.section === "payments") {
     paymentsTable(rows);
     return;
@@ -9294,6 +9693,34 @@ var init_core = __esm({
 // public/app.js
 var app_exports = {};
 function syncPasswordConfirmation() {
+  document.querySelectorAll("#registration-fields input, #registration-fields select").forEach((field) => {
+    field.disabled = !ui.signup;
+    field.required = ui.signup && field.dataset.required === "true";
+  });
+  $("registration-fields").hidden = !ui.signup;
+  const emailLabel = $("auth-form").elements.email.closest("label");
+  const passwordLabel = $("auth-form").elements.password.closest("label");
+  if (ui.signup) {
+    const grid = document.querySelector(".registration-grid");
+    grid.children[1].after(emailLabel);
+    grid.after(passwordLabel);
+    passwordLabel.after(passwordConfirmLabel);
+  } else {
+    $("registration-fields").after(emailLabel);
+    emailLabel.after(passwordLabel);
+    passwordLabel.after(passwordConfirmLabel);
+  }
+  const photoField = $("auth-form").elements.photo;
+  photoField.disabled = !ui.signup || !photoReleaseReady;
+  if (!photoReleaseReady) photoField.checked = false;
+  $("auth-form").querySelector('button[type="submit"]').disabled = ui.signup && !registrationReady;
+  $("auth-form").elements.email.disabled = false;
+  $("auth-form").elements.email.required = !resetToken;
+  $("auth-form").elements.password.disabled = false;
+  $("auth-form").elements.password.required = true;
+  $("name-label").hidden = true;
+  $("name-label").querySelector("input").disabled = true;
+  $("login").querySelector("h1").textContent = resetToken ? "Imposta una nuova password" : ui.signup ? "Registrazione" : "Accedi ad Artyou";
   const enabled = Boolean(resetToken || ui.signup);
   passwordConfirmLabel.hidden = !enabled;
   passwordConfirmInput.disabled = !enabled;
@@ -9321,7 +9748,7 @@ function showAuthNextStep(label2) {
   }
   link.textContent = label2;
 }
-var passwordConfirmLabel, passwordConfirmInput, consultationNotice, consultationObserver;
+var requestedArea, areaRoles, passwordConfirmLabel, passwordConfirmInput, registrationReady, photoReleaseReady, activationBox, consultationNotice, consultationObserver;
 var init_app = __esm({
   "public/app.js"() {
     init_consultation();
@@ -9330,6 +9757,22 @@ var init_app = __esm({
     init_nav();
     init_render();
     init_session();
+    requestedArea = new URLSearchParams(location.search).get("area");
+    areaRoles = { amministratore: "Amministratore", docenti: "Docente", allievi: "Membro" };
+    if (areaRoles[requestedArea]) ui.activeRole = areaRoles[requestedArea];
+    $("access-area").value = requestedArea in areaRoles ? requestedArea : "";
+    $("access-area").onchange = () => {
+      const area = $("access-area").value;
+      if (area === "piano-operativo") {
+        location.href = "https://artyoubeta2691001.vercel.app/calendario-docenti/";
+        return;
+      }
+      ui.activeRole = areaRoles[area] || "";
+      const url = new URL(location.href);
+      if (area) url.searchParams.set("area", area);
+      else url.searchParams.delete("area");
+      history.replaceState(null, "", url.pathname + url.search + url.hash);
+    };
     passwordConfirmLabel = document.createElement("label");
     passwordConfirmLabel.id = "password-confirm-label";
     passwordConfirmLabel.append("Conferma password");
@@ -9340,11 +9783,21 @@ var init_app = __esm({
     passwordConfirmInput.minLength = 12;
     passwordConfirmLabel.append(passwordConfirmInput);
     $("auth-form").elements.password.closest("label").after(passwordConfirmLabel);
+    registrationReady = false;
+    photoReleaseReady = false;
     syncPasswordConfirmation();
+    activationBox = $("activation-box");
+    if (activationBox) {
+      activationBox.style.cssText = "margin:16px 0;padding:14px 16px;border:1px solid #9dc7e8;border-radius:12px;background:#edf6ff;color:#174f85;";
+      const summary = activationBox.querySelector("summary");
+      summary.style.cssText = "font-weight:700;font-size:17px;cursor:pointer;min-height:28px;";
+      summary.textContent = "Ho ricevuto un codice di attivazione";
+    }
     if ($("activation-form"))
       $("activation-form").onsubmit = async (e) => {
         e.preventDefault();
-        const f = new FormData(e.currentTarget);
+        const form = e.currentTarget;
+        const f = new FormData(form);
         const st = $("activation-status");
         st.textContent = "Verifica in corso…";
         try {
@@ -9357,7 +9810,7 @@ var init_app = __esm({
             confirmPassword: f.get("confirmPassword")
           });
           st.textContent = "Account attivato: accedi con la password che hai appena scelto.";
-          e.currentTarget.reset();
+          form.reset();
         } catch (err) {
           st.textContent = err.message || "Codice non valido o scaduto";
         }
@@ -9365,6 +9818,11 @@ var init_app = __esm({
     $("auth-form").onsubmit = async (e) => {
       e.preventDefault();
       const f = new FormData(e.currentTarget);
+      if (!ui.signup && !resetToken && !ui.activeRole) {
+        authFeedback("Scegli l'area di accesso.", "error");
+        $("access-area").focus();
+        return;
+      }
       if ((resetToken || ui.signup) && f.get("password") !== f.get("passwordConfirm")) {
         authFeedback("Le password non coincidono. Riscrivile uguali per confermare.", "error");
         passwordConfirmInput.focus();
@@ -9386,10 +9844,21 @@ var init_app = __esm({
           history.replaceState(null, "", location.pathname);
           return;
         }
-        await api(ui.signup ? "auth/sign-up/email" : "auth/sign-in/email", {
+        await api(ui.signup ? "register" : "auth/sign-in/email", {
           email: f.get("email"),
           password: f.get("password"),
-          ...ui.signup ? { name: f.get("name") } : {},
+          ...ui.signup ? {
+            firstName: f.get("firstName"),
+            lastName: f.get("lastName"),
+            phone: f.get("phone"),
+            secondaryPhone: f.get("secondaryPhone"),
+            size: f.get("size"),
+            year: f.get("year"),
+            passwordConfirm: f.get("passwordConfirm"),
+            regulations: f.has("regulations"),
+            privacy: f.has("privacy"),
+            photo: f.has("photo")
+          } : {},
           callbackURL: location.origin
         });
         if (ui.signup) {
@@ -9398,7 +9867,7 @@ var init_app = __esm({
             syncPasswordConfirmation();
             $("name-label").hidden = true;
             $("auth-form").querySelector("button").textContent = "Accedi";
-            $("register").textContent = "Crea accesso";
+            $("register").textContent = "Registrati";
             await load();
             return;
           }
@@ -9407,7 +9876,7 @@ var init_app = __esm({
           syncPasswordConfirmation();
           $("name-label").hidden = true;
           $("auth-form").querySelector("button").textContent = "Accedi";
-          $("register").textContent = "Crea accesso";
+          $("register").textContent = "Registrati";
           $("auth-form").elements.password.value = "";
         } else await load();
       } catch (err) {
@@ -9424,9 +9893,9 @@ var init_app = __esm({
     $("register").onclick = () => {
       ui.signup = !ui.signup;
       syncPasswordConfirmation();
-      $("name-label").hidden = !ui.signup;
-      $("auth-form").querySelector("button").textContent = ui.signup ? "Crea accesso" : "Accedi";
-      $("register").textContent = ui.signup ? "Torna al login" : "Crea accesso";
+      $("name-label").hidden = true;
+      $("auth-form").querySelector("button").textContent = ui.signup ? "Registrati" : "Accedi";
+      $("register").textContent = ui.signup ? "Torna al login" : "Registrati";
     };
     if (!resetToken && new URLSearchParams(location.search).has("registrazione") && !ui.signup) $("register").click();
     $("reset").onclick = async () => {
@@ -9443,6 +9912,16 @@ var init_app = __esm({
       }
     };
     api("access-settings").then((settings) => {
+      registrationReady = Boolean(settings.regulationsURL);
+      photoReleaseReady = Boolean(settings.photoReleaseURL);
+      for (const [id, url] of [["regulations-link", settings.regulationsURL], ["photo-release-link", settings.photoReleaseURL]]) {
+        if (url) {
+          $(id).href = url;
+          $(id).removeAttribute("aria-disabled");
+        }
+      }
+      $("registration-readiness").hidden = registrationReady;
+      syncPasswordConfirmation();
       ui.emailDelivery = settings.emailEnabled === true;
       ui.betaEnvironment = settings.beta === true;
       $("consultation-notice").hidden = settings.consultation !== true;
@@ -10252,14 +10731,14 @@ function createDemoEngine(initial = demoSeed(), initialRevision = 1) {
       const e = next.enrollments.find((e2) => e2.id === body.iscrizione);
       if (!e) throw Error("Iscrizione assente");
       checkTeacherCourse(next, actor, e.corso);
-      if (!["Contanti", "Bonifico"].includes(body.metodo)) throw Error("Metodo non consentito");
+      if (!["Contanti", "Carta", "Bonifico"].includes(body.metodo)) throw Error("Metodo non consentito");
       result = demo_model_default.save(next, "payments", {
         iscrizione: e.id,
         importo: Number(body.importo),
         data: today(),
         metodo: body.metodo,
         registratoDa: actor.id,
-        note: "Simulazione locale"
+        note: String(body.note || "").slice(0, 2e3) || "Simulazione locale"
       });
     } else if (path === "checkout" || path === "membership-checkout")
       throw Error(

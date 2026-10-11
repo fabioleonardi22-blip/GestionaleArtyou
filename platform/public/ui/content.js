@@ -2,6 +2,7 @@
 import { renderMemberPage } from "../member-portal.js";
 import { labels, formatValue } from "../fields.js";
 import { ui } from "./state.js";
+import { attendanceLegend, attendanceToggle } from "./attendance-toggle.js";
 import { renderCalendar, renderTeacherCourses } from "./calendar.js";
 import { renderComposer, renderDocuments } from "./communications.js";
 import { $, api, button, download, downloadText, el, money, ref, table, write } from "./core.js";
@@ -443,7 +444,7 @@ function renderContent() {
     return;
   }
   if (ui.section === "attendance") {
-    el("p", "Clicca una cella per passare da Non compilata a Presente, poi Assente. Le presenze non compilate non contano come assenze.", $("view")).className = "notice";
+    el("p", "Clicca una casella: vuota → Presente (verde) → Assente (giallo ocra) → di nuovo vuota. Le presenze non compilate non contano come assenze.", $("view")).className = "notice";
     const state = ui.snapshot.state;
     const dates = value => /^\d{4}-\d{2}-\d{2}$/.test(value || "") ? value.split("-").reverse().join("/") : value || "Da verificare";
     const courseIds = [...new Set(state.lessons.filter(l => l.stato !== "Annullata").map(l => l.corso))];
@@ -472,6 +473,7 @@ function renderContent() {
       wrap.tabIndex = 0;
       wrap.setAttribute("role", "region");
       wrap.setAttribute("aria-label", "Registro presenze " + (course.nome || courseId) + " (scorrevole)");
+      wrap.dataset.attendanceScroll = "presenze-" + courseId;
       const t = el("table", undefined, wrap);
       const header = el("tr", undefined, el("thead", undefined, t));
       const studentHead = el("th", "Iscritto", header);
@@ -492,20 +494,13 @@ function renderContent() {
         for (const lesson of lessons) {
           const cell = el("td", undefined, row);
           const mark = state.attendance.find(a => a.lezione === lesson.id && a.iscrizione === enrollment.id);
-          const value = mark?.presente === true ? true : mark?.presente === false ? false : null;
-          const label = value === true ? "Presente" : value === false ? "Assente" : "Non compilata";
-          const control = button(value === true ? "✓" : value === false ? "×" : "–", async () => {
-            await write("attendance", { lezione: lesson.id, iscrizione: enrollment.id, presente: value === null ? true : value === true ? false : null });
-          }, cell);
-          control.className = "attendance-mark " + (value === true ? "mark-present" : value === false ? "mark-absent" : "mark-empty");
-          control.title = label + " · " + name + " · " + dates(lesson.data);
-          control.setAttribute("aria-label", control.title + ". Cambia presenza");
+          attendanceToggle(cell, { lesson, enrollment, mark, name, dateLabel: dates(lesson.data) });
         }
       }
       if (!enrollments.length) el("p", "Nessun allievo iscritto al corso.", register);
       const foot = el("div", undefined, register);
       foot.className = "attendance-register-footer";
-      el("span", "✓ Presente   × Assente   – Non compilata", foot);
+      attendanceLegend(foot, el);
       if (ui.snapshot.actor.ruolo === "Amministratore" || ui.snapshot.actor.ruolo === "Docente")
         button("+ Aggiungi data", () => editor("lessons", { corso: courseId }), foot);
     }

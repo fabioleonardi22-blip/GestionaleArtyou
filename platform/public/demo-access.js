@@ -79,7 +79,17 @@ export function visibleState(state, actor) {
     ),
     users: state.users
       .filter((u) => studentIds.has(u.id))
-      .map((u) => (u.id === actor.id ? { ...u } : { id: u.id, nome: u.nome, ruolo: u.ruolo, anno: u.anno })),
+      .map((u) =>
+        u.id === actor.id
+          ? { ...u }
+          : {
+              id: u.id,
+              nome: u.nome,
+              ruolo: u.ruolo,
+              anno: u.anno,
+              ...(actor.ruolo === "Docente" && u.email ? { email: u.email } : {}),
+            },
+      ),
     courses,
     enrollments,
     lessons,

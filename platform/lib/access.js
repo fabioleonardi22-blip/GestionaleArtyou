@@ -143,7 +143,14 @@ export function visibleState(state, actor) {
       .map((u) =>
         u.id === actor.id
           ? { ...u }
-          : { id: u.id, nome: u.nome, ruolo: u.ruolo, anno: u.anno },
+          : {
+              id: u.id,
+              nome: u.nome,
+              ruolo: u.ruolo,
+              anno: u.anno,
+              // Il docente vede l'email degli allievi dei propri corsi (Dettaglio Iscrizione).
+              ...(actor.ruolo === "Docente" && u.email ? { email: u.email } : {}),
+            },
       ),
     courses,
     enrollments,
