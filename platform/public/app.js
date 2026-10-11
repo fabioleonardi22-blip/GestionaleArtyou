@@ -53,6 +53,10 @@ function syncPasswordConfirmation() {
   photoField.disabled = !ui.signup || !photoReleaseReady;
   if (!photoReleaseReady) photoField.checked = false;
   $("auth-form").querySelector('button[type="submit"]').disabled = ui.signup && !registrationReady;
+  $("auth-form").elements.email.disabled = false;
+  $("auth-form").elements.email.required = !resetToken;
+  $("auth-form").elements.password.disabled = false;
+  $("auth-form").elements.password.required = true;
   $("name-label").hidden = true;
   $("name-label").querySelector("input").disabled = true;
   $("login").querySelector("h1").textContent = resetToken ? "Imposta una nuova password" : ui.signup ? "Registrazione" : "Accedi ad Artyou";
