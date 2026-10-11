@@ -2561,3 +2561,19 @@ body #view .admin-course-table .course-name-link:hover{text-decoration:underline
 .attendance-register-footer{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;margin-top:16px}
 .attendance-register-footer span{font-size:13px;color:#596d61}
 @media(max-width:700px){.attendance-course-summary{grid-template-columns:1fr 1fr;font-size:14px}.attendance-course-info{padding:16px}.attendance-register-body{padding:14px}.attendance-matrix th:first-child{min-width:155px}}
+
+.payment-visual-panel{padding:22px;margin-bottom:22px;background:#fff;border:1px solid #e0e6e1;border-radius:16px;box-shadow:0 4px 14px #1d392510}
+.payment-visual-panel h2{margin:0 0 14px;font-size:21px;color:#23523b}
+.payment-visual-panel h3{font-size:16px;letter-spacing:0;margin:0 0 12px}
+.payment-coverage-wrap{overflow:auto;max-width:100%;border:0;border-radius:0}
+.payment-coverage-table{width:max-content;min-width:720px;border-collapse:separate;border-spacing:0;table-layout:auto}
+.payment-coverage-table th,.payment-coverage-table td{display:table-cell!important;min-width:64px;padding:8px 7px;height:34px;text-align:center;white-space:nowrap;border-bottom:1px solid #dfe5df;font-size:12px}
+.payment-coverage-table th:first-child{position:sticky;left:0;z-index:1;text-align:left;min-width:175px;border-right:3px solid #dde3de;background:white;padding-left:12px;font-size:13px;font-weight:500}
+.payment-coverage-table thead th{font-weight:700;color:#31473a;background:#fff}
+.payment-coverage-table td.coverage-paid{background:#8fbe63;color:#5a8736}
+.payment-coverage-table td.coverage-paid span{font-size:23px;line-height:18px}
+.payment-coverage-table td.coverage-partial{background:#fff0ca;color:#ad7b1b}
+.payment-coverage-table td.coverage-unknown{background:#f1f3f1;color:#778277}
+.payment-coverage-table td.coverage-empty{background:white}
+.payment-coverage-legend{font-size:12px;color:#5c6f61;margin:12px 0 0;line-height:1.5}
+@media(max-width:700px){.payment-visual-panel{padding:15px}.payment-coverage-table th:first-child{min-width:150px}}
