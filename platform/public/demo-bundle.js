@@ -2292,11 +2292,11 @@ function showEnrollmentDetail(enrollment, payments) {
   const recap = el("section", void 0, root);
   recap.className = "pay-detail-recap";
   el("h4", "Riepilogo Stato Pagamenti", recap);
-  const chips = el("div", void 0, recap);
-  badge("Pagate: " + summary.paid, "paid", chips);
-  badge("In ritardo: " + summary.late, summary.late ? "late" : "late-zero", chips);
-  if (!report.available)
-    el("p", report.reason || "Piano da verificare.", recap).className = "pay-detail-note";
+  if (report.available) {
+    const chips = el("div", void 0, recap);
+    badge("Pagate: " + summary.paid, "paid", chips);
+    badge("In ritardo: " + summary.late, summary.late ? "late" : "late-zero", chips);
+  } else el("p", report.reason || "Piano da verificare.", recap).className = "pay-detail-note";
   const facts = el("dl", void 0, root);
   facts.className = "pay-detail-facts";
   const fact = (label2, value) => {
