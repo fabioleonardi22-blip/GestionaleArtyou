@@ -97,11 +97,12 @@ export function showEnrollmentDetail(enrollment, payments) {
   const recap = el("section", undefined, root);
   recap.className = "pay-detail-recap";
   el("h4", "Riepilogo Stato Pagamenti", recap);
-  const chips = el("div", undefined, recap);
-  badge("Pagate: " + summary.paid, "paid", chips);
-  badge("In ritardo: " + summary.late, summary.late ? "late" : "late-zero", chips);
-  if (!report.available)
-    el("p", report.reason || "Piano da verificare.", recap).className = "pay-detail-note";
+  // Con il piano da riconciliare i contatori sarebbero falsi zeri: si mostra solo l'avviso.
+  if (report.available) {
+    const chips = el("div", undefined, recap);
+    badge("Pagate: " + summary.paid, "paid", chips);
+    badge("In ritardo: " + summary.late, summary.late ? "late" : "late-zero", chips);
+  } else el("p", report.reason || "Piano da verificare.", recap).className = "pay-detail-note";
 
   const facts = el("dl", undefined, root);
   facts.className = "pay-detail-facts";
