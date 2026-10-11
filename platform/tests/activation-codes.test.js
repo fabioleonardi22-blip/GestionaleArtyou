@@ -90,3 +90,44 @@ test("Administrators never receive the stored code hashes", () => {
   issueActivationCode(s, { accountId: "acc", email: "a@example.test", userId: "u", actorId: "x" });
   assert.equal("activationCodes" in visibleState(s, { ruolo: "Amministratore" }), false);
 });
+
+import { checkNewPassword, replaceCredentials } from "../lib/activation-codes.js";
+const fakeConnection = (affectedRows) => {
+  const calls = [];
+  return {
+    calls,
+    async execute(sql, params) {
+      calls.push({ sql, params });
+      return sql.startsWith("UPDATE") ? [{ affectedRows }] : [[]];
+    },
+  };
+};
+const plain = (name) => name;
+test("Redeeming requires choosing a new password of 12 to 128 characters", () => {
+  assert.match(checkNewPassword(undefined), /12/);
+  assert.match(checkNewPassword("corta"), /12/);
+  assert.match(checkNewPassword("x".repeat(129)), /128/);
+  assert.match(checkNewPassword("password-lunga-1", "password-lunga-2"), /coincidono/);
+  assert.equal(checkNewPassword("password-lunga-1", "password-lunga-1"), "");
+});
+test("Redeeming replaces the registration password and closes every earlier access", async () => {
+  const c = fakeConnection(1);
+  await replaceCredentials(c, plain, "acc-1", "hash-nuovo");
+  const sql = c.calls.map((x) => x.sql).join("\n");
+  assert.match(sql, /DELETE FROM ag_auth_session WHERE userId=\?/);
+  assert.match(sql, /DELETE FROM ag_auth_account WHERE userId=\? AND providerId<>'credential'/);
+  assert.match(sql, /DELETE FROM ag_auth_verification/);
+  const update = c.calls.find((x) => x.sql.startsWith("UPDATE"));
+  assert.deepEqual(update.params, ["hash-nuovo", "acc-1"]);
+  assert.ok(!c.calls.some((x) => x.sql.startsWith("INSERT")));
+  // Le sessioni vanno chiuse prima che la password cambi.
+  assert.ok(c.calls.findIndex((x) => /ag_auth_session/.test(x.sql)) < c.calls.indexOf(update));
+});
+test("Redeeming creates the password login when the account has none", async () => {
+  const c = fakeConnection(0);
+  await replaceCredentials(c, plain, "acc-2", "hash-nuovo");
+  const insert = c.calls.find((x) => x.sql.startsWith("INSERT"));
+  assert.ok(insert);
+  assert.deepEqual(insert.params.slice(1), ["acc-2", "acc-2", "hash-nuovo"]);
+  await assert.rejects(replaceCredentials(c, plain, "", "h"));
+});
