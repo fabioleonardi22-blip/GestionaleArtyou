@@ -11,6 +11,7 @@ const permittedPosts = new Set([
   "/api/access-role",
   "/api/auth/sign-in/email",
   "/api/auth/sign-up/email",
+  "/api/register",
   "/api/auth/sign-out",
   "/api/import",
   "/api/mirror-import",

@@ -37,6 +37,18 @@ function syncPasswordConfirmation() {
     field.required = ui.signup && field.dataset.required === "true";
   });
   $("registration-fields").hidden = !ui.signup;
+  const emailLabel = $("auth-form").elements.email.closest("label");
+  const passwordLabel = $("auth-form").elements.password.closest("label");
+  if (ui.signup) {
+    const grid = document.querySelector(".registration-grid");
+    grid.children[1].after(emailLabel);
+    grid.after(passwordLabel);
+    passwordLabel.after(passwordConfirmLabel);
+  } else {
+    $("registration-fields").after(emailLabel);
+    emailLabel.after(passwordLabel);
+    passwordLabel.after(passwordConfirmLabel);
+  }
   const photoField = $("auth-form").elements.photo;
   photoField.disabled = !ui.signup || !photoReleaseReady;
   if (!photoReleaseReady) photoField.checked = false;

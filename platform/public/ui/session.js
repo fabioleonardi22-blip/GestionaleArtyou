@@ -6,6 +6,10 @@ import { render } from "./render.js";
 
 async function load() {
   ui.snapshot = await api("state");
+  if (ui.activeRole && ui.snapshot.actor.ruolo !== ui.activeRole) {
+    ui.snapshot = undefined;
+    throw Error("Questa area non è consentita per il tuo account. Scegli l’area corretta.");
+  }
   $("consultation-notice").hidden =
     Boolean(ui.snapshot.demo) || ui.snapshot.capabilities?.consultation === false;
   $("login").hidden = true;
