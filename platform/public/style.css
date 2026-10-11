@@ -2514,3 +2514,28 @@ body #view .admin-course-table .course-name-link:hover{text-decoration:underline
 .pending-account-feedback{margin:10px 0 0;font-size:13px;color:#12634e}
 .pending-account-feedback:empty{display:none}
 .pending-account-feedback.is-error{color:#9b1237;font-weight:600}
+
+/* Iscrizioni: un gruppo per corso, nomi leggibili e stato a colori. */
+.enrollment-course-card{margin:0 0 20px;border:1px solid #cfe1db;border-radius:18px;background:#fff;overflow:hidden;box-shadow:0 4px 16px #153c2710}
+.enrollment-course-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:20px 22px;background:#edf7f2;border-bottom:1px solid #d5e7df}
+.enrollment-course-heading h2{margin:0;font-size:21px;line-height:1.35;color:#205540;letter-spacing:-.02em}
+.enrollment-course-heading p{margin:6px 0 0;font-size:14px;color:#53685e}
+.enrollment-count{flex-shrink:0;border-radius:999px;padding:8px 13px;background:#d9eee1;color:#24533b;font-size:14px;font-weight:700}
+.enrollment-table{margin:0;border:0;border-radius:0;box-shadow:none}
+.enrollment-table table{table-layout:auto;min-width:650px}
+.enrollment-table th{background:#f8faf9;color:#53665b;font-size:13px;font-weight:700;padding:14px 18px;white-space:nowrap}
+.enrollment-table td{padding:16px 18px;vertical-align:middle;font-size:15px;line-height:1.45;border-bottom:1px solid #e9efeb;overflow-wrap:normal;word-break:normal}
+.enrollment-table td:first-child{min-width:180px;color:#233b2f}
+.enrollment-table tbody tr:nth-child(even){background:#fafcfb}
+.enrollment-table tbody tr:hover{background:#f1f8f4}
+.enrollment-table tbody tr:last-child td{border-bottom:0}
+.enrollment-table td:last-child{min-width:120px}
+.enrollment-table td button{white-space:nowrap;word-break:normal;overflow-wrap:normal;min-width:88px;border-radius:10px;padding:10px 14px;background:#26764f;color:#fff}
+.enrollment-table td button:hover{background:#195b3c}
+.enrollment-badge{display:inline-block;padding:6px 10px;border-radius:9px;white-space:nowrap;font-size:13px;font-weight:600}
+.enrollment-badge.plan-monthly{background:#e6f0fc;color:#315e88}
+.enrollment-badge.plan-annual{background:#fff1d5;color:#826018}
+.enrollment-badge.is-active{background:#e0f3e8;color:#24633e}
+.enrollment-badge.is-suspended{background:#fde6e2;color:#973f36}
+.enrollment-badge.is-unknown{background:#eef0f2;color:#606770}
+@media(max-width:700px){.enrollment-course-heading{padding:16px;align-items:flex-start}.enrollment-course-heading h2{font-size:18px}.enrollment-count{font-size:12px;padding:7px 10px}.enrollment-table th,.enrollment-table td{display:table-cell!important;padding:13px 14px}}
