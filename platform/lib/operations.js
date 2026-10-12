@@ -15,6 +15,7 @@ const financialKeys = [
   "checkouts",
   "webhookEvents",
   "financialDecisions",
+  "otherMovements",
 ];
 const financialDigest = (state) => digest(financialKeys.map((k) => [k, state[k] || []]));
 function key() {

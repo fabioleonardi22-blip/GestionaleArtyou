@@ -24,5 +24,8 @@ export const ui = {
   usersClass: "",
   outgoingsFrom: "",
   outgoingsTo: "",
+  // Pagina Commercialista e Live operazioni.
+  accountantYear: Number(new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" }).slice(0, 4)),
+  liveFilter: "all",
 };
 

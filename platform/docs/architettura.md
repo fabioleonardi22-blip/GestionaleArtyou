@@ -26,6 +26,8 @@ platform/
 │   │   ├── nav.js         menu e intestazione amministratore
 │   │   ├── courses.js · calendar.js · dues.js · payments.js · memberships.js
 │   │   ├── finance.js · reports.js · communications.js · operations.js · sync.js
+│   │   ├── accountant.js  pagina Commercialista: rendiconto per cassa, PDF ed Excel
+│   │   ├── live.js        Live operazioni: incassi e spese in tempo reale (controllo ogni 15 s)
 │   │   └── content.js · editor.js · guide.js · session.js
 │   ├── *.js               regole condivise browser/server (scadenze, tessere, report, controlli…)
 │   ├── demo.js            preview offline: sostituisce fetch con demo-engine.js, poi carica app.js
@@ -41,6 +43,15 @@ platform/
 - **Le regole di business stanno in un posto.** Quelle usate anche dal browser (scadenze, tessere, report) sono in `public/*.js` e il server le importa. Quelle solo server sono in `lib/`.
 - **Anagrafiche riservate.** Creare o modificare utenti, cambiarne i ruoli o importare/ripristinare dati che alterano le anagrafiche è consentito solo agli amministratori elencati in `lib/registry-editors.js` (Fabio Leonardi e Giulia Scarpino; sostituibili con la variabile `ANAGRAFICHE_EDITORS`, nomi separati da virgola). Il server riconosce la persona dall'email dell'accesso e dalla sua scheda anagrafica. Gli altri amministratori vedono le anagrafiche senza i comandi di modifica. Ogni utente resta libero di aggiornare telefono e taglia del proprio profilo.
 - **Formato del codice:** `npm run format` (Prettier, righe da 110 caratteri).
+
+## Rendiconto per cassa (pagina Commercialista)
+
+`public/rendiconto.js` calcola il foglio della commercialista dai movimenti del gestionale, senza InfinityMundi:
+quote corsi → A3.1, quote associative → A1.1, compensi docenti → A2.2, rimborsi docenti → A4.2, spese per categoria
+(voce modificabile dalla pagina). Le voci che il gestionale non registra (donazioni, 5 per mille, contributi, raccolte
+fondi, prestiti, giroconti cassa/banca) sono nella collezione `otherMovements`; saldi di inizio anno, voci delle
+categorie e rappresentante legale in `rendicontoSettings`. Contanti → cassa, ogni altro metodo → banca.
+Scritture solo amministratori con `POST /api/rendiconto`. Excel generato nel browser da `public/xlsx-writer.js`.
 
 ## Comandi
 

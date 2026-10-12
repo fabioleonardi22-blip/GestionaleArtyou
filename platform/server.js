@@ -15,6 +15,7 @@ import {
   replaceCredentials,
 } from "./lib/activation-codes.js";
 import { financeAction } from "./lib/finance.js";
+import { rendicontoAction } from "./lib/rendiconto-actions.js";
 import { toNodeHandler, fromNodeHeaders } from "better-auth/node";
 import { auth, emailEnabled } from "./lib/auth.js";
 import {
@@ -1188,6 +1189,7 @@ for (const [path, fn] of [
   ["compose", composeCommunication],
   ["documents", documentAction],
   ["plan", registerPlan],
+  ["rendiconto", rendicontoAction],
 ])
   app.post("/api/" + path, async (req, res, next) => {
     try {

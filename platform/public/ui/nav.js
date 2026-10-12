@@ -24,6 +24,8 @@ const names = {
   teacherReports: "Report docenti importati",
   finance: "Finanza",
   outgoings: "Uscite",
+  accountant: "Commercialista",
+  live: "Live",
   communications: "Comunicazioni",
   operations: "Servizi e ripristino",
   beta: "Collaudo Beta",
@@ -133,6 +135,8 @@ const adminIcons = {
   reports: "M3 3h18v18H3zM7 16v-5M12 16V7M17 16v-3",
   operations: "M3 6h18M3 12h18M3 18h18M8 3v6M16 9v6M10 15v6",
   outgoings: "M3 7h15v13H3zM18 10h3v7h-3M7 3h11v4M15 13.5h.01M12 2l-3 3 3 3",
+  accountant: "M6 2h9l3 3v17H6zM14 2v4h4M9 10h6M9 14h6M9 18h3",
+  live: "M2 12h4l3-8 4 16 3-8h6",
 };
 
 function adminIcon(kind, parent) {
@@ -275,6 +279,8 @@ function renderAdminShell() {
       ["sync", "Sincronizzazione", null, "forest"],
       ["operations", "Avanzate", null, "orange"],
       ["outgoings", "Uscite", null, "red"],
+      ["accountant", "Commercialista", null, "olive"],
+      ["live", "Live operazioni", null, "orange"],
     ]) {
       const tile = button("", () => goTo(kind), grid);
       tile.className = "admin-tile " + tone + (value === null ? " feature-tile" : "");
@@ -284,7 +290,17 @@ function renderAdminShell() {
       if (value !== null) el("strong", String(value), content);
       el("span", label, content);
     }
-    const primary = ["users", "memberships", "campaigns", "courses", "payments", "outgoings", "profile"];
+    const primary = [
+      "users",
+      "memberships",
+      "campaigns",
+      "courses",
+      "payments",
+      "outgoings",
+      "accountant",
+      "live",
+      "profile",
+    ];
     for (const a of $("nav").querySelectorAll("a")) {
       const kind = a.hash.slice(1);
       a.style.order = String(primary.includes(kind) ? primary.indexOf(kind) : 10);
@@ -299,6 +315,10 @@ function renderAdminShell() {
         const span = el("span", label.replace("Tesseramento", "Tessera\u00admento"), a);
         span.className = "admin-nav-label";
         a.setAttribute("aria-label", label);
+        if (kind === "live") {
+          a.classList.add("live-tab");
+          el("span", "", a).className = "live-dot";
+        }
       } else a.textContent = label;
     }
     let more = $("admin-more");

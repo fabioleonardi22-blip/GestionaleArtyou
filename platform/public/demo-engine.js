@@ -2,6 +2,7 @@ import Model from "./demo-model.js";
 import { visibleState, allowed, checkTeacherCourse } from "./demo-access.js";
 import { enrollmentDues, installmentSchedule } from "./dues.js";
 import { outgoingProblem } from "./money-sources.js";
+import { applyRendicontoAction } from "./rendiconto.js";
 import {
   calendarAction,
   composeCommunication,
@@ -196,6 +197,7 @@ export function demoSeed() {
     expenses: [],
     refunds: [],
     transfers: [],
+    otherMovements: [],
     drafts: [],
     archives: [],
     audit: [],
@@ -403,6 +405,10 @@ export function createDemoEngine(initial = demoSeed(), initialRevision = 1) {
       });
       result = { ok: true };
     } else if (path === "plan") result = registerPlan(next, actor, body);
+    else if (path === "rendiconto") {
+      allowed(actor, ["Amministratore"]);
+      result = applyRendicontoAction(next, actor, body, () => crypto.randomUUID());
+    }
     else if (path === "calendar") result = calendarAction(next, actor, body);
     else if (path === "compose") result = composeCommunication(next, actor, body);
     else if (path === "documents") result = documentAction(next, actor, body);
