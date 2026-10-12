@@ -1,0 +1,156 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { demoSeed } from "../public/demo-engine.js";
+import { enrollmentDues } from "../public/dues.js";
+import { visibleState } from "../lib/access.js";
+import {
+  isReferencePayment,
+  operationalState,
+  schoolFinance,
+  referenceFinance,
+  compareWithReference,
+} from "../public/money-sources.js";
+
+// Scenario: il gestionale registra i suoi pagamenti; InfinityMundi ha i propri movimenti e,
+// tramite il mirror, copie dei pagamenti dentro l'archivio. Le copie non devono mai contare.
+function scenario() {
+  const s = demoSeed();
+  s.ledger = [
+    {
+      id: "im-ledger-a",
+      tipo: "rinnovo corso",
+      nome: "X",
+      data: "2026-10-10",
+      metodo: "Contanti",
+      importo: 75,
+      utente: "m2",
+      corso: "c1",
+      origin: "InfinityMundi",
+    },
+    {
+      id: "im-ledger-b",
+      tipo: "nuovo corso",
+      nome: "Y",
+      data: "2026-10-11",
+      metodo: "Bonifico",
+      importo: 500,
+      utente: "m3",
+      corso: "c3",
+      origin: "InfinityMundi",
+    },
+  ];
+  s.payments.push(
+    {
+      id: "im-pay-1",
+      iscrizione: "e2",
+      importo: 75,
+      data: "2026-10-10",
+      metodo: "Contanti",
+      fonte: "InfinityMundi · mirror",
+      readOnly: true,
+    },
+    {
+      id: "im-pay-2",
+      iscrizione: "e3",
+      importo: 500,
+      data: "2026-10-11",
+      metodo: "Bonifico",
+      fonte: "InfinityMundi · riconciliazione manuale",
+    },
+  );
+  return s;
+}
+const sum = (s) =>
+  s.payments.filter((p) => !isReferencePayment(p)).reduce((n, p) => n + Math.round(p.importo * 100), 0);
+
+test("Copie InfinityMundi riconosciute, pagamenti del gestionale no", () => {
+  assert.equal(isReferencePayment({ id: "im-pay-x" }), true);
+  assert.equal(isReferencePayment({ id: "abc", fonte: "InfinityMundi · mirror" }), true);
+  assert.equal(isReferencePayment({ id: "abc", registratoDa: "t1", metodo: "Contanti" }), false);
+});
+
+test("Le entrate della scuola sommano solo i pagamenti del gestionale", () => {
+  const s = scenario();
+  const report = schoolFinance(s);
+  assert.equal(report.incoming, sum(s));
+  assert.equal(
+    report.pending.length,
+    0,
+    "nessun pagamento resta in attesa per somiglianza con InfinityMundi",
+  );
+  assert.ok(report.rows.every((r) => r.origin === "Nuovo pagamento"));
+});
+
+test("Totale per corso in amministrazione = pagamenti visti dal docente", () => {
+  const s = scenario();
+  const report = schoolFinance(s);
+  for (const course of s.courses) {
+    const teacher = s.users.find((u) => u.id === course.docente);
+    if (!teacher) continue;
+    const view = visibleState(operationalState(s), teacher);
+    const ids = new Set(view.enrollments.filter((e) => e.corso === course.id).map((e) => e.id));
+    const teacherTotal = view.payments
+      .filter((p) => ids.has(p.iscrizione))
+      .reduce((n, p) => n + Math.round(p.importo * 100), 0);
+    assert.equal(report.courses.find((c) => c.id === course.id).incoming, teacherTotal, course.nome);
+  }
+});
+
+test("Allievo e docente non vedono le copie InfinityMundi", () => {
+  const s = scenario();
+  for (const actor of s.users.filter((u) => u.ruolo !== "Amministratore")) {
+    const view = visibleState(operationalState(s), actor);
+    assert.ok(
+      view.payments.every((p) => !isReferencePayment(p)),
+      actor.nome,
+    );
+  }
+});
+
+test("Le scadenze dell'allievo ignorano le copie InfinityMundi", () => {
+  const s = scenario();
+  const e = s.enrollments.find((e) => e.id === "e2");
+  const withCopies = enrollmentDues(s, e, "2027-12-31");
+  const without = enrollmentDues(
+    { ...s, payments: s.payments.filter((p) => !isReferencePayment(p)) },
+    e,
+    "2027-12-31",
+  );
+  assert.equal(withCopies.totalPaid, without.totalPaid);
+});
+
+test("Un nuovo pagamento compare subito in tutte e tre le viste con lo stesso importo", () => {
+  const s = scenario();
+  const e = s.enrollments.find((e) => e.id === "e1");
+  const before = enrollmentDues(s, e, "2027-12-31").totalPaid;
+  const adminBefore = schoolFinance(s).courses.find((c) => c.id === e.corso).incoming;
+  s.payments.push({
+    id: "new-1",
+    iscrizione: e.id,
+    importo: 40,
+    data: "2026-10-12",
+    metodo: "Contanti",
+    registratoDa: "t1",
+  });
+  assert.equal(enrollmentDues(s, e, "2027-12-31").totalPaid - before, 4000, "scheda allievo");
+  assert.equal(
+    schoolFinance(s).courses.find((c) => c.id === e.corso).incoming - adminBefore,
+    4000,
+    "amministrazione",
+  );
+  const teacher = s.users.find((u) => u.id === s.courses.find((c) => c.id === e.corso).docente);
+  assert.ok(
+    visibleState(operationalState(s), teacher).payments.some((p) => p.id === "new-1"),
+    "vista docente",
+  );
+});
+
+test("Il confronto con InfinityMundi mostra le differenze senza toccare i totali", () => {
+  const s = scenario();
+  const cmp = compareWithReference(s);
+  assert.equal(cmp.gestionale, schoolFinance(s).incoming);
+  assert.equal(cmp.infinityMundi, referenceFinance(s).incoming);
+  assert.equal(cmp.infinityMundi, 57500);
+  assert.equal(cmp.differenza, cmp.gestionale - cmp.infinityMundi);
+  assert.ok(cmp.courses.some((r) => r.differenza !== 0));
+});

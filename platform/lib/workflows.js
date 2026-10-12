@@ -28,11 +28,7 @@ export function enroll(state, actor, input) {
   const course = state.courses.find((c) => c.id === input.corso);
   if (!course || course.stato !== "Pubblicato")
     fail(400, "Corso non disponibile");
-  if (state.importMetadata && !state.importMetadata.iscrizioniComplete)
-    fail(
-      409,
-      "Completare la riconciliazione iscrizioni prima di aprire le nuove adesioni",
-    );
+  // Le iscrizioni del gestionale non dipendono dallo stato delle importazioni InfinityMundi.
   const date = new Date().toLocaleDateString("sv-SE", {
     timeZone: "Europe/Rome",
   });

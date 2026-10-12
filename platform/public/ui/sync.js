@@ -422,7 +422,7 @@ function renderSyncDashboard() {
   el("h2", "InfinityMundi ↔ Artyou", title);
   el(
     "p",
-    "InfinityMundi resta la fonte ufficiale. Artyou conserva la copia, le riconciliazioni e lo storico delle differenze.",
+    "Il gestionale Artyou e InfinityMundi lavorano in parallelo. InfinityMundi non viene mai modificato: la copia importata serve solo a verificare che il gestionale funzioni correttamente.",
     title,
   );
   const badge = el(

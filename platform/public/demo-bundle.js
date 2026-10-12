@@ -103,9 +103,11 @@ function euroCents(value) {
   const result = Math.round(value * 100);
   return Number.isSafeInteger(result) && result > 0 && result <= 1e12 ? result : null;
 }
+function isReferencePayment(p) {
+  const tag = String(p?.fonte || "") + " " + String(p?.origin || "");
+  return String(p?.id || "").startsWith("im-pay-") || /infinity\s*mundi/i.test(tag);
+}
 function installmentSchedule(state, enrollment) {
-  if (state.importMetadata && state.importMetadata.iscrizioniComplete !== true)
-    return unavailable("Iscrizioni importate da riconciliare: saldi non calcolabili.");
   if (enrollment.sospesa)
     return unavailable("Iscrizione sospesa: verificare le quote prima di calcolare il saldo.");
   if (enrollment.scadenze !== void 0) {
@@ -149,7 +151,9 @@ function enrollmentDues(state, enrollment, asOf) {
   if (!validDate(asOf)) return unavailable("Data di riferimento non valida.");
   const schedule = installmentSchedule(state, enrollment);
   if (!schedule.available) return schedule;
-  const payments = (state.payments || []).filter((p) => p.iscrizione === enrollment.id);
+  const payments = (state.payments || []).filter(
+    (p) => p.iscrizione === enrollment.id && !isReferencePayment(p)
+  );
   if (payments.some((p) => !validDate(p.data) || euroCents(p.importo) === null))
     return unavailable("Pagamenti con data o importo da verificare.");
   const totalPaid = payments.filter((p) => p.data <= asOf).reduce((n, p) => n + euroCents(p.importo), 0);
@@ -486,7 +490,7 @@ function operationalReport(state, actor, input = {}, todayDate = (/* @__PURE__ *
     const lessonIds = new Set(lessons.map((l) => l.id));
     let invalidPayments = 0;
     const payments = state.payments.filter((p) => {
-      if (!ids.has(p.iscrizione)) return false;
+      if (!ids.has(p.iscrizione) || isReferencePayment(p)) return false;
       if (!validDate(p.data) || euroCents(p.importo) === null) {
         invalidPayments++;
         return false;
@@ -5136,6 +5140,53 @@ var init_imported_finance = __esm({
   }
 });
 
+// public/money-sources.js
+function operationalPayments(state) {
+  return (state?.payments || []).filter((p) => !isReferencePayment(p));
+}
+function schoolFinance(state, filter = {}) {
+  const report = importedFinance(
+    { ...state, ledger: [], financialDecisions: [], payments: operationalPayments(state) },
+    filter
+  );
+  report.source = "Pagamenti registrati nel gestionale";
+  return report;
+}
+function referenceFinance(state, filter = {}) {
+  const report = importedFinance({ ...state, payments: [], membershipPayments: [] }, filter);
+  report.source = "InfinityMundi · solo confronto";
+  return report;
+}
+function compareWithReference(state, filter = {}) {
+  const ours = schoolFinance(state, filter), ref2 = referenceFinance(state, filter);
+  const refByCourse = new Map(ref2.courses.map((c) => [c.id, c.incoming]));
+  const courses = ours.courses.map((c) => {
+    const course = (state.courses || []).find((x) => x.id === c.id);
+    const reference = refByCourse.get(c.id) || 0;
+    return {
+      id: c.id,
+      nome: course?.nome || c.id,
+      gestionale: c.incoming,
+      infinityMundi: reference,
+      differenza: c.incoming - reference
+    };
+  }).filter((r) => r.gestionale || r.infinityMundi);
+  return {
+    gestionale: ours.incoming,
+    infinityMundi: ref2.incoming,
+    differenza: ours.incoming - ref2.incoming,
+    courses,
+    referenceUnlinked: ref2.unlinked.length,
+    referenceUnlinkedAmount: ref2.unlinked.reduce((n, r) => n + r.amount, 0)
+  };
+}
+var init_money_sources = __esm({
+  "public/money-sources.js"() {
+    init_imported_finance();
+    init_dues();
+  }
+});
+
 // public/ui/finance.js
 async function renderOfflineFinance() {
   const view = $("view");
@@ -5459,10 +5510,10 @@ function renderImportedFinance(ledgerOnly = false) {
   top.className = "finance-heading";
   financeIcon("balance", top);
   const title = el("div", void 0, top);
-  el("h2", ledgerOnly ? "Archivio dei movimenti" : "Finanze della scuola", title);
+  el("h2", ledgerOnly ? "Movimenti InfinityMundi" : "Finanze della scuola", title);
   el(
     "p",
-    ledgerOnly ? "Consulta e filtra gli incassi importati." : "Incassi, bilanci e movimenti in un unico posto.",
+    ledgerOnly ? "Solo confronto: questi movimenti non entrano nelle entrate del gestionale." : "Incassi registrati nel gestionale, bilanci e confronto con InfinityMundi.",
     title
   );
   const filters = el("div", void 0, root);
@@ -5488,7 +5539,8 @@ function renderImportedFinance(ledgerOnly = false) {
   ).className = "finance-reset";
   let report;
   try {
-    report = importedFinance(ui.snapshot.state, { from: ui.importedFrom, to: ui.importedTo });
+    const period = { from: ui.importedFrom, to: ui.importedTo };
+    report = ledgerOnly ? referenceFinance(ui.snapshot.state, period) : schoolFinance(ui.snapshot.state, period);
   } catch (error) {
     el("p", error.message, root).setAttribute("role", "alert");
     return;
@@ -5501,15 +5553,10 @@ function renderImportedFinance(ledgerOnly = false) {
   financeStat(stats, "Movimenti nel periodo", String(report.rows.length), "purple", "card");
   const source = el(
     "p",
-    "Fonte: " + report.source + ". Storico importato e nuovi pagamenti verificabili; rate e incassi mancanti non sono ricostruiti.",
+    ledgerOnly ? "Fonte: copia dei movimenti InfinityMundi. Serve solo a verificare che il gestionale funzioni: nessun importo viene sommato alle entrate della scuola." : "Fonte: pagamenti registrati nel gestionale (quote corsi e tessere). I movimenti InfinityMundi non sono sommati: li trovi nel confronto in fondo alla pagina.",
     root
   );
   source.className = "finance-source";
-  el(
-    "p",
-    "Storico " + money(report.historicalIncoming) + " · Nuovi incassi inclusi " + money(report.newIncoming) + " · " + report.duplicates.length + " duplicati già collegati esclusi.",
-    root
-  ).className = "finance-caption";
   if (report.testPayments)
     el("p", report.testPayments + " pagamenti Stripe test esclusi dalla contabilità reale.", root).className = "finance-caption";
   if (report.pending.length)
@@ -5574,11 +5621,12 @@ function renderImportedFinance(ledgerOnly = false) {
     for (const value of ["Totale", money(report.incoming), money(report.outgoing), money(report.net), ""])
       el("td", value, total);
     const courses = section("Bilancio per corso", "course", "purple");
-    el(
-      "p",
-      report.unlinked.length + " movimenti corso da riconciliare: inclusi nel totale generale, esclusi dai singoli corsi. Le spese non registrate non possono essere dedotte dallo storico.",
-      courses
-    ).className = "finance-warning";
+    if (report.unlinked.length)
+      el(
+        "p",
+        report.unlinked.length + " incassi senza corso: inclusi nel totale generale, esclusi dai singoli corsi.",
+        courses
+      ).className = "finance-warning";
     const select2 = el("select", void 0, courses);
     select2.setAttribute("aria-label", "Corso del bilancio");
     el("option", "Seleziona un corso", select2).value = "";
@@ -5625,7 +5673,7 @@ function renderImportedFinance(ledgerOnly = false) {
         ).className = "finance-detail-button";
     }
   }
-  const movements = section("Movimenti importati", "card", "green");
+  const movements = section(ledgerOnly ? "Movimenti InfinityMundi" : "Incassi registrati", "card", "green");
   const toolbar = el("div", void 0, movements);
   toolbar.className = "finance-movement-toolbar";
   const searchBox = el("div", void 0, toolbar);
@@ -5675,7 +5723,7 @@ function renderImportedFinance(ledgerOnly = false) {
     "Esporta CSV",
     () => downloadText(
       importedFinanceCSV({ ...report, rows: filtered() }),
-      "artyou-finanza-importata.csv",
+      ledgerOnly ? "infinitymundi-movimenti-confronto.csv" : "artyou-incassi.csv",
       "text/csv;charset=utf-8"
     ),
     toolbar
@@ -5767,10 +5815,14 @@ function renderImportedFinance(ledgerOnly = false) {
     choices
   ).className = "finance-reset";
   draw();
-  const reconcile = section("Riconciliazione dei movimenti", "course", "purple");
+  if (!ledgerOnly) {
+    renderReferenceComparison(root, section);
+    return;
+  }
+  const reconcile = section("Associazione dei movimenti InfinityMundi ai corsi", "course", "purple");
   el(
     "p",
-    "I collegamenti si salvano con una nota di verifica e restano nel registro delle modifiche. Non vengono ricostruite iscrizioni o rate.",
+    "Serve solo a rendere confrontabili i totali per corso. I collegamenti si salvano con una nota di verifica e non modificano incassi, iscrizioni o rate del gestionale.",
     reconcile
   ).className = "finance-caption";
   if (!report.unlinked.length && !report.pending.length)
@@ -5794,6 +5846,46 @@ function renderImportedFinance(ledgerOnly = false) {
       box
     );
     button("Verifica pagamento", () => financeReconciliationDialog("payment", pending), box).className = "finance-detail-button";
+  }
+}
+function renderReferenceComparison(root, section) {
+  let cmp;
+  try {
+    cmp = compareWithReference(ui.snapshot.state, { from: ui.importedFrom, to: ui.importedTo });
+  } catch {
+    return;
+  }
+  const box = section("Confronto con InfinityMundi", "search", "orange");
+  el(
+    "p",
+    "Solo verifica: i due sistemi lavorano in parallelo e InfinityMundi non viene mai modificato. Una differenza indica un pagamento da controllare, non un errore da correggere in automatico.",
+    box
+  ).className = "finance-caption";
+  const stats = el("div", void 0, box);
+  stats.className = "finance-stats";
+  financeStat(stats, "Gestionale", money(cmp.gestionale), "green", "income");
+  financeStat(stats, "InfinityMundi", money(cmp.infinityMundi), "purple", "income");
+  financeStat(stats, "Differenza", money(cmp.differenza), cmp.differenza ? "red" : "blue", "balance");
+  if (cmp.referenceUnlinked)
+    el(
+      "p",
+      cmp.referenceUnlinked + " movimenti InfinityMundi (" + money(cmp.referenceUnlinkedAmount) + ") non sono associati a un corso: compaiono solo nel totale InfinityMundi.",
+      box
+    ).className = "finance-warning";
+  const rows = cmp.courses.filter((r) => r.differenza);
+  if (!rows.length) {
+    el("p", "Nessuna differenza per corso nel periodo.", box).className = "finance-caption";
+    return;
+  }
+  const wrap = el("div", void 0, box);
+  wrap.className = "table finance-months";
+  const t = el("table", void 0, wrap), head = el("tr", void 0, t);
+  for (const label2 of ["Corso", "Gestionale", "InfinityMundi", "Differenza"]) el("th", label2, head);
+  for (const r of rows) {
+    const tr = el("tr", void 0, t);
+    el("td", r.nome, tr);
+    for (const v of [r.gestionale, r.infinityMundi, r.differenza])
+      el("td", money(v), tr).className = "finance-money";
   }
 }
 function financeReconciliationDialog(kind, row) {
@@ -5862,6 +5954,7 @@ var init_finance = __esm({
   "public/ui/finance.js"() {
     init_access_roles();
     init_imported_finance();
+    init_money_sources();
     init_offline_finance();
     init_state();
     init_core();
@@ -6811,7 +6904,7 @@ function renderReports() {
   coursesCSV.disabled = studentsCSV.disabled = true;
   const content = el("div", void 0, view);
   content.setAttribute("aria-live", "polite");
-  const refresh = async () => {
+  const refresh2 = async () => {
     const token = ++request;
     coursesCSV.disabled = studentsCSV.disabled = true;
     content.replaceChildren();
@@ -6936,9 +7029,9 @@ function renderReports() {
   };
   form.onsubmit = (event) => {
     event.preventDefault();
-    refresh();
+    refresh2();
   };
-  refresh();
+  refresh2();
 }
 function renderCardCheck() {
   $("view").classList.add("card-check-page");
@@ -7339,7 +7432,7 @@ function renderSyncDashboard() {
   el("h2", "InfinityMundi ↔ Artyou", title);
   el(
     "p",
-    "InfinityMundi resta la fonte ufficiale. Artyou conserva la copia, le riconciliazioni e lo storico delle differenze.",
+    "Il gestionale Artyou e InfinityMundi lavorano in parallelo. InfinityMundi non viene mai modificato: la copia importata serve solo a verificare che il gestionale funzioni correttamente.",
     title
   );
   const badge2 = el(
@@ -8371,6 +8464,7 @@ var init_render = __esm({
 // public/ui/session.js
 async function load() {
   ui.snapshot = await api("state");
+  lastLoad = Date.now();
   if (ui.activeRole && ui.snapshot.actor.ruolo !== ui.activeRole) {
     ui.snapshot = void 0;
     throw Error("Questa area non è consentita per il tuo account. Scegli l’area corretta.");
@@ -8391,12 +8485,35 @@ async function load() {
   ui.landed = true;
   render();
 }
+async function refresh({ force = false } = {}) {
+  if (!ui.snapshot) return;
+  const active = document.activeElement;
+  const busy = $("detail")?.open || active && active !== document.body && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName);
+  if (busy && !force) return;
+  if (!force && Date.now() - lastLoad < 5e3) return;
+  lastLoad = Date.now();
+  const before = ui.snapshot.revision;
+  ui.snapshot = await api("state");
+  if (force || ui.snapshot.revision !== before) render();
+}
+function startAutoRefresh() {
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") refresh().catch(() => {
+    });
+  });
+  setInterval(() => {
+    if (document.visibilityState === "visible") refresh().catch(() => {
+    });
+  }, 6e4);
+}
+var lastLoad;
 var init_session = __esm({
   "public/ui/session.js"() {
     init_state();
     init_core();
     init_nav();
     init_render();
+    lastLoad = 0;
   }
 });
 
@@ -8699,14 +8816,14 @@ var init_nav = __esm({
       payments: "Pagamenti",
       dues: "Scadenziario e saldi",
       documents: "Documenti",
-      ledger: "Movimenti importati",
+      ledger: "Movimenti InfinityMundi",
       reports: "Report operativi",
       teacherReports: "Report docenti importati",
       finance: "Finanza",
       communications: "Comunicazioni",
       operations: "Servizi e ripristino",
       beta: "Collaudo Beta",
-      sync: "Sincronizzazione InfinityMundi",
+      sync: "Confronto InfinityMundi",
       quality: "Controlli archivio",
       reconcile: "Da riconciliare",
       data: "Importazione e backup",
@@ -9099,6 +9216,70 @@ function showCourseEnrollmentDetail(course, e, due) {
   }
   $("detail").showModal();
 }
+function registerCoursePayment(course, e, due) {
+  $("detail-title").textContent = "€  Registra Pagamento";
+  $("detail-body").replaceChildren();
+  const root = $("detail-body"), name = ref("users", e.utente), next = due?.available ? due.rows.find((r) => r.remaining > 0) : null;
+  const fallback = e.piano === "Mensile" ? Number(course.mensile || 0) : e.piano === "Annuale (3 rate)" ? Number(course.treRate || 0) : Number(course.annuale || 0);
+  const defaultAmount = next ? next.remaining / 100 : fallback;
+  const top = el("div", void 0, root);
+  top.className = "manual-payment-intro";
+  const p1 = el("p", void 0, top);
+  el("strong", "Membro: ", p1);
+  p1.append(document.createTextNode(name));
+  const p2 = el("p", void 0, top);
+  el("strong", "Importo da pagare: ", p2);
+  p2.append(
+    document.createTextNode(defaultAmount.toLocaleString("it-IT", { style: "currency", currency: "EUR" }))
+  );
+  const form = el("form", void 0, root);
+  form.className = "manual-course-payment-form";
+  const methodLabel = el("label", "Tipo di Pagamento", form), method = el("select", void 0, methodLabel);
+  for (const v of ["Contanti", "Carta"]) el("option", v, method);
+  const customLine = el("label", void 0, form);
+  customLine.className = "manual-payment-toggle";
+  const custom = el("input", void 0, customLine);
+  custom.type = "checkbox";
+  customLine.append(document.createTextNode(" Usa importo personalizzato"));
+  const amountLabel = el("label", "Importo personalizzato (€)", form), amount = el("input", void 0, amountLabel);
+  amount.type = "number";
+  amount.min = "0.01";
+  amount.step = "0.01";
+  amount.value = defaultAmount ? String(defaultAmount) : "";
+  amount.disabled = true;
+  custom.onchange = () => {
+    amount.disabled = !custom.checked;
+    if (!custom.checked) amount.value = defaultAmount ? String(defaultAmount) : "";
+  };
+  const noteLabel = el("label", "Note (opzionale)", form), note = el("textarea", void 0, noteLabel);
+  note.maxLength = 500;
+  note.rows = 4;
+  const counter = el("small", "0/500 caratteri", noteLabel);
+  note.oninput = () => counter.textContent = note.value.length + "/500 caratteri";
+  const actions = el("div", void 0, form);
+  actions.className = "manual-payment-actions";
+  button("Annulla", () => $("detail").close(), actions).className = "participant-cancel";
+  const save = el("button", "€  Registra Pagamento", actions);
+  save.type = "submit";
+  form.onsubmit = async (ev) => {
+    ev.preventDefault();
+    save.disabled = true;
+    try {
+      await write("payment", {
+        iscrizione: e.id,
+        importo: Number(custom.checked ? amount.value : defaultAmount),
+        metodo: method.value,
+        note: note.value
+      });
+      $("detail").close();
+    } catch (err) {
+      $("status").textContent = err.message;
+    } finally {
+      save.disabled = false;
+    }
+  };
+  $("detail").showModal();
+}
 function renderAdminCoursePage(course) {
   $("title").hidden = true;
   const view = $("view");
@@ -9239,7 +9420,8 @@ function renderAdminCoursePage(course) {
   const managementTitle = el("div", void 0, management);
   managementTitle.className = "ifm-panel-title";
   el("strong", "Gestione Pagamenti", managementTitle);
-  el("span", "Sola lettura · modifica su InfinityMundi", managementTitle).className = "mirror-data-note";
+  if (ui.snapshot.capabilities?.consultation)
+    el("span", "Modalità consultazione · pagamenti disattivati", managementTitle).className = "mirror-data-note";
   const wrap = el("div", void 0, management);
   wrap.className = "ifm-scroll-table";
   const t = el("table", void 0, wrap);
@@ -9267,17 +9449,16 @@ function renderAdminCoursePage(course) {
     const eye = button("◉", () => showCourseEnrollmentDetail(course, e, due || {}), act);
     eye.title = "Dettaglio iscrizione";
     eye.setAttribute("aria-label", "Dettaglio iscrizione");
-    if (!paid) {
-      const euro2 = button("€", () => {
-      }, act);
-      euro2.disabled = true;
-      euro2.title = "Sola consultazione: registra il pagamento su InfinityMundi";
-      euro2.setAttribute("aria-label", "Pagamento gestibile solo su InfinityMundi");
-      euro2.className = "ifm-euro-action disabled";
+    const consultation = Boolean(ui.snapshot.capabilities?.consultation);
+    if (!paid && !consultation) {
+      const euro2 = button("€", () => registerCoursePayment(course, e, due || {}), act);
+      euro2.title = "Registra pagamento";
+      euro2.setAttribute("aria-label", "Registra pagamento di " + ref("users", e.utente));
+      euro2.className = "ifm-euro-action";
     } else {
       const euro2 = el("span", "€", act);
       euro2.className = "ifm-euro-action disabled";
-      euro2.title = "Pagamento già registrato su InfinityMundi";
+      euro2.title = paid ? "Quote saldate" : "Modalità consultazione: pagamenti disattivati";
     }
   }
 }
@@ -10104,6 +10285,8 @@ var init_app = __esm({
       if (ui.snapshot && names[next] && next !== ui.section) {
         ui.section = next;
         render();
+        refresh().catch(() => {
+        });
       }
     });
     window.addEventListener("artyou-demo-role", (event) => {
@@ -10122,6 +10305,8 @@ var init_app = __esm({
       ui.section = target;
       renderNav();
       render();
+      refresh().catch(() => {
+      });
     });
     if (resetToken) {
       $("login").querySelector("h1").textContent = "Imposta una nuova password";
@@ -10133,6 +10318,7 @@ var init_app = __esm({
       $("register").hidden = true;
       $("reset").hidden = true;
     } else load().catch((e) => $("auth-status").textContent = e.message);
+    startAutoRefresh();
     consultationNotice = el("aside", consultationMessage);
     consultationNotice.id = "consultation-notice";
     consultationNotice.hidden = true;

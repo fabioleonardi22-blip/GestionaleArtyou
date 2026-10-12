@@ -1,5 +1,5 @@
 import { OperationError } from "./actions.js";
-import { validDate, euroCents } from "./dues.js";
+import { validDate, euroCents, isReferencePayment } from "./dues.js";
 export function operationalReport(
   state,
   actor,
@@ -29,7 +29,7 @@ export function operationalReport(
       const lessonIds = new Set(lessons.map((l) => l.id));
       let invalidPayments = 0;
       const payments = state.payments.filter((p) => {
-        if (!ids.has(p.iscrizione)) return false;
+        if (!ids.has(p.iscrizione) || isReferencePayment(p)) return false;
         if (!validDate(p.data) || euroCents(p.importo) === null) {
           invalidPayments++;
           return false;

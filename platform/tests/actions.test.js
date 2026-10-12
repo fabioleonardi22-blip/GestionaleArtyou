@@ -97,7 +97,7 @@ test("Preview dues and document status are restricted to the selected actor", ()
   assert.equal(m.state.documents.length, 1);
   assert.equal(e.perform("state", undefined, "Docente").state.documents.length, 0);
 });
-test("Original plans can only be recorded by admins and do not bypass incomplete import", () => {
+test("Original plans can only be recorded by admins; InfinityMundi import state does not block balances", () => {
   const s = demoSeed();
   assert.throws(() =>
     registerPlan(s, s.users[1], { iscrizione: "e1", scadenze: [{ data: "2026-10-01", importo: 75 }] }),
@@ -108,5 +108,6 @@ test("Original plans can only be recorded by admins and do not bypass incomplete
   s.importMetadata = { iscrizioniComplete: false };
   registerPlan(s, s.users[0], { iscrizione: "e1", scadenze: [{ data: "2026-10-01", importo: 75 }] });
   assert.equal(s.enrollments[0].scadenze.length, 1);
-  assert.equal(createDemoEngine(s).perform("state", undefined, "Membro").dues[0].available, false);
+  // Il gestionale è separato da InfinityMundi: un'importazione incompleta non nasconde i saldi.
+  assert.equal(createDemoEngine(s).perform("state", undefined, "Membro").dues[0].available, true);
 });

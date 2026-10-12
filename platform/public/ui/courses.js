@@ -444,7 +444,9 @@ function renderAdminCoursePage(course) {
   const managementTitle = el("div", undefined, management);
   managementTitle.className = "ifm-panel-title";
   el("strong", "Gestione Pagamenti", managementTitle);
-  el("span", "Sola lettura · modifica su InfinityMundi", managementTitle).className = "mirror-data-note";
+  if (ui.snapshot.capabilities?.consultation)
+    el("span", "Modalità consultazione · pagamenti disattivati", managementTitle).className =
+      "mirror-data-note";
   const wrap = el("div", undefined, management);
   wrap.className = "ifm-scroll-table";
   const t = el("table", undefined, wrap);
@@ -479,16 +481,17 @@ function renderAdminCoursePage(course) {
     const eye = button("◉", () => showCourseEnrollmentDetail(course, e, due || {}), act);
     eye.title = "Dettaglio iscrizione";
     eye.setAttribute("aria-label", "Dettaglio iscrizione");
-    if (!paid) {
-      const euro = button("€", () => {}, act);
-      euro.disabled = true;
-      euro.title = "Sola consultazione: registra il pagamento su InfinityMundi";
-      euro.setAttribute("aria-label", "Pagamento gestibile solo su InfinityMundi");
-      euro.className = "ifm-euro-action disabled";
+    // I pagamenti si registrano qui, nel gestionale: InfinityMundi resta solo per il confronto.
+    const consultation = Boolean(ui.snapshot.capabilities?.consultation);
+    if (!paid && !consultation) {
+      const euro = button("€", () => registerCoursePayment(course, e, due || {}), act);
+      euro.title = "Registra pagamento";
+      euro.setAttribute("aria-label", "Registra pagamento di " + ref("users", e.utente));
+      euro.className = "ifm-euro-action";
     } else {
       const euro = el("span", "€", act);
       euro.className = "ifm-euro-action disabled";
-      euro.title = "Pagamento già registrato su InfinityMundi";
+      euro.title = paid ? "Quote saldate" : "Modalità consultazione: pagamenti disattivati";
     }
   }
 }

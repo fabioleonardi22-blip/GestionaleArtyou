@@ -68,10 +68,11 @@ test("CSRF requests denied", () =>
   assert.throws(() =>
     checkOrigin({ method: "POST", headers: { origin: "https://evil.test" } }, "https://app.test"),
   ));
-test("Incomplete imported enrollment blocks new enrollment", () => {
+test("InfinityMundi import state does not block enrollments in the gestionale", () => {
   const s = state();
   s.importMetadata = { iscrizioniComplete: false };
-  assert.throws(() => enroll(s, s.users[2], { corso: "c", piano: "Mensile" }), /riconciliazione/);
+  // Supera il vecchio blocco e arriva ai controlli normali (l'allievo del fixture è già iscritto).
+  assert.throws(() => enroll(s, s.users[2], { corso: "c", piano: "Mensile" }), /già presente/);
 });
 test("Payments must refer to managed enrollment and valid amount", () => {
   const s = state();

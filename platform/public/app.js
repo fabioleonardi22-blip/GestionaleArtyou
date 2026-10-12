@@ -4,7 +4,7 @@ import { ui } from "./ui/state.js";
 import { $, api, el, labelScrollRegions, resetToken } from "./ui/core.js";
 import { names, renderNav } from "./ui/nav.js";
 import { applyConsultationControls, render } from "./ui/render.js";
-import { load } from "./ui/session.js";
+import { load, refresh, startAutoRefresh } from "./ui/session.js";
 
 
 const requestedArea = new URLSearchParams(location.search).get("area");
@@ -263,6 +263,7 @@ window.addEventListener("hashchange", () => {
   if (ui.snapshot && names[next] && next !== ui.section) {
     ui.section = next;
     render();
+    refresh().catch(() => {});
   }
 });
 
@@ -285,6 +286,7 @@ window.addEventListener("hashchange", () => {
   ui.section = target;
   renderNav();
   render();
+  refresh().catch(() => {});
 });
 
 if (resetToken) {
@@ -297,6 +299,7 @@ if (resetToken) {
   $("register").hidden = true;
   $("reset").hidden = true;
 } else load().catch((e) => ($("auth-status").textContent = e.message));
+startAutoRefresh();
 
 const consultationNotice = el("aside", consultationMessage);
 

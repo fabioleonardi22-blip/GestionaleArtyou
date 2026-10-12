@@ -59,6 +59,7 @@ import { operationalReport } from "./public/reports.js";
 import { archiveQuality } from "./public/quality.js";
 import { randomUUID } from "node:crypto";
 import { enrollmentDues } from "./public/dues.js";
+import { operationalState, isReferencePayment } from "./public/money-sources.js";
 import {
   calendarAction,
   composeCommunication,
@@ -447,7 +448,13 @@ app.get("/api/state", (req, res) => {
       req.actor.testAccount === true
         ? studentTestScenario(req.snapshot.state, req.actor.id)
         : req.snapshot.state,
-    visible = visibleState(source, req.actor);
+    // Docente, allievo e scadenze leggono solo i pagamenti registrati nel gestionale:
+    // le copie InfinityMundi restano nell'archivio per il confronto in Finanze.
+    operational = operationalState(source),
+    visible = visibleState(operational, req.actor);
+  // L'amministratore riceve le copie a parte, solo per consultarle nel confronto.
+  if (req.actor.ruolo === "Amministratore")
+    visible.referencePayments = (source.payments || []).filter(isReferencePayment);
   res.json({
     actor: {
       id: req.actor.id,
@@ -460,10 +467,7 @@ app.get("/api/state", (req, res) => {
     capabilities: {
       consultation: consultationMode,
       beta: betaMode(),
-      newEnrollments:
-        !consultationMode &&
-        (!source.importMetadata ||
-          source.importMetadata.iscrizioniComplete === true),
+      newEnrollments: !consultationMode,
       studentTestScenario: req.actor.testAccount === true,
       registryEdit: canEditRegistry(req.snapshot.state, req.actor),
     },

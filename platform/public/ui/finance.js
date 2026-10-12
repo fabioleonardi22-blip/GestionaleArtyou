@@ -1,6 +1,7 @@
-import {rolesFor} from "../access-roles.js";
+import { rolesFor } from "../access-roles.js";
 // Finanza: movimenti importati, contabilità offline e riconciliazione.
-import { importedFinance, importedFinanceCSV } from "../imported-finance.js?v=20261008-import-review-v1";
+import { importedFinanceCSV } from "../imported-finance.js?v=20261008-import-review-v1";
+import { schoolFinance, referenceFinance, compareWithReference } from "../money-sources.js";
 import { offlineFinanceCSV } from "../offline-finance.js";
 import { ui } from "./state.js";
 import {
@@ -377,12 +378,12 @@ function renderImportedFinance(ledgerOnly = false) {
   top.className = "finance-heading";
   financeIcon("balance", top);
   const title = el("div", undefined, top);
-  el("h2", ledgerOnly ? "Archivio dei movimenti" : "Finanze della scuola", title);
+  el("h2", ledgerOnly ? "Movimenti InfinityMundi" : "Finanze della scuola", title);
   el(
     "p",
     ledgerOnly
-      ? "Consulta e filtra gli incassi importati."
-      : "Incassi, bilanci e movimenti in un unico posto.",
+      ? "Solo confronto: questi movimenti non entrano nelle entrate del gestionale."
+      : "Incassi registrati nel gestionale, bilanci e confronto con InfinityMundi.",
     title,
   );
   const filters = el("div", undefined, root);
@@ -409,7 +410,10 @@ function renderImportedFinance(ledgerOnly = false) {
   ).className = "finance-reset";
   let report;
   try {
-    report = importedFinance(ui.snapshot.state, { from: ui.importedFrom, to: ui.importedTo });
+    const period = { from: ui.importedFrom, to: ui.importedTo };
+    report = ledgerOnly
+      ? referenceFinance(ui.snapshot.state, period)
+      : schoolFinance(ui.snapshot.state, period);
   } catch (error) {
     el("p", error.message, root).setAttribute("role", "alert");
     return;
@@ -422,23 +426,12 @@ function renderImportedFinance(ledgerOnly = false) {
   financeStat(stats, "Movimenti nel periodo", String(report.rows.length), "purple", "card");
   const source = el(
     "p",
-    "Fonte: " +
-      report.source +
-      ". Storico importato e nuovi pagamenti verificabili; rate e incassi mancanti non sono ricostruiti.",
+    ledgerOnly
+      ? "Fonte: copia dei movimenti InfinityMundi. Serve solo a verificare che il gestionale funzioni: nessun importo viene sommato alle entrate della scuola."
+      : "Fonte: pagamenti registrati nel gestionale (quote corsi e tessere). I movimenti InfinityMundi non sono sommati: li trovi nel confronto in fondo alla pagina.",
     root,
   );
   source.className = "finance-source";
-  el(
-    "p",
-    "Storico " +
-      money(report.historicalIncoming) +
-      " · Nuovi incassi inclusi " +
-      money(report.newIncoming) +
-      " · " +
-      report.duplicates.length +
-      " duplicati già collegati esclusi.",
-    root,
-  ).className = "finance-caption";
   if (report.testPayments)
     el("p", report.testPayments + " pagamenti Stripe test esclusi dalla contabilità reale.", root).className =
       "finance-caption";
@@ -510,12 +503,13 @@ function renderImportedFinance(ledgerOnly = false) {
     for (const value of ["Totale", money(report.incoming), money(report.outgoing), money(report.net), ""])
       el("td", value, total);
     const courses = section("Bilancio per corso", "course", "purple");
-    el(
-      "p",
-      report.unlinked.length +
-        " movimenti corso da riconciliare: inclusi nel totale generale, esclusi dai singoli corsi. Le spese non registrate non possono essere dedotte dallo storico.",
-      courses,
-    ).className = "finance-warning";
+    if (report.unlinked.length)
+      el(
+        "p",
+        report.unlinked.length +
+          " incassi senza corso: inclusi nel totale generale, esclusi dai singoli corsi.",
+        courses,
+      ).className = "finance-warning";
     const select = el("select", undefined, courses);
     select.setAttribute("aria-label", "Corso del bilancio");
     el("option", "Seleziona un corso", select).value = "";
@@ -576,7 +570,7 @@ function renderImportedFinance(ledgerOnly = false) {
         ).className = "finance-detail-button";
     }
   }
-  const movements = section("Movimenti importati", "card", "green");
+  const movements = section(ledgerOnly ? "Movimenti InfinityMundi" : "Incassi registrati", "card", "green");
   const toolbar = el("div", undefined, movements);
   toolbar.className = "finance-movement-toolbar";
   const searchBox = el("div", undefined, toolbar);
@@ -654,7 +648,7 @@ function renderImportedFinance(ledgerOnly = false) {
     () =>
       downloadText(
         importedFinanceCSV({ ...report, rows: filtered() }),
-        "artyou-finanza-importata.csv",
+        ledgerOnly ? "infinitymundi-movimenti-confronto.csv" : "artyou-incassi.csv",
         "text/csv;charset=utf-8",
       ),
     toolbar,
@@ -754,10 +748,14 @@ function renderImportedFinance(ledgerOnly = false) {
     choices,
   ).className = "finance-reset";
   draw();
-  const reconcile = section("Riconciliazione dei movimenti", "course", "purple");
+  if (!ledgerOnly) {
+    renderReferenceComparison(root, section);
+    return;
+  }
+  const reconcile = section("Associazione dei movimenti InfinityMundi ai corsi", "course", "purple");
   el(
     "p",
-    "I collegamenti si salvano con una nota di verifica e restano nel registro delle modifiche. Non vengono ricostruite iscrizioni o rate.",
+    "Serve solo a rendere confrontabili i totali per corso. I collegamenti si salvano con una nota di verifica e non modificano incassi, iscrizioni o rate del gestionale.",
     reconcile,
   ).className = "finance-caption";
   if (!report.unlinked.length && !report.pending.length)
@@ -794,6 +792,52 @@ function renderImportedFinance(ledgerOnly = false) {
     );
     button("Verifica pagamento", () => financeReconciliationDialog("payment", pending), box).className =
       "finance-detail-button";
+  }
+}
+
+// Confronto con InfinityMundi: verifica, non contabilità. Le differenze indicano cosa controllare.
+function renderReferenceComparison(root, section) {
+  let cmp;
+  try {
+    cmp = compareWithReference(ui.snapshot.state, { from: ui.importedFrom, to: ui.importedTo });
+  } catch {
+    return;
+  }
+  const box = section("Confronto con InfinityMundi", "search", "orange");
+  el(
+    "p",
+    "Solo verifica: i due sistemi lavorano in parallelo e InfinityMundi non viene mai modificato. Una differenza indica un pagamento da controllare, non un errore da correggere in automatico.",
+    box,
+  ).className = "finance-caption";
+  const stats = el("div", undefined, box);
+  stats.className = "finance-stats";
+  financeStat(stats, "Gestionale", money(cmp.gestionale), "green", "income");
+  financeStat(stats, "InfinityMundi", money(cmp.infinityMundi), "purple", "income");
+  financeStat(stats, "Differenza", money(cmp.differenza), cmp.differenza ? "red" : "blue", "balance");
+  if (cmp.referenceUnlinked)
+    el(
+      "p",
+      cmp.referenceUnlinked +
+        " movimenti InfinityMundi (" +
+        money(cmp.referenceUnlinkedAmount) +
+        ") non sono associati a un corso: compaiono solo nel totale InfinityMundi.",
+      box,
+    ).className = "finance-warning";
+  const rows = cmp.courses.filter((r) => r.differenza);
+  if (!rows.length) {
+    el("p", "Nessuna differenza per corso nel periodo.", box).className = "finance-caption";
+    return;
+  }
+  const wrap = el("div", undefined, box);
+  wrap.className = "table finance-months";
+  const t = el("table", undefined, wrap),
+    head = el("tr", undefined, t);
+  for (const label of ["Corso", "Gestionale", "InfinityMundi", "Differenza"]) el("th", label, head);
+  for (const r of rows) {
+    const tr = el("tr", undefined, t);
+    el("td", r.nome, tr);
+    for (const v of [r.gestionale, r.infinityMundi, r.differenza])
+      el("td", money(v), tr).className = "finance-money";
   }
 }
 
@@ -873,4 +917,3 @@ export {
   renderImportedFinance,
   financeReconciliationDialog,
 };
-
