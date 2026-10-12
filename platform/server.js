@@ -265,13 +265,15 @@ app.get("/api/statuto-artyou", statutoArtyou);
 const registrationRegulationsURL = () =>
   publicDocumentURL(process.env.REGISTRATION_REGULATIONS_URL) ||
   "https://gestionaleartyou.vercel.app/api/statuto-artyou";
+const registrationPhotoURL = () =>
+  publicDocumentURL(process.env.REGISTRATION_PHOTO_URL) || registrationRegulationsURL();
 app.get("/api/access-settings", (_req, res) =>
   res.json({
     emailEnabled: emailEnabled(),
     consultation: consultationMode,
     beta: betaMode(),
     regulationsURL: registrationRegulationsURL(),
-    photoReleaseURL: publicDocumentURL(process.env.REGISTRATION_PHOTO_URL),
+    photoReleaseURL: registrationPhotoURL(),
   }),
 );
 // IP reale del client per il rate limit di Better Auth: l'ultimo valore di X-Forwarded-For
@@ -410,7 +412,8 @@ app.post("/api/register", async (req, res, next) => {
     if (redeemLimited(req)) throw new HttpError(429, "Troppi tentativi: riprova più tardi");
     if (!registrationRegulationsURL()) throw new HttpError(503, "Registrazione in preparazione: il regolamento deve essere collegato dall’amministrazione");
     let registration;
-    try { registration = registrationInput({...req.body,photo:publicDocumentURL(process.env.REGISTRATION_PHOTO_URL) ? req.body?.photo : false}); }
+    if (!registrationPhotoURL()) throw new HttpError(503, "Registrazione in preparazione: la liberatoria foto deve essere collegata dall’amministrazione");
+    try { registration = registrationInput(req.body); }
     catch (error) { throw new HttpError(400, error.message); }
     const passwordError = checkNewPassword(req.body.password, req.body.passwordConfirm);
     if (passwordError) throw new HttpError(400, passwordError);

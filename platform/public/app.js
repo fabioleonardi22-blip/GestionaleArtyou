@@ -223,12 +223,15 @@ $("reset").onclick = async () => {
 
 api("access-settings")
   .then((settings) => {
-    registrationReady = Boolean(settings.regulationsURL);
+    registrationReady = Boolean(settings.regulationsURL && settings.photoReleaseURL);
     photoReleaseReady = Boolean(settings.photoReleaseURL);
     for (const [id,url] of [["regulations-link",settings.regulationsURL],["photo-release-link",settings.photoReleaseURL]]) {
       if (url) { $(id).href = url; $(id).removeAttribute("aria-disabled"); }
     }
     $("registration-readiness").hidden = registrationReady;
+    $("registration-readiness").textContent = !settings.regulationsURL
+      ? "Scheda in preparazione: il regolamento deve essere collegato dall’amministrazione prima di inviare la registrazione."
+      : "Scheda in preparazione: la liberatoria foto obbligatoria deve essere collegata dall’amministrazione prima di inviare la registrazione.";
     syncPasswordConfirmation();
     ui.emailDelivery = settings.emailEnabled === true;
     ui.betaEnvironment = settings.beta === true;
