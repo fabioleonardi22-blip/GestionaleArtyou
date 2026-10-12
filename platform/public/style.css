@@ -2996,3 +2996,8 @@ dialog#detail.outgoing-dialog .outgoing-form-actions .outgoing-submit.danger{bac
 #workspace #view .live-filters button.live-chip:hover{background:#f3f6f8!important}
 #workspace #view .live-filters button.live-chip.active{background:#13181d!important;color:#fff!important;border-color:#13181d!important}
 .accountant-source{margin:0;padding:10px 14px;border:1px solid #cfe5ee;border-left:4px solid #4bacc6;border-radius:10px;background:#f4fafc;color:#21627a;font-size:13.5px;line-height:1.5}
+.accountant-sources{border:1px solid #dce3e8;border-radius:10px;background:#fff;padding:10px 14px;font-size:13.5px}
+.accountant-sources summary{cursor:pointer;font-weight:700;color:#21627a}
+.accountant-sources table{width:100%;margin-top:10px;border-collapse:collapse}
+.accountant-sources th,.accountant-sources td{padding:6px 8px;border-bottom:1px solid #edf0f2;text-align:left;font-size:13px}
+.accountant-sources td.rc-money{text-align:right;font-variant-numeric:tabular-nums;width:90px}

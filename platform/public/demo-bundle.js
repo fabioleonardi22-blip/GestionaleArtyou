@@ -612,6 +612,18 @@ function switchDate(state) {
   const d = state?.rendicontoSettings?.dataPassaggio;
   return typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : DEFAULT_SWITCH_DATE;
 }
+function isoDate(value) {
+  const s = String(value ?? "").trim().toLowerCase();
+  let m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (m) return m[1] + "-" + m[2] + "-" + m[3];
+  const pad = (n) => String(n).padStart(2, "0");
+  const fullYear = (y) => y.length === 2 ? 2e3 + Number(y) : Number(y);
+  m = s.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2}|\d{4})$/);
+  if (m && Number(m[2]) >= 1 && Number(m[2]) <= 12) return fullYear(m[3]) + "-" + pad(m[2]) + "-" + pad(m[1]);
+  m = s.match(/^(\d{1,2})[-\s]([a-z]{3})[a-z]*[-\s](\d{2}|\d{4})$/);
+  if (m && MONTHS[m[2]]) return fullYear(m[3]) + "-" + pad(MONTHS[m[2]]) + "-" + pad(m[1]);
+  return "";
+}
 function accountFor(method) {
   const m = String(method || "").trim().toLowerCase();
   if (m === "contanti" || m === "cash") return "Cassa";
@@ -634,8 +646,9 @@ function cashMovements(state) {
   const rows = [], warnings = [], excluded2 = [];
   const cutoff = switchDate(state);
   const beforeSwitch = (p, key2, description) => {
-    if (typeof p.data === "string" && p.data <= cutoff) {
-      excluded2.push({ key: key2, data: p.data, amount: cents(p.importo), description });
+    const d = isoDate(p.data);
+    if (d && d <= cutoff) {
+      excluded2.push({ key: key2, data: d, amount: cents(p.importo), description });
       return true;
     }
     return false;
@@ -670,7 +683,7 @@ function cashMovements(state) {
       key: "payments:" + p.id,
       source: "payments",
       sourceId: p.id,
-      data: p.data,
+      data: isoDate(p.data) || p.data,
       direction: "in",
       voce: FIXED_SOURCES.payments,
       amount: cents(p.importo),
@@ -689,7 +702,7 @@ function cashMovements(state) {
       key: "membershipPayments:" + p.id,
       source: "membershipPayments",
       sourceId: p.id,
-      data: p.data,
+      data: isoDate(p.data) || p.data,
       direction: "in",
       voce: FIXED_SOURCES.membershipPayments,
       amount: cents(p.importo),
@@ -702,7 +715,8 @@ function cashMovements(state) {
   }
   const ids = /* @__PURE__ */ new Set(), stripeIds = /* @__PURE__ */ new Set();
   for (const r of state?.ledger || []) {
-    if (!r || typeof r.data !== "string" || r.data > cutoff) continue;
+    const ledgerDate = isoDate(r?.data);
+    if (!r || !ledgerDate || ledgerDate > cutoff) continue;
     if (String(r.metodo || "") === "Stripe test") continue;
     if (ids.has(r.id) || r.stripeID && stripeIds.has(r.stripeID)) continue;
     ids.add(r.id);
@@ -714,7 +728,7 @@ function cashMovements(state) {
     if (!voce) {
       warnings.push({
         key: "ledger:" + r.id,
-        data: r.data,
+        data: isoDate(r.data) || r.data,
         reason: "Movimento InfinityMundi di tipo «" + (r.tipo || "?") + "» da classificare: non conteggiato",
         description: description + " · " + r.data
       });
@@ -725,7 +739,7 @@ function cashMovements(state) {
       key: "ledger:" + r.id,
       source: "ledger",
       sourceId: r.id,
-      data: r.data,
+      data: isoDate(r.data) || r.data,
       direction: "in",
       voce,
       amount: cents(r.importo),
@@ -743,7 +757,7 @@ function cashMovements(state) {
       key: "expenses:" + r.id,
       source: "expenses",
       sourceId: r.id,
-      data: r.data,
+      data: isoDate(r.data) || r.data,
       direction: "out",
       voce: expenseVoce(state, r, map),
       amount: cents(r.importo),
@@ -762,7 +776,7 @@ function cashMovements(state) {
         key: kind + ":" + r.id,
         source: kind,
         sourceId: r.id,
-        data: r.data,
+        data: isoDate(r.data) || r.data,
         direction: "out",
         voce: FIXED_SOURCES[kind],
         amount: cents(r.importo),
@@ -780,7 +794,7 @@ function cashMovements(state) {
       key: "otherMovements:" + r.id,
       source: "otherMovements",
       sourceId: r.id,
-      data: r.data,
+      data: isoDate(r.data) || r.data,
       direction: move ? "move" : r.tipo === "Entrata" ? "in" : "out",
       voce: move ? null : r.voce,
       amount: cents(r.importo),
@@ -1003,7 +1017,41 @@ function blockValue(row, yearReport2) {
   if (row.kind === "total" || row.kind === "result") return yearReport2.totals[row.total];
   return null;
 }
-var VOCI, VOCE_LABEL, VOCI_MANUALI, MOVEMENT_TYPES, ACCOUNTS, MOVEMENT_METHODS, DEFAULT_CATEGORY_MAP, UNCATEGORIZED, FIXED_SOURCES, DEFAULT_SWITCH_DATE, cents, year, FIELDS, SHEET_BLOCKS, SUMMARY_ROWS;
+function sourceSummary(state) {
+  const { rows, warnings, excluded: excluded2, cutoff } = cashMovements(state);
+  const counted = (src) => rows.filter((r) => r.source === src).length;
+  const ledger = state?.ledger || [];
+  const ledgerYears = {};
+  let ledgerBadDate = 0;
+  for (const r of ledger) {
+    const d = isoDate(r?.data);
+    if (!d) ledgerBadDate++;
+    else ledgerYears[d.slice(0, 4)] = (ledgerYears[d.slice(0, 4)] || 0) + 1;
+  }
+  const payments = state?.payments || [];
+  return {
+    cutoff,
+    ledger: { total: ledger.length, counted: counted("ledger"), years: ledgerYears, badDate: ledgerBadDate },
+    payments: {
+      total: payments.length,
+      counted: counted("payments"),
+      reference: (state?.referencePayments || []).length
+    },
+    membershipPayments: {
+      total: (state?.membershipPayments || []).length,
+      counted: counted("membershipPayments")
+    },
+    expenses: { total: (state?.expenses || []).length, counted: counted("expenses") },
+    teachers: {
+      total: (state?.transfers || []).length + (state?.refunds || []).length,
+      counted: counted("transfers") + counted("refunds")
+    },
+    otherMovements: { total: (state?.otherMovements || []).length, counted: counted("otherMovements") },
+    excluded: excluded2.length,
+    warnings: warnings.length
+  };
+}
+var VOCI, VOCE_LABEL, VOCI_MANUALI, MOVEMENT_TYPES, ACCOUNTS, MOVEMENT_METHODS, DEFAULT_CATEGORY_MAP, UNCATEGORIZED, FIXED_SOURCES, DEFAULT_SWITCH_DATE, cents, MONTHS, year, FIELDS, SHEET_BLOCKS, SUMMARY_ROWS;
 var init_rendiconto = __esm({
   "public/rendiconto.js"() {
     init_money_sources();
@@ -1082,10 +1130,39 @@ var init_rendiconto = __esm({
     DEFAULT_SWITCH_DATE = "2026-10-12";
     cents = (v) => {
       if (v === null || v === void 0 || v === "") return null;
-      const n = Number(v);
+      let n = v;
+      if (typeof v === "string") {
+        let t = v.replace(/[€\s]/g, "");
+        if (/,\d{1,2}$/.test(t)) t = t.replace(/\./g, "").replace(",", ".");
+        else t = t.replace(/,/g, "");
+        n = Number(t);
+      }
+      n = Number(n);
       if (!Number.isFinite(n)) return null;
       const c = Math.round(n * 100);
       return c > 0 ? c : null;
+    };
+    MONTHS = {
+      gen: 1,
+      feb: 2,
+      mar: 3,
+      apr: 4,
+      mag: 5,
+      giu: 6,
+      lug: 7,
+      ago: 8,
+      set: 9,
+      ott: 10,
+      nov: 11,
+      dic: 12,
+      jan: 1,
+      may: 5,
+      jun: 6,
+      jul: 7,
+      aug: 8,
+      sep: 9,
+      oct: 10,
+      dec: 12
     };
     year = (d) => typeof d === "string" && /^\d{4}-\d{2}-\d{2}/.test(d) ? Number(d.slice(0, 4)) : null;
     FIELDS = [
@@ -9159,6 +9236,7 @@ function renderAccountant() {
       " " + n + (n === 1 ? " pagamento del gestionale datato" : " pagamenti del gestionale datati") + " entro il passaggio non " + (n === 1 ? "è contato" : "sono contati") + " perché già nello storico."
     );
   }
+  renderSources(root, state, c);
   renderSheet(root, report);
   const movementsPanel = el("section", void 0, root);
   movementsPanel.className = "finance-panel purple";
@@ -9207,6 +9285,58 @@ function renderAccountant() {
     b.className = "accountant-secondary";
     b.disabled = consultation;
   }
+}
+function renderSources(root, state, current) {
+  const sum = sourceSummary(state);
+  const box = el("details", void 0, root);
+  box.className = "accountant-sources";
+  box.open = current.count === 0;
+  el("summary", "Da dove arrivano i dati (" + current.count + " movimenti nel " + current.year + ")", box);
+  const t = el("table", void 0, box);
+  const h = el("tr", void 0, t);
+  for (const x of ["Fonte", "In archivio", "Nel rendiconto", "Note"]) el("th", x, h);
+  const years = Object.entries(sum.ledger.years).sort().map(([y, n]) => y + ": " + n).join(" · ");
+  const rows = [
+    [
+      "Storico InfinityMundi (quote e tessere)",
+      sum.ledger.total,
+      sum.ledger.counted,
+      (years ? "Per anno " + years + ". " : "") + "Conta fino al " + itDate(sum.cutoff) + (sum.ledger.badDate ? ". " + sum.ledger.badDate + " con data non leggibile" : "")
+    ],
+    [
+      "Pagamenti corsi registrati nel gestionale",
+      sum.payments.total,
+      sum.payments.counted,
+      "Contano dal " + dayAfter(sum.cutoff) + (sum.payments.reference ? "; " + sum.payments.reference + " copie InfinityMundi escluse (già nello storico)" : "")
+    ],
+    [
+      "Quote tessere registrate nel gestionale",
+      sum.membershipPayments.total,
+      sum.membershipPayments.counted,
+      "Contano dal " + dayAfter(sum.cutoff)
+    ],
+    ["Spese (pagina Uscite)", sum.expenses.total, sum.expenses.counted, "Escluse le annullate"],
+    [
+      "Compensi e rimborsi docenti",
+      sum.teachers.total,
+      sum.teachers.counted,
+      "Esclusi i versamenti del docente"
+    ],
+    ["Altri movimenti", sum.otherMovements.total, sum.otherMovements.counted, "Esclusi gli annullati"]
+  ];
+  for (const [label2, total, counted, note] of rows) {
+    const tr = el("tr", void 0, t);
+    el("td", label2, tr);
+    el("td", String(total), tr).className = "rc-money";
+    el("td", String(counted), tr).className = "rc-money";
+    el("td", note, tr);
+  }
+  if (!sum.ledger.total && !sum.payments.total && !sum.membershipPayments.total)
+    el(
+      "p",
+      "In questo archivio non c'è nessun incasso: né storico InfinityMundi né pagamenti registrati. Quando registrate un pagamento in Pagamenti Corsi o una tessera, compare qui da solo.",
+      box
+    ).className = "finance-warning";
 }
 function renderSheet(root, report) {
   const { current: c, previous: p } = report;

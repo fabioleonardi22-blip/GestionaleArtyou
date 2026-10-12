@@ -287,3 +287,25 @@ test("storico InfinityMundi fino alla data di passaggio, poi solo il gestionale"
   );
   assert.equal(r.detail["E.A3.1"].find((x) => x.source === "ledger").account, "Banca");
 });
+
+test("date e importi degli archivi importati", async () => {
+  const { isoDate, sourceSummary } = await import("../public/rendiconto.js");
+  assert.equal(isoDate("12/03/2026"), "2026-03-12");
+  assert.equal(isoDate("3-mar-26"), "2026-03-03");
+  assert.equal(isoDate("2026-03-12T09:00:00Z"), "2026-03-12");
+  assert.equal(isoDate("domani"), "");
+  const s = {
+    rendicontoSettings: { dataPassaggio: "2026-10-12" },
+    ledger: [
+      { id: "a", tipo: "Rinnovo corso", data: "12/03/2026", importo: "1.234,50", metodo: "Bonifico" },
+      { id: "b", tipo: "Tesseramento", data: "5-feb-26", importo: "€ 30", metodo: "Contanti" },
+    ],
+  };
+  const r = rendiconto(s, 2026).current;
+  assert.equal(r.voci["E.A3.1"], 123450);
+  assert.equal(r.voci["E.A1.1"], 3000);
+  const sum = sourceSummary(s);
+  assert.equal(sum.ledger.total, 2);
+  assert.equal(sum.ledger.counted, 2);
+  assert.deepEqual(sum.ledger.years, { 2026: 2 });
+});
