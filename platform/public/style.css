@@ -2806,3 +2806,34 @@ body #workspace #view .comm-rec-bar{margin:0!important}
 .outgoings-stats{grid-template-columns:repeat(3,minmax(0,1fr))}
 @media(max-width:900px){.outgoing-actions,.outgoings-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:560px){.outgoing-actions{grid-template-columns:1fr}}
+
+/* Uscite · leggibilità: schede chiare con colore per tipo (prevale sullo stile generale dei pulsanti) */
+#workspace #view .outgoings-page{gap:18px}
+#workspace #view .outgoings-page .finance-heading h2{font-size:26px}
+#workspace #view .outgoings-page .finance-heading p{font-size:14px;color:#4a5560}
+#workspace #view .outgoings-page button.outgoing-action{--oa:#335b80;--oa-soft:#eef4fa;background:#fff!important;color:#13181d!important;border:1px solid #dfe5ea!important;border-left:6px solid var(--oa)!important;border-radius:14px!important;padding:18px 18px 18px 16px!important;min-height:96px;box-shadow:0 2px 8px #13181d0d!important;text-align:left;align-items:center}
+#workspace #view .outgoings-page button.outgoing-action:hover:not(:disabled){background:var(--oa-soft)!important;box-shadow:0 6px 16px #13181d17!important;transform:translateY(-1px)}
+#workspace #view .outgoings-page button.outgoing-action:focus-visible{outline:3px solid var(--oa);outline-offset:2px}
+#workspace #view .outgoings-page button.outgoing-action>svg{width:44px;height:44px;padding:10px;border-radius:12px;background:var(--oa-soft);color:var(--oa)}
+#workspace #view .outgoings-page button.outgoing-action strong{font-size:17px;font-weight:700;color:#13181d}
+#workspace #view .outgoings-page button.outgoing-action small{font-size:13.5px;line-height:1.45;color:#4a5560;font-weight:400}
+#workspace #view .outgoings-page button.outgoing-action:disabled{opacity:.6;background:#f5f7f9!important}
+#workspace #view .outgoing-rooms{--oa:#2f6f9f!important;--oa-soft:#eaf3fa!important}
+#workspace #view .outgoing-materials{--oa:#7b4fa0!important;--oa-soft:#f4eefa!important}
+#workspace #view .outgoing-general{--oa:#4c5a67!important;--oa-soft:#f0f3f5!important}
+#workspace #view .outgoing-course{--oa:#1f7a7a!important;--oa-soft:#e8f5f5!important}
+#workspace #view .outgoing-transfer{--oa:#2e7d4f!important;--oa-soft:#eaf6ef!important}
+#workspace #view .outgoing-refund{--oa:#a8660f!important;--oa-soft:#fbf3e6!important}
+#workspace #view .outgoings-page .finance-toolbar{align-items:flex-end;gap:12px}
+#workspace #view .outgoings-page .finance-toolbar label{font-size:13px;color:#4a5560;display:flex;flex-direction:column;gap:4px}
+#workspace #view .outgoings-page button.outgoing-secondary{background:#fff!important;color:#335b80!important;border:1px solid #c9d6e2!important}
+#workspace #view .outgoings-page .finance-stat span{font-size:13px;color:#4a5560}
+#workspace #view .outgoings-page .finance-stat strong{font-size:24px}
+#workspace #view .outgoings-page .finance-panel{background:#fff}
+#workspace #view .outgoings-page .finance-panel-heading h3{font-size:18px}
+#workspace #view .outgoings-page .finance-caption{font-size:13.5px;color:#4a5560}
+#workspace #view .outgoings-table td{font-size:14px;color:#13181d}
+#workspace #view .outgoings-table .outgoing-sub{font-size:12.5px;color:#5c6670}
+#workspace #view .outgoings-table button.finance-detail-button{background:#eef4fa!important;color:#285b80!important;border:1px solid #c7dcea!important;margin:2px 4px 2px 0}
+#workspace #view .outgoings-table button.outgoing-void-button{background:#fff!important;color:#a3332f!important;border:1px solid #e6c4c2!important}
+@media(max-width:700px){#workspace #view .outgoings-page button.outgoing-action{min-height:0;padding:14px!important}#workspace #view .outgoings-page button.outgoing-action small{font-size:13px}}

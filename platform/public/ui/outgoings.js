@@ -87,7 +87,7 @@ function renderOutgoings() {
   actions.className = "outgoing-actions";
   for (const type of TYPES) {
     const card = button("", () => outgoingEditor(type), actions);
-    card.className = "outgoing-action";
+    card.className = "outgoing-action outgoing-" + type.id;
     card.disabled = consultation;
     financeIcon(type.icon, card);
     const text = el("span", undefined, card);
@@ -120,7 +120,7 @@ function renderOutgoings() {
       render();
     },
     filters,
-  ).className = "finance-reset";
+  ).className = "finance-reset outgoing-secondary";
 
   const report = outgoingsReport(ui.snapshot.state, { from: ui.outgoingsFrom, to: ui.outgoingsTo });
   const stats = el("div", undefined, root);
@@ -187,7 +187,8 @@ function renderOutgoings() {
     cells[5].className = "finance-money red-text";
     if (r.active && !consultation) {
       button("Modifica", () => outgoingEditor(typeOf(r), r), cells[6]).className = "finance-detail-button";
-      button("Annulla", () => cancelOutgoing(r), cells[6]).className = "finance-detail-button";
+      button("Annulla", () => cancelOutgoing(r), cells[6]).className =
+        "finance-detail-button outgoing-void-button";
     }
   }
 }
