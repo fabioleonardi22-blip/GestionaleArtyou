@@ -32,6 +32,32 @@ const TYPES = [
     optionalCourses: "Corsi per cui servono i materiali (facoltativo)",
   },
   {
+    id: "show",
+    kind: "expenses",
+    title: "Materiali spettacolo",
+    hint: "Scenografie, costumi, luci e attrezzatura per gli spettacoli. Puoi collegarli ai corsi coinvolti.",
+    icon: "course",
+    categoria: "Materiali spettacolo",
+    optionalCourses: "Corsi coinvolti nello spettacolo (facoltativo)",
+  },
+  {
+    id: "shirts",
+    kind: "expenses",
+    title: "Magliette",
+    hint: "Acquisto e stampa delle magliette della scuola o dei corsi.",
+    icon: "user",
+    categoria: "Magliette",
+    optionalCourses: "Corsi a cui sono destinate (facoltativo)",
+  },
+  {
+    id: "insurance",
+    kind: "expenses",
+    title: "Assicurazioni",
+    hint: "Polizze dell'associazione, degli allievi e degli eventi.",
+    icon: "balance",
+    categoria: "Assicurazioni",
+  },
+  {
     id: "general",
     kind: "expenses",
     title: "Spesa generale",
@@ -60,7 +86,17 @@ const TYPES = [
     icon: "card",
   },
 ];
-const CATEGORIES = ["Utenze", "Promozione", "Servizi e consulenze", "Costo sale", "Materiali", "Altro"];
+const CATEGORIES = [
+  "Utenze",
+  "Promozione",
+  "Servizi e consulenze",
+  "Costo sale",
+  "Materiali",
+  "Materiali spettacolo",
+  "Magliette",
+  "Assicurazioni",
+  "Altro",
+];
 const byId = (id) => TYPES.find((t) => t.id === id);
 const METHODS = ["Contanti", "Bonifico", "Carta"];
 
@@ -68,7 +104,8 @@ function typeOf(row) {
   if (row.kind === "refunds") return byId("refund");
   if (row.kind === "transfers") return byId("transfer");
   if (row.categoria === "Costo sale" || row.categoria === "Affitto sale") return byId("rooms");
-  if (row.categoria === "Materiali") return byId("materials");
+  const fixed = TYPES.find((t) => t.categoria && t.categoria === row.categoria);
+  if (fixed) return fixed;
   return row.tipo === "Per Corso" ? byId("course") : byId("general");
 }
 
@@ -127,9 +164,11 @@ function renderOutgoings() {
   stats.className = "finance-stats outgoings-stats";
   financeStat(stats, "Totale uscite", money(report.total), "red", "expense");
   financeStat(stats, "Costo sale", money(report.rooms), "blue", "calendar");
-  financeStat(stats, "Spese materiali", money(report.materials), "purple", "card");
-  financeStat(stats, "Altre spese generali", money(report.otherGeneral), "blue", "balance");
-  financeStat(stats, "Altre spese dei corsi", money(report.otherCourses), "purple", "course");
+  financeStat(stats, "Materiali", money(report.materials), "purple", "card");
+  financeStat(stats, "Materiali spettacolo", money(report.show), "purple", "course");
+  financeStat(stats, "Magliette", money(report.shirts), "blue", "user");
+  financeStat(stats, "Assicurazioni", money(report.insurance), "blue", "balance");
+  financeStat(stats, "Altre spese", money(report.otherGeneral + report.otherCourses), "blue", "balance");
   financeStat(stats, "Compensi e rimborsi", money(report.teachers), "green", "user");
 
   const panel = el("section", undefined, root);
@@ -165,11 +204,7 @@ function renderOutgoings() {
       return td;
     });
     cells[0].textContent = r.data;
-    const badge = el(
-      "span",
-      r.categoria === "Costo sale" || r.categoria === "Materiali" ? typeOf(r).title : r.tipo,
-      cells[1],
-    );
+    const badge = el("span", typeOf(r).categoria ? typeOf(r).title : r.tipo, cells[1]);
     badge.className = "finance-badge course";
     if (!r.active) el("span", "Annullata", cells[1]).className = "finance-badge outgoing-void";
     el("span", r.nome || r.note || "—", cells[2]);

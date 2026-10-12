@@ -520,8 +520,11 @@ function outgoingsReport(state, { from = "", to = "" } = {}) {
     teachers: sum((r) => r.kind !== "expenses"),
     rooms: sum((r) => r.kind === "expenses" && isRoom(r)),
     materials: sum((r) => r.kind === "expenses" && r.categoria === "Materiali"),
-    otherGeneral: sum((r) => r.tipo === "Spesa generale" && !isRoom(r) && r.categoria !== "Materiali"),
-    otherCourses: sum((r) => r.tipo === "Spesa di corso" && !isRoom(r) && r.categoria !== "Materiali"),
+    show: sum((r) => r.kind === "expenses" && r.categoria === "Materiali spettacolo"),
+    shirts: sum((r) => r.kind === "expenses" && r.categoria === "Magliette"),
+    insurance: sum((r) => r.kind === "expenses" && r.categoria === "Assicurazioni"),
+    otherGeneral: sum((r) => r.tipo === "Spesa generale" && !isFixed(r)),
+    otherCourses: sum((r) => r.tipo === "Spesa di corso" && !isFixed(r)),
     cancelled: rows.filter((r) => !r.active).length
   };
 }
@@ -591,7 +594,7 @@ function outgoingProblem(state, kind, input) {
     return "Direzione trasferimento non valida";
   return null;
 }
-var OUTGOING_KINDS, isRoom;
+var OUTGOING_KINDS, isRoom, FIXED_CATEGORIES, isFixed;
 var init_money_sources = __esm({
   "public/money-sources.js"() {
     init_imported_finance();
@@ -599,6 +602,8 @@ var init_money_sources = __esm({
     init_access_roles();
     OUTGOING_KINDS = ["expenses", "refunds", "transfers"];
     isRoom = (r) => r.categoria === "Costo sale" || r.categoria === "Affitto sale";
+    FIXED_CATEGORIES = ["Materiali", "Materiali spettacolo", "Magliette", "Assicurazioni"];
+    isFixed = (r) => isRoom(r) || FIXED_CATEGORIES.includes(r.categoria);
   }
 });
 
@@ -7936,7 +7941,8 @@ function typeOf(row) {
   if (row.kind === "refunds") return byId("refund");
   if (row.kind === "transfers") return byId("transfer");
   if (row.categoria === "Costo sale" || row.categoria === "Affitto sale") return byId("rooms");
-  if (row.categoria === "Materiali") return byId("materials");
+  const fixed = TYPES.find((t) => t.categoria && t.categoria === row.categoria);
+  if (fixed) return fixed;
   return row.tipo === "Per Corso" ? byId("course") : byId("general");
 }
 function renderOutgoings() {
@@ -7989,9 +7995,11 @@ function renderOutgoings() {
   stats.className = "finance-stats outgoings-stats";
   financeStat(stats, "Totale uscite", money(report.total), "red", "expense");
   financeStat(stats, "Costo sale", money(report.rooms), "blue", "calendar");
-  financeStat(stats, "Spese materiali", money(report.materials), "purple", "card");
-  financeStat(stats, "Altre spese generali", money(report.otherGeneral), "blue", "balance");
-  financeStat(stats, "Altre spese dei corsi", money(report.otherCourses), "purple", "course");
+  financeStat(stats, "Materiali", money(report.materials), "purple", "card");
+  financeStat(stats, "Materiali spettacolo", money(report.show), "purple", "course");
+  financeStat(stats, "Magliette", money(report.shirts), "blue", "user");
+  financeStat(stats, "Assicurazioni", money(report.insurance), "blue", "balance");
+  financeStat(stats, "Altre spese", money(report.otherGeneral + report.otherCourses), "blue", "balance");
   financeStat(stats, "Compensi e rimborsi", money(report.teachers), "green", "user");
   const panel = el("section", void 0, root);
   panel.className = "finance-panel green";
@@ -8025,11 +8033,7 @@ function renderOutgoings() {
       return td;
     });
     cells[0].textContent = r.data;
-    const badge2 = el(
-      "span",
-      r.categoria === "Costo sale" || r.categoria === "Materiali" ? typeOf(r).title : r.tipo,
-      cells[1]
-    );
+    const badge2 = el("span", typeOf(r).categoria ? typeOf(r).title : r.tipo, cells[1]);
     badge2.className = "finance-badge course";
     if (!r.active) el("span", "Annullata", cells[1]).className = "finance-badge outgoing-void";
     el("span", r.nome || r.note || "—", cells[2]);
@@ -8266,6 +8270,32 @@ var init_outgoings = __esm({
         optionalCourses: "Corsi per cui servono i materiali (facoltativo)"
       },
       {
+        id: "show",
+        kind: "expenses",
+        title: "Materiali spettacolo",
+        hint: "Scenografie, costumi, luci e attrezzatura per gli spettacoli. Puoi collegarli ai corsi coinvolti.",
+        icon: "course",
+        categoria: "Materiali spettacolo",
+        optionalCourses: "Corsi coinvolti nello spettacolo (facoltativo)"
+      },
+      {
+        id: "shirts",
+        kind: "expenses",
+        title: "Magliette",
+        hint: "Acquisto e stampa delle magliette della scuola o dei corsi.",
+        icon: "user",
+        categoria: "Magliette",
+        optionalCourses: "Corsi a cui sono destinate (facoltativo)"
+      },
+      {
+        id: "insurance",
+        kind: "expenses",
+        title: "Assicurazioni",
+        hint: "Polizze dell'associazione, degli allievi e degli eventi.",
+        icon: "balance",
+        categoria: "Assicurazioni"
+      },
+      {
         id: "general",
         kind: "expenses",
         title: "Spesa generale",
@@ -8294,7 +8324,17 @@ var init_outgoings = __esm({
         icon: "card"
       }
     ];
-    CATEGORIES = ["Utenze", "Promozione", "Servizi e consulenze", "Costo sale", "Materiali", "Altro"];
+    CATEGORIES = [
+      "Utenze",
+      "Promozione",
+      "Servizi e consulenze",
+      "Costo sale",
+      "Materiali",
+      "Materiali spettacolo",
+      "Magliette",
+      "Assicurazioni",
+      "Altro"
+    ];
     byId = (id) => TYPES.find((t) => t.id === id);
     METHODS = ["Contanti", "Bonifico", "Carta"];
     wide = (input) => input.closest("label")?.classList.add("wide");
@@ -9183,7 +9223,7 @@ function renderAdminShell() {
       if (value !== null) el("strong", String(value), content);
       el("span", label2, content);
     }
-    const primary = ["users", "memberships", "campaigns", "courses", "payments", "profile"];
+    const primary = ["users", "memberships", "campaigns", "courses", "payments", "outgoings", "profile"];
     for (const a of $("nav").querySelectorAll("a")) {
       const kind = a.hash.slice(1);
       a.style.order = String(primary.includes(kind) ? primary.indexOf(kind) : 10);

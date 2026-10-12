@@ -2860,6 +2860,12 @@ dialog#detail.outgoing-dialog .outgoing-form-actions .outgoing-cancel{background
 dialog#detail.outgoing-dialog .outgoing-form-actions .outgoing-submit{background:#335b80!important;color:#fff!important;border:1px solid #335b80!important}
 dialog#detail.outgoing-dialog .outgoing-form-actions .outgoing-submit.danger{background:#a3332f!important;border-color:#a3332f!important}
 @media(max-width:560px){dialog#detail.outgoing-dialog .outgoing-form{grid-template-columns:1fr}dialog#detail.outgoing-dialog .outgoing-form-actions button{flex:1}}
+/* Uscite: 9 moduli su 3 colonne, 8 totali su 4 colonne */
+#workspace #view .outgoings-page .outgoings-stats{grid-template-columns:repeat(4,minmax(0,1fr))}
+#workspace #view .outgoing-show{--oa:#9c365e!important;--oa-soft:#fbeef3!important}
+#workspace #view .outgoing-shirts{--oa:#c05621!important;--oa-soft:#fdf0e8!important}
+#workspace #view .outgoing-insurance{--oa:#3d5a99!important;--oa-soft:#edf1fa!important}
+@media(max-width:900px){#workspace #view .outgoings-page .outgoings-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style><style>
 /* Area docente: panoramica e calendario */
 body[data-role="Docente"] #workspace #view[data-section="overview"],

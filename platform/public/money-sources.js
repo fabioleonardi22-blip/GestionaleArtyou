@@ -37,6 +37,9 @@ export function activeOutgoings(state) {
 }
 
 const isRoom = (r) => r.categoria === "Costo sale" || r.categoria === "Affitto sale";
+// Categorie con un modulo e un totale dedicati nella pagina Uscite.
+const FIXED_CATEGORIES = ["Materiali", "Materiali spettacolo", "Magliette", "Assicurazioni"];
+const isFixed = (r) => isRoom(r) || FIXED_CATEGORIES.includes(r.categoria);
 
 // Riepilogo della pagina Uscite: totali del periodo per tipo. Importi in centesimi.
 export function outgoingsReport(state, { from = "", to = "" } = {}) {
@@ -69,8 +72,11 @@ export function outgoingsReport(state, { from = "", to = "" } = {}) {
     teachers: sum((r) => r.kind !== "expenses"),
     rooms: sum((r) => r.kind === "expenses" && isRoom(r)),
     materials: sum((r) => r.kind === "expenses" && r.categoria === "Materiali"),
-    otherGeneral: sum((r) => r.tipo === "Spesa generale" && !isRoom(r) && r.categoria !== "Materiali"),
-    otherCourses: sum((r) => r.tipo === "Spesa di corso" && !isRoom(r) && r.categoria !== "Materiali"),
+    show: sum((r) => r.kind === "expenses" && r.categoria === "Materiali spettacolo"),
+    shirts: sum((r) => r.kind === "expenses" && r.categoria === "Magliette"),
+    insurance: sum((r) => r.kind === "expenses" && r.categoria === "Assicurazioni"),
+    otherGeneral: sum((r) => r.tipo === "Spesa generale" && !isFixed(r)),
+    otherCourses: sum((r) => r.tipo === "Spesa di corso" && !isFixed(r)),
     cancelled: rows.filter((r) => !r.active).length,
   };
 }

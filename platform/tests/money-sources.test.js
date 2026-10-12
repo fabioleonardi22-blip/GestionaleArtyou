@@ -190,9 +190,23 @@ test("Uscite: costo sale e materiali hanno totali propri, generali o per corso",
   const { outgoingsReport } = await import("../public/money-sources.js");
   const s = scenario();
   s.expenses = [
-    { id: "s1", tipo: "Generale", categoria: "Costo sale", sala: "San Giovanni", importo: 400, data: "2026-10-01" },
+    {
+      id: "s1",
+      tipo: "Generale",
+      categoria: "Costo sale",
+      sala: "San Giovanni",
+      importo: 400,
+      data: "2026-10-01",
+    },
     { id: "s2", tipo: "Per Corso", corsi: ["c1"], categoria: "Costo sale", importo: 100, data: "2026-10-02" },
-    { id: "m1", tipo: "Per Corso", corsi: ["c1", "c3"], categoria: "Materiali", importo: 60, data: "2026-10-03" },
+    {
+      id: "m1",
+      tipo: "Per Corso",
+      corsi: ["c1", "c3"],
+      categoria: "Materiali",
+      importo: 60,
+      data: "2026-10-03",
+    },
     { id: "u1", tipo: "Generale", categoria: "Utenze", importo: 80, data: "2026-10-04" },
   ];
   const r = outgoingsReport(s);
@@ -201,6 +215,33 @@ test("Uscite: costo sale e materiali hanno totali propri, generali o per corso",
   assert.equal(r.otherGeneral, 8000);
   assert.equal(r.otherCourses, 0);
   assert.equal(r.total, 64000);
-  assert.equal(r.rooms + r.materials + r.otherGeneral + r.otherCourses + r.teachers, r.total);
+  assert.equal(
+    r.rooms + r.materials + r.show + r.shirts + r.insurance + r.otherGeneral + r.otherCourses + r.teachers,
+    r.total,
+  );
   assert.equal(schoolFinance(s).outgoing, 64000);
+});
+
+test("Uscite: magliette, assicurazioni e materiali spettacolo hanno totali propri", async () => {
+  const { outgoingsReport } = await import("../public/money-sources.js");
+  const s = scenario();
+  s.expenses = [
+    { id: "a", tipo: "Generale", categoria: "Magliette", importo: 150, data: "2026-10-01" },
+    { id: "b", tipo: "Generale", categoria: "Assicurazioni", importo: 300, data: "2026-10-01" },
+    {
+      id: "c",
+      tipo: "Per Corso",
+      corsi: ["c1"],
+      categoria: "Materiali spettacolo",
+      importo: 90,
+      data: "2026-10-01",
+    },
+    { id: "d", tipo: "Generale", categoria: "Altro", importo: 10, data: "2026-10-01" },
+  ];
+  const r = outgoingsReport(s);
+  assert.equal(r.shirts, 15000);
+  assert.equal(r.insurance, 30000);
+  assert.equal(r.show, 9000);
+  assert.equal(r.otherGeneral + r.otherCourses, 1000);
+  assert.equal(r.total, 55000);
 });

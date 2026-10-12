@@ -283,7 +283,7 @@ function renderAdminShell() {
       if (value !== null) el("strong", String(value), content);
       el("span", label, content);
     }
-    const primary = ["users", "memberships", "campaigns", "courses", "payments", "profile"];
+    const primary = ["users", "memberships", "campaigns", "courses", "payments", "outgoings", "profile"];
     for (const a of $("nav").querySelectorAll("a")) {
       const kind = a.hash.slice(1);
       a.style.order = String(primary.includes(kind) ? primary.indexOf(kind) : 10);
