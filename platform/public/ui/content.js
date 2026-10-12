@@ -290,19 +290,37 @@ function renderContent() {
   }
   if (ui.section === "communications") {
     renderComposer();
-    button("Prepara promemoria dei piani registrati", () => write("reminders", {}), $("view"));
+    const outbox = el("article", undefined, $("view"));
+    outbox.className = "comm-panel comm-outbox";
+    const head = el("div", undefined, outbox);
+    head.className = "comm-head comm-head-row";
+    const headText = el("div", undefined, head);
+    el("h2", "Bozze e promemoria", headText);
     el(
       "p",
       "Le rate stimate non generano promemoria. Nessuna email viene inviata durante la preparazione delle bozze. Gli invii con esito incerto richiedono una verifica nel servizio email.",
-      $("view"),
+      headText,
     );
-    for (const row of ui.snapshot.state.outbox || []) {
-      const card = el("article", undefined, $("view"));
-      el("h3", (row.oggetto || row.tipo) + " · " + row.stato, card);
-      el("p", "Destinatario: " + row.email, card);
-      el("p", row.testo, card);
+    button("Prepara promemoria dei piani registrati", () => write("reminders", {}), head).className =
+      "comm-btn-secondary";
+    const rows = ui.snapshot.state.outbox || [];
+    if (!rows.length) el("p", "Nessuna bozza in coda.", outbox).className = "comm-empty";
+    const list = el("div", undefined, outbox);
+    list.className = "comm-drafts";
+    for (const row of rows) {
+      const card = el("article", undefined, list);
+      card.className = "comm-draft";
+      const top = el("div", undefined, card);
+      top.className = "comm-draft-top";
+      el("h3", row.oggetto || row.tipo, top);
+      const tone = row.stato === "Bozza" ? "draft" : /error|incert/i.test(row.stato || "") ? "warn" : /inviat/i.test(row.stato || "") ? "sent" : "neutral";
+      const stato = el("span", row.stato, top);
+      stato.className = "comm-status comm-status-" + tone;
+      el("p", "Destinatario: " + row.email, card).className = "comm-draft-to";
+      el("p", row.testo, card).className = "comm-draft-text";
       for (const attempt of row.tentativi || [])
-        el("p", attempt.data + " · " + attempt.stato + " · " + (attempt.nota || ""), card);
+        el("p", attempt.data + " · " + attempt.stato + " · " + (attempt.nota || ""), card).className =
+          "comm-draft-attempt";
       if (["Bozza", "Errore configurazione"].includes(row.stato))
         button(
           ui.snapshot.demo
@@ -316,7 +334,7 @@ function renderContent() {
             $("status").textContent = latest?.stato || "Stato aggiornato";
           },
           card,
-        );
+        ).className = "comm-btn-primary comm-btn-small";
     }
     return;
   }

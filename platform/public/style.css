@@ -2715,3 +2715,68 @@ dialog#detail .pay-form label.pay-form-check{display:flex;align-items:center;gap
 @media(max-width:700px){#workspace #view .payment-history-page .payment-history-table{min-width:0}#workspace #view .payment-history-page .payment-history-table td{padding:6px 4px!important;width:auto}#workspace #view .payment-history-page .ph-amount,#workspace #view .payment-history-page .ph-actions{text-align:left!important}#workspace #view .payment-history-page .payment-origin-badge{max-width:100%}}
 #workspace #view .payment-history-page .payment-summary-card{margin:0!important}
 @media(max-width:700px){#workspace #view .payment-history-page .payment-history-summary{gap:8px;margin-bottom:12px}#workspace #view .payment-history-page .payment-summary-card{padding:12px 14px}#workspace #view .payment-history-page .payment-summary-symbol{width:38px;height:38px}#workspace #view .payment-history-page .payment-summary-card strong{font-size:20px}#workspace #view .payment-history-page .payment-history-table tr{padding:10px 12px!important;row-gap:2px}}
+
+/* ── Gestione Comunicazioni: compositore, destinatari, bozze ── */
+body #workspace #view .comm-panel{background:#fff!important;border:1px solid #e6dde1!important;border-top:3px solid var(--topic-ink,#9c365e)!important;border-radius:14px!important;box-shadow:0 2px 6px #3a1b2810!important;padding:22px 24px!important;margin:0 0 18px!important}
+body #workspace #view .comm-head{margin:0 0 18px}
+body #workspace #view .comm-head h2{margin:0 0 4px!important;font-size:18px!important;font-weight:700!important;color:#2d2329!important;letter-spacing:-.01em}
+body #workspace #view .comm-head p{margin:0!important;font-size:13px!important;color:#6b5d64!important;line-height:1.5;max-width:70ch}
+body #workspace #view .comm-head-row{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap}
+body #workspace #view .comm-form{display:grid!important;gap:16px!important;margin:0!important;padding:0!important;background:transparent!important;border:0!important;box-shadow:none!important;grid-template-columns:1fr!important}
+body #workspace #view .comm-grid{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:16px}
+body #workspace #view .comm-form label:not(.comm-rec){display:grid!important;gap:6px!important;margin:0!important;font-size:12.5px!important;font-weight:600!important;color:#4a3d44!important;text-align:left!important}
+body #workspace #view .comm-form select,body #workspace #view .comm-form input[type=text],body #workspace #view .comm-form textarea,body #workspace #view .comm-rec-search{width:100%!important;max-width:none!important;min-height:42px;padding:9px 12px!important;border:1px solid #ddd3d8!important;border-radius:10px!important;background:#fff!important;font:inherit;font-size:14px!important;font-weight:400!important;color:#2d2329!important;box-shadow:none!important;box-sizing:border-box}
+body #workspace #view .comm-form textarea{min-height:150px;resize:vertical;line-height:1.5}
+body #workspace #view .comm-form select:focus,body #workspace #view .comm-form input:focus,body #workspace #view .comm-form textarea:focus{outline:2px solid color-mix(in srgb,var(--topic-ink,#9c365e) 40%,transparent)!important;outline-offset:1px;border-color:var(--topic-ink,#9c365e)!important}
+body #workspace #view .comm-hint{margin:-6px 0 0!important;font-size:12.5px!important;color:#6b5d64!important}
+body #workspace #view .comm-hint code{padding:1px 6px;border-radius:5px;background:var(--topic-soft,#fceef3);color:var(--topic-ink,#9c365e);font-size:12px;font-weight:600}
+body #workspace #view .comm-recipients{border:1px solid #e6dde1;border-radius:12px;overflow:hidden;background:#fff}
+body #workspace #view .comm-rec-bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 14px;background:#faf6f8;border-bottom:1px solid #eee5e9}
+body #workspace #view .comm-rec-bar>div:first-child{display:flex;align-items:baseline;gap:10px;margin-right:auto}
+body #workspace #view .comm-rec-bar strong{font-size:14px;color:#2d2329}
+body #workspace #view .comm-rec-count{font-size:12.5px;color:#6b5d64;font-variant-numeric:tabular-nums}
+body #workspace #view .comm-rec-search{width:220px!important;min-height:36px;padding:7px 11px!important}
+body #workspace #view .comm-rec-tools{display:flex;gap:6px}
+body #workspace #view .recipient-list{max-height:320px;overflow-y:auto;padding:4px 0;background:#fff!important;border:0!important}
+body #workspace #view .comm-rec{display:grid!important;grid-template-columns:20px minmax(140px,1fr) minmax(0,1.4fr) auto;align-items:center;gap:12px;margin:0!important;padding:9px 14px!important;border-bottom:1px solid #f3eef1;font-size:13px!important;font-weight:400!important;color:#2d2329!important;cursor:pointer;background:transparent!important}
+body #workspace #view .comm-rec:last-child{border-bottom:0}
+body #workspace #view .comm-rec:hover{background:#fbf5f8!important}
+body #workspace #view .comm-rec:has(input:checked){background:var(--topic-soft,#fceef3)!important}
+body #workspace #view .comm-rec input{width:17px!important;height:17px!important;min-height:0!important;margin:0!important;accent-color:var(--topic-ink,#9c365e)}
+body #workspace #view .comm-rec-name{font-weight:600}
+body #workspace #view .comm-rec-email{color:#6b5d64;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+body #workspace #view .comm-rec.is-excluded{cursor:not-allowed;color:#9a8f95!important}
+body #workspace #view .comm-rec.is-excluded .comm-rec-name{font-weight:500}
+body #workspace #view .comm-rec-tag{padding:2px 8px;border-radius:999px;background:#f3f1f2;color:#7a6f75;font-size:11px;font-weight:600;white-space:nowrap}
+body #workspace #view .comm-empty{margin:0!important;padding:16px 14px!important;font-size:13px!important;color:#6b5d64!important}
+body #workspace #view .comm-actions{display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap;padding-top:4px}
+body #workspace #view .comm-panel button.comm-btn-primary,body #workspace #view .comm-panel button.comm-btn-secondary,body #workspace #view .comm-panel button.comm-btn-ghost{display:inline-flex;align-items:center;justify-content:center;width:auto!important;min-height:40px!important;margin:0!important;padding:9px 18px!important;border-radius:10px!important;font-size:13.5px!important;font-weight:700!important;letter-spacing:0!important;box-shadow:none!important;white-space:nowrap;cursor:pointer}
+body #workspace #view .comm-panel button.comm-btn-primary{background:var(--topic-ink,#9c365e)!important;color:#fff!important;border:1px solid var(--topic-ink,#9c365e)!important}
+body #workspace #view .comm-panel button.comm-btn-primary:hover{background:color-mix(in srgb,var(--topic-ink,#9c365e) 85%,black)!important}
+body #workspace #view .comm-panel button.comm-btn-secondary{background:#fff!important;color:var(--topic-ink,#9c365e)!important;border:1px solid color-mix(in srgb,var(--topic-ink,#9c365e) 35%,white)!important}
+body #workspace #view .comm-panel button.comm-btn-secondary:hover{background:var(--topic-soft,#fceef3)!important}
+body #workspace #view .comm-panel button.comm-btn-ghost{min-height:34px!important;padding:6px 11px!important;font-size:12.5px!important;font-weight:600!important;background:transparent!important;color:var(--topic-ink,#9c365e)!important;border:1px solid transparent!important}
+body #workspace #view .comm-panel button.comm-btn-ghost:hover{background:var(--topic-soft,#fceef3)!important}
+body #workspace #view .comm-panel button.comm-btn-small{min-height:34px!important;padding:6px 14px!important;font-size:12.5px!important;justify-self:start}
+body #workspace #view .comm-panel button:focus-visible{outline:3px solid var(--topic-ink,#9c365e)!important;outline-offset:2px}
+body #workspace #view .comm-panel button:disabled{opacity:.55;cursor:not-allowed}
+body #workspace #view .comm-preview{margin:0!important;padding:14px 16px!important;border:1px solid #e6dde1!important;border-left:4px solid var(--topic-ink,#9c365e)!important;border-radius:10px!important;background:#fdf9fb!important;color:#2d2329!important;font:13px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace!important;white-space:pre-wrap!important;max-height:320px;overflow:auto}
+body #workspace #view .comm-preview:empty,body #workspace #view .comm-error:empty{display:none}
+body #workspace #view .comm-error{margin:0!important;color:#a8383b!important;font-size:13px!important}
+body #workspace #view .comm-drafts{display:grid;gap:10px}
+body #workspace #view .comm-draft{display:grid;gap:6px;margin:0!important;padding:14px 16px!important;border:1px solid #e6dde1!important;border-left:4px solid var(--topic-ink,#9c365e)!important;border-radius:10px!important;background:#fff!important;box-shadow:none!important}
+body #workspace #view .comm-draft-top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+body #workspace #view .comm-draft h3{margin:0!important;font-size:14.5px!important;font-weight:700!important;color:#2d2329!important}
+body #workspace #view .comm-draft p{margin:0!important;font-size:13px!important;line-height:1.5}
+body #workspace #view .comm-draft-to{color:#6b5d64!important}
+body #workspace #view .comm-draft-text{color:#2d2329!important;white-space:pre-wrap}
+body #workspace #view .comm-draft-attempt{color:#7a6f75!important;font-size:12px!important}
+.comm-status{padding:3px 9px;border-radius:999px;font-size:11.5px;font-weight:700;white-space:nowrap}
+.comm-status-draft{background:#fceef3;color:#9c365e;box-shadow:inset 0 0 0 1px #f0cfdc}
+.comm-status-sent{background:#eaf6ee;color:#266d46;box-shadow:inset 0 0 0 1px #c9e3d2}
+.comm-status-warn{background:#fff4e5;color:#9a570f;box-shadow:inset 0 0 0 1px #f1d9b5}
+.comm-status-neutral{background:#eef2f7;color:#536174;box-shadow:inset 0 0 0 1px #dbe2eb}
+@media(max-width:700px){body #workspace #view .comm-panel{padding:16px!important}body #workspace #view .comm-grid{grid-template-columns:1fr}body #workspace #view .comm-rec-search{width:100%!important}body #workspace #view .comm-rec{grid-template-columns:20px 1fr;row-gap:2px}body #workspace #view .comm-rec-email,body #workspace #view .comm-rec-tag{grid-column:2}body #workspace #view .comm-rec-tag{justify-self:start}body #workspace #view .comm-actions{justify-content:stretch}body #workspace #view .comm-actions button{flex:1}}
+body #workspace #view .comm-recipients{padding:0!important;margin:0!important;box-shadow:none!important}
+body #workspace #view .comm-rec-bar{margin:0!important}
+@media(max-width:700px){body #workspace #view .comm-rec-tools{flex-wrap:wrap;width:100%}body #workspace #view .comm-rec-tools button{flex:1 1 auto}}

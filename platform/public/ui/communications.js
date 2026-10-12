@@ -6,23 +6,41 @@ import { $, button, el, formInput, ref, write } from "./core.js";
 
 function renderComposer() {
   const box = el("article", undefined, $("view"));
-  el("h2", "Nuova comunicazione", box);
-  const form = el("form", undefined, box),
-    label = el("label", "Destinatari del corso", form),
+  box.className = "comm-panel";
+  const head = el("div", undefined, box);
+  head.className = "comm-head";
+  el("h2", "Nuova comunicazione", head);
+  el("p", "Scrivi il messaggio, scegli i destinatari e controlla l’anteprima: vengono create solo bozze, nessuna email parte subito.", head);
+  const form = el("form", undefined, box);
+  form.className = "comm-form";
+  const grid = el("div", undefined, form);
+  grid.className = "comm-grid";
+  const label = el("label", "Destinatari del corso", grid),
     course = el("select", undefined, label);
   el("option", "Tutti gli utenti", course).value = "";
   for (const c of ui.snapshot.state.courses) {
     const o = el("option", c.nome + " · " + c.sede, course);
     o.value = c.id;
   }
-  const tplLabel = el("label", "Modello", form),
+  const tplLabel = el("label", "Modello", grid),
     tpl = el("select", undefined, tplLabel);
   for (const text of ["Messaggio libero", "Avviso lezione", "Promemoria documenti"]) el("option", text, tpl);
   const subject = formInput(form, "Oggetto", "text"),
     message = formInput(form, "Messaggio", "textarea");
+  subject.parentElement.className = "comm-field";
+  message.parentElement.className = "comm-field";
   subject.maxLength = 180;
   message.maxLength = 8000;
-  el("p", "Personalizzazione: {nome} e {corso}. Prima verifica destinatari e anteprima.", form);
+  message.rows = 7;
+  subject.placeholder = "Es. Artyou · Avviso sul corso";
+  message.placeholder = "Ciao {nome}, …";
+  const hint = el("p", undefined, form);
+  hint.className = "comm-hint";
+  hint.append("Personalizzazione: ");
+  el("code", "{nome}", hint);
+  hint.append(" e ");
+  el("code", "{corso}", hint);
+  hint.append(" vengono sostituiti per ogni destinatario.");
   tpl.onchange = () => {
     subject.value =
       tpl.value === "Avviso lezione"
@@ -37,61 +55,118 @@ function renderComposer() {
           ? "Ciao {nome}, consulta la sezione Documenti della tua area riservata."
           : "";
   };
-  const recipients = el("div", undefined, form);
+
+  const section = el("div", undefined, form);
+  section.className = "comm-recipients";
+  const bar = el("div", undefined, section);
+  bar.className = "comm-rec-bar";
+  const titleWrap = el("div", undefined, bar);
+  el("strong", "Destinatari", titleWrap);
+  const count = el("span", undefined, titleWrap);
+  count.className = "comm-rec-count";
+  count.setAttribute("aria-live", "polite");
+  const search = el("input", undefined, bar);
+  search.type = "search";
+  search.placeholder = "Cerca nome o email";
+  search.setAttribute("aria-label", "Cerca destinatario");
+  search.className = "comm-rec-search";
+  const tools = el("div", undefined, bar);
+  tools.className = "comm-rec-tools";
+  const recipients = el("div", undefined, section);
   recipients.className = "recipient-list";
   let checks = [];
+  const updateCount = () => {
+    const valid = checks.filter((x) => !x.input.disabled).length,
+      selected = checks.filter((x) => x.input.checked).length;
+    count.textContent = selected + " selezionati su " + valid + " validi";
+  };
+  const filter = () => {
+    const q = search.value.trim().toLowerCase();
+    for (const { u, row } of checks)
+      row.hidden = !!q && !((u.nome || "") + " " + (u.email || "")).toLowerCase().includes(q);
+  };
   const draw = () => {
     recipients.replaceChildren();
     checks = [];
     for (const u of communicationRecipients(ui.snapshot.state, { corso: course.value })) {
-      const l = el(
-          "label",
-          u.nome +
-            " · " +
-            (u.email || "Email mancante") +
-            (u.valid ? "" : " · Escluso: email mancante o ambigua"),
-          recipients,
-        ),
-        input = el("input", undefined, l);
+      const row = el("label", undefined, recipients);
+      row.className = "comm-rec" + (u.valid ? "" : " is-excluded");
+      const input = el("input", undefined, row);
       input.type = "checkbox";
       input.disabled = !u.valid;
-      checks.push({ u, input });
+      input.onchange = updateCount;
+      el("span", u.nome, row).className = "comm-rec-name";
+      el("span", u.email || "Email mancante", row).className = "comm-rec-email";
+      if (!u.valid) {
+        const tag = el("span", "Escluso: email mancante o ambigua", row);
+        tag.className = "comm-rec-tag";
+      }
+      checks.push({ u, input, row });
     }
+    if (!checks.length) el("p", "Nessun destinatario per questo corso.", recipients).className = "comm-empty";
+    filter();
+    updateCount();
   };
   course.onchange = draw;
-  draw();
-  button(
+  search.oninput = filter;
+  const selectAll = button(
     "Seleziona tutti i destinatari validi",
-    () =>
+    () => {
       checks.forEach(({ input }) => {
         if (!input.disabled) input.checked = true;
-      }),
-    form,
+      });
+      updateCount();
+    },
+    tools,
   );
+  selectAll.type = "button";
+  selectAll.className = "comm-btn-ghost";
+  const clear = button(
+    "Deseleziona",
+    () => {
+      checks.forEach(({ input }) => (input.checked = false));
+      updateCount();
+    },
+    tools,
+  );
+  clear.type = "button";
+  clear.className = "comm-btn-ghost";
+  draw();
+
+  const actions = el("div", undefined, form);
+  actions.className = "comm-actions";
   const preview = el("pre", undefined, form);
-  button(
+  preview.className = "comm-preview";
+  const showPreview = button(
     "Mostra anteprima",
     () => {
       const selected = checks.filter((x) => x.input.checked);
-      preview.textContent = selected
-        .map(
-          ({ u }) =>
-            "A: " +
-            u.email +
-            "\nOggetto: " +
-            subject.value +
-            "\n" +
-            message.value
-              .replaceAll("{nome}", u.nome)
-              .replaceAll("{corso}", ref("courses", course.value) || "Artyou"),
-        )
-        .join("\n\n");
+      preview.textContent = selected.length
+        ? selected
+            .map(
+              ({ u }) =>
+                "A: " +
+                u.email +
+                "\nOggetto: " +
+                subject.value +
+                "\n" +
+                message.value
+                  .replaceAll("{nome}", u.nome)
+                  .replaceAll("{corso}", ref("courses", course.value) || "Artyou"),
+            )
+            .join("\n\n")
+        : "Seleziona almeno un destinatario per vedere l’anteprima.";
     },
-    form,
+    actions,
   );
+  showPreview.type = "button";
+  showPreview.className = "comm-btn-secondary";
+  const submit = el("button", "Crea bozze per i selezionati", actions);
+  submit.type = "submit";
+  submit.className = "comm-btn-primary";
   const error = el("p", undefined, form);
+  error.className = "comm-error";
   error.setAttribute("role", "alert");
-  el("button", "Crea bozze per i selezionati", form).type = "submit";
   form.onsubmit = async (e) => {
     e.preventDefault();
     try {
