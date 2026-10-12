@@ -99,13 +99,59 @@ export function switchDate(state) {
   return typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : DEFAULT_SWITCH_DATE;
 }
 
+// Importi in centesimi: numeri o testi come "120", "120,50", "1.234,56", "€ 80".
 const cents = (v) => {
   if (v === null || v === undefined || v === "") return null;
-  const n = Number(v);
+  let n = v;
+  if (typeof v === "string") {
+    let t = v.replace(/[€\s]/g, "");
+    if (/,\d{1,2}$/.test(t)) t = t.replace(/\./g, "").replace(",", ".");
+    else t = t.replace(/,/g, "");
+    n = Number(t);
+  }
+  n = Number(n);
   if (!Number.isFinite(n)) return null;
   const c = Math.round(n * 100);
   return c > 0 ? c : null;
 };
+// Date in formato AAAA-MM-GG. Accetta anche le forme degli archivi importati:
+// "12/03/2026", "12-03-2026", "12-mar-26", "2026-03-12T10:00:00Z".
+const MONTHS = {
+  gen: 1,
+  feb: 2,
+  mar: 3,
+  apr: 4,
+  mag: 5,
+  giu: 6,
+  lug: 7,
+  ago: 8,
+  set: 9,
+  ott: 10,
+  nov: 11,
+  dic: 12,
+  jan: 1,
+  may: 5,
+  jun: 6,
+  jul: 7,
+  aug: 8,
+  sep: 9,
+  oct: 10,
+  dec: 12,
+};
+export function isoDate(value) {
+  const s = String(value ?? "")
+    .trim()
+    .toLowerCase();
+  let m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (m) return m[1] + "-" + m[2] + "-" + m[3];
+  const pad = (n) => String(n).padStart(2, "0");
+  const fullYear = (y) => (y.length === 2 ? 2000 + Number(y) : Number(y));
+  m = s.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2}|\d{4})$/);
+  if (m && Number(m[2]) >= 1 && Number(m[2]) <= 12) return fullYear(m[3]) + "-" + pad(m[2]) + "-" + pad(m[1]);
+  m = s.match(/^(\d{1,2})[-\s]([a-z]{3})[a-z]*[-\s](\d{2}|\d{4})$/);
+  if (m && MONTHS[m[2]]) return fullYear(m[3]) + "-" + pad(MONTHS[m[2]]) + "-" + pad(m[1]);
+  return "";
+}
 const year = (d) => (typeof d === "string" && /^\d{4}-\d{2}-\d{2}/.test(d) ? Number(d.slice(0, 4)) : null);
 
 // Conto in cui finiscono i soldi: i contanti in cassa, tutto il resto in banca.
@@ -141,8 +187,9 @@ export function cashMovements(state) {
   const cutoff = switchDate(state);
   // Pagamenti del gestionale datati entro il passaggio: già presenti nello storico InfinityMundi.
   const beforeSwitch = (p, key, description) => {
-    if (typeof p.data === "string" && p.data <= cutoff) {
-      excluded.push({ key, data: p.data, amount: cents(p.importo), description });
+    const d = isoDate(p.data);
+    if (d && d <= cutoff) {
+      excluded.push({ key, data: d, amount: cents(p.importo), description });
       return true;
     }
     return false;
@@ -178,7 +225,7 @@ export function cashMovements(state) {
       key: "payments:" + p.id,
       source: "payments",
       sourceId: p.id,
-      data: p.data,
+      data: isoDate(p.data) || p.data,
       direction: "in",
       voce: FIXED_SOURCES.payments,
       amount: cents(p.importo),
@@ -197,7 +244,7 @@ export function cashMovements(state) {
       key: "membershipPayments:" + p.id,
       source: "membershipPayments",
       sourceId: p.id,
-      data: p.data,
+      data: isoDate(p.data) || p.data,
       direction: "in",
       voce: FIXED_SOURCES.membershipPayments,
       amount: cents(p.importo),
@@ -212,7 +259,8 @@ export function cashMovements(state) {
   const ids = new Set(),
     stripeIds = new Set();
   for (const r of state?.ledger || []) {
-    if (!r || typeof r.data !== "string" || r.data > cutoff) continue;
+    const ledgerDate = isoDate(r?.data);
+    if (!r || !ledgerDate || ledgerDate > cutoff) continue;
     if (String(r.metodo || "") === "Stripe test") continue;
     if (ids.has(r.id) || (r.stripeID && stripeIds.has(r.stripeID))) continue;
     ids.add(r.id);
@@ -231,7 +279,7 @@ export function cashMovements(state) {
     if (!voce) {
       warnings.push({
         key: "ledger:" + r.id,
-        data: r.data,
+        data: isoDate(r.data) || r.data,
         reason: "Movimento InfinityMundi di tipo «" + (r.tipo || "?") + "» da classificare: non conteggiato",
         description: description + " · " + r.data,
       });
@@ -242,7 +290,7 @@ export function cashMovements(state) {
       key: "ledger:" + r.id,
       source: "ledger",
       sourceId: r.id,
-      data: r.data,
+      data: isoDate(r.data) || r.data,
       direction: "in",
       voce,
       amount: cents(r.importo),
@@ -260,7 +308,7 @@ export function cashMovements(state) {
       key: "expenses:" + r.id,
       source: "expenses",
       sourceId: r.id,
-      data: r.data,
+      data: isoDate(r.data) || r.data,
       direction: "out",
       voce: expenseVoce(state, r, map),
       amount: cents(r.importo),
@@ -281,7 +329,7 @@ export function cashMovements(state) {
         key: kind + ":" + r.id,
         source: kind,
         sourceId: r.id,
-        data: r.data,
+        data: isoDate(r.data) || r.data,
         direction: "out",
         voce: FIXED_SOURCES[kind],
         amount: cents(r.importo),
@@ -302,7 +350,7 @@ export function cashMovements(state) {
       key: "otherMovements:" + r.id,
       source: "otherMovements",
       sourceId: r.id,
-      data: r.data,
+      data: isoDate(r.data) || r.data,
       direction: move ? "move" : r.tipo === "Entrata" ? "in" : "out",
       voce: move ? null : r.voce,
       amount: cents(r.importo),
@@ -680,4 +728,41 @@ export function blockValue(row, yearReport) {
   if (row.kind === "voce") return yearReport.voci[row.key];
   if (row.kind === "total" || row.kind === "result") return yearReport.totals[row.total];
   return null;
+}
+
+// Riepilogo delle fonti per la pagina Commercialista: quanti dati ci sono in archivio e quanti
+// entrano nel rendiconto. Serve a capire subito perché una voce è vuota.
+export function sourceSummary(state) {
+  const { rows, warnings, excluded, cutoff } = cashMovements(state);
+  const counted = (src) => rows.filter((r) => r.source === src).length;
+  const ledger = state?.ledger || [];
+  const ledgerYears = {};
+  let ledgerBadDate = 0;
+  for (const r of ledger) {
+    const d = isoDate(r?.data);
+    if (!d) ledgerBadDate++;
+    else ledgerYears[d.slice(0, 4)] = (ledgerYears[d.slice(0, 4)] || 0) + 1;
+  }
+  const payments = state?.payments || [];
+  return {
+    cutoff,
+    ledger: { total: ledger.length, counted: counted("ledger"), years: ledgerYears, badDate: ledgerBadDate },
+    payments: {
+      total: payments.length,
+      counted: counted("payments"),
+      reference: (state?.referencePayments || []).length,
+    },
+    membershipPayments: {
+      total: (state?.membershipPayments || []).length,
+      counted: counted("membershipPayments"),
+    },
+    expenses: { total: (state?.expenses || []).length, counted: counted("expenses") },
+    teachers: {
+      total: (state?.transfers || []).length + (state?.refunds || []).length,
+      counted: counted("transfers") + counted("refunds"),
+    },
+    otherMovements: { total: (state?.otherMovements || []).length, counted: counted("otherMovements") },
+    excluded: excluded.length,
+    warnings: warnings.length,
+  };
 }

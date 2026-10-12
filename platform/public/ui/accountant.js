@@ -17,6 +17,7 @@ import {
   cashMovements,
   movementYears,
   rendiconto,
+  sourceSummary,
 } from "../rendiconto.js";
 import { STYLES, workbook } from "../xlsx-writer.js";
 import { ui } from "./state.js";
@@ -147,6 +148,8 @@ function renderAccountant() {
     );
   }
 
+  renderSources(root, state, c);
+
   renderSheet(root, report);
 
   const movementsPanel = el("section", undefined, root);
@@ -209,6 +212,71 @@ function renderAccountant() {
     b.className = "accountant-secondary";
     b.disabled = consultation;
   }
+}
+
+// Da dove arrivano i dati: quanti movimenti ci sono in archivio per ogni fonte e quanti entrano.
+function renderSources(root, state, current) {
+  const sum = sourceSummary(state);
+  const box = el("details", undefined, root);
+  box.className = "accountant-sources";
+  box.open = current.count === 0;
+  el("summary", "Da dove arrivano i dati (" + current.count + " movimenti nel " + current.year + ")", box);
+  const t = el("table", undefined, box);
+  const h = el("tr", undefined, t);
+  for (const x of ["Fonte", "In archivio", "Nel rendiconto", "Note"]) el("th", x, h);
+  const years = Object.entries(sum.ledger.years)
+    .sort()
+    .map(([y, n]) => y + ": " + n)
+    .join(" · ");
+  const rows = [
+    [
+      "Storico InfinityMundi (quote e tessere)",
+      sum.ledger.total,
+      sum.ledger.counted,
+      (years ? "Per anno " + years + ". " : "") +
+        "Conta fino al " +
+        itDate(sum.cutoff) +
+        (sum.ledger.badDate ? ". " + sum.ledger.badDate + " con data non leggibile" : ""),
+    ],
+    [
+      "Pagamenti corsi registrati nel gestionale",
+      sum.payments.total,
+      sum.payments.counted,
+      "Contano dal " +
+        dayAfter(sum.cutoff) +
+        (sum.payments.reference
+          ? "; " + sum.payments.reference + " copie InfinityMundi escluse (già nello storico)"
+          : ""),
+    ],
+    [
+      "Quote tessere registrate nel gestionale",
+      sum.membershipPayments.total,
+      sum.membershipPayments.counted,
+      "Contano dal " + dayAfter(sum.cutoff),
+    ],
+    ["Spese (pagina Uscite)", sum.expenses.total, sum.expenses.counted, "Escluse le annullate"],
+    [
+      "Compensi e rimborsi docenti",
+      sum.teachers.total,
+      sum.teachers.counted,
+      "Esclusi i versamenti del docente",
+    ],
+    ["Altri movimenti", sum.otherMovements.total, sum.otherMovements.counted, "Esclusi gli annullati"],
+  ];
+  for (const [label, total, counted, note] of rows) {
+    const tr = el("tr", undefined, t);
+    el("td", label, tr);
+    el("td", String(total), tr).className = "rc-money";
+    el("td", String(counted), tr).className = "rc-money";
+    el("td", note, tr);
+  }
+  if (!sum.ledger.total && !sum.payments.total && !sum.membershipPayments.total)
+    el(
+      "p",
+      "In questo archivio non c'è nessun incasso: né storico InfinityMundi né pagamenti registrati. " +
+        "Quando registrate un pagamento in Pagamenti Corsi o una tessera, compare qui da solo.",
+      box,
+    ).className = "finance-warning";
 }
 
 // Foglio a schermo: due colonne come il modello della commercialista. Ogni voce apre il dettaglio.
