@@ -2837,3 +2837,26 @@ body #workspace #view .comm-rec-bar{margin:0!important}
 #workspace #view .outgoings-table button.finance-detail-button{background:#eef4fa!important;color:#285b80!important;border:1px solid #c7dcea!important;margin:2px 4px 2px 0}
 #workspace #view .outgoings-table button.outgoing-void-button{background:#fff!important;color:#a3332f!important;border:1px solid #e6c4c2!important}
 @media(max-width:700px){#workspace #view .outgoings-page button.outgoing-action{min-height:0;padding:14px!important}#workspace #view .outgoings-page button.outgoing-action small{font-size:13px}}
+
+/* Uscite · finestra dei moduli compatta */
+dialog#detail.outgoing-dialog{width:min(620px,calc(100vw - 24px));max-height:calc(100vh - 32px);padding:20px 22px 18px}
+dialog#detail.outgoing-dialog #detail-title{font-size:20px;margin:0 0 2px}
+dialog#detail.outgoing-dialog #detail-body>.finance-caption{margin:0 0 12px;font-size:13px;color:#4a5560}
+dialog#detail.outgoing-dialog #close{display:none}
+dialog#detail.outgoing-dialog .outgoing-form{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px}
+dialog#detail.outgoing-dialog .outgoing-form label{display:flex;flex-direction:column;gap:4px;margin:0;font-size:13px;font-weight:600;color:#3c4650}
+dialog#detail.outgoing-dialog .outgoing-form .wide{grid-column:1/-1}
+dialog#detail.outgoing-dialog .outgoing-form input,dialog#detail.outgoing-dialog .outgoing-form select{min-height:38px;padding:7px 10px;font-size:14px;border-radius:9px;width:100%;box-sizing:border-box}
+dialog#detail.outgoing-dialog .outgoing-form textarea{min-height:0;padding:7px 10px;font-size:14px;border-radius:9px;width:100%;box-sizing:border-box;resize:vertical}
+dialog#detail.outgoing-dialog .outgoing-courses{margin:0;padding:6px 12px;max-height:160px}
+dialog#detail.outgoing-dialog .outgoing-courses legend{font-size:13px;font-weight:600;color:#3c4650}
+dialog#detail.outgoing-dialog .outgoing-courses .finance-caption{margin:2px 0 4px}
+dialog#detail.outgoing-dialog .outgoing-courses label{flex-direction:row;font-weight:400;margin:4px 0}
+dialog#detail.outgoing-dialog .outgoing-error{margin:0;min-height:0;font-size:13px}
+dialog#detail.outgoing-dialog .outgoing-error:empty{display:none}
+dialog#detail.outgoing-dialog .outgoing-form-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:4px}
+dialog#detail.outgoing-dialog .outgoing-form-actions button{min-height:40px;padding:8px 18px;border-radius:10px;font-weight:700;width:auto}
+dialog#detail.outgoing-dialog .outgoing-form-actions .outgoing-cancel{background:#fff!important;color:#335b80!important;border:1px solid #c9d6e2!important}
+dialog#detail.outgoing-dialog .outgoing-form-actions .outgoing-submit{background:#335b80!important;color:#fff!important;border:1px solid #335b80!important}
+dialog#detail.outgoing-dialog .outgoing-form-actions .outgoing-submit.danger{background:#a3332f!important;border-color:#a3332f!important}
+@media(max-width:560px){dialog#detail.outgoing-dialog .outgoing-form{grid-template-columns:1fr}dialog#detail.outgoing-dialog .outgoing-form-actions button{flex:1}}

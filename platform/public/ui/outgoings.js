@@ -193,6 +193,28 @@ function renderOutgoings() {
   }
 }
 
+// Finestra compatta per i moduli delle uscite: il pulsante "Chiudi" generale è sostituito
+// dai pulsanti del modulo, affiancati in fondo.
+function openOutgoingDialog() {
+  const dialog = $("detail");
+  dialog.classList.add("outgoing-dialog");
+  dialog.addEventListener("close", () => dialog.classList.remove("outgoing-dialog"), { once: true });
+  if (!dialog.open) dialog.showModal();
+}
+function formActions(form, cancelLabel, submitLabel) {
+  const row = el("div", undefined, form);
+  row.className = "outgoing-form-actions wide";
+  const cancel = el("button", cancelLabel, row);
+  cancel.type = "button";
+  cancel.className = "outgoing-cancel";
+  cancel.onclick = () => $("detail").close();
+  const submit = el("button", submitLabel, row);
+  submit.type = "submit";
+  submit.className = "outgoing-submit";
+  return submit;
+}
+const wide = (input) => input.closest("label")?.classList.add("wide");
+
 function outgoingEditor(type, existing) {
   $("detail-title").textContent = (existing ? "Modifica · " : "Registra · ") + type.title;
   $("detail-body").replaceChildren();
@@ -204,6 +226,7 @@ function outgoingEditor(type, existing) {
     name = formInput(form, "Descrizione", "text", existing?.nome || "");
   amount.min = "0.01";
   amount.step = "0.01";
+  wide(name);
   name.maxLength = 200;
   name.placeholder =
     type.id === "rooms"
@@ -219,6 +242,7 @@ function outgoingEditor(type, existing) {
     room = formInput(form, "Sala o sede", "text", existing?.sala || "");
     room.required = false;
     room.maxLength = 120;
+    wide(room);
     room.placeholder = "Es. San Giovanni, Via La Spezia 83";
   }
   if (type.kind === "expenses" && !type.categoria) {
@@ -229,7 +253,7 @@ function outgoingEditor(type, existing) {
   const courses = ui.snapshot.state.courses.filter((c) => !c.cestinato);
   if (type.id === "course" || type.optionalCourses) {
     const box = el("fieldset", undefined, form);
-    box.className = "outgoing-courses";
+    box.className = "outgoing-courses wide";
     el("legend", type.optionalCourses || "Corsi a cui attribuire la spesa", box);
     if (type.optionalCourses)
       el("p", "Se ne scegli più di uno, l'importo viene diviso in parti uguali.", box).className =
@@ -270,12 +294,13 @@ function outgoingEditor(type, existing) {
   const note = el("textarea", undefined, el("label", "Note (facoltative)", form));
   note.value = existing?.note || "";
   note.maxLength = 1000;
+  note.rows = 2;
+  wide(note);
 
   const error = el("p", undefined, form);
   error.setAttribute("role", "alert");
-  error.className = "outgoing-error";
-  const save = el("button", existing ? "Salva modifiche" : "Registra uscita", form);
-  save.type = "submit";
+  error.className = "outgoing-error wide";
+  const save = formActions(form, "Annulla", existing ? "Salva modifiche" : "Registra uscita");
   form.onsubmit = async (ev) => {
     ev.preventDefault();
     const value = Number(amount.value);
@@ -315,7 +340,7 @@ function outgoingEditor(type, existing) {
       save.disabled = false;
     }
   };
-  if (!$("detail").open) $("detail").showModal();
+  openOutgoingDialog();
   amount.focus();
 }
 
@@ -340,18 +365,18 @@ function cancelOutgoing(row) {
     $("detail-body"),
   );
   const form = el("form", undefined, $("detail-body"));
+  form.className = "outgoing-form";
   const reason = el("textarea", undefined, el("label", "Motivo dell'annullamento", form));
+  reason.rows = 2;
+  wide(reason);
   reason.required = true;
   reason.minLength = 4;
   reason.maxLength = 500;
   const error = el("p", undefined, form);
   error.setAttribute("role", "alert");
-  const back = el("button", "Indietro", form);
-  back.type = "button";
-  back.className = "finance-reset";
-  back.onclick = () => $("detail").close();
-  const confirm = el("button", "Annulla uscita", form);
-  confirm.type = "submit";
+  error.className = "outgoing-error wide";
+  const confirm = formActions(form, "Indietro", "Annulla uscita");
+  confirm.classList.add("danger");
   form.onsubmit = async (ev) => {
     ev.preventDefault();
     confirm.disabled = true;
@@ -371,7 +396,7 @@ function cancelOutgoing(row) {
       confirm.disabled = false;
     }
   };
-  if (!$("detail").open) $("detail").showModal();
+  openOutgoingDialog();
 }
 
 export { renderOutgoings };

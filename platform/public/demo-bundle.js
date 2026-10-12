@@ -8051,6 +8051,24 @@ function renderOutgoings() {
     }
   }
 }
+function openOutgoingDialog() {
+  const dialog = $("detail");
+  dialog.classList.add("outgoing-dialog");
+  dialog.addEventListener("close", () => dialog.classList.remove("outgoing-dialog"), { once: true });
+  if (!dialog.open) dialog.showModal();
+}
+function formActions(form, cancelLabel, submitLabel) {
+  const row = el("div", void 0, form);
+  row.className = "outgoing-form-actions wide";
+  const cancel = el("button", cancelLabel, row);
+  cancel.type = "button";
+  cancel.className = "outgoing-cancel";
+  cancel.onclick = () => $("detail").close();
+  const submit = el("button", submitLabel, row);
+  submit.type = "submit";
+  submit.className = "outgoing-submit";
+  return submit;
+}
 function outgoingEditor(type, existing) {
   $("detail-title").textContent = (existing ? "Modifica · " : "Registra · ") + type.title;
   $("detail-body").replaceChildren();
@@ -8060,6 +8078,7 @@ function outgoingEditor(type, existing) {
   const date = formInput(form, "Data", "date", existing?.data || today2()), amount = formInput(form, "Importo (€)", "number", existing?.importo ?? ""), name = formInput(form, "Descrizione", "text", existing?.nome || "");
   amount.min = "0.01";
   amount.step = "0.01";
+  wide(name);
   name.maxLength = 200;
   name.placeholder = type.id === "rooms" ? "Es. sala prove – 4 lezioni di ottobre" : type.id === "materials" ? "Es. costumi per lo spettacolo di fine anno" : type.kind === "expenses" ? "Es. bolletta luce ottobre" : "Es. lezioni di ottobre";
   let category, courseBoxes, teacher, course, room;
@@ -8067,6 +8086,7 @@ function outgoingEditor(type, existing) {
     room = formInput(form, "Sala o sede", "text", existing?.sala || "");
     room.required = false;
     room.maxLength = 120;
+    wide(room);
     room.placeholder = "Es. San Giovanni, Via La Spezia 83";
   }
   if (type.kind === "expenses" && !type.categoria) {
@@ -8077,7 +8097,7 @@ function outgoingEditor(type, existing) {
   const courses = ui.snapshot.state.courses.filter((c) => !c.cestinato);
   if (type.id === "course" || type.optionalCourses) {
     const box = el("fieldset", void 0, form);
-    box.className = "outgoing-courses";
+    box.className = "outgoing-courses wide";
     el("legend", type.optionalCourses || "Corsi a cui attribuire la spesa", box);
     if (type.optionalCourses)
       el("p", "Se ne scegli più di uno, l'importo viene diviso in parti uguali.", box).className = "finance-caption";
@@ -8116,11 +8136,12 @@ function outgoingEditor(type, existing) {
   const note = el("textarea", void 0, el("label", "Note (facoltative)", form));
   note.value = existing?.note || "";
   note.maxLength = 1e3;
+  note.rows = 2;
+  wide(note);
   const error = el("p", void 0, form);
   error.setAttribute("role", "alert");
-  error.className = "outgoing-error";
-  const save = el("button", existing ? "Salva modifiche" : "Registra uscita", form);
-  save.type = "submit";
+  error.className = "outgoing-error wide";
+  const save = formActions(form, "Annulla", existing ? "Salva modifiche" : "Registra uscita");
   form.onsubmit = async (ev) => {
     ev.preventDefault();
     const value = Number(amount.value);
@@ -8160,7 +8181,7 @@ function outgoingEditor(type, existing) {
       save.disabled = false;
     }
   };
-  if (!$("detail").open) $("detail").showModal();
+  openOutgoingDialog();
   amount.focus();
 }
 function stripView(r) {
@@ -8182,18 +8203,18 @@ function cancelOutgoing(row) {
     $("detail-body")
   );
   const form = el("form", void 0, $("detail-body"));
+  form.className = "outgoing-form";
   const reason = el("textarea", void 0, el("label", "Motivo dell'annullamento", form));
+  reason.rows = 2;
+  wide(reason);
   reason.required = true;
   reason.minLength = 4;
   reason.maxLength = 500;
   const error = el("p", void 0, form);
   error.setAttribute("role", "alert");
-  const back = el("button", "Indietro", form);
-  back.type = "button";
-  back.className = "finance-reset";
-  back.onclick = () => $("detail").close();
-  const confirm2 = el("button", "Annulla uscita", form);
-  confirm2.type = "submit";
+  error.className = "outgoing-error wide";
+  const confirm2 = formActions(form, "Indietro", "Annulla uscita");
+  confirm2.classList.add("danger");
   form.onsubmit = async (ev) => {
     ev.preventDefault();
     confirm2.disabled = true;
@@ -8213,9 +8234,9 @@ function cancelOutgoing(row) {
       confirm2.disabled = false;
     }
   };
-  if (!$("detail").open) $("detail").showModal();
+  openOutgoingDialog();
 }
-var today2, TYPES, CATEGORIES, byId, METHODS;
+var today2, TYPES, CATEGORIES, byId, METHODS, wide;
 var init_outgoings = __esm({
   "public/ui/outgoings.js"() {
     init_access_roles();
@@ -8276,6 +8297,7 @@ var init_outgoings = __esm({
     CATEGORIES = ["Utenze", "Promozione", "Servizi e consulenze", "Costo sale", "Materiali", "Altro"];
     byId = (id) => TYPES.find((t) => t.id === id);
     METHODS = ["Contanti", "Bonifico", "Carta"];
+    wide = (input) => input.closest("label")?.classList.add("wide");
   }
 });
 
