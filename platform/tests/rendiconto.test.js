@@ -89,7 +89,10 @@ const base = () => ({
       motivoAnnullamento: "doppio",
     },
   ],
-  rendicontoSettings: { saldi: { 2026: { cassa: 500, banca: 2000, prestitiSoci: 300 } } },
+  rendicontoSettings: {
+    dataPassaggio: "2024-12-31",
+    saldi: { 2026: { cassa: 500, banca: 2000, prestitiSoci: 300 } },
+  },
 });
 
 test("rendiconto: voci dalle fonti del gestionale, esclusi InfinityMundi, Stripe test e annullati", () => {
@@ -127,14 +130,18 @@ test("rendiconto: cassa, banca e prestiti soci tornano con l'avanzo complessivo"
 
 test("rendiconto: anno precedente e saldi portati avanti", () => {
   const s = base();
-  s.rendicontoSettings = { saldi: { 2025: { cassa: 10, banca: 0, prestitiSoci: 0 } } };
+  s.rendicontoSettings = {
+    dataPassaggio: "2024-12-31",
+    saldi: { 2025: { cassa: 10, banca: 0, prestitiSoci: 0 } },
+  };
   const report = rendiconto(s, 2026);
   assert.equal(report.previous.year, 2025);
   assert.equal(report.previous.voci["E.A3.1"], 8000);
   assert.equal(report.current.opening.source, "calcolato dal 2025");
   assert.equal(report.current.opening.cassa, 1000);
   assert.equal(report.current.opening.banca, 8000, "carta 2025 → banca");
-  const none = rendiconto({ ...s, rendicontoSettings: undefined }, 2026).current.opening;
+  const none = rendiconto({ ...s, rendicontoSettings: { dataPassaggio: "2024-12-31" } }, 2026).current
+    .opening;
   assert.equal(none.source, "non impostato");
 });
 
@@ -232,4 +239,51 @@ test("foglio del rendiconto e file Excel", async () => {
   const bytes = new Uint8Array(await blob.arrayBuffer());
   assert.deepEqual([...bytes.slice(0, 4)], [0x50, 0x4b, 0x03, 0x04], "intestazione ZIP");
   assert.ok(cashMovements(base()).rows.every((r) => r.amount > 0));
+});
+
+test("storico InfinityMundi fino alla data di passaggio, poi solo il gestionale", () => {
+  const s = base();
+  s.rendicontoSettings = { dataPassaggio: "2026-02-28" };
+  s.ledger = [
+    {
+      id: "l1",
+      tipo: "Rinnovo corso",
+      nome: "Improv 1",
+      corso: "c1",
+      data: "2026-01-10",
+      importo: 120,
+      metodo: "Stripe",
+      stripeID: "pi_1",
+    },
+    {
+      id: "l2",
+      tipo: "Rinnovo corso",
+      nome: "Improv 1",
+      data: "2026-01-11",
+      importo: 120,
+      metodo: "Stripe",
+      stripeID: "pi_1",
+    },
+    { id: "l3", tipo: "Tesseramento", data: "2026-02-01", importo: 30, metodo: "Contanti" },
+    { id: "l4", tipo: "Nuovo corso", data: "2026-03-05", importo: 200, metodo: "Bonifico" },
+    { id: "l5", tipo: "Rimborso", data: "2026-02-02", importo: 10, metodo: "Bonifico" },
+    { id: "l6", tipo: "Nuovo corso", data: "2026-02-03", importo: 50, metodo: "Stripe test" },
+  ];
+  const report = rendiconto(s, 2026);
+  const r = report.current;
+  // storico: l1 (l2 duplicato Stripe) 120 + gestionale dopo il passaggio: p2 150 (marzo)
+  assert.equal(r.voci["E.A3.1"], 12000 + 15000);
+  // tessera: storico l3; il pagamento gestionale mp1 di gennaio è escluso
+  assert.equal(r.voci["E.A1.1"], 3000);
+  assert.equal(report.switchDate, "2026-02-28");
+  assert.deepEqual(report.excludedBeforeSwitch.map((e) => e.key).sort(), [
+    "membershipPayments:mp1",
+    "payments:p1",
+    "payments:p3",
+  ]);
+  assert.ok(
+    report.warnings.some((w) => w.key === "ledger:l5"),
+    "tipo sconosciuto segnalato",
+  );
+  assert.equal(r.detail["E.A3.1"].find((x) => x.source === "ledger").account, "Banca");
 });
