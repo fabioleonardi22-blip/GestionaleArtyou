@@ -5,6 +5,7 @@ import { ui } from "./state.js";
 import { $, button, detail, el, write } from "./core.js";
 import { editor } from "./editor.js";
 import { render } from "./render.js";
+import { courseCategory, userGroups } from "../class-groups.js";
 
 const names = {
   overview: "Panoramica",
@@ -323,7 +324,7 @@ function adminUsersTable(rows) {
   const t = el("table", undefined, wrap);
   const head = el("thead", undefined, t),
     h = el("tr", undefined, head);
-  for (const title of ["Nome", "Ruolo", "Anno di Corso", "Foto", "Azioni"]) el("th", title, h);
+  for (const title of ["Nome", "Ruolo", "Anno di Corso", "Classi", "Foto", "Azioni"]) el("th", title, h);
   const body = el("tbody", undefined, t);
   for (const row of rows) {
     const tr = el("tr", undefined, body),
@@ -336,6 +337,16 @@ function adminUsersTable(rows) {
       (row.ruolo === "Amministratore" ? "admin" : row.ruolo === "Docente" ? "teacher" : "member");
     const year = el("span", row.anno || "N/A", el("td", undefined, tr));
     year.className = "year-badge";
+    // Classi frequentate, con il colore della categoria del corso.
+    const classes = el("td", undefined, tr);
+    classes.className = "user-classes";
+    const groups = userGroups(ui.snapshot.state, row);
+    for (const c of groups.courses) {
+      const badge = el("span", c.nome, classes);
+      badge.className = "course-type-badge " + courseCategory(c).key;
+      badge.title = [c.sede, c.giorni].filter(Boolean).join(" · ");
+    }
+    if (!groups.courses.length) el("span", "—", classes).className = "user-classes-empty";
     el("td", row.foto ? "Sì" : "—", tr);
     const actions = el("td", undefined, tr);
     actions.className = "user-actions";

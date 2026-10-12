@@ -1746,6 +1746,9 @@ var init_state = __esm({
       financeTo: (/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" }),
       importedFrom: "",
       importedTo: "",
+      // Filtri per categoria (per sezione) e per classe nelle pagine Utenti e Corsi.
+      listCategory: {},
+      usersClass: "",
       outgoingsFrom: "",
       outgoingsTo: ""
     };
@@ -1845,6 +1848,59 @@ var init_fields = __esm({
       iscrizione: "enrollments",
       registratoDa: "users",
       lezione: "lessons"
+    };
+  }
+});
+
+// public/class-groups.js
+function courseCategory(course) {
+  const name = String(course?.nome || "").toLowerCase(), year = String(course?.anno || "").trim();
+  let key2 = "altri";
+  if (name.includes("stand-up") || name.includes("standup") || name.includes("stand up")) key2 = "altri";
+  else if (name.includes("amatori") || Number(year) > 3) key2 = "amatori";
+  else if (name.includes("teatro") || name.includes("testo")) key2 = "teatro";
+  else if (year === "1" || name.includes("1 anno") || name.includes("1°")) key2 = "improv-1";
+  else if (year === "2" || name.includes("2 anno") || name.includes("2°")) key2 = "improv-2";
+  else if (year === "3" || name.includes("3 anno") || name.includes("3°")) key2 = "improv-3";
+  return { key: key2, label: LONG[key2] };
+}
+function yearCategory(anno) {
+  const v = String(anno || "").trim().toLowerCase();
+  if (!v) return null;
+  if (/^1\b|^1°|prim/.test(v)) return "improv-1";
+  if (/^2\b|^2°|second/.test(v)) return "improv-2";
+  if (/^3\b|^3°|terz/.test(v)) return "improv-3";
+  if (/post|amator|^[4-9]/.test(v)) return "amatori";
+  if (/teatro|testo/.test(v)) return "teatro";
+  return "altri";
+}
+function userGroups(state, user) {
+  const courses = (state?.enrollments || []).filter((e) => e.utente === user.id && !e.sospesa).map((e) => (state.courses || []).find((c) => c.id === e.corso && !c.cestinato)).filter(Boolean);
+  const categories = new Set(courses.map((c) => courseCategory(c).key));
+  if (!categories.size) {
+    const fromYear = yearCategory(user.anno);
+    if (fromYear) categories.add(fromYear);
+  }
+  return { courses, categories };
+}
+var CATEGORIES, LONG;
+var init_class_groups = __esm({
+  "public/class-groups.js"() {
+    CATEGORIES = [
+      ["improv-1", "Impro · 1° anno"],
+      ["improv-2", "Impro · 2° anno"],
+      ["improv-3", "Impro · 3° anno"],
+      ["amatori", "Amatori / Post triennio"],
+      ["teatro", "Teatro"],
+      ["altri", "Altri corsi"]
+    ];
+    LONG = {
+      "improv-1": "Improvvisazione · 1° anno",
+      "improv-2": "Improvvisazione · 2° anno",
+      "improv-3": "Improvvisazione · 3° anno",
+      amatori: "Amatori / Post triennio",
+      teatro: "Teatro",
+      altri: "Altri corsi"
     };
   }
 });
@@ -8095,7 +8151,7 @@ function outgoingEditor(type, existing) {
   }
   if (type.kind === "expenses" && !type.categoria) {
     category = el("select", void 0, el("label", "Categoria", form));
-    for (const c of CATEGORIES) el("option", c, category);
+    for (const c of CATEGORIES2) el("option", c, category);
     if (existing?.categoria) category.value = existing.categoria;
   }
   const courses = ui.snapshot.state.courses.filter((c) => !c.cestinato);
@@ -8240,7 +8296,7 @@ function cancelOutgoing(row) {
   };
   openOutgoingDialog();
 }
-var today2, TYPES, CATEGORIES, byId, METHODS, wide;
+var today2, TYPES, CATEGORIES2, byId, METHODS, wide;
 var init_outgoings = __esm({
   "public/ui/outgoings.js"() {
     init_access_roles();
@@ -8324,7 +8380,7 @@ var init_outgoings = __esm({
         icon: "card"
       }
     ];
-    CATEGORIES = [
+    CATEGORIES2 = [
       "Utenze",
       "Promozione",
       "Servizi e consulenze",
@@ -8338,6 +8394,74 @@ var init_outgoings = __esm({
     byId = (id) => TYPES.find((t) => t.id === id);
     METHODS = ["Contanti", "Bonifico", "Carta"];
     wide = (input) => input.closest("label")?.classList.add("wide");
+  }
+});
+
+// public/ui/class-filters.js
+function applyClassFilters(view, section, rows, redraw) {
+  const active = ui.listCategory[section] || "";
+  const groupsOf = section === "users" ? (r) => userGroups(ui.snapshot.state, r).categories : (r) => /* @__PURE__ */ new Set([courseCategory(r).key]);
+  const counts = new Map(CATEGORIES.map(([k]) => [k, 0]));
+  for (const r of rows) for (const k of groupsOf(r)) counts.set(k, (counts.get(k) || 0) + 1);
+  const bar = el("div", void 0, view);
+  bar.className = "course-legend class-filter-bar";
+  bar.setAttribute("role", "group");
+  bar.setAttribute("aria-label", "Filtra per categoria");
+  const chip = (key2, label2, count) => {
+    const b = el("button", void 0, bar);
+    b.type = "button";
+    b.className = "course-legend-item class-chip " + (key2 || "all") + (active === key2 ? " active" : "");
+    b.setAttribute("aria-pressed", String(active === key2));
+    el("i", "", b);
+    el("span", label2, b);
+    el("b", String(count), b).className = "class-chip-count";
+    b.onclick = () => {
+      ui.listCategory[section] = active === key2 ? "" : key2;
+      if (section === "users") ui.usersClass = "";
+      redraw();
+    };
+  };
+  chip("", section === "users" ? "Tutti" : "Tutti i corsi", rows.length);
+  for (const [key2, label2] of CATEGORIES) chip(key2, label2, counts.get(key2) || 0);
+  let filtered = active ? rows.filter((r) => groupsOf(r).has(active)) : rows;
+  if (section === "users") {
+    const classes = visibleCourses().filter((c) => !active || courseCategory(c).key === active).sort((a, b) => String(a.nome).localeCompare(String(b.nome), "it"));
+    const label2 = el("label", "Classe", bar);
+    label2.className = "class-select";
+    const select2 = el("select", void 0, label2);
+    el("option", "Tutte le classi", select2).value = "";
+    for (const c of classes)
+      el(
+        "option",
+        c.nome + (c.sede ? " · " + c.sede : "") + (c.giorni ? " · " + c.giorni : ""),
+        select2
+      ).value = c.id;
+    if (!classes.some((c) => c.id === ui.usersClass)) ui.usersClass = "";
+    select2.value = ui.usersClass;
+    select2.onchange = () => {
+      ui.usersClass = select2.value;
+      redraw();
+    };
+    if (ui.usersClass)
+      filtered = filtered.filter(
+        (u) => userGroups(ui.snapshot.state, u).courses.some((c) => c.id === ui.usersClass)
+      );
+  }
+  if (active || section === "users" && ui.usersClass) {
+    const note = el("p", void 0, view);
+    note.className = "class-filter-note";
+    const course = visibleCourses().find((c) => c.id === ui.usersClass);
+    note.textContent = filtered.length + (section === "users" ? " utenti" : " corsi") + " · " + (course ? course.nome : CATEGORIES.find(([k]) => k === active)?.[1] || "");
+  }
+  return filtered;
+}
+var visibleCourses;
+var init_class_filters = __esm({
+  "public/ui/class-filters.js"() {
+    init_class_groups();
+    init_state();
+    init_core();
+    visibleCourses = () => (ui.snapshot.state.courses || []).filter((c) => !c.cestinato);
   }
 });
 
@@ -8847,11 +8971,12 @@ function renderContent() {
   search.setAttribute("aria-label", "Cerca");
   const draw = () => {
     $("view").replaceChildren();
-    table(
-      (ui.snapshot.state[ui.section] || []).filter(
-        (r) => Object.entries(r).map(([k, v]) => formatValue(ui.snapshot.state, k, v)).join(" ").toLowerCase().includes(search.value.toLowerCase())
-      )
+    let rows = (ui.snapshot.state[ui.section] || []).filter(
+      (r) => Object.entries(r).map(([k, v]) => formatValue(ui.snapshot.state, k, v)).join(" ").toLowerCase().includes(search.value.toLowerCase())
     );
+    if (ui.snapshot.actor.ruolo === "Amministratore" && ["users", "courses"].includes(ui.section))
+      rows = applyClassFilters($("view"), ui.section, rows, draw);
+    table(rows);
   };
   search.oninput = draw;
   if (ui.snapshot.actor.ruolo === "Amministratore" && ui.section === "users")
@@ -8897,6 +9022,7 @@ var init_content = __esm({
     init_reports2();
     init_sync();
     init_outgoings();
+    init_class_filters();
   }
 });
 
@@ -9261,7 +9387,7 @@ function adminUsersTable(rows) {
   wrap.className = "table admin-user-table";
   const t = el("table", void 0, wrap);
   const head = el("thead", void 0, t), h = el("tr", void 0, head);
-  for (const title of ["Nome", "Ruolo", "Anno di Corso", "Foto", "Azioni"]) el("th", title, h);
+  for (const title of ["Nome", "Ruolo", "Anno di Corso", "Classi", "Foto", "Azioni"]) el("th", title, h);
   const body = el("tbody", void 0, t);
   for (const row of rows) {
     const tr = el("tr", void 0, body), name = el("td", void 0, tr);
@@ -9271,6 +9397,15 @@ function adminUsersTable(rows) {
     role2.className = "role-badge " + (row.ruolo === "Amministratore" ? "admin" : row.ruolo === "Docente" ? "teacher" : "member");
     const year = el("span", row.anno || "N/A", el("td", void 0, tr));
     year.className = "year-badge";
+    const classes = el("td", void 0, tr);
+    classes.className = "user-classes";
+    const groups = userGroups(ui.snapshot.state, row);
+    for (const c of groups.courses) {
+      const badge2 = el("span", c.nome, classes);
+      badge2.className = "course-type-badge " + courseCategory(c).key;
+      badge2.title = [c.sede, c.giorni].filter(Boolean).join(" · ");
+    }
+    if (!groups.courses.length) el("span", "—", classes).className = "user-classes-empty";
     el("td", row.foto ? "Sì" : "—", tr);
     const actions = el("td", void 0, tr);
     actions.className = "user-actions";
@@ -9297,6 +9432,7 @@ var init_nav = __esm({
     init_core();
     init_editor();
     init_render();
+    init_class_groups();
     names = {
       overview: "Panoramica",
       users: "Utenti",
@@ -9535,19 +9671,6 @@ var init_editor = __esm({
 });
 
 // public/ui/courses.js
-function courseVisualCategory(course) {
-  const name = String(course.nome || "").toLowerCase(), year = String(course.anno || "").trim();
-  if (name.includes("amatori") || Number(year) > 3)
-    return { key: "amatori", label: "Amatori / Post triennio" };
-  if (name.includes("teatro") || name.includes("testo")) return { key: "teatro", label: "Teatro" };
-  if (year === "1" || name.includes("1 anno") || name.includes("1°"))
-    return { key: "improv-1", label: "Improvvisazione · 1° anno" };
-  if (year === "2" || name.includes("2 anno") || name.includes("2°"))
-    return { key: "improv-2", label: "Improvvisazione · 2° anno" };
-  if (year === "3" || name.includes("3 anno") || name.includes("3°"))
-    return { key: "improv-3", label: "Improvvisazione · 3° anno" };
-  return { key: "altri", label: "Altri corsi" };
-}
 function openAdminCourse(course, focus = "") {
   ui.adminCourseId = course.id;
   ui.adminCourseFocus = focus;
@@ -9983,22 +10106,6 @@ function courseActionButton(kind, label2, fn, parent) {
 }
 function adminCoursesTable(rows) {
   const view = $("view");
-  const legend = el("div", void 0, view);
-  legend.className = "course-legend";
-  const categories = [
-    ["improv-1", "Impro · 1° anno"],
-    ["improv-2", "Impro · 2° anno"],
-    ["improv-3", "Impro · 3° anno"],
-    ["amatori", "Amatori / Post triennio"],
-    ["teatro", "Teatro"],
-    ["altri", "Altri corsi"]
-  ];
-  for (const [key2, label2] of categories) {
-    const item = el("span", void 0, legend);
-    item.className = "course-legend-item " + key2;
-    el("i", "", item);
-    el("span", label2, item);
-  }
   const wrap = el("div", void 0, view);
   wrap.className = "table admin-course-table";
   const t = el("table", void 0, wrap), thead = el("thead", void 0, t), h = el("tr", void 0, thead);
@@ -10085,14 +10192,16 @@ function memberCourseAction(course, parent) {
   );
   select2.disabled = join.disabled = existing || !hasCard || full || closed || !select2.options.length || !ui.snapshot.capabilities.newEnrollments;
 }
-var courseActionPaths;
+var courseVisualCategory, courseActionPaths;
 var init_courses = __esm({
   "public/ui/courses.js"() {
     init_consultation();
+    init_class_groups();
     init_state();
     init_core();
     init_editor();
     init_render();
+    courseVisualCategory = courseCategory;
     courseActionPaths = {
       edit: "M16 3l5 5M3 21l5-1L21 7a2.12 2.12 0 0 0-3-3L5 17l-2 4Z",
       duplicate: "M9 9h12v12H9zM5 15H3V3h12v2",

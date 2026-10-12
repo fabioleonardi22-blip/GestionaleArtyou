@@ -23,6 +23,7 @@ import { render } from "./render.js";
 import { renderCardCheck, renderQuality, renderReports } from "./reports.js";
 import { renderMirrorImport, renderMirrorReconciliation, renderSyncDashboard } from "./sync.js";
 import { renderOutgoings } from "./outgoings.js";
+import { applyClassFilters } from "./class-filters.js";
 
 function renderContent() {
   $("view").classList.remove(
@@ -566,15 +567,17 @@ function renderContent() {
   search.setAttribute("aria-label", "Cerca");
   const draw = () => {
     $("view").replaceChildren();
-    table(
-      (ui.snapshot.state[ui.section] || []).filter((r) =>
-        Object.entries(r)
-          .map(([k, v]) => formatValue(ui.snapshot.state, k, v))
-          .join(" ")
-          .toLowerCase()
-          .includes(search.value.toLowerCase()),
-      ),
+    let rows = (ui.snapshot.state[ui.section] || []).filter((r) =>
+      Object.entries(r)
+        .map(([k, v]) => formatValue(ui.snapshot.state, k, v))
+        .join(" ")
+        .toLowerCase()
+        .includes(search.value.toLowerCase()),
     );
+    // Utenti e Corsi: filtri cliccabili per anno di improvvisazione, categoria e classe.
+    if (ui.snapshot.actor.ruolo === "Amministratore" && ["users", "courses"].includes(ui.section))
+      rows = applyClassFilters($("view"), ui.section, rows, draw);
+    table(rows);
   };
   search.oninput = draw;
   if (ui.snapshot.actor.ruolo === "Amministratore" && ui.section === "users")

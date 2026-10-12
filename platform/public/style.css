@@ -2866,3 +2866,25 @@ dialog#detail.outgoing-dialog .outgoing-form-actions .outgoing-submit.danger{bac
 #workspace #view .outgoing-shirts{--oa:#c05621!important;--oa-soft:#fdf0e8!important}
 #workspace #view .outgoing-insurance{--oa:#3d5a99!important;--oa-soft:#edf1fa!important}
 @media(max-width:900px){#workspace #view .outgoings-page .outgoings-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Filtri cliccabili per categoria e classe (Utenti, Corsi) */
+#workspace #view .class-filter-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+#workspace #view .class-filter-bar button.class-chip{--cc:#335b80;--cc-bg:#fff;--cc-line:#d5dee7;display:inline-flex;align-items:center;gap:7px;padding:7px 12px!important;border-radius:999px!important;font-size:13px;font-weight:600;min-height:0;cursor:pointer;background:var(--cc-bg)!important;color:var(--cc)!important;border:1px solid var(--cc-line)!important;box-shadow:none!important;transition:transform .1s ease,box-shadow .1s ease}
+#workspace #view .class-filter-bar button.class-chip:hover{box-shadow:0 2px 8px #13181d1a!important;transform:translateY(-1px)}
+#workspace #view .class-filter-bar button.class-chip:focus-visible{outline:3px solid var(--cc);outline-offset:2px}
+#workspace #view .class-filter-bar button.class-chip.improv-1{--cc:#176db0;--cc-bg:#edf6ff;--cc-line:#cfe5fb}
+#workspace #view .class-filter-bar button.class-chip.improv-2{--cc:#11706a;--cc-bg:#ecfbf8;--cc-line:#c6eee7}
+#workspace #view .class-filter-bar button.class-chip.improv-3{--cc:#a64a08;--cc-bg:#fff4e9;--cc-line:#f6ddc4}
+#workspace #view .class-filter-bar button.class-chip.amatori{--cc:#9b1237;--cc-bg:#f8e8ee;--cc-line:#e8bfd0}
+#workspace #view .class-filter-bar button.class-chip.teatro{--cc:#1a6e30;--cc-bg:#eef9ec;--cc-line:#d2ebcd}
+#workspace #view .class-filter-bar button.class-chip.altri{--cc:#9b1237;--cc-bg:#fff0f4;--cc-line:#f1ced8}
+#workspace #view .class-filter-bar button.class-chip.active{background:var(--cc)!important;color:#fff!important;border-color:var(--cc)!important}
+#workspace #view .class-filter-bar .class-chip-count{font-size:11px;font-weight:700;padding:1px 7px;border-radius:999px;background:color-mix(in srgb,var(--cc) 14%,white);color:var(--cc)}
+#workspace #view .class-filter-bar .class-chip.active .class-chip-count{background:#ffffff33;color:#fff}
+#workspace #view .class-filter-bar .class-select{display:flex;align-items:center;gap:8px;margin:0 0 0 auto;font-size:13px;font-weight:600;color:#3c4650}
+#workspace #view .class-filter-bar .class-select select{min-height:36px;padding:6px 10px;font-size:13.5px;border-radius:9px;max-width:340px}
+#workspace #view .class-filter-note{margin:8px 2px 4px;font-size:13.5px;font-weight:600;color:#3c4650}
+.admin-user-table .user-classes{display:flex;flex-wrap:wrap;gap:4px;max-width:340px}
+.admin-user-table .user-classes .course-type-badge{font-size:11.5px;padding:3px 8px;border-radius:999px;border:1px solid;white-space:nowrap}
+.admin-user-table .user-classes-empty{color:#8a949c}
+@media(max-width:700px){#workspace #view .class-filter-bar .class-select{margin-left:0;width:100%}#workspace #view .class-filter-bar .class-select select{flex:1;max-width:none}}

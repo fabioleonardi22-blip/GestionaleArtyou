@@ -19,6 +19,9 @@ export const ui = {
   financeTo: new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" }),
   importedFrom: "",
   importedTo: "",
+  // Filtri per categoria (per sezione) e per classe nelle pagine Utenti e Corsi.
+  listCategory: {},
+  usersClass: "",
   outgoingsFrom: "",
   outgoingsTo: "",
 };

@@ -1,24 +1,13 @@
 // Corsi: elenco, scheda corso, partecipanti, iscrizione da parte del socio.
 import { consultationMessage } from "../consultation.js";
+import { courseCategory } from "../class-groups.js";
 import { ui } from "./state.js";
 import { $, button, el, money, ref, write } from "./core.js";
 import { editor } from "./editor.js";
 import { render } from "./render.js";
 
-function courseVisualCategory(course) {
-  const name = String(course.nome || "").toLowerCase(),
-    year = String(course.anno || "").trim();
-  if (name.includes("amatori") || Number(year) > 3)
-    return { key: "amatori", label: "Amatori / Post triennio" };
-  if (name.includes("teatro") || name.includes("testo")) return { key: "teatro", label: "Teatro" };
-  if (year === "1" || name.includes("1 anno") || name.includes("1°"))
-    return { key: "improv-1", label: "Improvvisazione · 1° anno" };
-  if (year === "2" || name.includes("2 anno") || name.includes("2°"))
-    return { key: "improv-2", label: "Improvvisazione · 2° anno" };
-  if (year === "3" || name.includes("3 anno") || name.includes("3°"))
-    return { key: "improv-3", label: "Improvvisazione · 3° anno" };
-  return { key: "altri", label: "Altri corsi" };
-}
+// Categoria del corso: regola condivisa con i filtri di Utenti e Corsi (class-groups.js).
+const courseVisualCategory = courseCategory;
 
 function openAdminCourse(course, focus = "") {
   ui.adminCourseId = course.id;
@@ -595,22 +584,7 @@ function courseActionButton(kind, label, fn, parent) {
 
 function adminCoursesTable(rows) {
   const view = $("view");
-  const legend = el("div", undefined, view);
-  legend.className = "course-legend";
-  const categories = [
-    ["improv-1", "Impro · 1° anno"],
-    ["improv-2", "Impro · 2° anno"],
-    ["improv-3", "Impro · 3° anno"],
-    ["amatori", "Amatori / Post triennio"],
-    ["teatro", "Teatro"],
-    ["altri", "Altri corsi"],
-  ];
-  for (const [key, label] of categories) {
-    const item = el("span", undefined, legend);
-    item.className = "course-legend-item " + key;
-    el("i", "", item);
-    el("span", label, item);
-  }
+  // La legenda delle categorie è ora la barra di filtri cliccabile (class-filters.js).
   const wrap = el("div", undefined, view);
   wrap.className = "table admin-course-table";
   const t = el("table", undefined, wrap),
