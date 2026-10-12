@@ -61,15 +61,23 @@ function renderCalendar() {
     ui.calendarMonth = d.toISOString().slice(0, 7);
     render();
   };
-  button("← Mese precedente", () => change(-1), $("toolbar"));
+  const navigation = el("div", undefined, $("toolbar"));
+  navigation.className = "calendar-navigation";
+  const tools = el("div", undefined, $("toolbar"));
+  tools.className = "calendar-tools";
+  button("← Mese precedente", () => change(-1), navigation);
   el(
     "strong",
     date.toLocaleDateString("it-IT", { month: "long", year: "numeric", timeZone: "UTC" }),
-    $("toolbar"),
+    navigation,
   );
-  button("Mese successivo →", () => change(1), $("toolbar"));
+  button("Mese successivo →", () => change(1), navigation);
+  if (staff) button("Oggi", () => {
+    ui.calendarMonth = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" }).slice(0, 7);
+    render();
+  }, navigation);
   button(
-    "Scarica calendario",
+    "↓ Scarica calendario",
     () =>
       downloadText(
         calendarFile(
@@ -79,11 +87,11 @@ function renderCalendar() {
         "artyou-calendario.ics",
         "text/calendar",
       ),
-    $("toolbar"),
+    tools,
   );
   if (staff) {
-    button("Aggiungi lezione", () => editor("lessons", {}), $("toolbar"));
-    button("Crea serie settimanale", () => seriesEditor(), $("toolbar"));
+    button("+ Aggiungi lezione", () => editor("lessons", {}), tools);
+    button("Crea serie settimanale", () => seriesEditor(), tools);
   }
   el(
     "p",
@@ -91,7 +99,12 @@ function renderCalendar() {
       ? "Le lezioni annullate restano visibili nello storico. Le presenze registrate impediscono spostamenti o annullamenti accidentali."
       : "Lezioni dei tuoi corsi. Apri una data per consultare sede, orario e presenza registrata.",
     $("view"),
-  );
+  ).className = "calendar-help";
+  const summary = el("div", undefined, $("view"));
+  summary.className = "calendar-month-summary";
+  const monthCount = calendarLessons.filter((l) => l.data.startsWith(ui.calendarMonth) && l.stato !== "Annullata").length;
+  el("strong", monthCount + (monthCount === 1 ? " lezione in programma" : " lezioni in programma"), summary);
+  el("span", "Seleziona una lezione per aprire il dettaglio", summary);
   const grid = el("div", undefined, $("view"));
   grid.className = "calendar-grid";
   for (const day of ["Lun", "Mar", "Mer", "Gio", "Ven", "Sab", "Dom"]) {
@@ -104,6 +117,10 @@ function renderCalendar() {
     const key = ui.calendarMonth + "-" + String(i).padStart(2, "0"),
       cell = el("div", undefined, grid);
     cell.className = "calendar-day";
+    const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
+    cell.classList.toggle("is-today", key === today);
+    cell.classList.toggle("is-weekend", new Date(key + "T12:00:00Z").getUTCDay() % 6 === 0);
+    if (key === today) cell.setAttribute("aria-label", "Oggi, " + i);
     el("strong", String(i), cell);
     for (const l of calendarLessons.filter((l) => l.data === key)) {
       const b = button(
@@ -112,6 +129,8 @@ function renderCalendar() {
         cell,
       );
       b.className = l.stato === "Annullata" ? "calendar-event cancelled" : "calendar-event";
+      const course = ui.snapshot.state.courses.find((c) => c.id === l.corso);
+      if (course?.orario) el("small", course.orario, b).className = "calendar-event-time";
     }
   }
   const agenda = el("div", undefined, $("view"));

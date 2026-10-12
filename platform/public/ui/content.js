@@ -35,6 +35,7 @@ function renderContent() {
   );
   $("view").classList.add("portal-view");
   $("view").dataset.section = ui.section;
+  $("toolbar").dataset.section = ui.section;
   document.body.dataset.role = ui.snapshot.actor.ruolo;
   $("title").hidden = false;
   renderAdminShell();
@@ -115,9 +116,9 @@ function renderContent() {
       Docente: "Consulta i tuoi corsi, registra le presenze e aggiorna i pagamenti degli allievi.",
       Membro: "Consulta le tue iscrizioni, la tessera, il calendario e i pagamenti.",
     };
-    el("p", introductions[ui.snapshot.actor.ruolo], $("view"));
+    el("p", introductions[ui.snapshot.actor.ruolo], $("view")).className = "overview-intro";
     const stats = el("div", undefined, $("view"));
-    stats.className = "stats";
+    stats.className = "stats overview-stats";
     for (const [label, value] of [
       ["Corsi visibili", ui.snapshot.state.courses.length],
       ["Iscrizioni", ui.snapshot.state.enrollments.length],
@@ -129,11 +130,14 @@ function renderContent() {
       ],
     ]) {
       const card = el("article", undefined, stats);
-      el("span", label, card);
+      const icon = el("span", ["▦", "♙", "€"][stats.children.length - 1], card);
+      icon.className = "overview-stat-icon";
+      icon.setAttribute("aria-hidden", "true");
+      el("span", label, card).className = "overview-stat-label";
       el("strong", String(value), card);
     }
     const actions = el("div", undefined, $("view"));
-    actions.className = "actions";
+    actions.className = "actions overview-actions";
     for (const kind of ui.snapshot.actor.ruolo === "Amministratore"
       ? ["courses", "users", "communications"]
       : ui.snapshot.actor.ruolo === "Docente"
@@ -147,14 +151,31 @@ function renderContent() {
         },
         actions,
       );
-    el("h2", "Calendario delle lezioni", $("view"));
+    const lessonHeading = el("div", undefined, $("view"));
+    lessonHeading.className = "overview-lessons-heading";
+    el("h2", "Prossime lezioni", lessonHeading);
+    button("Apri calendario →", () => goTo("lessons"), lessonHeading);
+    const lessonList = el("div", undefined, $("view"));
+    lessonList.className = "overview-lesson-list";
     const upcoming = ui.snapshot.state.lessons
       .filter((l) => l.data >= new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" }))
       .sort((a, b) => a.data.localeCompare(b.data))
       .slice(0, 5);
     if (!upcoming.length) el("p", "Nessuna lezione futura inserita.", $("view"));
-    for (const lesson of upcoming)
-      el("p", lesson.data + " · " + formatValue(ui.snapshot.state, "corso", lesson.corso), $("view"));
+    for (const lesson of upcoming) {
+      const row = el("article", undefined, lessonList);
+      row.className = "overview-lesson-row";
+      const date = new Date(lesson.data + "T12:00:00Z");
+      const stamp = el("div", undefined, row);
+      stamp.className = "overview-date";
+      el("strong", date.toLocaleDateString("it-IT", { day: "2-digit", timeZone: "UTC" }), stamp);
+      el("span", date.toLocaleDateString("it-IT", { month: "short", timeZone: "UTC" }).replace(".", ""), stamp);
+      const details = el("div", undefined, row);
+      el("strong", formatValue(ui.snapshot.state, "corso", lesson.corso), details);
+      const course = ui.snapshot.state.courses.find((c) => c.id === lesson.corso);
+      el("p", [date.toLocaleDateString("it-IT", { weekday: "long", timeZone: "UTC" }), course?.orario, course?.sede].filter(Boolean).join(" · "), details);
+      if (lesson.stato === "Annullata") el("span", "Annullata", row).className = "overview-lesson-status";
+    }
     if (ui.snapshot.demo)
       el(
         "p",
