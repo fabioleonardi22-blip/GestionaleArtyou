@@ -19,5 +19,7 @@ export const ui = {
   financeTo: new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" }),
   importedFrom: "",
   importedTo: "",
+  outgoingsFrom: "",
+  outgoingsTo: "",
 };
 

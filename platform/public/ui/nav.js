@@ -22,6 +22,7 @@ const names = {
   reports: "Report operativi",
   teacherReports: "Report docenti importati",
   finance: "Finanza",
+  outgoings: "Uscite",
   communications: "Comunicazioni",
   operations: "Servizi e ripristino",
   beta: "Collaudo Beta",
@@ -130,6 +131,7 @@ const adminIcons = {
   communications: "M3 3h18v15H8l-5 4zM7 7h10M7 11h10",
   reports: "M3 3h18v18H3zM7 16v-5M12 16V7M17 16v-3",
   operations: "M3 6h18M3 12h18M3 18h18M8 3v6M16 9v6M10 15v6",
+  outgoings: "M3 7h15v13H3zM18 10h3v7h-3M7 3h11v4M15 13.5h.01M12 2l-3 3 3 3",
 };
 
 function adminIcon(kind, parent) {
@@ -271,6 +273,7 @@ function renderAdminShell() {
       ["reports", "Reportistica", null, "olive"],
       ["sync", "Sincronizzazione", null, "forest"],
       ["operations", "Avanzate", null, "orange"],
+      ["outgoings", "Uscite", null, "red"],
     ]) {
       const tile = button("", () => goTo(kind), grid);
       tile.className = "admin-tile " + tone + (value === null ? " feature-tile" : "");

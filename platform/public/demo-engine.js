@@ -1,6 +1,7 @@
 import Model from "./demo-model.js";
 import { visibleState, allowed, checkTeacherCourse } from "./demo-access.js";
 import { enrollmentDues, installmentSchedule } from "./dues.js";
+import { outgoingProblem } from "./money-sources.js";
 import {
   calendarAction,
   composeCommunication,
@@ -423,8 +424,24 @@ export function createDemoEngine(initial = demoSeed(), initialRevision = 1) {
     } else if (path.startsWith("records/")) {
       const kind = path.slice(8),
         row = body.record;
-      if (!["users", "courses", "campaigns", "memberships", "enrollments", "lessons"].includes(kind))
+      if (
+        ![
+          "users",
+          "courses",
+          "campaigns",
+          "memberships",
+          "enrollments",
+          "lessons",
+          "expenses",
+          "refunds",
+          "transfers",
+        ].includes(kind)
+      )
         throw Error("Sezione non modificabile");
+      if (["expenses", "refunds", "transfers"].includes(kind)) {
+        const problem = outgoingProblem(next, kind, row);
+        if (problem) throw Error(problem);
+      }
       if (kind === "lessons") {
         checkTeacherCourse(next, actor, row.corso);
         const old = next.lessons.find((l) => l.id === row.id);

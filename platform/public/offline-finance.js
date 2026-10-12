@@ -1,4 +1,5 @@
 import { validDate } from "./dues.js";
+import { activeOutgoings } from "./money-sources.js";
 import { allowed } from "./demo-access.js";
 export function financialAmount(value) {
   const amount = Number(value),
@@ -51,9 +52,11 @@ export function offlineFinance(state, actor, filter = {}) {
         "Quote tessere",
         "Entrata",
       );
-  for (const p of state.expenses || []) add("expenses", p, "Spese", "Uscita");
-  for (const p of state.refunds || []) add("refunds", p, "Rimborsi docenti", "Uscita");
-  for (const p of state.transfers || []) add("transfers", p, "Compensi docenti", "Uscita");
+  // Uscite annullate e versamenti docente → associazione non sono costi (vedi money-sources.js).
+  const out = activeOutgoings(state);
+  for (const p of out.expenses) add("expenses", p, "Spese", "Uscita");
+  for (const p of out.refunds) add("refunds", p, "Rimborsi docenti", "Uscita");
+  for (const p of out.transfers) add("transfers", p, "Compensi docenti", "Uscita");
   for (const row of state.ledger || []) {
     const decision = (state.ledgerDecisions || []).find((d) => d.id === row.id);
     if (!decision) {

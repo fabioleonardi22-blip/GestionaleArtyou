@@ -22,6 +22,7 @@ import { renderBetaLab, renderOperations } from "./operations.js";
 import { render } from "./render.js";
 import { renderCardCheck, renderQuality, renderReports } from "./reports.js";
 import { renderMirrorImport, renderMirrorReconciliation, renderSyncDashboard } from "./sync.js";
+import { renderOutgoings } from "./outgoings.js";
 
 function renderContent() {
   $("view").classList.remove(
@@ -278,6 +279,10 @@ function renderContent() {
   }
   if (ui.section === "ledger" && ui.snapshot.actor.ruolo === "Amministratore" && !ui.snapshot.demo) {
     renderImportedFinance(true);
+    return;
+  }
+  if (ui.section === "outgoings" && ui.snapshot.actor.ruolo === "Amministratore") {
+    renderOutgoings();
     return;
   }
   if (ui.section === "finance") {

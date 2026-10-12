@@ -214,3 +214,15 @@ test("Admin record validation rejects malformed core data", () => {
     /Piano iscrizione/,
   );
 });
+
+test("Uscite: data, metodo e motivo di annullamento sono controllati dal server", async () => {
+  const { saveRecord } = await import("../lib/workflows.js");
+  const s = { ...state(), expenses: [], audit: [] };
+  const admin = s.users.find((u) => u.ruolo === "Amministratore");
+  const base = { tipo: "Generale", nome: "Affitto", importo: 100, data: "2026-10-05", metodo: "Bonifico" };
+  assert.throws(() => saveRecord(s, admin, "expenses", { ...base, data: "2026-13-01" }), /Data/);
+  assert.throws(() => saveRecord(s, admin, "expenses", { ...base, metodo: "Bitcoin" }), /Metodo/);
+  assert.throws(() => saveRecord(s, admin, "expenses", { ...base, annullata: true }), /motivo/);
+  const saved = saveRecord(s, admin, "expenses", base);
+  assert.ok(saved.id);
+});

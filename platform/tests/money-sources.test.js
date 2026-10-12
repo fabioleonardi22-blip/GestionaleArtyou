@@ -154,3 +154,34 @@ test("Il confronto con InfinityMundi mostra le differenze senza toccare i totali
   assert.equal(cmp.differenza, cmp.gestionale - cmp.infinityMundi);
   assert.ok(cmp.courses.some((r) => r.differenza !== 0));
 });
+
+test("Uscite: annullate e versamenti del docente non entrano nei totali", async () => {
+  const { outgoingsReport } = await import("../public/money-sources.js");
+  const s = scenario();
+  s.expenses = [
+    { id: "x1", tipo: "Generale", nome: "Affitto", importo: 300, data: "2026-10-05" },
+    { id: "x2", tipo: "Per Corso", corsi: ["c1"], nome: "Materiali", importo: 40, data: "2026-10-06" },
+    {
+      id: "x3",
+      tipo: "Generale",
+      nome: "Doppia",
+      importo: 300,
+      data: "2026-10-05",
+      annullata: true,
+      motivoAnnullamento: "doppia",
+    },
+  ];
+  s.transfers = [
+    { id: "t1", docente: "t1", direzione: "Associazione → Docente", importo: 200, data: "2026-10-10" },
+    { id: "t2", docente: "t1", direzione: "Docente → Associazione", importo: 110, data: "2026-10-10" },
+  ];
+  s.refunds = [{ id: "r1", docente: "t1", importo: 15, data: "2026-10-11" }];
+  const r = outgoingsReport(s);
+  assert.equal(r.total, 55500);
+  assert.equal(r.general, 30000);
+  assert.equal(r.courses, 4000);
+  assert.equal(r.teachers, 21500);
+  assert.equal(r.cancelled, 1);
+  assert.equal(schoolFinance(s).outgoing, 55500, "Finanze usa gli stessi totali della pagina Uscite");
+  assert.equal(outgoingsReport(s, { from: "2026-10-10" }).total, 21500, "filtro periodo");
+});

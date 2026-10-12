@@ -5,6 +5,7 @@ import { fail, allowed, checkTeacherCourse } from "./access.js";
 import { checkRegistryEditor } from "./registry-editors.js";
 import { randomUUID } from "node:crypto";
 import { installmentSchedule, validDate } from "../public/dues.js";
+import { outgoingProblem } from "../public/money-sources.js";
 function modelSave(state, kind, record) {
   try {
     return Model.save(state, kind, record);
@@ -274,31 +275,10 @@ export function saveRecord(state, actor, kind, input) {
       fail(400, "Stato tessera non valido");
     checkMembershipEdit(state, input);
   }
-  if (kind === "expenses") {
-    if (!["Generale", "Per Corso"].includes(input.tipo))
-      fail(400, "Tipo spesa non valido");
-    if (
-      input.tipo === "Per Corso" &&
-      (!Array.isArray(input.corsi) ||
-        !input.corsi.length ||
-        input.corsi.some((id) => !state.courses.some((c) => c.id === id)))
-    )
-      fail(400, "Corsi della spesa non validi");
+  if (["expenses", "refunds", "transfers"].includes(kind)) {
+    const problem = outgoingProblem(state, kind, input);
+    if (problem) fail(400, problem);
   }
-  if (
-    ["refunds", "transfers"].includes(kind) &&
-    !state.users.some(
-      (u) => u.id === input.docente && rolesFor(u).includes("Docente"),
-    )
-  )
-    fail(400, "Docente non valido");
-  if (
-    kind === "transfers" &&
-    !["Associazione → Docente", "Docente → Associazione"].includes(
-      input.direzione,
-    )
-  )
-    fail(400, "Direzione trasferimento non valida");
   return modelSave(state, kind, input);
 }
 

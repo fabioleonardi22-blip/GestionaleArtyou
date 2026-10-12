@@ -408,6 +408,7 @@ function renderImportedFinance(ledgerOnly = false) {
     },
     filters,
   ).className = "finance-reset";
+  if (!ledgerOnly) button("Registra un'uscita", () => goTo("outgoings"), filters).className = "finance-out-link";
   let report;
   try {
     const period = { from: ui.importedFrom, to: ui.importedTo };

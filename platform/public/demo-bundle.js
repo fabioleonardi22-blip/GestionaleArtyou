@@ -192,6 +192,411 @@ var init_dues = __esm({
   }
 });
 
+// public/imported-finance.js
+function snapshotFinance(state, filter = {}) {
+  const { from = "", to = "" } = filter;
+  if (from && !validDate(from) || to && !validDate(to) || from && to && from > to)
+    throw Error("Intervallo non valido");
+  const rows = [], issues = [], months = /* @__PURE__ */ new Map(), ids = /* @__PURE__ */ new Set(), stripeIds = /* @__PURE__ */ new Set();
+  const inPeriod = (d) => (!from || d >= from) && (!to || d <= to), amount = (r) => receiptCents(r);
+  const month = (d) => {
+    const key2 = d.slice(0, 7);
+    if (!months.has(key2)) months.set(key2, { month: key2, incoming: 0, outgoing: 0, net: 0 });
+    return months.get(key2);
+  };
+  for (const r of state.ledger || []) {
+    if (!validDate(r.data) || amount(r) === null) {
+      issues.push({ id: r.id, reason: "Data o importo non valido" });
+      continue;
+    }
+    if (!inPeriod(r.data)) continue;
+    if (ids.has(r.id) || r.stripeID && stripeIds.has(r.stripeID)) {
+      issues.push({ id: r.id, reason: "Movimento duplicato escluso" });
+      continue;
+    }
+    ids.add(r.id);
+    if (r.stripeID) stripeIds.add(r.stripeID);
+    if (r.metodo === "Stripe test") continue;
+    const type = String(r.tipo || "").toLowerCase();
+    if (!["tesseramento", "nuovo corso", "rinnovo corso"].includes(type)) {
+      issues.push({ id: r.id, reason: "Tipo movimento da classificare" });
+      continue;
+    }
+    const linked = type !== "tesseramento" && state.courses.some((c) => c.id === r.corso);
+    const row = { ...r, amount: amount(r), linked };
+    rows.push(row);
+    month(r.data).incoming += row.amount;
+  }
+  const expenses = (state.expenses || []).filter((r) => {
+    if (!validDate(r.data) || amount(r) === null) {
+      issues.push({ id: r.id, reason: "Spesa non valida" });
+      return false;
+    }
+    return inPeriod(r.data);
+  });
+  for (const e of expenses.filter((e2) => e2.tipo === "Generale")) month(e.data).outgoing += amount(e);
+  const monthly = [...months.values()].sort((a, b) => b.month.localeCompare(a.month)).map((m) => ({ ...m, net: m.incoming - m.outgoing }));
+  const courses = state.courses.map((c) => {
+    const receipts = rows.filter((r) => r.linked && r.corso === c.id), incoming2 = receipts.reduce((n, r) => n + r.amount, 0);
+    let outgoing2 = 0;
+    for (const e of expenses) {
+      const refs = e.corsi || (e.corso ? [e.corso] : []);
+      if (e.tipo === "Per Corso" && refs.includes(c.id)) {
+        const sorted = [...new Set(refs)].sort();
+        outgoing2 += Math.floor(amount(e) / sorted.length) + (sorted.indexOf(c.id) < amount(e) % sorted.length ? 1 : 0);
+      }
+    }
+    for (const r of [...state.refunds || [], ...state.transfers || []])
+      if (r.corso === c.id && validDate(r.data) && inPeriod(r.data) && amount(r) !== null)
+        outgoing2 += amount(r);
+    return { id: c.id, incoming: incoming2, outgoing: outgoing2, net: incoming2 - outgoing2, receipts };
+  });
+  const incoming = monthly.reduce((n, m) => n + m.incoming, 0), outgoing = monthly.reduce((n, m) => n + m.outgoing, 0), unlinked = rows.filter((r) => String(r.tipo).toLowerCase() !== "tesseramento" && !r.linked);
+  return {
+    rows,
+    monthly,
+    courses,
+    incoming,
+    outgoing,
+    net: incoming - outgoing,
+    unlinked,
+    issues,
+    newPayments: (state.payments || []).length + (state.membershipPayments || []).length,
+    source: state.importMetadata?.origine || "Archivio dei movimenti importati"
+  };
+}
+function importedFinanceCSV(report) {
+  const cell = (v) => '"' + String(v ?? "").replace(/^[=+@\-\t\r]/, "'$&").replaceAll('"', '""') + '"';
+  return "\uFEFF" + [
+    [
+      "Tipo",
+      "Nome",
+      "Corso ID",
+      "Data",
+      "Metodo",
+      "Importo EUR",
+      "Utente",
+      "Registrato da",
+      "Collegamento corso",
+      "Origine"
+    ],
+    ...report.rows.map((r) => [
+      r.tipo,
+      r.nome,
+      r.linked ? r.corso : "",
+      r.data,
+      r.metodo,
+      (r.amount / 100).toFixed(2),
+      r.nomeUtente || r.utente,
+      r.registratoDa,
+      r.linked ? "Verificato" : String(r.tipo).toLowerCase() === "tesseramento" ? "Non applicabile" : "Da riconciliare",
+      r.origin || "Importato"
+    ])
+  ].map((r) => r.map(cell).join(";")).join("\r\n");
+}
+function paymentReceipt(state, kind, p) {
+  const card = kind === "membershipPayments" ? (state.memberships || []).find((m) => m.id === p.tessera) : null;
+  const enrollment = kind === "payments" ? (state.enrollments || []).find((e) => e.id === p.iscrizione) : null;
+  const user = card?.utente || enrollment?.utente, course = enrollment?.corso || "";
+  if (!user || !(state.users || []).some((u) => u.id === user) || kind === "payments" && !(state.courses || []).some((c) => c.id === course))
+    return null;
+  return {
+    ...p,
+    id: kind + ":" + p.id,
+    originalId: p.id,
+    collection: kind,
+    origin: "Nuovo pagamento",
+    tipo: kind === "membershipPayments" ? "Tesseramento" : "rinnovo corso",
+    utente: user,
+    corso: course,
+    nome: kind === "membershipPayments" ? "Tesseramento" : state.courses.find((c) => c.id === course)?.nome,
+    nomeUtente: state.users.find((u) => u.id === user)?.nome,
+    registratoDa: p.registratoDa ? state.users.find((u) => u.id === p.registratoDa)?.nome || p.registratoDa : "—"
+  };
+}
+function financialReceipts(state) {
+  const imported = (state.ledger || []).map((r) => ({ ...r, origin: "Importato" })), rows = [...imported], issues = [], pending = [], duplicates = [];
+  let tests = 0, added = 0;
+  const external = /* @__PURE__ */ new Map();
+  for (const row of imported)
+    if (row.stripeID && !external.has(row.stripeID)) external.set(row.stripeID, row);
+  const seen = /* @__PURE__ */ new Set();
+  for (const kind of paymentKinds)
+    for (const p of state[kind] || []) {
+      const key2 = kind + ":" + p.id;
+      if (seen.has(key2)) {
+        issues.push({ id: key2, reason: "ID nuovo pagamento duplicato" });
+        continue;
+      }
+      seen.add(key2);
+      if (p.metodo === "Stripe test") {
+        tests++;
+        continue;
+      }
+      const row = paymentReceipt(state, kind, p);
+      if (!row || !p.id || !validDate(p.data) || receiptCents(p) === null || receiptCents(p) === 0) {
+        issues.push({ id: key2, reason: "Nuovo pagamento con riferimenti, data o importo non validi" });
+        continue;
+      }
+      const match = p.stripeID ? external.get(p.stripeID) : null;
+      if (match) {
+        if (receiptCents(match) === receiptCents(row) && (!match.utente || match.utente === row.utente)) {
+          duplicates.push({ key: key2, ledgerId: match.id, reason: "Identificatore di pagamento già presente" });
+        } else issues.push({ id: key2, reason: "Identificatore pagamento condiviso con dati discordanti" });
+        continue;
+      }
+      const decision = (state.financialDecisions || []).find((d) => d.id === key2);
+      if (decision?.mode === "linked") {
+        const linked = imported.find((r) => r.id === decision.ledgerId);
+        if (linked && sameReceipt(linked, row)) {
+          duplicates.push({
+            key: key2,
+            ledgerId: linked.id,
+            reason: "Collegamento verificato dall’amministratore"
+          });
+          continue;
+        }
+        issues.push({ id: key2, reason: "Collegamento al movimento importato non più valido" });
+        continue;
+      }
+      const candidates = imported.filter((r) => sameReceipt(r, row));
+      if (candidates.length && decision?.mode !== "additional") {
+        pending.push({
+          key: key2,
+          collection: kind,
+          paymentId: p.id,
+          row,
+          candidates: candidates.map((r) => r.id)
+        });
+        continue;
+      }
+      rows.push(row);
+      added++;
+      if (p.stripeID) external.set(p.stripeID, row);
+    }
+  return { rows, issues, pending, duplicates, tests, added };
+}
+function sameReceipt(a, b) {
+  return Boolean(
+    a.utente && a.utente === b.utente && a.data === b.data && receiptCents(a) === receiptCents(b) && cashMethod(a.metodo) === cashMethod(b.metodo) && String(a.tipo).toLowerCase() === "tesseramento" === (String(b.tipo).toLowerCase() === "tesseramento") && (!a.corso || !b.corso || a.corso === b.corso)
+  );
+}
+function importedReceiptWarnings(rows) {
+  const groups = /* @__PURE__ */ new Map(), norm = (v) => String(v || "").trim().replace(/\s+/g, " ").toLowerCase();
+  for (const row of rows) {
+    const method = cashMethod(row.metodo), type = norm(row.tipo), course = type === "tesseramento" ? "membership" : row.corso || norm(row.nome);
+    if (row.origin !== "Importato" || row.stripeID || !row.utente || !course || !["cash", "bank"].includes(method))
+      continue;
+    const key2 = JSON.stringify([row.utente, row.data, row.amount, method, type, course]);
+    if (!groups.has(key2)) groups.set(key2, []);
+    groups.get(key2).push(row);
+  }
+  return [...groups.values()].filter((group) => group.length > 1).map((rows2) => ({ rows: rows2, additionalAmount: rows2[0].amount * (rows2.length - 1) }));
+}
+function importedFinance(state, filter = {}) {
+  const unified = financialReceipts(state);
+  const unique = (kind) => {
+    const seen = /* @__PURE__ */ new Set();
+    return (state[kind] || []).filter((r) => {
+      if (seen.has(r.id)) {
+        unified.issues.push({ id: r.id, reason: "Uscita duplicata esclusa: " + kind });
+        return false;
+      }
+      seen.add(r.id);
+      return true;
+    });
+  };
+  const prepared = {
+    ...state,
+    ledger: unified.rows,
+    expenses: unique("expenses"),
+    refunds: unique("refunds"),
+    transfers: unique("transfers")
+  };
+  const report = snapshotFinance(prepared, filter), historical = snapshotFinance({ ...state, payments: [], membershipPayments: [] }, filter);
+  const inPeriod = (d) => (!filter.from || d >= filter.from) && (!filter.to || d <= filter.to);
+  const monthly = new Map(report.monthly.map((r) => [r.month, { ...r }]));
+  let unallocated = 0;
+  for (const kind of ["expenses", "refunds", "transfers"])
+    for (const r of prepared[kind]) {
+      if (kind === "expenses" && r.tipo === "Generale") continue;
+      const c = receiptCents(r);
+      if (!validDate(r.data) || c === null) {
+        unified.issues.push({ id: r.id, reason: "Uscita con data o importo non valido" });
+        continue;
+      }
+      if (!inPeriod(r.data)) continue;
+      if (kind === "expenses" && r.tipo !== "Per Corso") {
+        unified.issues.push({ id: r.id, reason: "Tipo spesa da classificare" });
+        continue;
+      }
+      const key2 = r.data.slice(0, 7);
+      if (!monthly.has(key2)) monthly.set(key2, { month: key2, incoming: 0, outgoing: 0, net: 0 });
+      monthly.get(key2).outgoing += c;
+      const refs = kind === "expenses" ? r.corsi || (r.corso ? [r.corso] : []) : r.corso ? [r.corso] : [];
+      if (!refs.length || refs.some((id) => !(state.courses || []).some((course) => course.id === id)))
+        unallocated += c;
+    }
+  report.monthly = [...monthly.values()].sort((a, b) => b.month.localeCompare(a.month)).map((r) => ({ ...r, net: r.incoming - r.outgoing }));
+  report.outgoing = report.monthly.reduce((n, r) => n + r.outgoing, 0);
+  report.net = report.incoming - report.outgoing;
+  report.issues.push(...unified.issues);
+  report.pending = unified.pending.filter((p) => inPeriod(p.row.data));
+  report.duplicates = unified.duplicates;
+  report.testPayments = unified.tests;
+  report.newPayments = unified.added;
+  report.historicalIncoming = historical.incoming;
+  report.newIncoming = report.rows.filter((r) => r.origin === "Nuovo pagamento").reduce((n, r) => n + r.amount, 0);
+  report.unallocatedOutgoing = unallocated;
+  report.importedWarnings = importedReceiptWarnings(report.rows);
+  return report;
+}
+var paymentKinds, cashMethod, receiptCents;
+var init_imported_finance = __esm({
+  "public/imported-finance.js"() {
+    init_dues();
+    paymentKinds = ["payments", "membershipPayments"];
+    cashMethod = (value) => ({ cash: "cash", contanti: "cash", bank_transfer: "bank", bonifico: "bank", stripe: "stripe" })[String(value || "").toLowerCase()] || String(value || "").toLowerCase();
+    receiptCents = (row) => {
+      const value = row?.importo;
+      if (!["number", "string"].includes(typeof value) || typeof value === "string" && !value.trim())
+        return null;
+      const n = Number(value), c = Math.round(n * 100);
+      return Number.isFinite(n) && Number.isSafeInteger(c) && Math.abs(n * 100 - c) < 1e-6 && c >= 0 ? c : null;
+    };
+  }
+});
+
+// public/access-roles.js
+function rolesFor(user) {
+  return user?.ruolo === "Amministratore + Docente" ? ["Amministratore", "Docente"] : [user?.ruolo];
+}
+var accessRoles;
+var init_access_roles = __esm({
+  "public/access-roles.js"() {
+    accessRoles = [
+      "Membro",
+      "Docente",
+      "Amministratore",
+      "Amministratore + Docente"
+    ];
+  }
+});
+
+// public/money-sources.js
+function operationalPayments(state) {
+  return (state?.payments || []).filter((p) => !isReferencePayment(p));
+}
+function isActiveOutgoing(kind, r) {
+  if (!r || r.annullata === true) return false;
+  if (kind === "transfers" && r.direzione && r.direzione !== "Associazione → Docente") return false;
+  return true;
+}
+function activeOutgoings(state) {
+  return Object.fromEntries(
+    OUTGOING_KINDS.map((k) => [k, (state?.[k] || []).filter((r) => isActiveOutgoing(k, r))])
+  );
+}
+function outgoingsReport(state, { from = "", to = "" } = {}) {
+  const inPeriod = (d) => typeof d === "string" && (!from || d >= from) && (!to || d <= to);
+  const cents = (v) => Math.round(Number(v) * 100);
+  const rows = [];
+  for (const kind of OUTGOING_KINDS)
+    for (const r of state?.[kind] || []) {
+      if (kind === "transfers" && r.direzione && r.direzione !== "Associazione → Docente") continue;
+      if (!inPeriod(r.data)) continue;
+      const amount = cents(r.importo);
+      if (!Number.isFinite(amount) || amount <= 0) continue;
+      const tipo = kind === "refunds" ? "Rimborso docente" : kind === "transfers" ? "Compenso docente" : r.tipo === "Per Corso" ? "Spesa di corso" : "Spesa generale";
+      rows.push({ ...r, kind, tipo, amount, active: isActiveOutgoing(kind, r) });
+    }
+  rows.sort((a, b) => String(b.data).localeCompare(String(a.data)));
+  const sum = (f) => rows.filter((r) => r.active && f(r)).reduce((n, r) => n + r.amount, 0);
+  return {
+    rows,
+    total: sum(() => true),
+    general: sum((r) => r.tipo === "Spesa generale"),
+    courses: sum((r) => r.tipo === "Spesa di corso"),
+    teachers: sum((r) => r.kind !== "expenses"),
+    cancelled: rows.filter((r) => !r.active).length
+  };
+}
+function schoolFinance(state, filter = {}) {
+  const report = importedFinance(
+    {
+      ...state,
+      ...activeOutgoings(state),
+      ledger: [],
+      financialDecisions: [],
+      payments: operationalPayments(state)
+    },
+    filter
+  );
+  report.source = "Pagamenti registrati nel gestionale";
+  return report;
+}
+function referenceFinance(state, filter = {}) {
+  const report = importedFinance({ ...state, payments: [], membershipPayments: [] }, filter);
+  report.source = "InfinityMundi · solo confronto";
+  return report;
+}
+function compareWithReference(state, filter = {}) {
+  const ours = schoolFinance(state, filter), ref2 = referenceFinance(state, filter);
+  const refByCourse = new Map(ref2.courses.map((c) => [c.id, c.incoming]));
+  const courses = ours.courses.map((c) => {
+    const course = (state.courses || []).find((x) => x.id === c.id);
+    const reference = refByCourse.get(c.id) || 0;
+    return {
+      id: c.id,
+      nome: course?.nome || c.id,
+      gestionale: c.incoming,
+      infinityMundi: reference,
+      differenza: c.incoming - reference
+    };
+  }).filter((r) => r.gestionale || r.infinityMundi);
+  return {
+    gestionale: ours.incoming,
+    infinityMundi: ref2.incoming,
+    differenza: ours.incoming - ref2.incoming,
+    courses,
+    referenceUnlinked: ref2.unlinked.length,
+    referenceUnlinkedAmount: ref2.unlinked.reduce((n, r) => n + r.amount, 0)
+  };
+}
+function outgoingProblem(state, kind, input) {
+  if (!OUTGOING_KINDS.includes(kind)) return "Tipo di uscita non valido";
+  if (!validDate(input?.data)) return "Data dell'uscita non valida";
+  const amount = Number(input.importo);
+  if (!Number.isFinite(amount) || amount <= 0) return "Importo deve essere positivo";
+  if (input.nome !== void 0 && String(input.nome).length > 200) return "Descrizione troppo lunga";
+  if (input.metodo !== void 0 && !["Contanti", "Bonifico", "Carta"].includes(input.metodo))
+    return "Metodo di pagamento non valido";
+  if (input.annullata === true && String(input.motivoAnnullamento || "").trim().length < 4)
+    return "Indica il motivo dell'annullamento";
+  const courseExists = (id) => (state.courses || []).some((c) => c.id === id);
+  if (kind === "expenses") {
+    if (!["Generale", "Per Corso"].includes(input.tipo)) return "Tipo spesa non valido";
+    if (input.tipo === "Per Corso" && (!Array.isArray(input.corsi) || !input.corsi.length || input.corsi.some((id) => !courseExists(id))))
+      return "Corsi della spesa non validi";
+    return null;
+  }
+  if (!(state.users || []).some((u) => u.id === input.docente && rolesFor(u).includes("Docente")))
+    return "Docente non valido";
+  if (input.corso && !courseExists(input.corso)) return "Corso non valido";
+  if (kind === "transfers" && !["Associazione → Docente", "Docente → Associazione"].includes(input.direzione))
+    return "Direzione trasferimento non valida";
+  return null;
+}
+var OUTGOING_KINDS;
+var init_money_sources = __esm({
+  "public/money-sources.js"() {
+    init_imported_finance();
+    init_dues();
+    init_access_roles();
+    OUTGOING_KINDS = ["expenses", "refunds", "transfers"];
+  }
+});
+
 // public/actions.js
 function auditAction(state, tipo, id, actor, azione) {
   state.audit ??= [];
@@ -643,22 +1048,6 @@ var init_reports = __esm({
   "public/reports.js"() {
     init_actions();
     init_dues();
-  }
-});
-
-// public/access-roles.js
-function rolesFor(user) {
-  return user?.ruolo === "Amministratore + Docente" ? ["Amministratore", "Docente"] : [user?.ruolo];
-}
-var accessRoles;
-var init_access_roles = __esm({
-  "public/access-roles.js"() {
-    accessRoles = [
-      "Membro",
-      "Docente",
-      "Amministratore",
-      "Amministratore + Docente"
-    ];
   }
 });
 
@@ -1173,9 +1562,10 @@ function offlineFinance(state, actor, filter = {}) {
         "Quote tessere",
         "Entrata"
       );
-  for (const p of state.expenses || []) add("expenses", p, "Spese", "Uscita");
-  for (const p of state.refunds || []) add("refunds", p, "Rimborsi docenti", "Uscita");
-  for (const p of state.transfers || []) add("transfers", p, "Compensi docenti", "Uscita");
+  const out = activeOutgoings(state);
+  for (const p of out.expenses) add("expenses", p, "Spese", "Uscita");
+  for (const p of out.refunds) add("refunds", p, "Rimborsi docenti", "Uscita");
+  for (const p of out.transfers) add("transfers", p, "Compensi docenti", "Uscita");
   for (const row of state.ledger || []) {
     const decision = (state.ledgerDecisions || []).find((d) => d.id === row.id);
     if (!decision) {
@@ -1282,6 +1672,7 @@ function offlineFinanceCSV(report) {
 var init_offline_finance = __esm({
   "public/offline-finance.js"() {
     init_dues();
+    init_money_sources();
     init_demo_access();
   }
 });
@@ -1344,7 +1735,9 @@ var init_state = __esm({
       financeFrom: "",
       financeTo: (/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" }),
       importedFrom: "",
-      importedTo: ""
+      importedTo: "",
+      outgoingsFrom: "",
+      outgoingsTo: ""
     };
   }
 });
@@ -2634,10 +3027,10 @@ function renderCalendar() {
   for (let i = 1; i <= count; i++) {
     const key2 = ui.calendarMonth + "-" + String(i).padStart(2, "0"), cell = el("div", void 0, grid);
     cell.className = "calendar-day";
-    const today2 = (/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
-    cell.classList.toggle("is-today", key2 === today2);
+    const today3 = (/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
+    cell.classList.toggle("is-today", key2 === today3);
     cell.classList.toggle("is-weekend", (/* @__PURE__ */ new Date(key2 + "T12:00:00Z")).getUTCDay() % 6 === 0);
-    if (key2 === today2) cell.setAttribute("aria-label", "Oggi, " + i);
+    if (key2 === today3) cell.setAttribute("aria-label", "Oggi, " + i);
     el("strong", String(i), cell);
     for (const l of calendarLessons.filter((l2) => l2.data === key2)) {
       const b = button(
@@ -4865,328 +5258,6 @@ var init_communications = __esm({
   }
 });
 
-// public/imported-finance.js
-function snapshotFinance(state, filter = {}) {
-  const { from = "", to = "" } = filter;
-  if (from && !validDate(from) || to && !validDate(to) || from && to && from > to)
-    throw Error("Intervallo non valido");
-  const rows = [], issues = [], months = /* @__PURE__ */ new Map(), ids = /* @__PURE__ */ new Set(), stripeIds = /* @__PURE__ */ new Set();
-  const inPeriod = (d) => (!from || d >= from) && (!to || d <= to), amount = (r) => receiptCents(r);
-  const month = (d) => {
-    const key2 = d.slice(0, 7);
-    if (!months.has(key2)) months.set(key2, { month: key2, incoming: 0, outgoing: 0, net: 0 });
-    return months.get(key2);
-  };
-  for (const r of state.ledger || []) {
-    if (!validDate(r.data) || amount(r) === null) {
-      issues.push({ id: r.id, reason: "Data o importo non valido" });
-      continue;
-    }
-    if (!inPeriod(r.data)) continue;
-    if (ids.has(r.id) || r.stripeID && stripeIds.has(r.stripeID)) {
-      issues.push({ id: r.id, reason: "Movimento duplicato escluso" });
-      continue;
-    }
-    ids.add(r.id);
-    if (r.stripeID) stripeIds.add(r.stripeID);
-    if (r.metodo === "Stripe test") continue;
-    const type = String(r.tipo || "").toLowerCase();
-    if (!["tesseramento", "nuovo corso", "rinnovo corso"].includes(type)) {
-      issues.push({ id: r.id, reason: "Tipo movimento da classificare" });
-      continue;
-    }
-    const linked = type !== "tesseramento" && state.courses.some((c) => c.id === r.corso);
-    const row = { ...r, amount: amount(r), linked };
-    rows.push(row);
-    month(r.data).incoming += row.amount;
-  }
-  const expenses = (state.expenses || []).filter((r) => {
-    if (!validDate(r.data) || amount(r) === null) {
-      issues.push({ id: r.id, reason: "Spesa non valida" });
-      return false;
-    }
-    return inPeriod(r.data);
-  });
-  for (const e of expenses.filter((e2) => e2.tipo === "Generale")) month(e.data).outgoing += amount(e);
-  const monthly = [...months.values()].sort((a, b) => b.month.localeCompare(a.month)).map((m) => ({ ...m, net: m.incoming - m.outgoing }));
-  const courses = state.courses.map((c) => {
-    const receipts = rows.filter((r) => r.linked && r.corso === c.id), incoming2 = receipts.reduce((n, r) => n + r.amount, 0);
-    let outgoing2 = 0;
-    for (const e of expenses) {
-      const refs = e.corsi || (e.corso ? [e.corso] : []);
-      if (e.tipo === "Per Corso" && refs.includes(c.id)) {
-        const sorted = [...new Set(refs)].sort();
-        outgoing2 += Math.floor(amount(e) / sorted.length) + (sorted.indexOf(c.id) < amount(e) % sorted.length ? 1 : 0);
-      }
-    }
-    for (const r of [...state.refunds || [], ...state.transfers || []])
-      if (r.corso === c.id && validDate(r.data) && inPeriod(r.data) && amount(r) !== null)
-        outgoing2 += amount(r);
-    return { id: c.id, incoming: incoming2, outgoing: outgoing2, net: incoming2 - outgoing2, receipts };
-  });
-  const incoming = monthly.reduce((n, m) => n + m.incoming, 0), outgoing = monthly.reduce((n, m) => n + m.outgoing, 0), unlinked = rows.filter((r) => String(r.tipo).toLowerCase() !== "tesseramento" && !r.linked);
-  return {
-    rows,
-    monthly,
-    courses,
-    incoming,
-    outgoing,
-    net: incoming - outgoing,
-    unlinked,
-    issues,
-    newPayments: (state.payments || []).length + (state.membershipPayments || []).length,
-    source: state.importMetadata?.origine || "Archivio dei movimenti importati"
-  };
-}
-function importedFinanceCSV(report) {
-  const cell = (v) => '"' + String(v ?? "").replace(/^[=+@\-\t\r]/, "'$&").replaceAll('"', '""') + '"';
-  return "\uFEFF" + [
-    [
-      "Tipo",
-      "Nome",
-      "Corso ID",
-      "Data",
-      "Metodo",
-      "Importo EUR",
-      "Utente",
-      "Registrato da",
-      "Collegamento corso",
-      "Origine"
-    ],
-    ...report.rows.map((r) => [
-      r.tipo,
-      r.nome,
-      r.linked ? r.corso : "",
-      r.data,
-      r.metodo,
-      (r.amount / 100).toFixed(2),
-      r.nomeUtente || r.utente,
-      r.registratoDa,
-      r.linked ? "Verificato" : String(r.tipo).toLowerCase() === "tesseramento" ? "Non applicabile" : "Da riconciliare",
-      r.origin || "Importato"
-    ])
-  ].map((r) => r.map(cell).join(";")).join("\r\n");
-}
-function paymentReceipt(state, kind, p) {
-  const card = kind === "membershipPayments" ? (state.memberships || []).find((m) => m.id === p.tessera) : null;
-  const enrollment = kind === "payments" ? (state.enrollments || []).find((e) => e.id === p.iscrizione) : null;
-  const user = card?.utente || enrollment?.utente, course = enrollment?.corso || "";
-  if (!user || !(state.users || []).some((u) => u.id === user) || kind === "payments" && !(state.courses || []).some((c) => c.id === course))
-    return null;
-  return {
-    ...p,
-    id: kind + ":" + p.id,
-    originalId: p.id,
-    collection: kind,
-    origin: "Nuovo pagamento",
-    tipo: kind === "membershipPayments" ? "Tesseramento" : "rinnovo corso",
-    utente: user,
-    corso: course,
-    nome: kind === "membershipPayments" ? "Tesseramento" : state.courses.find((c) => c.id === course)?.nome,
-    nomeUtente: state.users.find((u) => u.id === user)?.nome,
-    registratoDa: p.registratoDa ? state.users.find((u) => u.id === p.registratoDa)?.nome || p.registratoDa : "—"
-  };
-}
-function financialReceipts(state) {
-  const imported = (state.ledger || []).map((r) => ({ ...r, origin: "Importato" })), rows = [...imported], issues = [], pending = [], duplicates = [];
-  let tests = 0, added = 0;
-  const external = /* @__PURE__ */ new Map();
-  for (const row of imported)
-    if (row.stripeID && !external.has(row.stripeID)) external.set(row.stripeID, row);
-  const seen = /* @__PURE__ */ new Set();
-  for (const kind of paymentKinds)
-    for (const p of state[kind] || []) {
-      const key2 = kind + ":" + p.id;
-      if (seen.has(key2)) {
-        issues.push({ id: key2, reason: "ID nuovo pagamento duplicato" });
-        continue;
-      }
-      seen.add(key2);
-      if (p.metodo === "Stripe test") {
-        tests++;
-        continue;
-      }
-      const row = paymentReceipt(state, kind, p);
-      if (!row || !p.id || !validDate(p.data) || receiptCents(p) === null || receiptCents(p) === 0) {
-        issues.push({ id: key2, reason: "Nuovo pagamento con riferimenti, data o importo non validi" });
-        continue;
-      }
-      const match = p.stripeID ? external.get(p.stripeID) : null;
-      if (match) {
-        if (receiptCents(match) === receiptCents(row) && (!match.utente || match.utente === row.utente)) {
-          duplicates.push({ key: key2, ledgerId: match.id, reason: "Identificatore di pagamento già presente" });
-        } else issues.push({ id: key2, reason: "Identificatore pagamento condiviso con dati discordanti" });
-        continue;
-      }
-      const decision = (state.financialDecisions || []).find((d) => d.id === key2);
-      if (decision?.mode === "linked") {
-        const linked = imported.find((r) => r.id === decision.ledgerId);
-        if (linked && sameReceipt(linked, row)) {
-          duplicates.push({
-            key: key2,
-            ledgerId: linked.id,
-            reason: "Collegamento verificato dall’amministratore"
-          });
-          continue;
-        }
-        issues.push({ id: key2, reason: "Collegamento al movimento importato non più valido" });
-        continue;
-      }
-      const candidates = imported.filter((r) => sameReceipt(r, row));
-      if (candidates.length && decision?.mode !== "additional") {
-        pending.push({
-          key: key2,
-          collection: kind,
-          paymentId: p.id,
-          row,
-          candidates: candidates.map((r) => r.id)
-        });
-        continue;
-      }
-      rows.push(row);
-      added++;
-      if (p.stripeID) external.set(p.stripeID, row);
-    }
-  return { rows, issues, pending, duplicates, tests, added };
-}
-function sameReceipt(a, b) {
-  return Boolean(
-    a.utente && a.utente === b.utente && a.data === b.data && receiptCents(a) === receiptCents(b) && cashMethod(a.metodo) === cashMethod(b.metodo) && String(a.tipo).toLowerCase() === "tesseramento" === (String(b.tipo).toLowerCase() === "tesseramento") && (!a.corso || !b.corso || a.corso === b.corso)
-  );
-}
-function importedReceiptWarnings(rows) {
-  const groups = /* @__PURE__ */ new Map(), norm = (v) => String(v || "").trim().replace(/\s+/g, " ").toLowerCase();
-  for (const row of rows) {
-    const method = cashMethod(row.metodo), type = norm(row.tipo), course = type === "tesseramento" ? "membership" : row.corso || norm(row.nome);
-    if (row.origin !== "Importato" || row.stripeID || !row.utente || !course || !["cash", "bank"].includes(method))
-      continue;
-    const key2 = JSON.stringify([row.utente, row.data, row.amount, method, type, course]);
-    if (!groups.has(key2)) groups.set(key2, []);
-    groups.get(key2).push(row);
-  }
-  return [...groups.values()].filter((group) => group.length > 1).map((rows2) => ({ rows: rows2, additionalAmount: rows2[0].amount * (rows2.length - 1) }));
-}
-function importedFinance(state, filter = {}) {
-  const unified = financialReceipts(state);
-  const unique = (kind) => {
-    const seen = /* @__PURE__ */ new Set();
-    return (state[kind] || []).filter((r) => {
-      if (seen.has(r.id)) {
-        unified.issues.push({ id: r.id, reason: "Uscita duplicata esclusa: " + kind });
-        return false;
-      }
-      seen.add(r.id);
-      return true;
-    });
-  };
-  const prepared = {
-    ...state,
-    ledger: unified.rows,
-    expenses: unique("expenses"),
-    refunds: unique("refunds"),
-    transfers: unique("transfers")
-  };
-  const report = snapshotFinance(prepared, filter), historical = snapshotFinance({ ...state, payments: [], membershipPayments: [] }, filter);
-  const inPeriod = (d) => (!filter.from || d >= filter.from) && (!filter.to || d <= filter.to);
-  const monthly = new Map(report.monthly.map((r) => [r.month, { ...r }]));
-  let unallocated = 0;
-  for (const kind of ["expenses", "refunds", "transfers"])
-    for (const r of prepared[kind]) {
-      if (kind === "expenses" && r.tipo === "Generale") continue;
-      const c = receiptCents(r);
-      if (!validDate(r.data) || c === null) {
-        unified.issues.push({ id: r.id, reason: "Uscita con data o importo non valido" });
-        continue;
-      }
-      if (!inPeriod(r.data)) continue;
-      if (kind === "expenses" && r.tipo !== "Per Corso") {
-        unified.issues.push({ id: r.id, reason: "Tipo spesa da classificare" });
-        continue;
-      }
-      const key2 = r.data.slice(0, 7);
-      if (!monthly.has(key2)) monthly.set(key2, { month: key2, incoming: 0, outgoing: 0, net: 0 });
-      monthly.get(key2).outgoing += c;
-      const refs = kind === "expenses" ? r.corsi || (r.corso ? [r.corso] : []) : r.corso ? [r.corso] : [];
-      if (!refs.length || refs.some((id) => !(state.courses || []).some((course) => course.id === id)))
-        unallocated += c;
-    }
-  report.monthly = [...monthly.values()].sort((a, b) => b.month.localeCompare(a.month)).map((r) => ({ ...r, net: r.incoming - r.outgoing }));
-  report.outgoing = report.monthly.reduce((n, r) => n + r.outgoing, 0);
-  report.net = report.incoming - report.outgoing;
-  report.issues.push(...unified.issues);
-  report.pending = unified.pending.filter((p) => inPeriod(p.row.data));
-  report.duplicates = unified.duplicates;
-  report.testPayments = unified.tests;
-  report.newPayments = unified.added;
-  report.historicalIncoming = historical.incoming;
-  report.newIncoming = report.rows.filter((r) => r.origin === "Nuovo pagamento").reduce((n, r) => n + r.amount, 0);
-  report.unallocatedOutgoing = unallocated;
-  report.importedWarnings = importedReceiptWarnings(report.rows);
-  return report;
-}
-var paymentKinds, cashMethod, receiptCents;
-var init_imported_finance = __esm({
-  "public/imported-finance.js"() {
-    init_dues();
-    paymentKinds = ["payments", "membershipPayments"];
-    cashMethod = (value) => ({ cash: "cash", contanti: "cash", bank_transfer: "bank", bonifico: "bank", stripe: "stripe" })[String(value || "").toLowerCase()] || String(value || "").toLowerCase();
-    receiptCents = (row) => {
-      const value = row?.importo;
-      if (!["number", "string"].includes(typeof value) || typeof value === "string" && !value.trim())
-        return null;
-      const n = Number(value), c = Math.round(n * 100);
-      return Number.isFinite(n) && Number.isSafeInteger(c) && Math.abs(n * 100 - c) < 1e-6 && c >= 0 ? c : null;
-    };
-  }
-});
-
-// public/money-sources.js
-function operationalPayments(state) {
-  return (state?.payments || []).filter((p) => !isReferencePayment(p));
-}
-function schoolFinance(state, filter = {}) {
-  const report = importedFinance(
-    { ...state, ledger: [], financialDecisions: [], payments: operationalPayments(state) },
-    filter
-  );
-  report.source = "Pagamenti registrati nel gestionale";
-  return report;
-}
-function referenceFinance(state, filter = {}) {
-  const report = importedFinance({ ...state, payments: [], membershipPayments: [] }, filter);
-  report.source = "InfinityMundi · solo confronto";
-  return report;
-}
-function compareWithReference(state, filter = {}) {
-  const ours = schoolFinance(state, filter), ref2 = referenceFinance(state, filter);
-  const refByCourse = new Map(ref2.courses.map((c) => [c.id, c.incoming]));
-  const courses = ours.courses.map((c) => {
-    const course = (state.courses || []).find((x) => x.id === c.id);
-    const reference = refByCourse.get(c.id) || 0;
-    return {
-      id: c.id,
-      nome: course?.nome || c.id,
-      gestionale: c.incoming,
-      infinityMundi: reference,
-      differenza: c.incoming - reference
-    };
-  }).filter((r) => r.gestionale || r.infinityMundi);
-  return {
-    gestionale: ours.incoming,
-    infinityMundi: ref2.incoming,
-    differenza: ours.incoming - ref2.incoming,
-    courses,
-    referenceUnlinked: ref2.unlinked.length,
-    referenceUnlinkedAmount: ref2.unlinked.reduce((n, r) => n + r.amount, 0)
-  };
-}
-var init_money_sources = __esm({
-  "public/money-sources.js"() {
-    init_imported_finance();
-    init_dues();
-  }
-});
-
 // public/ui/finance.js
 async function renderOfflineFinance() {
   const view = $("view");
@@ -5537,6 +5608,7 @@ function renderImportedFinance(ledgerOnly = false) {
     },
     filters
   ).className = "finance-reset";
+  if (!ledgerOnly) button("Registra un'uscita", () => goTo("outgoings"), filters).className = "finance-out-link";
   let report;
   try {
     const period = { from: ui.importedFrom, to: ui.importedTo };
@@ -7854,6 +7926,316 @@ var init_sync = __esm({
   }
 });
 
+// public/ui/outgoings.js
+function typeOf(row) {
+  if (row.kind === "refunds") return TYPES[3];
+  if (row.kind === "transfers") return TYPES[2];
+  return row.tipo === "Per Corso" ? TYPES[1] : TYPES[0];
+}
+function renderOutgoings() {
+  const root = el("div", void 0, $("view"));
+  root.className = "finance-page outgoings-page";
+  const top = el("div", void 0, root);
+  top.className = "finance-heading";
+  financeIcon("expense", top);
+  const title = el("div", void 0, top);
+  el("h2", "Uscite", title);
+  el("p", "Registra spese, compensi e rimborsi. Entrano subito nel bilancio di Finanze.", title);
+  const consultation = Boolean(ui.snapshot.capabilities?.consultation);
+  const actions = el("div", void 0, root);
+  actions.className = "outgoing-actions";
+  for (const type of TYPES) {
+    const card = button("", () => outgoingEditor(type), actions);
+    card.className = "outgoing-action";
+    card.disabled = consultation;
+    financeIcon(type.icon, card);
+    const text2 = el("span", void 0, card);
+    el("strong", type.title, text2);
+    el("small", type.hint, text2);
+  }
+  if (consultation)
+    el("p", "Modalità consultazione: la registrazione delle uscite è disattivata.", root).className = "finance-warning";
+  const filters = el("div", void 0, root);
+  filters.className = "finance-toolbar";
+  const from = formInput(filters, "Dal", "date", ui.outgoingsFrom), to = formInput(filters, "Al", "date", ui.outgoingsTo);
+  from.required = to.required = false;
+  button(
+    "Applica periodo",
+    () => {
+      ui.outgoingsFrom = from.value;
+      ui.outgoingsTo = to.value;
+      render();
+    },
+    filters
+  );
+  button(
+    "Azzera periodo",
+    () => {
+      ui.outgoingsFrom = "";
+      ui.outgoingsTo = "";
+      render();
+    },
+    filters
+  ).className = "finance-reset";
+  const report = outgoingsReport(ui.snapshot.state, { from: ui.outgoingsFrom, to: ui.outgoingsTo });
+  const stats = el("div", void 0, root);
+  stats.className = "finance-stats";
+  financeStat(stats, "Totale uscite", money(report.total), "red", "expense");
+  financeStat(stats, "Spese generali", money(report.general), "blue", "balance");
+  financeStat(stats, "Spese dei corsi", money(report.courses), "purple", "course");
+  financeStat(stats, "Compensi e rimborsi", money(report.teachers), "green", "user");
+  const panel = el("section", void 0, root);
+  panel.className = "finance-panel green";
+  const head = el("div", void 0, panel);
+  head.className = "finance-panel-heading";
+  financeIcon("card", head);
+  el("h3", "Uscite registrate", head);
+  if (report.cancelled)
+    el(
+      "p",
+      report.cancelled + " uscite annullate restano visibili ma non entrano nei totali.",
+      panel
+    ).className = "finance-caption";
+  if (!report.rows.length) {
+    el("p", "Nessuna uscita nel periodo. Usa i pulsanti qui sopra per registrarne una.", panel).className = "finance-caption";
+    return;
+  }
+  const wrap = el("div", void 0, panel);
+  wrap.className = "table finance-ledger-wrap";
+  const t = el("table", void 0, wrap);
+  t.className = "finance-ledger outgoings-table";
+  const titles = ["Data", "Tipo", "Descrizione", "Corso / docente", "Metodo", "Importo", "Azioni"];
+  const h = el("tr", void 0, t);
+  for (const x of titles) el("th", x, h);
+  for (const r of report.rows) {
+    const tr = el("tr", void 0, t);
+    if (!r.active) tr.className = "outgoing-cancelled";
+    const cells = titles.map((x) => {
+      const td = el("td", void 0, tr);
+      td.dataset.label = x;
+      return td;
+    });
+    cells[0].textContent = r.data;
+    const badge2 = el("span", r.tipo, cells[1]);
+    badge2.className = "finance-badge course";
+    if (!r.active) el("span", "Annullata", cells[1]).className = "finance-badge outgoing-void";
+    el("span", r.nome || r.note || "—", cells[2]);
+    if (r.categoria) el("small", r.categoria, cells[2]).className = "outgoing-sub";
+    if (!r.active && r.motivoAnnullamento)
+      el("small", "Motivo: " + r.motivoAnnullamento, cells[2]).className = "outgoing-sub";
+    const who = [];
+    if (r.kind !== "expenses" && r.docente) who.push(ref("users", r.docente));
+    for (const id of r.corsi || (r.corso ? [r.corso] : [])) who.push(ref("courses", id));
+    cells[3].textContent = who.join(" · ") || "Generale";
+    cells[4].textContent = r.metodo || "—";
+    cells[5].textContent = money(r.amount);
+    cells[5].className = "finance-money red-text";
+    if (r.active && !consultation) {
+      button("Modifica", () => outgoingEditor(typeOf(r), r), cells[6]).className = "finance-detail-button";
+      button("Annulla", () => cancelOutgoing(r), cells[6]).className = "finance-detail-button";
+    }
+  }
+}
+function outgoingEditor(type, existing) {
+  $("detail-title").textContent = (existing ? "Modifica · " : "Registra · ") + type.title;
+  $("detail-body").replaceChildren();
+  el("p", type.hint, $("detail-body")).className = "finance-caption";
+  const form = el("form", void 0, $("detail-body"));
+  form.className = "outgoing-form";
+  const date = formInput(form, "Data", "date", existing?.data || today2()), amount = formInput(form, "Importo (€)", "number", existing?.importo ?? ""), name = formInput(form, "Descrizione", "text", existing?.nome || "");
+  amount.min = "0.01";
+  amount.step = "0.01";
+  name.maxLength = 200;
+  name.placeholder = type.kind === "expenses" ? "Es. affitto sala San Giovanni – ottobre" : "Es. lezioni di ottobre";
+  let category, courseBoxes, teacher, course;
+  if (type.kind === "expenses") {
+    category = el("select", void 0, el("label", "Categoria", form));
+    for (const c of CATEGORIES) el("option", c, category);
+    if (existing?.categoria) category.value = existing.categoria;
+  }
+  const courses = ui.snapshot.state.courses.filter((c) => !c.cestinato);
+  if (type.id === "course") {
+    const box = el("fieldset", void 0, form);
+    box.className = "outgoing-courses";
+    el("legend", "Corsi a cui attribuire la spesa", box);
+    const chosen = new Set(existing?.corsi || []);
+    courseBoxes = courses.map((c) => {
+      const label2 = el("label", void 0, box), input = el("input", void 0, label2);
+      input.type = "checkbox";
+      input.value = c.id;
+      input.checked = chosen.has(c.id);
+      label2.append(c.nome + (c.sede ? " · " + c.sede : ""));
+      return input;
+    });
+  }
+  if (type.kind !== "expenses") {
+    teacher = el("select", void 0, el("label", "Docente", form));
+    teacher.required = true;
+    el("option", "Scegli il docente", teacher).value = "";
+    for (const u of ui.snapshot.state.users.filter((u2) => rolesFor(u2).includes("Docente")))
+      el("option", u.nome, teacher).value = u.id;
+    if (existing?.docente) teacher.value = existing.docente;
+    course = el("select", void 0, el("label", "Corso (facoltativo)", form));
+    el("option", "Nessun corso specifico", course).value = "";
+    for (const c of courses.filter((c2) => !teacher.value || c2.docente === teacher.value))
+      el("option", c.nome + (c.sede ? " · " + c.sede : ""), course).value = c.id;
+    if (existing?.corso) course.value = existing.corso;
+    teacher.onchange = () => {
+      course.replaceChildren();
+      el("option", "Nessun corso specifico", course).value = "";
+      for (const c of courses.filter((c2) => c2.docente === teacher.value))
+        el("option", c.nome + (c.sede ? " · " + c.sede : ""), course).value = c.id;
+    };
+  }
+  const method = el("select", void 0, el("label", "Metodo di pagamento", form));
+  for (const m of METHODS) el("option", m, method);
+  if (existing?.metodo) method.value = existing.metodo;
+  const note = el("textarea", void 0, el("label", "Note (facoltative)", form));
+  note.value = existing?.note || "";
+  note.maxLength = 1e3;
+  const error = el("p", void 0, form);
+  error.setAttribute("role", "alert");
+  error.className = "outgoing-error";
+  const save = el("button", existing ? "Salva modifiche" : "Registra uscita", form);
+  save.type = "submit";
+  form.onsubmit = async (ev) => {
+    ev.preventDefault();
+    const value = Number(amount.value);
+    if (!Number.isFinite(value) || value <= 0)
+      return error.textContent = "Inserisci un importo maggiore di zero.";
+    if (!name.value.trim()) return error.textContent = "Scrivi una breve descrizione.";
+    const record = {
+      ...existing ? stripView(existing) : {},
+      data: date.value,
+      importo: value,
+      nome: name.value.trim(),
+      metodo: method.value,
+      note: note.value.trim(),
+      registratoDa: existing?.registratoDa || ui.snapshot.actor.id
+    };
+    if (type.kind === "expenses") {
+      record.categoria = category.value;
+      record.tipo = type.id === "course" ? "Per Corso" : "Generale";
+      if (type.id === "course") {
+        record.corsi = courseBoxes.filter((b) => b.checked).map((b) => b.value);
+        if (!record.corsi.length) return error.textContent = "Scegli almeno un corso.";
+      } else delete record.corsi;
+    } else {
+      if (!teacher.value) return error.textContent = "Scegli il docente.";
+      record.docente = teacher.value;
+      record.corso = course.value || "";
+      if (type.kind === "transfers") record.direzione = "Associazione → Docente";
+    }
+    save.disabled = true;
+    error.textContent = "";
+    try {
+      await write("records/" + type.kind, { record });
+      $("detail").close();
+    } catch (err) {
+      error.textContent = err.message;
+      save.disabled = false;
+    }
+  };
+  if (!$("detail").open) $("detail").showModal();
+  amount.focus();
+}
+function stripView(r) {
+  const { kind, tipo, amount, active, ...rest } = r;
+  if (kind === "expenses") rest.tipo = tipo === "Spesa di corso" ? "Per Corso" : "Generale";
+  return rest;
+}
+function cancelOutgoing(row) {
+  $("detail-title").textContent = "Annulla uscita";
+  $("detail-body").replaceChildren();
+  el(
+    "p",
+    row.data + " · " + row.tipo + " · " + (row.nome || "") + " · " + money(row.amount),
+    $("detail-body")
+  ).className = "finance-caption";
+  el(
+    "p",
+    "L'uscita resta nel registro come annullata e non entra più nei totali. Usalo per registrazioni sbagliate o doppie.",
+    $("detail-body")
+  );
+  const form = el("form", void 0, $("detail-body"));
+  const reason = el("textarea", void 0, el("label", "Motivo dell'annullamento", form));
+  reason.required = true;
+  reason.minLength = 4;
+  reason.maxLength = 500;
+  const error = el("p", void 0, form);
+  error.setAttribute("role", "alert");
+  const back = el("button", "Indietro", form);
+  back.type = "button";
+  back.className = "finance-reset";
+  back.onclick = () => $("detail").close();
+  const confirm2 = el("button", "Annulla uscita", form);
+  confirm2.type = "submit";
+  form.onsubmit = async (ev) => {
+    ev.preventDefault();
+    confirm2.disabled = true;
+    try {
+      await write("records/" + row.kind, {
+        record: {
+          ...stripView(row),
+          annullata: true,
+          motivoAnnullamento: reason.value.trim(),
+          dataAnnullamento: today2(),
+          annullataDa: ui.snapshot.actor.id
+        }
+      });
+      $("detail").close();
+    } catch (err) {
+      error.textContent = err.message;
+      confirm2.disabled = false;
+    }
+  };
+  if (!$("detail").open) $("detail").showModal();
+}
+var today2, TYPES, CATEGORIES, METHODS;
+var init_outgoings = __esm({
+  "public/ui/outgoings.js"() {
+    init_access_roles();
+    init_money_sources();
+    init_state();
+    init_core();
+    init_finance();
+    init_render();
+    today2 = () => (/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
+    TYPES = [
+      {
+        id: "general",
+        kind: "expenses",
+        title: "Spesa generale",
+        hint: "Affitto sale, utenze, materiali, promozione: costi della scuola non legati a un corso.",
+        icon: "balance"
+      },
+      {
+        id: "course",
+        kind: "expenses",
+        title: "Spesa di corso",
+        hint: "Costo di uno o più corsi; se scegli più corsi viene diviso in parti uguali.",
+        icon: "course"
+      },
+      {
+        id: "transfer",
+        kind: "transfers",
+        title: "Compenso docente",
+        hint: "Quanto l'associazione paga al docente per le lezioni.",
+        icon: "user"
+      },
+      {
+        id: "refund",
+        kind: "refunds",
+        title: "Rimborso docente",
+        hint: "Spese anticipate dal docente e restituite dall'associazione.",
+        icon: "card"
+      }
+    ];
+    CATEGORIES = ["Affitto sale", "Utenze", "Materiali", "Promozione", "Servizi e consulenze", "Altro"];
+    METHODS = ["Contanti", "Bonifico", "Carta"];
+  }
+});
+
 // public/ui/content.js
 function renderContent() {
   $("view").classList.remove(
@@ -8095,6 +8477,10 @@ function renderContent() {
     renderImportedFinance(true);
     return;
   }
+  if (ui.section === "outgoings" && ui.snapshot.actor.ruolo === "Amministratore") {
+    renderOutgoings();
+    return;
+  }
   if (ui.section === "finance") {
     if (ui.snapshot.demo) {
       renderOfflineFinance().catch((e) => $("status").textContent = e.message);
@@ -8166,14 +8552,14 @@ function renderContent() {
         "Nuove iscrizioni sospese fino alla riconciliazione delle iscrizioni importate.",
         $("view")
       ).className = "notice";
-    const today2 = (/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
+    const today3 = (/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
     for (const c of ui.snapshot.state.courses) {
       const card = el("article", void 0, $("view"));
       card.className = "student-course-card";
       el("h3", c.nome, card);
       el("p", [c.sede, c.giorni, c.orario].filter(Boolean).join(" · "), card);
       const existing = ui.snapshot.state.enrollments.some((e) => e.corso === c.id);
-      const start = today2 < c.inizio ? c.inizio : today2;
+      const start = today3 < c.inizio ? c.inizio : today3;
       const hasCard = !c.tessera || ui.snapshot.state.memberships.some(
         (m) => m.stato === "Attiva" && ui.snapshot.state.campaigns.some(
           (cp) => cp.id === m.campagna && cp.inizio <= start && cp.fine >= start
@@ -8405,6 +8791,7 @@ var init_content = __esm({
     init_render();
     init_reports2();
     init_sync();
+    init_outgoings();
   }
 });
 
@@ -8720,7 +9107,8 @@ function renderAdminShell() {
       ["communications", "Comunicazioni", null, "red"],
       ["reports", "Reportistica", null, "olive"],
       ["sync", "Sincronizzazione", null, "forest"],
-      ["operations", "Avanzate", null, "orange"]
+      ["operations", "Avanzate", null, "orange"],
+      ["outgoings", "Uscite", null, "red"]
     ]) {
       const tile = button("", () => goTo(kind), grid);
       tile.className = "admin-tile " + tone + (value === null ? " feature-tile" : "");
@@ -8820,6 +9208,7 @@ var init_nav = __esm({
       reports: "Report operativi",
       teacherReports: "Report docenti importati",
       finance: "Finanza",
+      outgoings: "Uscite",
       communications: "Comunicazioni",
       operations: "Servizi e ripristino",
       beta: "Collaudo Beta",
@@ -8842,7 +9231,8 @@ var init_nav = __esm({
       finance: "m2 7 10-5 10 5zM5 10v9M10 10v9M15 10v9M20 10v9M2 22h20",
       communications: "M3 3h18v15H8l-5 4zM7 7h10M7 11h10",
       reports: "M3 3h18v18H3zM7 16v-5M12 16V7M17 16v-3",
-      operations: "M3 6h18M3 12h18M3 18h18M8 3v6M16 9v6M10 15v6"
+      operations: "M3 6h18M3 12h18M3 18h18M8 3v6M16 9v6M10 15v6",
+      outgoings: "M3 7h15v13H3zM18 10h3v7h-3M7 3h11v4M15 13.5h.01M12 2l-3 3 3 3"
     };
   }
 });
@@ -9567,9 +9957,9 @@ function memberCourseAction(course, parent) {
     note.className = "course-status";
     return;
   }
-  const today2 = (/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" }), existing = ui.snapshot.state.enrollments.some(
+  const today3 = (/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" }), existing = ui.snapshot.state.enrollments.some(
     (e) => e.corso === course.id && e.utente === ui.snapshot.actor.id
-  ), start = today2 < course.inizio ? course.inizio : today2, hasCard = !course.tessera || ui.snapshot.state.memberships.some(
+  ), start = today3 < course.inizio ? course.inizio : today3, hasCard = !course.tessera || ui.snapshot.state.memberships.some(
     (m) => m.stato === "Attiva" && ui.snapshot.state.campaigns.some(
       (cp) => cp.id === m.campagna && cp.inizio <= start && cp.fine >= start
     )
@@ -9582,7 +9972,7 @@ function memberCourseAction(course, parent) {
     ["Annuale (1 rata)", course.annuale]
   ])
     if (Number(value) > 0) el("option", label2 + " · " + money(Math.round(value * 100)), select2).value = label2;
-  const full = course.disponibilita?.rimanenti === 0, closed = course.fine < today2;
+  const full = course.disponibilita?.rimanenti === 0, closed = course.fine < today3;
   const join = button(
     existing ? "Già iscritto" : !hasCard ? "Tessera richiesta" : full ? "Corso completo" : closed ? "Corso terminato" : "Iscriviti",
     () => write("enroll", { corso: course.id, piano: select2.value }),
@@ -10433,7 +10823,7 @@ var ReplicaModel = /* @__PURE__ */ (() => {
     }
     return out;
   }
-  function paymentReport(s, e, today2) {
+  function paymentReport(s, e, today3) {
     let budget = s.payments.filter((p) => p.iscrizione === e.id).reduce((a, p) => a + cents(p.importo), 0);
     const rows = schedule(s, e).map((r) => {
       const due = cents(r.importo);
@@ -10444,7 +10834,7 @@ var ReplicaModel = /* @__PURE__ */ (() => {
     return {
       paid: rows.filter((r) => r.paid).length,
       total: rows.length,
-      late: rows.filter((r) => !r.paid && r.data < today2).length,
+      late: rows.filter((r) => !r.paid && r.data < today3).length,
       next: rows.find((r) => !r.paid)?.data || "Completato"
     };
   }
@@ -10539,6 +10929,7 @@ var demo_model_default = ReplicaModel;
 // public/demo-engine.js
 init_demo_access();
 init_dues();
+init_money_sources();
 init_actions();
 init_memberships();
 init_reports();
@@ -10998,8 +11389,22 @@ function createDemoEngine(initial = demoSeed(), initialRevision = 1) {
       next.documents.push(result);
     } else if (path.startsWith("records/")) {
       const kind = path.slice(8), row = body.record;
-      if (!["users", "courses", "campaigns", "memberships", "enrollments", "lessons"].includes(kind))
+      if (![
+        "users",
+        "courses",
+        "campaigns",
+        "memberships",
+        "enrollments",
+        "lessons",
+        "expenses",
+        "refunds",
+        "transfers"
+      ].includes(kind))
         throw Error("Sezione non modificabile");
+      if (["expenses", "refunds", "transfers"].includes(kind)) {
+        const problem = outgoingProblem(next, kind, row);
+        if (problem) throw Error(problem);
+      }
       if (kind === "lessons") {
         checkTeacherCourse(next, actor, row.corso);
         const old = next.lessons.find((l) => l.id === row.id);
