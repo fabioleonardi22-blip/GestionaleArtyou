@@ -39,12 +39,15 @@ export async function buildPreview() {
   const bundle =
     "// Generato da scripts/build-preview.mjs: non modificare a mano.\n" + result.outputFiles[0].text;
   let html = await readFile(join(publicDir, "index.html"), "utf8");
-  const css = await readFile(join(publicDir, "style.css"), "utf8");
+  // Ogni foglio di stile collegato in index.html viene incorporato con il proprio contenuto.
+  const sheets = new Map();
+  for (const [, href] of html.matchAll(/<link[^>]*rel="stylesheet"[^>]*href="\.\/([^"?]+)[^"]*"[^>]*>/g))
+    sheets.set(href, await readFile(join(publicDir, href), "utf8"));
   const assetVersion = html.match(/app\.js\?v=([^"']+)/)?.[1] || "preview";
   html = html
     .replace("<title>Artyou · Area riservata</title>", "<title>Artyou · Preview dei tre ruoli</title>")
     .replace("Area riservata della scuola Artyou Roma", "Preview con dati fittizi del gestionale Artyou Roma")
-    .replace(/<link[^>]*rel="stylesheet"[^>]*>/g, () => "<style>" + css + "</style>")
+    .replace(/<link[^>]*rel="stylesheet"[^>]*href="\.\/([^"?]+)[^"]*"[^>]*>/g, (_, href) => "<style>" + sheets.get(href) + "</style>")
     .replace(/<script\b[^>]*\bsrc=["'][^"']*app\.js[^"']*["'][^>]*>\s*<\/script>/g, "")
     .replace("<span>Area riservata</span>", "<span>Gestionale · Preview</span>")
     .replace(

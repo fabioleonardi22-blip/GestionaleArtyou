@@ -2578,15 +2578,23 @@ function renderCalendar() {
     ui.calendarMonth = d.toISOString().slice(0, 7);
     render();
   };
-  button("← Mese precedente", () => change(-1), $("toolbar"));
+  const navigation = el("div", void 0, $("toolbar"));
+  navigation.className = "calendar-navigation";
+  const tools = el("div", void 0, $("toolbar"));
+  tools.className = "calendar-tools";
+  button("← Mese precedente", () => change(-1), navigation);
   el(
     "strong",
     date.toLocaleDateString("it-IT", { month: "long", year: "numeric", timeZone: "UTC" }),
-    $("toolbar")
+    navigation
   );
-  button("Mese successivo →", () => change(1), $("toolbar"));
+  button("Mese successivo →", () => change(1), navigation);
+  if (staff) button("Oggi", () => {
+    ui.calendarMonth = (/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" }).slice(0, 7);
+    render();
+  }, navigation);
   button(
-    "Scarica calendario",
+    "↓ Scarica calendario",
     () => downloadText(
       calendarFile(
         calendarLessons.filter((l) => l.stato !== "Annullata"),
@@ -2595,17 +2603,22 @@ function renderCalendar() {
       "artyou-calendario.ics",
       "text/calendar"
     ),
-    $("toolbar")
+    tools
   );
   if (staff) {
-    button("Aggiungi lezione", () => editor("lessons", {}), $("toolbar"));
-    button("Crea serie settimanale", () => seriesEditor(), $("toolbar"));
+    button("+ Aggiungi lezione", () => editor("lessons", {}), tools);
+    button("Crea serie settimanale", () => seriesEditor(), tools);
   }
   el(
     "p",
     staff ? "Le lezioni annullate restano visibili nello storico. Le presenze registrate impediscono spostamenti o annullamenti accidentali." : "Lezioni dei tuoi corsi. Apri una data per consultare sede, orario e presenza registrata.",
     $("view")
-  );
+  ).className = "calendar-help";
+  const summary = el("div", void 0, $("view"));
+  summary.className = "calendar-month-summary";
+  const monthCount = calendarLessons.filter((l) => l.data.startsWith(ui.calendarMonth) && l.stato !== "Annullata").length;
+  el("strong", monthCount + (monthCount === 1 ? " lezione in programma" : " lezioni in programma"), summary);
+  el("span", "Seleziona una lezione per aprire il dettaglio", summary);
   const grid = el("div", void 0, $("view"));
   grid.className = "calendar-grid";
   for (const day of ["Lun", "Mar", "Mer", "Gio", "Ven", "Sab", "Dom"]) {
@@ -2617,6 +2630,10 @@ function renderCalendar() {
   for (let i = 1; i <= count; i++) {
     const key2 = ui.calendarMonth + "-" + String(i).padStart(2, "0"), cell = el("div", void 0, grid);
     cell.className = "calendar-day";
+    const today2 = (/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
+    cell.classList.toggle("is-today", key2 === today2);
+    cell.classList.toggle("is-weekend", (/* @__PURE__ */ new Date(key2 + "T12:00:00Z")).getUTCDay() % 6 === 0);
+    if (key2 === today2) cell.setAttribute("aria-label", "Oggi, " + i);
     el("strong", String(i), cell);
     for (const l of calendarLessons.filter((l2) => l2.data === key2)) {
       const b = button(
@@ -2625,6 +2642,8 @@ function renderCalendar() {
         cell
       );
       b.className = l.stato === "Annullata" ? "calendar-event cancelled" : "calendar-event";
+      const course = ui.snapshot.state.courses.find((c) => c.id === l.corso);
+      if (course?.orario) el("small", course.orario, b).className = "calendar-event-time";
     }
   }
   const agenda = el("div", void 0, $("view"));
@@ -4565,63 +4584,139 @@ var init_qrcode = __esm({
 // public/ui/communications.js
 function renderComposer() {
   const box = el("article", void 0, $("view"));
-  el("h2", "Nuova comunicazione", box);
-  const form = el("form", void 0, box), label2 = el("label", "Destinatari del corso", form), course = el("select", void 0, label2);
+  box.className = "comm-panel";
+  const head = el("div", void 0, box);
+  head.className = "comm-head";
+  el("h2", "Nuova comunicazione", head);
+  el("p", "Scrivi il messaggio, scegli i destinatari e controlla l’anteprima: vengono create solo bozze, nessuna email parte subito.", head);
+  const form = el("form", void 0, box);
+  form.className = "comm-form";
+  const grid = el("div", void 0, form);
+  grid.className = "comm-grid";
+  const label2 = el("label", "Destinatari del corso", grid), course = el("select", void 0, label2);
   el("option", "Tutti gli utenti", course).value = "";
   for (const c of ui.snapshot.state.courses) {
     const o = el("option", c.nome + " · " + c.sede, course);
     o.value = c.id;
   }
-  const tplLabel = el("label", "Modello", form), tpl = el("select", void 0, tplLabel);
+  const tplLabel = el("label", "Modello", grid), tpl = el("select", void 0, tplLabel);
   for (const text2 of ["Messaggio libero", "Avviso lezione", "Promemoria documenti"]) el("option", text2, tpl);
   const subject = formInput(form, "Oggetto", "text"), message = formInput(form, "Messaggio", "textarea");
+  subject.parentElement.className = "comm-field";
+  message.parentElement.className = "comm-field";
   subject.maxLength = 180;
   message.maxLength = 8e3;
-  el("p", "Personalizzazione: {nome} e {corso}. Prima verifica destinatari e anteprima.", form);
+  message.rows = 7;
+  subject.placeholder = "Es. Artyou · Avviso sul corso";
+  message.placeholder = "Ciao {nome}, …";
+  const hint = el("p", void 0, form);
+  hint.className = "comm-hint";
+  hint.append("Personalizzazione: ");
+  el("code", "{nome}", hint);
+  hint.append(" e ");
+  el("code", "{corso}", hint);
+  hint.append(" vengono sostituiti per ogni destinatario.");
   tpl.onchange = () => {
     subject.value = tpl.value === "Avviso lezione" ? "Artyou · Avviso sul corso" : tpl.value === "Promemoria documenti" ? "Artyou · Documenti da verificare" : "";
     message.value = tpl.value === "Avviso lezione" ? "Ciao {nome}, ti scriviamo per il corso {corso}. [Inserisci l’avviso]" : tpl.value === "Promemoria documenti" ? "Ciao {nome}, consulta la sezione Documenti della tua area riservata." : "";
   };
-  const recipients = el("div", void 0, form);
+  const section = el("div", void 0, form);
+  section.className = "comm-recipients";
+  const bar = el("div", void 0, section);
+  bar.className = "comm-rec-bar";
+  const titleWrap = el("div", void 0, bar);
+  el("strong", "Destinatari", titleWrap);
+  const count = el("span", void 0, titleWrap);
+  count.className = "comm-rec-count";
+  count.setAttribute("aria-live", "polite");
+  const search = el("input", void 0, bar);
+  search.type = "search";
+  search.placeholder = "Cerca nome o email";
+  search.setAttribute("aria-label", "Cerca destinatario");
+  search.className = "comm-rec-search";
+  const tools = el("div", void 0, bar);
+  tools.className = "comm-rec-tools";
+  const recipients = el("div", void 0, section);
   recipients.className = "recipient-list";
   let checks = [];
+  const updateCount = () => {
+    const valid = checks.filter((x) => !x.input.disabled).length, selected = checks.filter((x) => x.input.checked).length;
+    count.textContent = selected + " selezionati su " + valid + " validi";
+  };
+  const filter = () => {
+    const q = search.value.trim().toLowerCase();
+    for (const { u, row } of checks)
+      row.hidden = !!q && !((u.nome || "") + " " + (u.email || "")).toLowerCase().includes(q);
+  };
   const draw = () => {
     recipients.replaceChildren();
     checks = [];
     for (const u of communicationRecipients(ui.snapshot.state, { corso: course.value })) {
-      const l = el(
-        "label",
-        u.nome + " · " + (u.email || "Email mancante") + (u.valid ? "" : " · Escluso: email mancante o ambigua"),
-        recipients
-      ), input = el("input", void 0, l);
+      const row = el("label", void 0, recipients);
+      row.className = "comm-rec" + (u.valid ? "" : " is-excluded");
+      const input = el("input", void 0, row);
       input.type = "checkbox";
       input.disabled = !u.valid;
-      checks.push({ u, input });
+      input.onchange = updateCount;
+      el("span", u.nome, row).className = "comm-rec-name";
+      el("span", u.email || "Email mancante", row).className = "comm-rec-email";
+      if (!u.valid) {
+        const tag = el("span", "Escluso: email mancante o ambigua", row);
+        tag.className = "comm-rec-tag";
+      }
+      checks.push({ u, input, row });
     }
+    if (!checks.length) el("p", "Nessun destinatario per questo corso.", recipients).className = "comm-empty";
+    filter();
+    updateCount();
   };
   course.onchange = draw;
-  draw();
-  button(
+  search.oninput = filter;
+  const selectAll = button(
     "Seleziona tutti i destinatari validi",
-    () => checks.forEach(({ input }) => {
-      if (!input.disabled) input.checked = true;
-    }),
-    form
+    () => {
+      checks.forEach(({ input }) => {
+        if (!input.disabled) input.checked = true;
+      });
+      updateCount();
+    },
+    tools
   );
+  selectAll.type = "button";
+  selectAll.className = "comm-btn-ghost";
+  const clear = button(
+    "Deseleziona",
+    () => {
+      checks.forEach(({ input }) => input.checked = false);
+      updateCount();
+    },
+    tools
+  );
+  clear.type = "button";
+  clear.className = "comm-btn-ghost";
+  draw();
+  const actions = el("div", void 0, form);
+  actions.className = "comm-actions";
   const preview = el("pre", void 0, form);
-  button(
+  preview.className = "comm-preview";
+  const showPreview = button(
     "Mostra anteprima",
     () => {
       const selected = checks.filter((x) => x.input.checked);
-      preview.textContent = selected.map(
+      preview.textContent = selected.length ? selected.map(
         ({ u }) => "A: " + u.email + "\nOggetto: " + subject.value + "\n" + message.value.replaceAll("{nome}", u.nome).replaceAll("{corso}", ref("courses", course.value) || "Artyou")
-      ).join("\n\n");
+      ).join("\n\n") : "Seleziona almeno un destinatario per vedere l’anteprima.";
     },
-    form
+    actions
   );
+  showPreview.type = "button";
+  showPreview.className = "comm-btn-secondary";
+  const submit = el("button", "Crea bozze per i selezionati", actions);
+  submit.type = "submit";
+  submit.className = "comm-btn-primary";
   const error = el("p", void 0, form);
+  error.className = "comm-error";
   error.setAttribute("role", "alert");
-  el("button", "Crea bozze per i selezionati", form).type = "submit";
   form.onsubmit = async (e) => {
     e.preventDefault();
     try {
@@ -7679,6 +7774,7 @@ function renderContent() {
   );
   $("view").classList.add("portal-view");
   $("view").dataset.section = ui.section;
+  $("toolbar").dataset.section = ui.section;
   document.body.dataset.role = ui.snapshot.actor.ruolo;
   $("title").hidden = false;
   renderAdminShell();
@@ -7752,9 +7848,9 @@ function renderContent() {
       Docente: "Consulta i tuoi corsi, registra le presenze e aggiorna i pagamenti degli allievi.",
       Membro: "Consulta le tue iscrizioni, la tessera, il calendario e i pagamenti."
     };
-    el("p", introductions[ui.snapshot.actor.ruolo], $("view"));
+    el("p", introductions[ui.snapshot.actor.ruolo], $("view")).className = "overview-intro";
     const stats = el("div", void 0, $("view"));
-    stats.className = "stats";
+    stats.className = "stats overview-stats";
     for (const [label2, value] of [
       ["Corsi visibili", ui.snapshot.state.courses.length],
       ["Iscrizioni", ui.snapshot.state.enrollments.length],
@@ -7764,11 +7860,14 @@ function renderContent() {
       ]
     ]) {
       const card = el("article", void 0, stats);
-      el("span", label2, card);
+      const icon2 = el("span", ["▦", "♙", "€"][stats.children.length - 1], card);
+      icon2.className = "overview-stat-icon";
+      icon2.setAttribute("aria-hidden", "true");
+      el("span", label2, card).className = "overview-stat-label";
       el("strong", String(value), card);
     }
     const actions = el("div", void 0, $("view"));
-    actions.className = "actions";
+    actions.className = "actions overview-actions";
     for (const kind of ui.snapshot.actor.ruolo === "Amministratore" ? ["courses", "users", "communications"] : ui.snapshot.actor.ruolo === "Docente" ? ["attendance", "lessons", "payments"] : ["enrollments", "memberships", "payments"])
       button(
         names[kind],
@@ -7778,11 +7877,28 @@ function renderContent() {
         },
         actions
       );
-    el("h2", "Calendario delle lezioni", $("view"));
+    const lessonHeading = el("div", void 0, $("view"));
+    lessonHeading.className = "overview-lessons-heading";
+    el("h2", "Prossime lezioni", lessonHeading);
+    button("Apri calendario →", () => goTo("lessons"), lessonHeading);
+    const lessonList = el("div", void 0, $("view"));
+    lessonList.className = "overview-lesson-list";
     const upcoming = ui.snapshot.state.lessons.filter((l) => l.data >= (/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" })).sort((a, b) => a.data.localeCompare(b.data)).slice(0, 5);
     if (!upcoming.length) el("p", "Nessuna lezione futura inserita.", $("view"));
-    for (const lesson of upcoming)
-      el("p", lesson.data + " · " + formatValue(ui.snapshot.state, "corso", lesson.corso), $("view"));
+    for (const lesson of upcoming) {
+      const row = el("article", void 0, lessonList);
+      row.className = "overview-lesson-row";
+      const date = /* @__PURE__ */ new Date(lesson.data + "T12:00:00Z");
+      const stamp = el("div", void 0, row);
+      stamp.className = "overview-date";
+      el("strong", date.toLocaleDateString("it-IT", { day: "2-digit", timeZone: "UTC" }), stamp);
+      el("span", date.toLocaleDateString("it-IT", { month: "short", timeZone: "UTC" }).replace(".", ""), stamp);
+      const details = el("div", void 0, row);
+      el("strong", formatValue(ui.snapshot.state, "corso", lesson.corso), details);
+      const course = ui.snapshot.state.courses.find((c) => c.id === lesson.corso);
+      el("p", [date.toLocaleDateString("it-IT", { weekday: "long", timeZone: "UTC" }), course?.orario, course?.sede].filter(Boolean).join(" · "), details);
+      if (lesson.stato === "Annullata") el("span", "Annullata", row).className = "overview-lesson-status";
+    }
     if (ui.snapshot.demo)
       el(
         "p",
@@ -7896,19 +8012,35 @@ function renderContent() {
   }
   if (ui.section === "communications") {
     renderComposer();
-    button("Prepara promemoria dei piani registrati", () => write("reminders", {}), $("view"));
+    const outbox = el("article", void 0, $("view"));
+    outbox.className = "comm-panel comm-outbox";
+    const head = el("div", void 0, outbox);
+    head.className = "comm-head comm-head-row";
+    const headText = el("div", void 0, head);
+    el("h2", "Bozze e promemoria", headText);
     el(
       "p",
       "Le rate stimate non generano promemoria. Nessuna email viene inviata durante la preparazione delle bozze. Gli invii con esito incerto richiedono una verifica nel servizio email.",
-      $("view")
+      headText
     );
-    for (const row of ui.snapshot.state.outbox || []) {
-      const card = el("article", void 0, $("view"));
-      el("h3", (row.oggetto || row.tipo) + " · " + row.stato, card);
-      el("p", "Destinatario: " + row.email, card);
-      el("p", row.testo, card);
+    button("Prepara promemoria dei piani registrati", () => write("reminders", {}), head).className = "comm-btn-secondary";
+    const rows = ui.snapshot.state.outbox || [];
+    if (!rows.length) el("p", "Nessuna bozza in coda.", outbox).className = "comm-empty";
+    const list = el("div", void 0, outbox);
+    list.className = "comm-drafts";
+    for (const row of rows) {
+      const card = el("article", void 0, list);
+      card.className = "comm-draft";
+      const top = el("div", void 0, card);
+      top.className = "comm-draft-top";
+      el("h3", row.oggetto || row.tipo, top);
+      const tone = row.stato === "Bozza" ? "draft" : /error|incert/i.test(row.stato || "") ? "warn" : /inviat/i.test(row.stato || "") ? "sent" : "neutral";
+      const stato = el("span", row.stato, top);
+      stato.className = "comm-status comm-status-" + tone;
+      el("p", "Destinatario: " + row.email, card).className = "comm-draft-to";
+      el("p", row.testo, card).className = "comm-draft-text";
       for (const attempt of row.tentativi || [])
-        el("p", attempt.data + " · " + attempt.stato + " · " + (attempt.nota || ""), card);
+        el("p", attempt.data + " · " + attempt.stato + " · " + (attempt.nota || ""), card).className = "comm-draft-attempt";
       if (["Bozza", "Errore configurazione"].includes(row.stato))
         button(
           ui.snapshot.demo ? "Simula invio · nessuna email" : row.stato === "Bozza" ? "Invia questa bozza" : "Riprova dopo la configurazione",
@@ -7918,7 +8050,7 @@ function renderContent() {
             $("status").textContent = latest?.stato || "Stato aggiornato";
           },
           card
-        );
+        ).className = "comm-btn-primary comm-btn-small";
     }
     return;
   }
