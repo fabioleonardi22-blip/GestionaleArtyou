@@ -2888,6 +2888,113 @@ dialog#detail.outgoing-dialog .outgoing-form-actions .outgoing-submit.danger{bac
 .admin-user-table .user-classes .course-type-badge{font-size:11.5px;padding:3px 8px;border-radius:999px;border:1px solid;white-space:nowrap}
 .admin-user-table .user-classes-empty{color:#8a949c}
 @media(max-width:700px){#workspace #view .class-filter-bar .class-select{margin-left:0;width:100%}#workspace #view .class-filter-bar .class-select select{flex:1;max-width:none}}
+/* Pagina Commercialista: rendiconto per cassa con lo schema del foglio della commercialista. */
+.accountant-page .accountant-toolbar{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px}
+.accountant-page .accountant-toolbar label{margin:0;display:flex;flex-direction:column;gap:4px;font-size:13px}
+.accountant-page .accountant-toolbar select{min-width:110px;min-height:42px}
+#workspace .accountant-page button.accountant-secondary{background:#fff;color:#0a62c2;border:1px solid #b7c8d8;box-shadow:none}
+#workspace .accountant-page button.accountant-secondary:hover{background:#edf5fc}
+.accountant-checks{display:grid;gap:8px;margin:4px 0}
+.accountant-checks>div{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px;border:1px solid #f0d9a8;border-left:4px solid #e68a1e;border-radius:10px;background:#fff8ec;color:#6a4a12;font-size:14px}
+.accountant-checks button{flex-shrink:0}
+.rc-sheet{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;margin:0!important;padding:0!important;background:none!important;border:0!important;box-shadow:none!important}
+.rc-sheet table{width:100%;border-collapse:separate;border-spacing:0;background:#fff;border:1px solid #dce3e8;border-radius:12px;overflow:hidden;font-variant-numeric:tabular-nums}
+.rc-sheet thead th{background:#4bacc6;color:#fff;font-style:italic;font-weight:700;font-size:15px;padding:9px 12px;border:0}
+.rc-sheet thead th.rc-year{text-align:right;width:118px}
+.rc-sheet td,.rc-sheet tbody th{padding:7px 12px;font-size:13.5px;border-bottom:1px solid #edf0f2;background:#fff;color:#1f2a33;text-align:left}
+.rc-sheet tr.rc-head th{background:#eef6f9;color:#13181d;font-weight:700;font-size:13.5px;padding-top:10px}
+.rc-sheet tr.rc-voce td:first-child{padding-left:26px}
+.rc-sheet tr.rc-total td{font-weight:700;background:#fafcfd}
+.rc-sheet tr.rc-total td:first-child{text-align:right}
+.rc-sheet tr.rc-result td{font-weight:700;font-style:italic;background:#f4f9fb}
+.rc-sheet tr.rc-result td:first-child{text-align:right}
+.rc-sheet td.rc-money{text-align:right;white-space:nowrap;width:118px}
+.rc-sheet td.rc-money.negative{color:#b3261e}
+#workspace .rc-sheet button.rc-voce{all:unset;cursor:pointer;color:#0a62c2;font-size:13.5px;line-height:1.35}
+#workspace .rc-sheet button.rc-voce:hover{text-decoration:underline}
+#workspace .rc-sheet button.rc-voce:focus-visible{outline:2px solid #0a62c2;outline-offset:2px;border-radius:3px}
+.rc-sheet tr.rc-voce small{display:block;color:#6b7782;font-size:11.5px;margin-top:1px}
+.rc-sheet .rc-summary{grid-column:1/-1}
+.rc-sheet .rc-summary table{max-width:none}
+.rc-sheet .rc-summary tr.rc-plain td:first-child{padding-left:26px}
+.rc-sheet .rc-summary tr.rc-head th{font-style:italic}
+.accountant-settings{display:grid;grid-template-columns:max-content 1fr;gap:6px 18px;margin:6px 0 14px;font-size:14px}
+.accountant-settings dt{font-weight:700;color:#3c4650}
+.accountant-settings dd{margin:0;color:#3c4650}
+.accountant-settings-actions{display:flex;flex-wrap:wrap;gap:8px}
+.rc-detail td.rc-money{text-align:right;white-space:nowrap}
+.green-text{color:#1a7f4b}
+@media(max-width:900px){.rc-sheet{grid-template-columns:1fr}.accountant-settings{grid-template-columns:1fr}.accountant-checks>div{flex-direction:column;align-items:flex-start}}
+@media(max-width:700px){.rc-sheet td,.rc-sheet tbody th{padding:7px 8px;font-size:12.5px}.rc-sheet thead th.rc-year,.rc-sheet td.rc-money{width:88px}.rc-sheet tr.rc-voce td:first-child{padding-left:12px}}
+
+/* Live operazioni */
+.live-dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#d93025;margin-right:8px;vertical-align:middle;box-shadow:0 0 0 0 #d9302580;animation:live-pulse 1.6s infinite}
+@keyframes live-pulse{0%{box-shadow:0 0 0 0 #d9302580}70%{box-shadow:0 0 0 8px #d9302500}100%{box-shadow:0 0 0 0 #d9302500}}
+@media(prefers-reduced-motion:reduce){.live-dot{animation:none}}
+#nav a.live-tab{position:relative}
+#nav a.live-tab .live-dot{position:absolute;top:8px;right:8px;margin:0;width:8px;height:8px}
+.live-page .live-stamp{font-size:12.5px;color:#6b7782;margin:2px 0 0}
+.live-filters{display:flex;flex-wrap:wrap;gap:6px}
+#workspace .live-filters .live-chip{background:#fff;color:#3c4650;border:1px solid #dce3e8;border-radius:999px;min-height:34px;padding:6px 14px;font-size:13px;box-shadow:none}
+#workspace .live-filters .live-chip.active{background:#13181d;color:#fff;border-color:#13181d}
+.live-feed{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.live-feed .live-day{margin:14px 0 2px;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:#6b7782}
+.live-feed .live-day:first-child{margin-top:0}
+.live-item{display:grid;grid-template-columns:52px 36px minmax(0,1fr) auto;align-items:center;gap:12px;padding:10px 14px;background:#fff;border:1px solid #dce3e8;border-radius:12px}
+.live-item.fresh{animation:live-fresh 3s ease-out}
+@keyframes live-fresh{0%{background:#fff4c2;border-color:#e6c34a}100%{background:#fff;border-color:#dce3e8}}
+.live-time{font-size:13px;font-variant-numeric:tabular-nums;color:#6b7782}
+.live-icon svg{width:34px;height:34px;padding:7px;border-radius:10px}
+.live-item.in .live-icon svg{background:#e8f5ee;color:#1a7f4b}
+.live-item.out .live-icon svg{background:#fdecea;color:#b3261e}
+.live-item.move .live-icon svg{background:#eef2f5;color:#3c4650}
+.live-text{min-width:0}
+.live-text strong{display:block;font-size:14.5px;color:#13181d;overflow-wrap:anywhere}
+.live-text small{display:block;font-size:12.5px;color:#6b7782;margin-top:2px;overflow-wrap:anywhere}
+.live-voce{display:inline-block;margin-top:5px;font-size:11.5px;padding:2px 8px;border-radius:999px;background:#eef6f9;color:#21627a}
+.live-amount{font-weight:700;font-size:15px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.live-item.in .live-amount{color:#1a7f4b}
+.live-item.out .live-amount{color:#b3261e}
+.live-empty{padding:18px;color:#6b7782}
+@media(max-width:700px){.live-item{grid-template-columns:40px minmax(0,1fr) auto;gap:8px;padding:10px}.live-icon{display:none}}
+
+/* Stampa del rendiconto (PDF): A4 orizzontale, stesso schema del foglio. */
+@page rendiconto{size:A4 landscape;margin:10mm}
+@media print{
+#print-area.rc-print{page:rendiconto;padding:0!important;font-family:Arial,Helvetica,sans-serif;color:#000}
+#print-area.rc-print h1{font-size:13px!important;margin:0 0 1px}
+#print-area.rc-print .rc-print-meta{font-size:9px;margin:0 0 6px;color:#444}
+#print-area.rc-print table{width:100%;border-collapse:collapse;font-size:7.4px;font-variant-numeric:tabular-nums}
+#print-area.rc-print th,#print-area.rc-print td{padding:.8px 4px;border-bottom:.5px solid #bbb;text-align:left;line-height:1.15}
+#print-area.rc-print thead th{background:#4bacc6!important;color:#fff;font-style:italic;text-align:right;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+#print-area.rc-print .rc-p-head,#print-area.rc-print tbody th{font-weight:700;background:#eef6f9!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+#print-area.rc-print .rc-p-total,#print-area.rc-print .rc-p-result{font-weight:700;text-align:right}
+#print-area.rc-print .rc-p-result{font-style:italic}
+#print-area.rc-print td.rc-p-money,#print-area.rc-print thead th:not(:nth-child(3n+1)){text-align:right;white-space:nowrap;width:64px}
+#print-area.rc-print .rc-split,#print-area.rc-print .rc-p-split{border-left:1.5px solid #000;padding-left:6px}
+#print-area.rc-print .rc-print-summary{margin-top:6px;width:55%;margin-left:auto}
+#print-area.rc-print .rc-print-sign{display:flex;flex-direction:column;align-items:center;gap:1px;width:220px;margin:6px 0 0 auto;font-size:10px;font-style:italic}
+#print-area.rc-print .rc-print-line{display:block;width:100%;border-bottom:1px solid #000;height:22px}
+#print-area.rc-print tr{break-inside:avoid}
+}
+@media print{#print-area.rc-print thead th:nth-child(3n+1){text-align:left}#print-area.rc-print td.rc-p-empty{background:#fff}#print-area.rc-print .rc-print-line{height:16px}}
+#workspace #view .rc-sheet table{table-layout:fixed;min-width:0;width:100%}
+#workspace #view .rc-sheet td,#workspace #view .rc-sheet th{min-width:0;max-width:none;overflow-wrap:anywhere}
+#workspace #view .rc-sheet thead th.rc-year,#workspace #view .rc-sheet td.rc-money{width:112px;overflow-wrap:normal}
+#workspace #view .rc-sheet a.rc-voce{color:#0a62c2;font-size:13.5px;line-height:1.35;text-decoration:none}
+#workspace #view .rc-sheet a.rc-voce:hover{text-decoration:underline}
+#workspace #view .rc-sheet a.rc-voce:focus-visible{outline:2px solid #0a62c2;outline-offset:2px}
+.admin-screen #nav a[href="#accountant"].primary-admin-tab{background:#eef6f9;border-color:#cfe5ee;color:#21627a}
+.admin-screen #nav a[href="#live"].primary-admin-tab{background:#fff0f4;border-color:#f1ced8;color:#9b1237}
+#workspace #nav a[href="#accountant"],#view[data-section="accountant"]{--topic-ink:#21627a;--topic-soft:#eef6f9}
+#workspace #nav a[href="#live"],#view[data-section="live"]{--topic-ink:#9b1237;--topic-soft:#fff0f4}
+#workspace #nav a.live-tab[aria-current=page] .live-dot{background:#fff}
+@media(max-width:700px){#workspace #view .rc-sheet thead th.rc-year,#workspace #view .rc-sheet td.rc-money{width:84px}}
+@media print{html:has(#print-area.rc-print),body:has(#print-area.rc-print){background:#fff!important}#print-area.rc-print .rc-print-grid table{table-layout:fixed}#print-area.rc-print .rc-print-summary{margin-top:4px}}
+@media print{#print-area.rc-print{zoom:.86}#print-area.rc-print td.rc-p-money{white-space:nowrap!important;overflow-wrap:normal!important}}
+#workspace #view .live-filters button.live-chip{background:#fff!important;color:#3c4650!important;border:1px solid #dce3e8!important;border-radius:999px;min-height:34px;padding:6px 14px;font-size:13px;box-shadow:none}
+#workspace #view .live-filters button.live-chip:hover{background:#f3f6f8!important}
+#workspace #view .live-filters button.live-chip.active{background:#13181d!important;color:#fff!important;border-color:#13181d!important}
 </style><style>
 /* Area docente: panoramica e calendario */
 body[data-role="Docente"] #workspace #view[data-section="overview"],

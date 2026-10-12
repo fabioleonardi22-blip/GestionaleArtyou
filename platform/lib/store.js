@@ -9,6 +9,7 @@ import { validateFinancialDecisions } from "./finance.js";
 import { HttpError } from "./access.js";
 import Model from "./model.cjs";
 import { validateMembershipPayments } from "../public/memberships.js";
+import { validateRendicontoData } from "./rendiconto-actions.js";
 import {
   RELATIONAL_TABLES,
   relationalMirrorEnabled,
@@ -98,6 +99,7 @@ export const COLLECTION_NAMES = [
   "financialDecisions",
   "mirrorDecisions",
   "syncRuns",
+  "otherMovements",
 ];
 export const emptyState = () => Object.fromEntries(COLLECTION_NAMES.map((k) => [k, []]));
 
@@ -324,6 +326,7 @@ export function importState(raw) {
       throw new HttpError(400, "Formato sincronizzazione non valido");
     state[kind] = structuredClone(raw[kind] || []);
   }
+  Object.assign(state, validateRendicontoData(raw));
   state.outbox = [];
   state.webhookEvents = [];
   return state;

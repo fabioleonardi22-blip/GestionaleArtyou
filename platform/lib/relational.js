@@ -108,6 +108,12 @@ export const COLUMNS = {
     col("importo_cent", "BIGINT NULL", (r) => cents(r.importo)),
     col("data", "DATE NULL", (r) => date(r.data)),
   ],
+  otherMovements: [
+    col("tipo", "VARCHAR(32) NULL", (r) => str(32)(r.tipo)),
+    col("voce", "VARCHAR(16) NULL", (r) => str(16)(r.voce)),
+    col("importo_cent", "BIGINT NULL", (r) => cents(r.importo)),
+    col("data", "DATE NULL", (r) => date(r.data)),
+  ],
   documents: [col("utente", ID, (r) => str(64)(r.utente)), col("requisito", ID, (r) => str(64)(r.requisito))],
 };
 
@@ -139,6 +145,7 @@ export const COLLECTIONS = [
   "financialDecisions",
   "mirrorDecisions",
   "syncRuns",
+  "otherMovements",
 ];
 
 const snake = (name) => name.replace(/[A-Z]/g, (c) => "_" + c.toLowerCase());

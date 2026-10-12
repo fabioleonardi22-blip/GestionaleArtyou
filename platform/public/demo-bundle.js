@@ -113,11 +113,11 @@ function installmentSchedule(state, enrollment) {
   if (enrollment.scadenze !== void 0) {
     if (!Array.isArray(enrollment.scadenze) || !enrollment.scadenze.length || enrollment.scadenze.length > 120)
       return unavailable("Piano registrato non valido.");
-    const seen = /* @__PURE__ */ new Set(), rows2 = [];
+    const seen2 = /* @__PURE__ */ new Set(), rows2 = [];
     for (const r of enrollment.scadenze) {
-      if (!r || !validDate(r.data) || euroCents(r.importo) === null || seen.has(r.data))
+      if (!r || !validDate(r.data) || euroCents(r.importo) === null || seen2.has(r.data))
         return unavailable("Piano registrato non valido.");
-      seen.add(r.data);
+      seen2.add(r.data);
       rows2.push({ data: r.data, amount: euroCents(r.importo) });
     }
     rows2.sort((a, b) => a.data.localeCompare(b.data));
@@ -320,15 +320,15 @@ function financialReceipts(state) {
   const external = /* @__PURE__ */ new Map();
   for (const row of imported)
     if (row.stripeID && !external.has(row.stripeID)) external.set(row.stripeID, row);
-  const seen = /* @__PURE__ */ new Set();
+  const seen2 = /* @__PURE__ */ new Set();
   for (const kind of paymentKinds)
     for (const p of state[kind] || []) {
       const key2 = kind + ":" + p.id;
-      if (seen.has(key2)) {
+      if (seen2.has(key2)) {
         issues.push({ id: key2, reason: "ID nuovo pagamento duplicato" });
         continue;
       }
-      seen.add(key2);
+      seen2.add(key2);
       if (p.metodo === "Stripe test") {
         tests++;
         continue;
@@ -396,13 +396,13 @@ function importedReceiptWarnings(rows) {
 function importedFinance(state, filter = {}) {
   const unified = financialReceipts(state);
   const unique = (kind) => {
-    const seen = /* @__PURE__ */ new Set();
+    const seen2 = /* @__PURE__ */ new Set();
     return (state[kind] || []).filter((r) => {
-      if (seen.has(r.id)) {
+      if (seen2.has(r.id)) {
         unified.issues.push({ id: r.id, reason: "Uscita duplicata esclusa: " + kind });
         return false;
       }
-      seen.add(r.id);
+      seen2.add(r.id);
       return true;
     });
   };
@@ -499,13 +499,13 @@ function activeOutgoings(state) {
 }
 function outgoingsReport(state, { from = "", to = "" } = {}) {
   const inPeriod = (d) => typeof d === "string" && (!from || d >= from) && (!to || d <= to);
-  const cents = (v) => Math.round(Number(v) * 100);
+  const cents2 = (v) => Math.round(Number(v) * 100);
   const rows = [];
   for (const kind of OUTGOING_KINDS)
     for (const r of state?.[kind] || []) {
       if (kind === "transfers" && r.direzione && r.direzione !== "Associazione → Docente") continue;
       if (!inPeriod(r.data)) continue;
-      const amount = cents(r.importo);
+      const amount = cents2(r.importo);
       if (!Number.isFinite(amount) || amount <= 0) continue;
       const tipo = kind === "refunds" ? "Rimborso docente" : kind === "transfers" ? "Compenso docente" : r.tipo === "Per Corso" ? "Spesa di corso" : "Spesa generale";
       rows.push({ ...r, kind, tipo, amount, active: isActiveOutgoing(kind, r) });
@@ -604,6 +604,503 @@ var init_money_sources = __esm({
     isRoom = (r) => r.categoria === "Costo sale" || r.categoria === "Affitto sale";
     FIXED_CATEGORIES = ["Materiali", "Materiali spettacolo", "Magliette", "Assicurazioni"];
     isFixed = (r) => isRoom(r) || FIXED_CATEGORIES.includes(r.categoria);
+  }
+});
+
+// public/rendiconto.js
+function accountFor(method) {
+  const m = String(method || "").trim().toLowerCase();
+  if (m === "contanti" || m === "cash") return "Cassa";
+  if (!m) return null;
+  return "Banca";
+}
+function categoryMap(state) {
+  return { ...DEFAULT_CATEGORY_MAP, ...state?.rendicontoSettings?.categorie || {} };
+}
+function expenseVoce(state, expense, map = categoryMap(state)) {
+  const cat = expense?.categoria || UNCATEGORIZED;
+  return map[cat] || "U.A5.1";
+}
+function cashMovements(state) {
+  const users = new Map((state?.users || []).map((u) => [u.id, u]));
+  const courses = new Map((state?.courses || []).map((c) => [c.id, c]));
+  const enrollments = new Map((state?.enrollments || []).map((e) => [e.id, e]));
+  const memberships = new Map((state?.memberships || []).map((m) => [m.id, m]));
+  const name = (id) => users.get(id)?.nome || "";
+  const rows = [], warnings = [];
+  const push = (row) => {
+    if (row.amount === null || year(row.data) === null) {
+      warnings.push({ key: row.key, reason: "Data o importo non validi", description: row.description });
+      return;
+    }
+    if (!row.account) {
+      warnings.push({
+        key: row.key,
+        reason: "Metodo di pagamento non indicato: conteggiato in banca",
+        description: row.description
+      });
+      row.account = "Banca";
+    }
+    rows.push(row);
+  };
+  for (const p of operationalPayments(state)) {
+    if (p.metodo === "Stripe test") continue;
+    const e = enrollments.get(p.iscrizione);
+    const course = courses.get(e?.corso);
+    push({
+      key: "payments:" + p.id,
+      source: "payments",
+      sourceId: p.id,
+      data: p.data,
+      direction: "in",
+      voce: FIXED_SOURCES.payments,
+      amount: cents(p.importo),
+      account: accountFor(p.metodo),
+      method: p.metodo || "",
+      description: "Quota corso" + (course ? " · " + course.nome : ""),
+      who: name(e?.utente),
+      registeredBy: name(p.registratoDa) || p.registratoDa || ""
+    });
+  }
+  for (const p of state?.membershipPayments || []) {
+    if (p.metodo === "Stripe test") continue;
+    const m = memberships.get(p.tessera ?? p.membership);
+    push({
+      key: "membershipPayments:" + p.id,
+      source: "membershipPayments",
+      sourceId: p.id,
+      data: p.data,
+      direction: "in",
+      voce: FIXED_SOURCES.membershipPayments,
+      amount: cents(p.importo),
+      account: accountFor(p.metodo),
+      method: p.metodo || "",
+      description: "Quota associativa" + (m?.numero ? " · tessera " + m.numero : ""),
+      who: name(m?.utente),
+      registeredBy: name(p.registratoDa) || p.registratoDa || ""
+    });
+  }
+  const map = categoryMap(state);
+  for (const r of state?.expenses || []) {
+    if (!isActiveOutgoing("expenses", r)) continue;
+    push({
+      key: "expenses:" + r.id,
+      source: "expenses",
+      sourceId: r.id,
+      data: r.data,
+      direction: "out",
+      voce: expenseVoce(state, r, map),
+      amount: cents(r.importo),
+      account: accountFor(r.metodo),
+      method: r.metodo || "",
+      description: [r.categoria || (r.tipo === "Per Corso" ? "Spesa di corso" : "Spesa generale"), r.nome].filter(Boolean).join(" · "),
+      who: r.fornitore || "",
+      registeredBy: name(r.registratoDa) || r.registratoDa || ""
+    });
+  }
+  for (const kind of ["transfers", "refunds"])
+    for (const r of state?.[kind] || []) {
+      if (!isActiveOutgoing(kind, r)) continue;
+      const course = courses.get(r.corso);
+      push({
+        key: kind + ":" + r.id,
+        source: kind,
+        sourceId: r.id,
+        data: r.data,
+        direction: "out",
+        voce: FIXED_SOURCES[kind],
+        amount: cents(r.importo),
+        account: accountFor(r.metodo),
+        method: r.metodo || "",
+        description: (kind === "transfers" ? "Compenso docente" : "Rimborso docente") + (course ? " · " + course.nome : "") + (r.nome ? " · " + r.nome : ""),
+        who: name(r.docente),
+        registeredBy: name(r.registratoDa) || r.registratoDa || ""
+      });
+    }
+  for (const r of state?.otherMovements || []) {
+    if (!r || r.annullata === true) continue;
+    const move = r.tipo === "Giroconto";
+    push({
+      key: "otherMovements:" + r.id,
+      source: "otherMovements",
+      sourceId: r.id,
+      data: r.data,
+      direction: move ? "move" : r.tipo === "Entrata" ? "in" : "out",
+      voce: move ? null : r.voce,
+      amount: cents(r.importo),
+      account: move ? r.da : accountFor(r.metodo),
+      to: move ? r.a : void 0,
+      method: move ? "Giroconto" : r.metodo || "",
+      description: r.descrizione || (move ? "Giroconto" : VOCE_LABEL[r.voce] || ""),
+      who: r.controparte || "",
+      registeredBy: name(r.registratoDa) || r.registratoDa || ""
+    });
+  }
+  rows.sort((a, b) => String(a.data).localeCompare(String(b.data)) || a.key.localeCompare(b.key));
+  return { rows, warnings };
+}
+function openingBalances(state, targetYear, movements = cashMovements(state).rows) {
+  const saldi = state?.rendicontoSettings?.saldi || {};
+  const years = Object.keys(saldi).map(Number).filter((y) => Number.isInteger(y) && y <= targetYear).sort((a, b) => b - a);
+  const base = years[0];
+  const toCents = (v) => Math.round(Number(v || 0) * 100);
+  const result = {
+    cassa: base ? toCents(saldi[base].cassa) : 0,
+    banca: base ? toCents(saldi[base].banca) : 0,
+    prestitiSoci: base ? toCents(saldi[base].prestitiSoci) : 0,
+    source: base === targetYear ? "inserito" : base ? "calcolato dal " + base : "non impostato"
+  };
+  if (!base) return result;
+  for (const r of movements) {
+    const y = year(r.data);
+    if (y < base || y >= targetYear) continue;
+    applyBalance(result, r);
+  }
+  return result;
+}
+function applyBalance(b, r) {
+  const field = (account) => account === "Cassa" ? "cassa" : "banca";
+  if (r.direction === "move") {
+    b[field(r.account)] -= r.amount;
+    b[field(r.to)] += r.amount;
+    return;
+  }
+  b[field(r.account)] += r.direction === "in" ? r.amount : -r.amount;
+  if (r.voce === "E.P4.1") b.prestitiSoci += r.amount;
+  if (r.voce === "U.P4.1") b.prestitiSoci -= r.amount;
+}
+function yearReport(state, targetYear, movements) {
+  const voci = Object.fromEntries(Object.keys(VOCE_LABEL).map((k) => [k, 0]));
+  const detail2 = Object.fromEntries(Object.keys(VOCE_LABEL).map((k) => [k, []]));
+  const opening = openingBalances(state, targetYear, movements);
+  const closing = { cassa: opening.cassa, banca: opening.banca, prestitiSoci: opening.prestitiSoci };
+  const moves = [];
+  for (const r of movements) {
+    if (year(r.data) !== targetYear) continue;
+    applyBalance(closing, r);
+    if (r.direction === "move") {
+      moves.push(r);
+      continue;
+    }
+    if (!(r.voce in voci)) continue;
+    voci[r.voce] += r.amount;
+    detail2[r.voce].push(r);
+  }
+  const sum = (list) => list.reduce((n, [k]) => n + voci[k], 0);
+  const t = {
+    usciteA: sum(VOCI.uscite),
+    entrateA: sum(VOCI.entrate),
+    usciteC: sum(VOCI.usciteRaccolta),
+    entrateC: sum(VOCI.entrateRaccolta),
+    uscitePrestiti: sum(VOCI.uscitePrestiti),
+    entratePrestiti: sum(VOCI.entratePrestiti)
+  };
+  t.avanzoA = t.entrateA - t.usciteA;
+  t.avanzoC = t.entrateC - t.usciteC;
+  t.avanzoEsercizio = t.avanzoA + t.avanzoC;
+  t.avanzoPrestiti = t.entratePrestiti - t.uscitePrestiti;
+  t.avanzoComplessivo = t.avanzoEsercizio + t.avanzoPrestiti;
+  return {
+    year: targetYear,
+    voci,
+    detail: detail2,
+    totals: t,
+    opening,
+    closing: { ...closing, cassaBanca: closing.cassa + closing.banca },
+    giroconti: moves,
+    count: Object.values(detail2).reduce((n, l) => n + l.length, 0)
+  };
+}
+function rendiconto(state, targetYear) {
+  const { rows, warnings } = cashMovements(state);
+  const y = Number(targetYear);
+  return {
+    current: yearReport(state, y, rows),
+    previous: yearReport(state, y - 1, rows),
+    warnings: warnings.filter((w) => {
+      const r = rows.find((x) => x.key === w.key);
+      return !r || [y, y - 1].includes(year(r.data));
+    }),
+    rappresentante: state?.rendicontoSettings?.rappresentante || "",
+    categoryMap: categoryMap(state)
+  };
+}
+function movementYears(state) {
+  const years = new Set(cashMovements(state).rows.map((r) => year(r.data)));
+  years.add((/* @__PURE__ */ new Date()).getFullYear());
+  return [...years].filter(Boolean).sort((a, b) => b - a);
+}
+function otherMovementProblem(input) {
+  if (!MOVEMENT_TYPES.includes(input?.tipo)) return "Tipo di movimento non valido";
+  if (typeof input.data !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(input.data))
+    return "Data del movimento non valida";
+  if (cents(input.importo) === null) return "Importo deve essere positivo";
+  if (input.descrizione !== void 0 && String(input.descrizione).length > 300)
+    return "Descrizione troppo lunga";
+  if (input.controparte !== void 0 && String(input.controparte).length > 200)
+    return "Controparte troppo lunga";
+  if (input.annullata === true && String(input.motivoAnnullamento || "").trim().length < 4)
+    return "Indica il motivo dell'annullamento";
+  if (input.tipo === "Giroconto") {
+    if (!ACCOUNTS.includes(input.da) || !ACCOUNTS.includes(input.a) || input.da === input.a)
+      return "Giroconto: scegli due conti diversi";
+    return null;
+  }
+  if (!VOCI_MANUALI[input.tipo].includes(input.voce)) return "Voce del rendiconto non valida";
+  if (!MOVEMENT_METHODS.includes(input.metodo)) return "Metodo di pagamento non valido";
+  return null;
+}
+function settingsProblem(input) {
+  if (!input || typeof input !== "object") return "Impostazioni non valide";
+  if (input.rappresentante !== void 0 && String(input.rappresentante).length > 120)
+    return "Nome del rappresentante troppo lungo";
+  for (const [y, s] of Object.entries(input.saldi || {})) {
+    if (!/^\d{4}$/.test(y)) return "Anno dei saldi non valido";
+    for (const k of ["cassa", "banca", "prestitiSoci"]) {
+      const n = Number(s?.[k] ?? 0);
+      if (!Number.isFinite(n) || Math.abs(n) > 1e9) return "Saldo non valido";
+      if (k === "prestitiSoci" && n < 0) return "I prestiti dei soci non possono essere negativi";
+    }
+  }
+  for (const [cat, voce] of Object.entries(input.categorie || {})) {
+    if (String(cat).length > 80) return "Categoria non valida";
+    if (!VOCI_MANUALI.Uscita.includes(voce) || voce.startsWith("U.P")) return "Voce di uscita non valida";
+  }
+  return null;
+}
+function applyRendicontoAction(state, actor, input, newId) {
+  state.audit ??= [];
+  if (input?.action === "movement") {
+    const raw = input.record || {};
+    const record = Object.fromEntries(FIELDS.filter((k) => raw[k] !== void 0).map((k) => [k, raw[k]]));
+    record.importo = Number(record.importo);
+    if (record.tipo === "Giroconto") {
+      delete record.voce;
+      delete record.metodo;
+    } else {
+      delete record.da;
+      delete record.a;
+    }
+    const problem = otherMovementProblem(record);
+    if (problem) throw Error(problem);
+    state.otherMovements ??= [];
+    const existing = raw.id ? state.otherMovements.find((r) => r.id === raw.id) : null;
+    if (raw.id && !existing) throw Error("Movimento non trovato");
+    if (existing?.annullata === true) throw Error("Movimento annullato: non si modifica");
+    const value = existing ? { ...existing, ...record, modificatoDa: actor.id, modificatoIl: (/* @__PURE__ */ new Date()).toISOString() } : { id: newId(), ...record, registratoDa: actor.id, registratoIl: (/* @__PURE__ */ new Date()).toISOString() };
+    if (existing) Object.assign(existing, value);
+    else state.otherMovements.push(value);
+    state.audit.push({
+      data: (/* @__PURE__ */ new Date()).toISOString(),
+      azione: existing ? record.annullata ? "annullamento" : "modifica" : "creazione",
+      tipo: "otherMovements",
+      id: value.id,
+      attore: actor.id
+    });
+    return value;
+  }
+  if (input?.action === "settings") {
+    const problem = settingsProblem(input.settings);
+    if (problem) throw Error(problem);
+    const current = state.rendicontoSettings || {};
+    const next = {
+      saldi: { ...current.saldi || {} },
+      categorie: { ...current.categorie || {} },
+      rappresentante: current.rappresentante || ""
+    };
+    for (const [y, s] of Object.entries(input.settings.saldi || {}))
+      next.saldi[y] = {
+        cassa: Number(s.cassa || 0),
+        banca: Number(s.banca || 0),
+        prestitiSoci: Number(s.prestitiSoci || 0)
+      };
+    for (const y of input.settings.rimuoviSaldi || []) delete next.saldi[y];
+    Object.assign(next.categorie, input.settings.categorie || {});
+    if (input.settings.rappresentante !== void 0)
+      next.rappresentante = String(input.settings.rappresentante).trim();
+    state.rendicontoSettings = next;
+    state.audit.push({
+      data: (/* @__PURE__ */ new Date()).toISOString(),
+      azione: "modifica",
+      tipo: "rendicontoSettings",
+      id: "rendiconto",
+      attore: actor.id
+    });
+    return next;
+  }
+  throw Error("Operazione non valida");
+}
+function blockRows(block) {
+  return [
+    { kind: "head", label: block.head },
+    ...block.voci.map(([key2, label2]) => ({ kind: "voce", key: key2, label: label2 })),
+    { kind: "total", label: "TOTALE", total: block.total },
+    ...(block.results || []).map(([label2, total]) => ({ kind: "result", label: label2, total }))
+  ];
+}
+function blockValue(row, yearReport2) {
+  if (row.kind === "voce") return yearReport2.voci[row.key];
+  if (row.kind === "total" || row.kind === "result") return yearReport2.totals[row.total];
+  return null;
+}
+var VOCI, VOCE_LABEL, VOCI_MANUALI, MOVEMENT_TYPES, ACCOUNTS, MOVEMENT_METHODS, DEFAULT_CATEGORY_MAP, UNCATEGORIZED, FIXED_SOURCES, cents, year, FIELDS, SHEET_BLOCKS, SUMMARY_ROWS;
+var init_rendiconto = __esm({
+  "public/rendiconto.js"() {
+    init_money_sources();
+    VOCI = {
+      uscite: [
+        ["U.A1.1", "A1.1 Materie prime, sussidiarie, di consumo e merci"],
+        ["U.A2.1", "A2.1 Servizi"],
+        ["U.A2.2", "A2.2 Spese per lavoro autonomo (occasionale e professionale)"],
+        ["U.A2.3", "A2.3 Spese per attività svolte in convenzione"],
+        ["U.A3.1", "A3.1 Godimento beni di terzi"],
+        ["U.A3.2", "A3.2 Locazione e acquisto servizi per sede/i operativa/e"],
+        ["U.A4.1", "A4.1 Personale dipendente e parasubordinato"],
+        ["U.A4.2", "A4.2 Rimborso Spese Volontari"],
+        ["U.A4.3", "A4.3 Assicurazione volontari"],
+        ["U.A5.1", "A5.1 Uscite diverse di gestione"],
+        ["U.A5.2", "A5.2 Beneficenza"]
+      ],
+      entrate: [
+        ["E.A1.1", "A1.1 Entrate da quote associative e apporti dei fondatori"],
+        ["E.A2.1", "A2.1 Altri contributi degli associati per attività istituzionali"],
+        ["E.A3.1", "A3.1 Entrate per prestazioni e cessioni ad associati"],
+        ["E.A4.1", "A4.1 Erogazioni liberali da privati"],
+        ["E.A4.2", "A4.2 Donazioni e lasciti testamentari"],
+        ["E.A5.1", "A5.1 Entrate del 5 per mille"],
+        ["E.A6.1", "A6.1 Contributi privati da Enti Erogatori"],
+        ["E.A7.1", "A7.1 Entrate per prestazioni e cessioni a terzi"],
+        ["E.A8.1", "A8.1 Contributi da enti pubblici"],
+        ["E.A8.2", "A8.2 Contributi da Organismi internazionali"],
+        ["E.A9.1", "A9.1 Entrate da contratti e/o convenzioni con enti pubblici"],
+        ["E.A10.1", "A10.1 Altre entrate"]
+      ],
+      usciteRaccolta: [
+        ["U.C1.1", "C1.1 Uscite per raccolte fondi abituali"],
+        ["U.C2.1", "C2.1 Uscite per raccolte fondi occasionali"]
+      ],
+      entrateRaccolta: [
+        ["E.C1.1", "C1.1 Entrate da raccolte fondi abituali"],
+        ["E.C2.1", "C2.1 Entrate da raccolte fondi occasionali"]
+      ],
+      uscitePrestiti: [
+        ["U.P4.1", "4.1 Rimborso di finanziamenti e di prestiti ad associati"],
+        ["U.P4.2", "4.2 Rimborso di finanziamenti e di prestiti a istituti"]
+      ],
+      entratePrestiti: [
+        ["E.P4.1", "4.1 Ricevimento di finanziamenti e di prestiti da associati"],
+        ["E.P4.2", "4.2 Ricevimento di finanziamenti e di prestiti da istituti"]
+      ]
+    };
+    VOCE_LABEL = Object.fromEntries(Object.values(VOCI).flat());
+    VOCI_MANUALI = {
+      Entrata: [...VOCI.entrate, ...VOCI.entrateRaccolta, ...VOCI.entratePrestiti].map(([k]) => k),
+      Uscita: [...VOCI.uscite, ...VOCI.usciteRaccolta, ...VOCI.uscitePrestiti].map(([k]) => k)
+    };
+    MOVEMENT_TYPES = ["Entrata", "Uscita", "Giroconto"];
+    ACCOUNTS = ["Cassa", "Banca"];
+    MOVEMENT_METHODS = ["Contanti", "Bonifico", "Carta"];
+    DEFAULT_CATEGORY_MAP = {
+      Materiali: "U.A1.1",
+      "Materiali spettacolo": "U.A1.1",
+      Magliette: "U.A1.1",
+      Utenze: "U.A2.1",
+      Promozione: "U.A2.1",
+      "Servizi e consulenze": "U.A2.1",
+      Assicurazioni: "U.A2.1",
+      "Costo sale": "U.A3.1",
+      "Affitto sale": "U.A3.1",
+      Altro: "U.A5.1"
+    };
+    UNCATEGORIZED = "Senza categoria";
+    FIXED_SOURCES = {
+      membershipPayments: "E.A1.1",
+      payments: "E.A3.1",
+      transfers: "U.A2.2",
+      refunds: "U.A4.2"
+    };
+    cents = (v) => {
+      if (v === null || v === void 0 || v === "") return null;
+      const n = Number(v);
+      if (!Number.isFinite(n)) return null;
+      const c = Math.round(n * 100);
+      return c > 0 ? c : null;
+    };
+    year = (d) => typeof d === "string" && /^\d{4}-\d{2}-\d{2}/.test(d) ? Number(d.slice(0, 4)) : null;
+    FIELDS = [
+      "tipo",
+      "data",
+      "importo",
+      "voce",
+      "metodo",
+      "da",
+      "a",
+      "descrizione",
+      "controparte",
+      "annullata",
+      "motivoAnnullamento"
+    ];
+    SHEET_BLOCKS = [
+      {
+        left: { head: "A) Uscite da attività di interesse generale", voci: VOCI.uscite, total: "usciteA" },
+        right: {
+          head: "A) Entrate da attività di interesse generale",
+          voci: VOCI.entrate,
+          total: "entrateA",
+          results: [["Avanzo/disavanzo attività di interesse generale", "avanzoA"]]
+        }
+      },
+      {
+        left: { head: "C) Uscite da attività di raccolta fondi", voci: VOCI.usciteRaccolta, total: "usciteC" },
+        right: {
+          head: "C) Entrate da attività di raccolta fondi",
+          voci: VOCI.entrateRaccolta,
+          total: "entrateC",
+          results: [
+            ["Avanzo/disavanzo attività di raccolta fondi", "avanzoC"],
+            ["Avanzo/disavanzo d’esercizio", "avanzoEsercizio"]
+          ]
+        }
+      },
+      {
+        left: {
+          head: "Uscite da restituzioni di prestiti di terzi",
+          voci: VOCI.uscitePrestiti,
+          total: "uscitePrestiti"
+        },
+        right: {
+          head: "Entrate da prestiti di terzi",
+          voci: VOCI.entratePrestiti,
+          total: "entratePrestiti",
+          results: [
+            [
+              "Avanzo/disavanzo da entrate e uscite per ricevimento e restituzione prestiti da terzi",
+              "avanzoPrestiti"
+            ]
+          ]
+        }
+      }
+    ];
+    SUMMARY_ROWS = [
+      [
+        "Avanzo/disavanzo d’esercizio prima di prestiti e restituzioni",
+        (r) => r.totals.avanzoEsercizio,
+        "result"
+      ],
+      [
+        "Avanzo/disavanzo da entrate e uscite per prestiti e restituzioni",
+        (r) => r.totals.avanzoPrestiti,
+        "result"
+      ],
+      ["Avanzo/disavanzo complessivo", (r) => r.totals.avanzoComplessivo, "result"],
+      null,
+      ["cassa e banca", (r) => r.closing.cassaBanca, "result"],
+      ["cassa", (r) => r.closing.cassa, "plain"],
+      ["depositi bancari e postali", (r) => r.closing.banca, "plain"],
+      ["prestiti da soci", null, "head"],
+      ["prestiti da soci a inizio anno", (r) => r.opening.prestitiSoci, "plain"],
+      ["prestiti da soci a fine anno", (r) => r.closing.prestitiSoci, "plain"]
+    ];
   }
 });
 
@@ -913,17 +1410,17 @@ function operationalReport(state, actor, input = {}, todayDate = (/* @__PURE__ *
       return inPeriod(p.data);
     });
     const rows = state.attendance.filter((a) => lessonIds.has(a.lezione));
-    const seen = /* @__PURE__ */ new Set(), marks = /* @__PURE__ */ new Map();
+    const seen2 = /* @__PURE__ */ new Set(), marks = /* @__PURE__ */ new Map();
     let invalidAttendance = 0;
     for (const row of rows) {
       const key2 = row.lezione + "|" + row.iscrizione, e = enrollments.find((e2) => e2.id === row.iscrizione), l = lessons.find((l2) => l2.id === row.lezione);
-      if (!e || typeof row.presente !== "boolean" || seen.has(key2) || validDate(e.inizio) && e.inizio > l.data) {
+      if (!e || typeof row.presente !== "boolean" || seen2.has(key2) || validDate(e.inizio) && e.inizio > l.data) {
         invalidAttendance++;
         marks.delete(key2);
-        seen.add(key2);
+        seen2.add(key2);
         continue;
       }
-      seen.add(key2);
+      seen2.add(key2);
       marks.set(key2, row.presente);
     }
     const students = enrollments.map((e) => {
@@ -1530,10 +2027,10 @@ var init_quality = __esm({
 
 // public/offline-finance.js
 function financialAmount(value) {
-  const amount = Number(value), cents = Math.round(amount * 100);
-  if (!Number.isFinite(amount) || cents <= 0 || !Number.isSafeInteger(cents) || Math.abs(amount * 100 - cents) > 1e-6)
+  const amount = Number(value), cents2 = Math.round(amount * 100);
+  if (!Number.isFinite(amount) || cents2 <= 0 || !Number.isSafeInteger(cents2) || Math.abs(amount * 100 - cents2) > 1e-6)
     throw Error("Importo positivo con massimo due decimali richiesto");
-  return cents;
+  return cents2;
 }
 function offlineFinance(state, actor, filter = {}) {
   allowed(actor, ["Amministratore"]);
@@ -1750,7 +2247,10 @@ var init_state = __esm({
       listCategory: {},
       usersClass: "",
       outgoingsFrom: "",
-      outgoingsTo: ""
+      outgoingsTo: "",
+      // Pagina Commercialista e Live operazioni.
+      accountantYear: Number((/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" }).slice(0, 4)),
+      liveFilter: "all"
     };
   }
 });
@@ -1854,14 +2354,14 @@ var init_fields = __esm({
 
 // public/class-groups.js
 function courseCategory(course) {
-  const name = String(course?.nome || "").toLowerCase(), year = String(course?.anno || "").trim();
+  const name = String(course?.nome || "").toLowerCase(), year2 = String(course?.anno || "").trim();
   let key2 = "altri";
   if (name.includes("stand-up") || name.includes("standup") || name.includes("stand up")) key2 = "altri";
-  else if (name.includes("amatori") || Number(year) > 3) key2 = "amatori";
+  else if (name.includes("amatori") || Number(year2) > 3) key2 = "amatori";
   else if (name.includes("teatro") || name.includes("testo")) key2 = "teatro";
-  else if (year === "1" || name.includes("1 anno") || name.includes("1°")) key2 = "improv-1";
-  else if (year === "2" || name.includes("2 anno") || name.includes("2°")) key2 = "improv-2";
-  else if (year === "3" || name.includes("3 anno") || name.includes("3°")) key2 = "improv-3";
+  else if (year2 === "1" || name.includes("1 anno") || name.includes("1°")) key2 = "improv-1";
+  else if (year2 === "2" || name.includes("2 anno") || name.includes("2°")) key2 = "improv-2";
+  else if (year2 === "3" || name.includes("3 anno") || name.includes("3°")) key2 = "improv-3";
   return { key: key2, label: LONG[key2] };
 }
 function yearCategory(anno) {
@@ -1909,8 +2409,8 @@ var init_class_groups = __esm({
 function memberCourseCategory(course) {
   const text2 = String(course.anno || "").trim().toLocaleLowerCase("it-IT");
   if (/post|oltre|dopo/.test(text2)) return "post";
-  const year = text2.match(/(?:^|\b)([1-9]\d*)/)?.[1];
-  return ["1", "2", "3"].includes(year) ? year : Number(year) >= 4 ? "post" : "special";
+  const year2 = text2.match(/(?:^|\b)([1-9]\d*)/)?.[1];
+  return ["1", "2", "3"].includes(year2) ? year2 : Number(year2) >= 4 ? "post" : "special";
 }
 function memberCatalog(state, { category = "all", query = "" } = {}) {
   const term = query.trim().toLocaleLowerCase("it-IT");
@@ -3035,9 +3535,9 @@ function renderCalendar() {
         $("view")
       ).className = "notice";
   }
-  const [year, month] = ui.calendarMonth.split("-").map(Number), date = new Date(Date.UTC(year, month - 1, 1, 12)), staff = ui.snapshot.actor.ruolo !== "Membro";
+  const [year2, month] = ui.calendarMonth.split("-").map(Number), date = new Date(Date.UTC(year2, month - 1, 1, 12)), staff = ui.snapshot.actor.ruolo !== "Membro";
   const change = (step) => {
-    const d = new Date(Date.UTC(year, month - 1 + step, 1, 12));
+    const d = new Date(Date.UTC(year2, month - 1 + step, 1, 12));
     ui.calendarMonth = d.toISOString().slice(0, 7);
     render();
   };
@@ -3089,14 +3589,14 @@ function renderCalendar() {
     d.className = "calendar-weekday";
   }
   for (let i = 0; i < (date.getUTCDay() + 6) % 7; i++) el("div", "", grid);
-  const count = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const count = new Date(Date.UTC(year2, month, 0)).getUTCDate();
   for (let i = 1; i <= count; i++) {
     const key2 = ui.calendarMonth + "-" + String(i).padStart(2, "0"), cell = el("div", void 0, grid);
     cell.className = "calendar-day";
-    const today3 = (/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
-    cell.classList.toggle("is-today", key2 === today3);
+    const today5 = (/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
+    cell.classList.toggle("is-today", key2 === today5);
     cell.classList.toggle("is-weekend", (/* @__PURE__ */ new Date(key2 + "T12:00:00Z")).getUTCDay() % 6 === 0);
-    if (key2 === today3) cell.setAttribute("aria-label", "Oggi, " + i);
+    if (key2 === today5) cell.setAttribute("aria-label", "Oggi, " + i);
     el("strong", String(i), cell);
     for (const l of calendarLessons.filter((l2) => l2.data === key2)) {
       const b = button(
@@ -5765,14 +6265,14 @@ function renderImportedFinance(ledgerOnly = false) {
         report.unlinked.length + " incassi senza corso: inclusi nel totale generale, esclusi dai singoli corsi.",
         courses
       ).className = "finance-warning";
-    const select2 = el("select", void 0, courses);
-    select2.setAttribute("aria-label", "Corso del bilancio");
-    el("option", "Seleziona un corso", select2).value = "";
-    for (const c of ui.snapshot.state.courses) el("option", c.nome + " · " + c.sede, select2).value = c.id;
+    const select3 = el("select", void 0, courses);
+    select3.setAttribute("aria-label", "Corso del bilancio");
+    el("option", "Seleziona un corso", select3).value = "";
+    for (const c of ui.snapshot.state.courses) el("option", c.nome + " · " + c.sede, select3).value = c.id;
     const result = el("div", void 0, courses);
-    select2.onchange = () => {
+    select3.onchange = () => {
       result.replaceChildren();
-      const c = report.courses.find((c2) => c2.id === select2.value);
+      const c = report.courses.find((c2) => c2.id === select3.value);
       if (!c) return;
       const cards = el("div", void 0, result);
       cards.className = "finance-stats course-finance-stats";
@@ -8397,6 +8897,948 @@ var init_outgoings = __esm({
   }
 });
 
+// public/xlsx-writer.js
+function crc32(bytes) {
+  let c = 4294967295;
+  for (const b of bytes) c = crcTable[(c ^ b) & 255] ^ c >>> 8;
+  return (c ^ 4294967295) >>> 0;
+}
+function zip(files) {
+  const enc = new TextEncoder();
+  const parts = [], central = [];
+  let offset = 0;
+  const u16 = (v) => [v & 255, v >>> 8 & 255];
+  const u32 = (v) => [v & 255, v >>> 8 & 255, v >>> 16 & 255, v >>> 24 & 255];
+  for (const [name, text2] of files) {
+    const nameBytes = enc.encode(name), data = enc.encode(text2), crc = crc32(data);
+    const common = [...u16(20), ...u16(2048), ...u16(0), ...u16(0), ...u16(33)];
+    const sizes = [...u32(crc), ...u32(data.length), ...u32(data.length), ...u16(nameBytes.length)];
+    const local = new Uint8Array([...u32(67324752), ...common, ...sizes, ...u16(0), ...nameBytes]);
+    parts.push(local, data);
+    central.push(
+      new Uint8Array([
+        ...u32(33639248),
+        ...u16(20),
+        ...common,
+        ...sizes,
+        ...u16(0),
+        ...u16(0),
+        ...u16(0),
+        ...u16(0),
+        ...u32(0),
+        ...u32(offset),
+        ...nameBytes
+      ])
+    );
+    offset += local.length + data.length;
+  }
+  const centralSize = central.reduce((n, c) => n + c.length, 0);
+  const end = new Uint8Array([
+    ...u32(101010256),
+    ...u16(0),
+    ...u16(0),
+    ...u16(files.length),
+    ...u16(files.length),
+    ...u32(centralSize),
+    ...u32(offset),
+    ...u16(0)
+  ]);
+  return new Blob([...parts, ...central, end], {
+    type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+  });
+}
+function sheetXml({ rows, cols = [], merges = [] }) {
+  const body = rows.map((row, r) => {
+    const cells = (row || []).map((cell, c) => {
+      if (cell === null || cell === void 0 || cell === "") return "";
+      const value = typeof cell === "object" ? cell.v : cell, style = typeof cell === "object" ? cell.s || 0 : 0, ref2 = colName(c) + (r + 1);
+      if (value === null || value === void 0 || value === "") return `<c r="${ref2}" s="${style}"/>`;
+      if (typeof value === "number") return `<c r="${ref2}" s="${style}"><v>${value}</v></c>`;
+      return `<c r="${ref2}" s="${style}" t="inlineStr"><is><t xml:space="preserve">${esc(value)}</t></is></c>`;
+    }).join("");
+    return `<row r="${r + 1}">${cells}</row>`;
+  }).join("");
+  const colXml = cols.length ? "<cols>" + cols.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join("") + "</cols>" : "";
+  const mergeXml = merges.length ? `<mergeCells count="${merges.length}">${merges.map((m) => `<mergeCell ref="${m}"/>`).join("")}</mergeCells>` : "";
+  return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' + colXml + `<sheetData>${body}</sheetData>${mergeXml}<pageMargins left="0.5" right="0.5" top="0.6" bottom="0.6" header="0.3" footer="0.3"/><pageSetup orientation="portrait" paperSize="9" fitToWidth="1" fitToHeight="0"/></worksheet>`;
+}
+function workbook(sheets) {
+  const names2 = sheets.map((s, i) => esc(String(s.name || "Foglio " + (i + 1)).slice(0, 31)));
+  return zip([
+    [
+      "[Content_Types].xml",
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' + sheets.map(
+        (_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`
+      ).join("") + "</Types>"
+    ],
+    [
+      "_rels/.rels",
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'
+    ],
+    [
+      "xl/workbook.xml",
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>' + names2.map((n, i) => `<sheet name="${n}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join("") + "</sheets></workbook>"
+    ],
+    [
+      "xl/_rels/workbook.xml.rels",
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + sheets.map(
+        (_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`
+      ).join("") + `<Relationship Id="rId${sheets.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`
+    ],
+    ["xl/styles.xml", STYLES_XML],
+    ...sheets.map((s, i) => [`xl/worksheets/sheet${i + 1}.xml`, sheetXml(s)])
+  ]);
+}
+var STYLES, crcTable, esc, colName, STYLES_XML;
+var init_xlsx_writer = __esm({
+  "public/xlsx-writer.js"() {
+    STYLES = { text: 0, bold: 1, euro: 2, euroBold: 3, header: 4, section: 5, result: 6, title: 7 };
+    crcTable = (() => {
+      const t = new Uint32Array(256);
+      for (let n = 0; n < 256; n++) {
+        let c = n;
+        for (let k = 0; k < 8; k++) c = c & 1 ? 3988292384 ^ c >>> 1 : c >>> 1;
+        t[n] = c >>> 0;
+      }
+      return t;
+    })();
+    esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "");
+    colName = (i) => {
+      let s = "";
+      for (i++; i > 0; i = Math.floor((i - 1) / 26)) s = String.fromCharCode(65 + (i - 1) % 26) + s;
+      return s;
+    };
+    STYLES_XML = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="&quot;€&quot; #,##0.00;[Red]-&quot;€&quot; #,##0.00;&quot;€&quot; -"/></numFmts><fonts count="5"><font><sz val="10"/><name val="Arial"/></font><font><b/><sz val="10"/><name val="Arial"/></font><font><b/><i/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Arial"/></font><font><b/><i/><sz val="10"/><name val="Arial"/></font><font><b/><sz val="13"/><name val="Arial"/></font></fonts><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF4BACC6"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFEEF6F9"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top/><bottom style="thin"><color rgb="FFBFBFBF"/></bottom><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="8"><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1"><alignment wrapText="1" vertical="center"/></xf><xf numFmtId="0" fontId="1" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1"><alignment wrapText="1" vertical="center"/></xf><xf numFmtId="164" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1"/><xf numFmtId="164" fontId="1" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1"/><xf numFmtId="0" fontId="2" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"><alignment horizontal="center"/></xf><xf numFmtId="0" fontId="1" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"/><xf numFmtId="164" fontId="3" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1"/><xf numFmtId="0" fontId="4" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+  }
+});
+
+// public/ui/accountant.js
+function selectedYear() {
+  const years = movementYears(ui.snapshot.state);
+  if (!years.includes(ui.accountantYear)) ui.accountantYear = Number(today3().slice(0, 4));
+  return { year: ui.accountantYear, years };
+}
+function renderAccountant() {
+  const state = ui.snapshot.state;
+  const { year: year2, years } = selectedYear();
+  const report = rendiconto(state, year2);
+  const consultation = Boolean(ui.snapshot.capabilities?.consultation);
+  const root = el("div", void 0, $("view"));
+  root.className = "finance-page accountant-page";
+  const top = el("div", void 0, root);
+  top.className = "finance-heading";
+  financeIcon("balance", top);
+  const title = el("div", void 0, top);
+  el("h2", "Commercialista", title);
+  el(
+    "p",
+    "Rendiconto per cassa che si compila da solo con pagamenti, tessere e uscite registrati nel gestionale. A fine anno scarichi il PDF o l’Excel da consegnare.",
+    title
+  );
+  const bar = el("div", void 0, root);
+  bar.className = "finance-toolbar accountant-toolbar";
+  const yearLabel = el("label", "Anno", bar);
+  const yearSelect = el("select", void 0, yearLabel);
+  for (const y of years) el("option", String(y), yearSelect).value = String(y);
+  yearSelect.value = String(year2);
+  yearSelect.onchange = () => {
+    ui.accountantYear = Number(yearSelect.value);
+    render();
+  };
+  button("Scarica PDF", () => printRendiconto(report), bar).className = "accountant-primary";
+  button("Scarica Excel", () => downloadExcel(report, state), bar).className = "accountant-secondary";
+  const add = button("Registra altro movimento", () => movementEditor(), bar);
+  add.className = "accountant-secondary";
+  add.disabled = consultation;
+  const c = report.current;
+  const stats = el("div", void 0, root);
+  stats.className = "finance-stats";
+  financeStat(stats, "Entrate " + year2, money(c.totals.entrateA + c.totals.entrateC), "green", "income");
+  financeStat(stats, "Uscite " + year2, money(c.totals.usciteA + c.totals.usciteC), "red", "expense");
+  financeStat(stats, "Avanzo/disavanzo d’esercizio", money(c.totals.avanzoEsercizio), "blue", "balance");
+  financeStat(stats, "Cassa e banca a fine " + year2, money(c.closing.cassaBanca), "purple", "card");
+  const checks = [];
+  if (c.opening.source === "non impostato")
+    checks.push([
+      "Saldi di inizio " + year2 + " non impostati: cassa e banca partono da zero.",
+      "Imposta saldi",
+      () => balancesEditor(year2)
+    ]);
+  if (report.warnings.length)
+    checks.push([
+      report.warnings.length + (report.warnings.length === 1 ? " movimento senza" : " movimenti senza") + " metodo di pagamento: conteggiati in banca.",
+      "Vedi elenco",
+      () => warningsDialog(report.warnings)
+    ]);
+  if (!report.rappresentante)
+    checks.push([
+      "Manca il nome del rappresentante legale per la firma.",
+      "Inserisci",
+      () => settingsEditor()
+    ]);
+  if (checks.length) {
+    const box = el("div", void 0, root);
+    box.className = "accountant-checks";
+    for (const [text2, label2, fn] of checks) {
+      const row = el("div", void 0, box);
+      el("span", text2, row);
+      const b = button(label2, fn, row);
+      b.className = "finance-detail-button";
+      b.disabled = consultation && label2 !== "Vedi elenco";
+    }
+  }
+  renderSheet(root, report);
+  const movementsPanel = el("section", void 0, root);
+  movementsPanel.className = "finance-panel purple";
+  const mh = el("div", void 0, movementsPanel);
+  mh.className = "finance-panel-heading";
+  financeIcon("card", mh);
+  el("h3", "Altri movimenti " + year2, mh);
+  el(
+    "p",
+    "Entrate e uscite che non passano da Pagamenti o Uscite: erogazioni liberali, 5 per mille, contributi, raccolte fondi, prestiti dei soci, versamenti dei contanti in banca.",
+    movementsPanel
+  ).className = "finance-caption";
+  renderOtherMovements(movementsPanel, year2, consultation);
+  const settings = el("section", void 0, root);
+  settings.className = "finance-panel";
+  const sh = el("div", void 0, settings);
+  sh.className = "finance-panel-heading";
+  financeIcon("search", sh);
+  el("h3", "Impostazioni del rendiconto", sh);
+  const list = el("dl", void 0, settings);
+  list.className = "accountant-settings";
+  const o = c.opening;
+  el("dt", "Saldi a inizio " + year2, list);
+  el(
+    "dd",
+    "Cassa " + money(o.cassa) + " · Banca " + money(o.banca) + " · Prestiti soci " + money(o.prestitiSoci) + " (" + o.source + ")",
+    list
+  );
+  el("dt", "Rappresentante legale", list);
+  el("dd", report.rappresentante || "Non indicato", list);
+  el("dt", "Voci delle categorie di spesa", list);
+  el(
+    "dd",
+    Object.entries(report.categoryMap).filter(([cat]) => cat !== "Affitto sale").map(([cat, voce]) => cat + " → " + voce.slice(2)).join(" · "),
+    list
+  );
+  const actions = el("div", void 0, settings);
+  actions.className = "accountant-settings-actions";
+  for (const [label2, fn] of [
+    ["Saldi di inizio anno", () => balancesEditor(year2)],
+    ["Voci e rappresentante", () => settingsEditor()]
+  ]) {
+    const b = button(label2, fn, actions);
+    b.className = "accountant-secondary";
+    b.disabled = consultation;
+  }
+}
+function renderSheet(root, report) {
+  const { current: c, previous: p } = report;
+  const sheet = el("section", void 0, root);
+  sheet.className = "rc-sheet";
+  for (const side of ["left", "right"]) {
+    const col = el("div", void 0, sheet);
+    col.className = "rc-col rc-" + side;
+    const table3 = el("table", void 0, col);
+    const head2 = el("tr", void 0, el("thead", void 0, table3));
+    el("th", side === "left" ? "Uscite" : "Entrate", head2);
+    el("th", String(c.year), head2).className = "rc-year";
+    el("th", String(p.year), head2).className = "rc-year";
+    const body2 = el("tbody", void 0, table3);
+    for (const block of SHEET_BLOCKS)
+      for (const row of blockRows(block[side])) {
+        const tr = el("tr", void 0, body2);
+        tr.className = "rc-" + row.kind;
+        if (row.kind === "head") {
+          const th = el("th", row.label, tr);
+          th.colSpan = 3;
+          continue;
+        }
+        const label2 = el("td", void 0, tr);
+        const cur = blockValue(row, c), prev = blockValue(row, p);
+        if (row.kind === "voce") {
+          const b = el("a", row.label, label2);
+          b.href = "#accountant";
+          b.setAttribute("role", "button");
+          b.className = "rc-voce";
+          b.title = "Vedi i movimenti di questa voce";
+          b.onclick = (event) => {
+            event.preventDefault();
+            voceDialog(report, row.key);
+          };
+          const n = c.detail[row.key].length;
+          if (n) el("small", n + (n === 1 ? " movimento" : " movimenti"), label2);
+        } else label2.textContent = row.label;
+        const cc = el("td", euro2(cur), tr), pc = el("td", euro2(prev), tr);
+        cc.className = "rc-money" + (cur < 0 ? " negative" : "");
+        pc.className = "rc-money" + (prev < 0 ? " negative" : "");
+      }
+  }
+  const summary = el("div", void 0, sheet);
+  summary.className = "rc-summary";
+  const table2 = el("table", void 0, summary);
+  const head = el("tr", void 0, el("thead", void 0, table2));
+  el("th", "Riepilogo", head);
+  el("th", String(c.year), head).className = "rc-year";
+  el("th", String(p.year), head).className = "rc-year";
+  const body = el("tbody", void 0, table2);
+  for (const r of SUMMARY_ROWS) {
+    if (!r) continue;
+    const [label2, f, style] = r;
+    const tr = el("tr", void 0, body);
+    tr.className = "rc-" + style;
+    if (!f) {
+      el("th", label2, tr).colSpan = 3;
+      continue;
+    }
+    el("td", label2, tr);
+    for (const y of [c, p]) {
+      const v = f(y);
+      el("td", euro2(v), tr).className = "rc-money" + (v < 0 ? " negative" : "");
+    }
+  }
+}
+function voceDialog(report, key2) {
+  const rows = report.current.detail[key2];
+  $("detail-title").textContent = VOCE_LABEL[key2] + " · " + report.current.year;
+  const body = $("detail-body");
+  body.replaceChildren();
+  el("p", "Totale " + money(report.current.voci[key2]) + " · " + rows.length + " movimenti", body).className = "finance-caption";
+  if (!rows.length) {
+    el(
+      "p",
+      key2.startsWith("E.A3") || key2 === "E.A1.1" || key2.startsWith("U.A") ? "Nessun movimento in questa voce per l’anno scelto." : "Questa voce si compila con «Registra altro movimento».",
+      body
+    );
+  } else {
+    const wrap = el("div", void 0, body);
+    wrap.className = "table";
+    const t = el("table", void 0, wrap);
+    t.className = "rc-detail";
+    const h = el("tr", void 0, t);
+    for (const x of ["Data", "Descrizione", "Persona", "Conto", "Origine", "Importo"]) el("th", x, h);
+    for (const r of rows) {
+      const tr = el("tr", void 0, t);
+      el("td", r.data, tr);
+      el("td", r.description, tr);
+      el("td", r.who || "—", tr);
+      el("td", r.account + (r.method ? " · " + r.method : ""), tr);
+      el("td", SOURCE_LABEL[r.source] || r.source, tr);
+      el("td", money(r.amount), tr).className = "rc-money";
+    }
+  }
+  if (key2.startsWith("U.A") && !["U.A2.2", "U.A4.2"].includes(key2))
+    el(
+      "p",
+      "Le spese arrivano dalla pagina Uscite: la voce dipende dalla categoria (modificabile in «Voci e rappresentante»).",
+      body
+    ).className = "finance-caption";
+  $("detail").showModal();
+}
+function warningsDialog(warnings) {
+  $("detail-title").textContent = "Movimenti da completare";
+  const body = $("detail-body");
+  body.replaceChildren();
+  el(
+    "p",
+    "Senza metodo di pagamento il gestionale non sa se il movimento è passato dalla cassa o dalla banca. Correggilo nella pagina in cui è stato registrato.",
+    body
+  ).className = "finance-caption";
+  const ul = el("ul", void 0, body);
+  for (const w of warnings) el("li", (w.description || w.key) + " — " + w.reason, ul);
+  $("detail").showModal();
+}
+function renderOtherMovements(panel, year2, consultation) {
+  const rows = (ui.snapshot.state.otherMovements || []).filter((r) => String(r.data).startsWith(String(year2))).sort((a, b) => String(b.data).localeCompare(String(a.data)));
+  if (!rows.length) {
+    el("p", "Nessun altro movimento nel " + year2 + ".", panel).className = "finance-caption";
+    return;
+  }
+  const wrap = el("div", void 0, panel);
+  wrap.className = "table finance-ledger-wrap";
+  const t = el("table", void 0, wrap);
+  t.className = "finance-ledger";
+  const titles = ["Data", "Tipo", "Voce", "Descrizione", "Conto", "Importo", "Azioni"];
+  const h = el("tr", void 0, t);
+  for (const x of titles) el("th", x, h);
+  for (const r of rows) {
+    const tr = el("tr", void 0, t);
+    if (r.annullata) tr.className = "outgoing-cancelled";
+    const cells = titles.map((x) => {
+      const td = el("td", void 0, tr);
+      td.dataset.label = x;
+      return td;
+    });
+    cells[0].textContent = r.data;
+    el("span", r.tipo, cells[1]).className = "finance-badge " + (r.tipo === "Entrata" ? "income" : r.tipo === "Uscita" ? "course" : "membership");
+    if (r.annullata) el("span", "Annullato", cells[1]).className = "finance-badge outgoing-void";
+    cells[2].textContent = r.tipo === "Giroconto" ? "—" : VOCE_LABEL[r.voce] || r.voce;
+    el("span", r.descrizione || "—", cells[3]);
+    if (r.controparte) el("small", r.controparte, cells[3]).className = "outgoing-sub";
+    if (r.annullata && r.motivoAnnullamento)
+      el("small", "Motivo: " + r.motivoAnnullamento, cells[3]).className = "outgoing-sub";
+    cells[4].textContent = r.tipo === "Giroconto" ? r.da + " → " + r.a : r.metodo;
+    cells[5].textContent = money(Math.round(Number(r.importo) * 100));
+    cells[5].className = "finance-money " + (r.tipo === "Uscita" ? "red-text" : "green-text");
+    if (!r.annullata && !consultation) {
+      button("Modifica", () => movementEditor(r), cells[6]).className = "finance-detail-button";
+      button("Annulla", () => cancelMovement(r), cells[6]).className = "finance-detail-button outgoing-void-button";
+    }
+  }
+}
+function dialogForm(titleText, hint) {
+  $("detail-title").textContent = titleText;
+  $("detail-body").replaceChildren();
+  if (hint) el("p", hint, $("detail-body")).className = "finance-caption";
+  const form = el("form", void 0, $("detail-body"));
+  form.className = "outgoing-form";
+  const dialog = $("detail");
+  dialog.classList.add("outgoing-dialog");
+  dialog.addEventListener("close", () => dialog.classList.remove("outgoing-dialog"), { once: true });
+  return form;
+}
+function formFooter(form, submitLabel) {
+  const error = el("p", void 0, form);
+  error.className = "wide finance-warning";
+  error.setAttribute("role", "alert");
+  error.hidden = true;
+  const row = el("div", void 0, form);
+  row.className = "outgoing-form-actions wide";
+  const cancel = el("button", "Annulla", row);
+  cancel.type = "button";
+  cancel.className = "outgoing-cancel";
+  cancel.onclick = () => $("detail").close();
+  const submit = el("button", submitLabel, row);
+  submit.type = "submit";
+  submit.className = "outgoing-submit";
+  return { error, submit };
+}
+function submitWith(form, footer, run) {
+  form.onsubmit = async (event) => {
+    event.preventDefault();
+    footer.submit.disabled = true;
+    footer.error.hidden = true;
+    try {
+      await run();
+      $("detail").close();
+    } catch (e) {
+      footer.error.textContent = e.message;
+      footer.error.hidden = false;
+    } finally {
+      footer.submit.disabled = false;
+    }
+  };
+}
+function movementEditor(existing) {
+  const form = dialogForm(
+    existing ? "Modifica movimento" : "Registra altro movimento",
+    "Entra subito nella voce scelta del rendiconto. I movimenti non si cancellano: si annullano con un motivo."
+  );
+  const type = select(
+    form,
+    "Tipo",
+    [
+      ["Entrata", "Entrata"],
+      ["Uscita", "Uscita"],
+      ["Giroconto", "Giroconto tra cassa e banca"]
+    ],
+    existing?.tipo || "Entrata"
+  );
+  const date = formInput(form, "Data", "date", existing?.data || today3());
+  const amount = formInput(form, "Importo (€)", "number", existing?.importo ?? "");
+  amount.min = "0.01";
+  amount.step = "0.01";
+  const voce = select(form, "Voce del rendiconto", []);
+  voce.closest("label").classList.add("wide");
+  const method = select(
+    form,
+    "Metodo",
+    MOVEMENT_METHODS.map((m) => [m, m]),
+    existing?.metodo || "Bonifico"
+  );
+  const from = select(
+    form,
+    "Dal conto",
+    ACCOUNTS.map((a) => [a, a]),
+    existing?.da || "Cassa"
+  );
+  const to = select(
+    form,
+    "Al conto",
+    ACCOUNTS.map((a) => [a, a]),
+    existing?.a || "Banca"
+  );
+  const description = formInput(form, "Descrizione", "text", existing?.descrizione || "");
+  description.required = false;
+  description.maxLength = 300;
+  description.placeholder = "Es. erogazione liberale per il festival";
+  description.closest("label").classList.add("wide");
+  const who = formInput(form, "Da / a chi (facoltativo)", "text", existing?.controparte || "");
+  who.required = false;
+  who.maxLength = 200;
+  who.closest("label").classList.add("wide");
+  const sync = () => {
+    const move = type.value === "Giroconto";
+    for (const s of [voce, method]) s.closest("label").hidden = move;
+    for (const s of [from, to]) s.closest("label").hidden = !move;
+    if (!move) {
+      const keep = voce.value || existing?.voce;
+      voce.replaceChildren();
+      for (const k of VOCI_MANUALI[type.value]) el("option", VOCE_LABEL[k], voce).value = k;
+      voce.value = VOCI_MANUALI[type.value].includes(keep) ? keep : type.value === "Entrata" ? "E.A4.1" : "U.A5.1";
+    }
+  };
+  type.onchange = sync;
+  sync();
+  const footer = formFooter(form, existing ? "Salva modifiche" : "Registra");
+  submitWith(
+    form,
+    footer,
+    () => write("rendiconto", {
+      action: "movement",
+      record: {
+        ...existing ? { id: existing.id } : {},
+        tipo: type.value,
+        data: date.value,
+        importo: Number(amount.value),
+        ...type.value === "Giroconto" ? { da: from.value, a: to.value } : { voce: voce.value, metodo: method.value },
+        descrizione: description.value.trim(),
+        controparte: who.value.trim()
+      }
+    })
+  );
+  $("detail").showModal();
+}
+function cancelMovement(row) {
+  const form = dialogForm("Annulla movimento", "Il movimento resta nell’elenco ma esce dal rendiconto.");
+  const reason = formInput(form, "Motivo dell’annullamento", "text", "");
+  reason.minLength = 4;
+  reason.closest("label").classList.add("wide");
+  const footer = formFooter(form, "Annulla movimento");
+  submitWith(
+    form,
+    footer,
+    () => write("rendiconto", {
+      action: "movement",
+      record: { ...row, annullata: true, motivoAnnullamento: reason.value.trim() }
+    })
+  );
+  $("detail").showModal();
+}
+function balancesEditor(year2) {
+  const saldi = ui.snapshot.state.rendicontoSettings?.saldi || {};
+  const current = saldi[year2];
+  const computed = rendiconto(ui.snapshot.state, year2).current.opening;
+  const form = dialogForm(
+    "Saldi al 1° gennaio " + year2,
+    "Quanto c’era in cassa, in banca e quanto l’associazione doveva ai soci a inizio anno. Gli anni successivi si calcolano da soli."
+  );
+  const value = (k) => current ? current[k] : computed[k] / 100;
+  const cash = formInput(form, "Cassa (€)", "number", value("cassa"));
+  const bank = formInput(form, "Banca e depositi postali (€)", "number", value("banca"));
+  const loans = formInput(form, "Prestiti da soci (€)", "number", value("prestitiSoci"));
+  for (const i of [cash, bank, loans]) i.step = "0.01";
+  loans.min = "0";
+  const footer = formFooter(form, "Salva saldi");
+  submitWith(
+    form,
+    footer,
+    () => write("rendiconto", {
+      action: "settings",
+      settings: {
+        saldi: {
+          [year2]: { cassa: Number(cash.value), banca: Number(bank.value), prestitiSoci: Number(loans.value) }
+        }
+      }
+    })
+  );
+  $("detail").showModal();
+}
+function settingsEditor() {
+  const state = ui.snapshot.state;
+  const map = rendiconto(state, ui.accountantYear).categoryMap;
+  const form = dialogForm(
+    "Voci e rappresentante",
+    "Ogni categoria della pagina Uscite finisce in una voce del rendiconto. Le quote corsi vanno in A3.1, le tessere in A1.1, i compensi docenti in A2.2 e i rimborsi docenti in A4.2."
+  );
+  const rep = formInput(
+    form,
+    "Rappresentante legale (nome e cognome)",
+    "text",
+    state.rendicontoSettings?.rappresentante || ""
+  );
+  rep.required = false;
+  rep.maxLength = 120;
+  rep.closest("label").classList.add("wide");
+  const used = new Set((state.expenses || []).map((e) => e.categoria || UNCATEGORIZED));
+  const categories = [.../* @__PURE__ */ new Set([...Object.keys(DEFAULT_CATEGORY_MAP), ...used])].filter(
+    (c) => c !== "Affitto sale"
+  );
+  const options2 = VOCI.uscite.map(([k, label2]) => [k, label2]).concat(VOCI.usciteRaccolta);
+  const selects = categories.map((cat) => [cat, select(form, cat, options2, map[cat] || "U.A5.1")]);
+  const footer = formFooter(form, "Salva");
+  submitWith(form, footer, () => {
+    const categorie = Object.fromEntries(selects.map(([cat, s]) => [cat, s.value]));
+    if (categorie["Costo sale"]) categorie["Affitto sale"] = categorie["Costo sale"];
+    return write("rendiconto", { action: "settings", settings: { rappresentante: rep.value, categorie } });
+  });
+  $("detail").showModal();
+}
+function printRendiconto(report) {
+  const { current: c, previous: p } = report;
+  let root = $("print-area");
+  if (root) root.remove();
+  root = el("section");
+  root.id = "print-area";
+  root.className = "rc-print";
+  el("h1", "Artyou · Rendiconto per cassa " + c.year, root);
+  el("p", "Confronto con il " + p.year + " · generato dal gestionale il " + today3(), root).className = "rc-print-meta";
+  const grid = el("div", void 0, root);
+  grid.className = "rc-print-grid";
+  const yearHead = (tr, label2) => {
+    el("th", label2, tr).className = label2 === "Entrate" ? "rc-p-split" : "";
+    el("th", String(c.year), tr);
+    el("th", String(p.year), tr);
+  };
+  const t = el("table", void 0, grid);
+  const gridHead = el("tr", void 0, el("thead", void 0, t));
+  yearHead(gridHead, "Uscite");
+  yearHead(gridHead, "Entrate");
+  const body = el("tbody", void 0, t);
+  for (const block of SHEET_BLOCKS) {
+    const left = blockRows(block.left), right = blockRows(block.right), n = Math.max(left.length, right.length);
+    for (let i = 0; i < n; i++) {
+      const tr = el("tr", void 0, body);
+      for (const [side, row] of [left[i], right[i]].entries()) {
+        const split = side === 1 ? " rc-p-split" : "";
+        if (!row) {
+          const empty = el("td", "", tr);
+          empty.colSpan = 3;
+          empty.className = "rc-p-empty" + split;
+          continue;
+        }
+        const label2 = el(row.kind === "head" ? "th" : "td", row.label, tr);
+        label2.className = "rc-p-" + row.kind + split;
+        if (row.kind === "head") {
+          label2.colSpan = 3;
+          continue;
+        }
+        for (const y of [c, p]) {
+          const v = blockValue(row, y);
+          el("td", euro2(v), tr).className = "rc-p-money rc-p-" + row.kind;
+        }
+      }
+    }
+  }
+  const s = el("table", void 0, root);
+  s.className = "rc-print-summary";
+  yearHead(el("tr", void 0, el("thead", void 0, s)), "Riepilogo");
+  const sb = el("tbody", void 0, s);
+  for (const r of SUMMARY_ROWS) {
+    if (!r) continue;
+    const [label2, f, style] = r;
+    const tr = el("tr", void 0, sb);
+    if (!f) {
+      el("th", label2, tr).colSpan = 3;
+      continue;
+    }
+    el("td", label2, tr).className = "rc-p-" + style;
+    for (const y of [c, p]) el("td", euro2(f(y)), tr).className = "rc-p-money rc-p-" + style;
+  }
+  const sign = el("div", void 0, root);
+  sign.className = "rc-print-sign";
+  el("strong", "Il Rappresentante Legale", sign);
+  el("span", report.rappresentante || "(nome cognome)", sign);
+  el("span", "", sign).className = "rc-print-line";
+  el("p", "Usa «Salva come PDF» nella finestra di stampa del browser.", root);
+  document.body.append(root);
+  window.print();
+}
+function downloadExcel(report, state) {
+  const { current: c, previous: p } = report;
+  const S = STYLES;
+  const cell = (v, s) => ({ v, s });
+  const money2 = (cents2, s = S.euro) => cell(Math.round(cents2) / 100, s);
+  const rows = [
+    [cell("Artyou · Rendiconto per cassa " + c.year, S.title)],
+    [cell("Confronto con il " + p.year + " · generato dal gestionale il " + today3(), S.text)],
+    [],
+    [
+      cell("", S.header),
+      cell(c.year, S.header),
+      cell(p.year, S.header),
+      null,
+      cell("", S.header),
+      cell(c.year, S.header),
+      cell(p.year, S.header)
+    ]
+  ];
+  const styleFor = (kind) => kind === "head" ? [S.section, S.section] : kind === "voce" ? [S.text, S.euro] : kind === "total" ? [S.bold, S.euroBold] : [S.bold, S.result];
+  for (const block of SHEET_BLOCKS) {
+    const left = blockRows(block.left), right = blockRows(block.right), n = Math.max(left.length, right.length);
+    for (let i = 0; i < n; i++) {
+      const line = [];
+      for (const [k, row] of [left[i], right[i]].entries()) {
+        if (k === 1) line.push(null);
+        if (!row) {
+          line.push(null, null, null);
+          continue;
+        }
+        const [ls, ms] = styleFor(row.kind);
+        if (row.kind === "head") {
+          line.push(cell(row.label, ls), cell("", ls), cell("", ls));
+          continue;
+        }
+        line.push(cell(row.label, ls), money2(blockValue(row, c), ms), money2(blockValue(row, p), ms));
+      }
+      rows.push(line);
+    }
+    rows.push([]);
+  }
+  rows.push([cell("Riepilogo", S.header), cell(c.year, S.header), cell(p.year, S.header)]);
+  for (const r of SUMMARY_ROWS) {
+    if (!r) {
+      rows.push([]);
+      continue;
+    }
+    const [label2, f, style] = r;
+    if (!f) rows.push([cell(label2, S.section), cell("", S.section), cell("", S.section)]);
+    else {
+      const ms = style === "result" ? S.result : S.euro;
+      rows.push([cell(label2, style === "result" ? S.bold : S.text), money2(f(c), ms), money2(f(p), ms)]);
+    }
+  }
+  rows.push([], [], [null, null, null, null, cell("Il Rappresentante Legale", S.bold)]);
+  rows.push([null, null, null, null, cell(report.rappresentante || "(nome cognome)", S.text)]);
+  const detail2 = [
+    [cell("Movimenti " + c.year, S.title)],
+    [],
+    ["Data", "Voce", "Descrizione", "Persona", "Conto", "Metodo", "Origine", "Entrata", "Uscita"].map(
+      (h) => cell(h, S.header)
+    )
+  ];
+  for (const r of cashMovements(state).rows.filter((r2) => String(r2.data).startsWith(String(c.year))))
+    detail2.push([
+      r.data,
+      r.voce ? VOCE_LABEL[r.voce] : "Giroconto " + r.account + " → " + r.to,
+      r.description,
+      r.who || "",
+      r.account,
+      r.method || "",
+      SOURCE_LABEL[r.source] || r.source,
+      r.direction === "in" ? money2(r.amount) : null,
+      r.direction === "out" ? money2(r.amount) : null
+    ]);
+  const blob = workbook([
+    { name: "Rendiconto " + c.year, rows, cols: [52, 14, 14, 3, 56, 14, 14] },
+    { name: "Movimenti " + c.year, rows: detail2, cols: [12, 44, 40, 24, 9, 12, 18, 12, 12] }
+  ]);
+  const url = URL.createObjectURL(blob);
+  const a = el("a");
+  a.href = url;
+  a.download = "rendiconto-artyou-" + c.year + ".xlsx";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1e3);
+}
+var today3, euro2, SOURCE_LABEL, select;
+var init_accountant = __esm({
+  "public/ui/accountant.js"() {
+    init_rendiconto();
+    init_xlsx_writer();
+    init_state();
+    init_core();
+    init_finance();
+    init_render();
+    today3 = () => (/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
+    euro2 = (c) => c ? money(c) : "€ -";
+    SOURCE_LABEL = {
+      payments: "Pagamenti corsi",
+      membershipPayments: "Tesseramento",
+      expenses: "Uscite",
+      transfers: "Uscite · compensi",
+      refunds: "Uscite · rimborsi",
+      otherMovements: "Altri movimenti"
+    };
+    select = (form, label2, options2, value) => {
+      const s = el("select", void 0, el("label", label2, form));
+      for (const [v, text2] of options2) el("option", text2, s).value = v;
+      if (value !== void 0) s.value = value;
+      return s;
+    };
+  }
+});
+
+// public/ui/live.js
+function registrationTimes(state) {
+  const times = /* @__PURE__ */ new Map();
+  for (const a of state.audit || []) {
+    if (a?.azione !== "creazione" || !a.tipo || !a.id || !a.data) continue;
+    const key2 = a.tipo + ":" + a.id;
+    if (!times.has(key2)) times.set(key2, a.data);
+  }
+  return times;
+}
+function liveFeed(state) {
+  const times = registrationTimes(state);
+  const records = /* @__PURE__ */ new Map();
+  for (const kind of ["payments", "membershipPayments", "expenses", "transfers", "refunds", "otherMovements"])
+    for (const r of state[kind] || []) records.set(kind + ":" + r.id, r);
+  return cashMovements(state).rows.map((r) => {
+    const rec = records.get(r.key) || {};
+    const at = times.get(r.key) || rec.registratoIl || rec.creazione || rec.createdAt || null;
+    return { ...r, at, sortKey: at || r.data + "T00:00:00" };
+  }).sort((a, b) => b.sortKey.localeCompare(a.sortKey));
+}
+function ensureTimer() {
+  if (timer) return;
+  timer = setInterval(() => {
+    if (ui.section !== "live") {
+      clearInterval(timer);
+      timer = null;
+      return;
+    }
+    if (document.visibilityState !== "visible") return;
+    refresh().then(() => {
+      const stamp = $("live-stamp");
+      if (stamp) stamp.textContent = "Ultimo controllo " + (/* @__PURE__ */ new Date()).toLocaleTimeString("it-IT");
+    }).catch(() => {
+    });
+  }, LIVE_INTERVAL);
+}
+function renderLive() {
+  ensureTimer();
+  const state = ui.snapshot.state;
+  const feed = liveFeed(state);
+  const root = el("div", void 0, $("view"));
+  root.className = "finance-page live-page";
+  const top = el("div", void 0, root);
+  top.className = "finance-heading";
+  financeIcon("balance", top);
+  const title = el("div", void 0, top);
+  const h = el("h2", void 0, title);
+  el("span", "", h).className = "live-dot";
+  h.append("Live operazioni");
+  el(
+    "p",
+    "Ogni incasso e ogni spesa appena registrati, da chiunque. Si aggiorna da solo mentre la pagina è aperta.",
+    title
+  );
+  const stamp = el("p", "Ultimo controllo " + (/* @__PURE__ */ new Date()).toLocaleTimeString("it-IT"), title);
+  stamp.id = "live-stamp";
+  stamp.className = "live-stamp";
+  const day = today4();
+  const ofDay = feed.filter((r) => r.data === day);
+  const year2 = Number(day.slice(0, 4));
+  const now = rendiconto(state, year2).current.closing;
+  const stats = el("div", void 0, root);
+  stats.className = "finance-stats";
+  const sum = (rows, dir) => rows.filter((r) => r.direction === dir).reduce((n, r) => n + r.amount, 0);
+  financeStat(stats, "Entrate di oggi", money(sum(ofDay, "in")), "green", "income");
+  financeStat(stats, "Uscite di oggi", money(sum(ofDay, "out")), "red", "expense");
+  financeStat(stats, "Cassa", money(now.cassa), "blue", "card");
+  financeStat(stats, "Banca", money(now.banca), "purple", "balance");
+  const chips = el("div", void 0, root);
+  chips.className = "live-filters";
+  chips.setAttribute("role", "group");
+  chips.setAttribute("aria-label", "Filtra operazioni");
+  const filter = ui.liveFilter || "all";
+  for (const [key2, label2] of FILTERS) {
+    const b = el("button", label2, chips);
+    b.type = "button";
+    b.className = "live-chip" + (filter === key2 ? " active" : "");
+    b.setAttribute("aria-pressed", String(filter === key2));
+    b.onclick = () => {
+      ui.liveFilter = key2;
+      render();
+    };
+  }
+  const shown = feed.filter((r) => filter === "all" || r.direction === filter).slice(0, 150);
+  const list = el("ol", void 0, root);
+  list.className = "live-feed";
+  list.setAttribute("aria-live", "polite");
+  if (!shown.length) el("li", "Nessuna operazione registrata.", list).className = "live-empty";
+  let lastDay = "";
+  for (const r of shown) {
+    const d = r.at ? dayOf(r.at) : r.data;
+    if (d !== lastDay) {
+      lastDay = d;
+      const yesterday = new Date(Date.now() - 864e5).toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
+      el(
+        "li",
+        d === day ? "Oggi" : d === yesterday ? "Ieri" : (/* @__PURE__ */ new Date(d + "T12:00:00")).toLocaleDateString("it-IT", {
+          weekday: "long",
+          day: "numeric",
+          month: "long",
+          year: "numeric"
+        }),
+        list
+      ).className = "live-day";
+    }
+    const li = el("li", void 0, list);
+    li.className = "live-item " + r.direction + (!firstPaint && !seen.has(r.key) ? " fresh" : "");
+    seen.add(r.key);
+    el("span", r.at ? timeOf(r.at) : "—", li).className = "live-time";
+    const icon2 = el("span", void 0, li);
+    icon2.className = "live-icon";
+    financeIcon(r.direction === "in" ? "income" : r.direction === "out" ? "expense" : "card", icon2);
+    const text2 = el("div", void 0, li);
+    text2.className = "live-text";
+    el("strong", r.description || SOURCE_LABEL2[r.source], text2);
+    const meta = [
+      SOURCE_LABEL2[r.source],
+      r.who,
+      r.direction === "move" ? r.account + " → " + r.to : r.account + (r.method ? " · " + r.method : ""),
+      r.at && r.data !== dayOf(r.at) ? "data movimento " + r.data : "",
+      r.registeredBy ? "registrato da " + r.registeredBy : ""
+    ].filter(Boolean);
+    el("small", meta.join(" · "), text2);
+    if (r.voce) el("span", VOCE_LABEL[r.voce], text2).className = "live-voce";
+    el(
+      "span",
+      (r.direction === "out" ? "− " : r.direction === "in" ? "+ " : "") + money(r.amount),
+      li
+    ).className = "live-amount";
+  }
+  for (const r of feed) seen.add(r.key);
+  if (feed.length > shown.length && filter === "all")
+    el("p", "Mostrate le ultime 150 operazioni.", root).className = "finance-caption";
+  firstPaint = false;
+}
+var LIVE_INTERVAL, FILTERS, SOURCE_LABEL2, dayOf, timeOf, today4, timer, seen, firstPaint;
+var init_live = __esm({
+  "public/ui/live.js"() {
+    init_rendiconto();
+    init_state();
+    init_core();
+    init_finance();
+    init_render();
+    init_session();
+    LIVE_INTERVAL = 15e3;
+    FILTERS = [
+      ["all", "Tutte"],
+      ["in", "Entrate"],
+      ["out", "Uscite"],
+      ["move", "Giroconti"]
+    ];
+    SOURCE_LABEL2 = {
+      payments: "Quota corso",
+      membershipPayments: "Tessera",
+      expenses: "Spesa",
+      transfers: "Compenso",
+      refunds: "Rimborso",
+      otherMovements: "Altro movimento"
+    };
+    dayOf = (iso) => new Date(iso).toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
+    timeOf = (iso) => new Date(iso).toLocaleTimeString("it-IT", { timeZone: "Europe/Rome", hour: "2-digit", minute: "2-digit" });
+    today4 = () => (/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
+    timer = null;
+    seen = /* @__PURE__ */ new Set();
+    firstPaint = true;
+  }
+});
+
 // public/ui/class-filters.js
 function applyClassFilters(view, section, rows, redraw) {
   const active = ui.listCategory[section] || "";
@@ -8428,18 +9870,18 @@ function applyClassFilters(view, section, rows, redraw) {
     const classes = visibleCourses().filter((c) => !active || courseCategory(c).key === active).sort((a, b) => String(a.nome).localeCompare(String(b.nome), "it"));
     const label2 = el("label", "Classe", bar);
     label2.className = "class-select";
-    const select2 = el("select", void 0, label2);
-    el("option", "Tutte le classi", select2).value = "";
+    const select3 = el("select", void 0, label2);
+    el("option", "Tutte le classi", select3).value = "";
     for (const c of classes)
       el(
         "option",
         c.nome + (c.sede ? " · " + c.sede : "") + (c.giorni ? " · " + c.giorni : ""),
-        select2
+        select3
       ).value = c.id;
     if (!classes.some((c) => c.id === ui.usersClass)) ui.usersClass = "";
-    select2.value = ui.usersClass;
-    select2.onchange = () => {
-      ui.usersClass = select2.value;
+    select3.value = ui.usersClass;
+    select3.onchange = () => {
+      ui.usersClass = select3.value;
       redraw();
     };
     if (ui.usersClass)
@@ -8710,6 +10152,14 @@ function renderContent() {
     renderOutgoings();
     return;
   }
+  if (ui.section === "accountant" && ui.snapshot.actor.ruolo === "Amministratore") {
+    renderAccountant();
+    return;
+  }
+  if (ui.section === "live" && ui.snapshot.actor.ruolo === "Amministratore") {
+    renderLive();
+    return;
+  }
   if (ui.section === "finance") {
     if (ui.snapshot.demo) {
       renderOfflineFinance().catch((e) => $("status").textContent = e.message);
@@ -8781,20 +10231,20 @@ function renderContent() {
         "Nuove iscrizioni sospese fino alla riconciliazione delle iscrizioni importate.",
         $("view")
       ).className = "notice";
-    const today3 = (/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
+    const today5 = (/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
     for (const c of ui.snapshot.state.courses) {
       const card = el("article", void 0, $("view"));
       card.className = "student-course-card";
       el("h3", c.nome, card);
       el("p", [c.sede, c.giorni, c.orario].filter(Boolean).join(" · "), card);
       const existing = ui.snapshot.state.enrollments.some((e) => e.corso === c.id);
-      const start = today3 < c.inizio ? c.inizio : today3;
+      const start = today5 < c.inizio ? c.inizio : today5;
       const hasCard = !c.tessera || ui.snapshot.state.memberships.some(
         (m) => m.stato === "Attiva" && ui.snapshot.state.campaigns.some(
           (cp) => cp.id === m.campagna && cp.inizio <= start && cp.fine >= start
         )
       );
-      const select2 = el("select", void 0, card);
+      const select3 = el("select", void 0, card);
       for (const [label2, amount] of [
         ["Mensile", c.mensile],
         ["Annuale (3 rate)", c.treRate],
@@ -8804,26 +10254,26 @@ function renderContent() {
           const o = el(
             "option",
             label2 + " · " + Number(amount).toLocaleString("it-IT", { style: "currency", currency: "EUR" }),
-            select2
+            select3
           );
           o.value = label2;
         }
-      select2.setAttribute("aria-label", "Piano per " + c.nome);
+      select3.setAttribute("aria-label", "Piano per " + c.nome);
       if (existing) {
-        select2.disabled = true;
+        select3.disabled = true;
         el("p", "Sei già iscritto a questo corso.", card).className = "course-status";
       } else if (c.tessera && !hasCard) {
-        select2.disabled = true;
+        select3.disabled = true;
         el("p", "Per questo corso serve una tessera attiva alla data di iscrizione.", card).className = "course-status";
-      } else if (!select2.options.length) {
+      } else if (!select3.options.length) {
         el("p", "Quote da verificare: iscrizione online non disponibile.", card).className = "course-status";
       }
       const join = button(
         existing ? "Già iscritto" : c.tessera && !hasCard ? "Tessera richiesta" : "Iscriviti",
-        () => write("enroll", { corso: c.id, piano: select2.value }),
+        () => write("enroll", { corso: c.id, piano: select3.value }),
         card
       );
-      join.disabled = existing || !ui.snapshot.capabilities.newEnrollments || !select2.options.length || !hasCard;
+      join.disabled = existing || !ui.snapshot.capabilities.newEnrollments || !select3.options.length || !hasCard;
     }
     return;
   }
@@ -9022,6 +10472,8 @@ var init_content = __esm({
     init_reports2();
     init_sync();
     init_outgoings();
+    init_accountant();
+    init_live();
     init_class_filters();
   }
 });
@@ -9037,10 +10489,10 @@ function applyConsultationControls() {
         input.title = consultationMessage;
       }
     }
-    for (const select2 of root.querySelectorAll("select"))
-      if (/write\(/.test(String(select2.onchange))) {
-        select2.disabled = true;
-        select2.title = consultationMessage;
+    for (const select3 of root.querySelectorAll("select"))
+      if (/write\(/.test(String(select3.onchange))) {
+        select3.disabled = true;
+        select3.title = consultationMessage;
       }
   }
 }
@@ -9254,24 +10706,24 @@ function renderAdminShell() {
   }
   links.replaceChildren();
   if (!ui.snapshot.demo && ui.snapshot.actor.ruoli?.length > 1) {
-    const select2 = el("select", void 0, links);
-    select2.setAttribute("aria-label", "Vista di accesso");
-    for (const role2 of ui.snapshot.actor.ruoli) el("option", "Vista " + role2, select2).value = role2;
-    select2.value = ui.snapshot.actor.ruolo;
-    select2.onchange = async () => {
+    const select3 = el("select", void 0, links);
+    select3.setAttribute("aria-label", "Vista di accesso");
+    for (const role2 of ui.snapshot.actor.ruoli) el("option", "Vista " + role2, select3).value = role2;
+    select3.value = ui.snapshot.actor.ruolo;
+    select3.onchange = async () => {
       const previous = ui.activeRole;
-      select2.disabled = true;
-      ui.activeRole = select2.value;
+      select3.disabled = true;
+      ui.activeRole = select3.value;
       ui.section = "overview";
       ui.landed = false;
       try {
         await load();
       } catch (error) {
         ui.activeRole = previous;
-        select2.value = ui.snapshot.actor.ruolo;
+        select3.value = ui.snapshot.actor.ruolo;
         $("status").textContent = error.message;
       } finally {
-        select2.disabled = false;
+        select3.disabled = false;
       }
     };
   }
@@ -9339,7 +10791,9 @@ function renderAdminShell() {
       ["reports", "Reportistica", null, "olive"],
       ["sync", "Sincronizzazione", null, "forest"],
       ["operations", "Avanzate", null, "orange"],
-      ["outgoings", "Uscite", null, "red"]
+      ["outgoings", "Uscite", null, "red"],
+      ["accountant", "Commercialista", null, "olive"],
+      ["live", "Live operazioni", null, "orange"]
     ]) {
       const tile = button("", () => goTo(kind), grid);
       tile.className = "admin-tile " + tone + (value === null ? " feature-tile" : "");
@@ -9349,7 +10803,17 @@ function renderAdminShell() {
       if (value !== null) el("strong", String(value), content);
       el("span", label2, content);
     }
-    const primary = ["users", "memberships", "campaigns", "courses", "payments", "outgoings", "profile"];
+    const primary = [
+      "users",
+      "memberships",
+      "campaigns",
+      "courses",
+      "payments",
+      "outgoings",
+      "accountant",
+      "live",
+      "profile"
+    ];
     for (const a of $("nav").querySelectorAll("a")) {
       const kind = a.hash.slice(1);
       a.style.order = String(primary.includes(kind) ? primary.indexOf(kind) : 10);
@@ -9364,6 +10828,10 @@ function renderAdminShell() {
         const span = el("span", label2.replace("Tesseramento", "Tessera­mento"), a);
         span.className = "admin-nav-label";
         a.setAttribute("aria-label", label2);
+        if (kind === "live") {
+          a.classList.add("live-tab");
+          el("span", "", a).className = "live-dot";
+        }
       } else a.textContent = label2;
     }
     let more = $("admin-more");
@@ -9395,8 +10863,8 @@ function adminUsersTable(rows) {
     el("small", row.email || "Email non disponibile", name);
     const role2 = el("span", row.ruolo, el("td", void 0, tr));
     role2.className = "role-badge " + (row.ruolo === "Amministratore" ? "admin" : row.ruolo === "Docente" ? "teacher" : "member");
-    const year = el("span", row.anno || "N/A", el("td", void 0, tr));
-    year.className = "year-badge";
+    const year2 = el("span", row.anno || "N/A", el("td", void 0, tr));
+    year2.className = "year-badge";
     const classes = el("td", void 0, tr);
     classes.className = "user-classes";
     const groups = userGroups(ui.snapshot.state, row);
@@ -9450,6 +10918,8 @@ var init_nav = __esm({
       teacherReports: "Report docenti importati",
       finance: "Finanza",
       outgoings: "Uscite",
+      accountant: "Commercialista",
+      live: "Live",
       communications: "Comunicazioni",
       operations: "Servizi e ripristino",
       beta: "Collaudo Beta",
@@ -9473,7 +10943,9 @@ var init_nav = __esm({
       communications: "M3 3h18v15H8l-5 4zM7 7h10M7 11h10",
       reports: "M3 3h18v18H3zM7 16v-5M12 16V7M17 16v-3",
       operations: "M3 6h18M3 12h18M3 18h18M8 3v6M16 9v6M10 15v6",
-      outgoings: "M3 7h15v13H3zM18 10h3v7h-3M7 3h11v4M15 13.5h.01M12 2l-3 3 3 3"
+      outgoings: "M3 7h15v13H3zM18 10h3v7h-3M7 3h11v4M15 13.5h.01M12 2l-3 3 3 3",
+      accountant: "M6 2h9l3 3v17H6zM14 2v4h4M9 10h6M9 14h6M9 18h3",
+      live: "M2 12h4l3-8 4 16 3-8h6"
     };
   }
 });
@@ -10069,14 +11541,14 @@ function renderAdminCoursePage(course) {
     eye.setAttribute("aria-label", "Dettaglio iscrizione");
     const consultation = Boolean(ui.snapshot.capabilities?.consultation);
     if (!paid && !consultation) {
-      const euro2 = button("€", () => registerCoursePayment(course, e, due || {}), act);
-      euro2.title = "Registra pagamento";
-      euro2.setAttribute("aria-label", "Registra pagamento di " + ref("users", e.utente));
-      euro2.className = "ifm-euro-action";
+      const euro3 = button("€", () => registerCoursePayment(course, e, due || {}), act);
+      euro3.title = "Registra pagamento";
+      euro3.setAttribute("aria-label", "Registra pagamento di " + ref("users", e.utente));
+      euro3.className = "ifm-euro-action";
     } else {
-      const euro2 = el("span", "€", act);
-      euro2.className = "ifm-euro-action disabled";
-      euro2.title = paid ? "Quote saldate" : "Modalità consultazione: pagamenti disattivati";
+      const euro3 = el("span", "€", act);
+      euro3.className = "ifm-euro-action disabled";
+      euro3.title = paid ? "Quote saldate" : "Modalità consultazione: pagamenti disattivati";
     }
   }
 }
@@ -10169,28 +11641,28 @@ function memberCourseAction(course, parent) {
     note.className = "course-status";
     return;
   }
-  const today3 = (/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" }), existing = ui.snapshot.state.enrollments.some(
+  const today5 = (/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" }), existing = ui.snapshot.state.enrollments.some(
     (e) => e.corso === course.id && e.utente === ui.snapshot.actor.id
-  ), start = today3 < course.inizio ? course.inizio : today3, hasCard = !course.tessera || ui.snapshot.state.memberships.some(
+  ), start = today5 < course.inizio ? course.inizio : today5, hasCard = !course.tessera || ui.snapshot.state.memberships.some(
     (m) => m.stato === "Attiva" && ui.snapshot.state.campaigns.some(
       (cp) => cp.id === m.campagna && cp.inizio <= start && cp.fine >= start
     )
   );
-  const select2 = el("select", void 0, parent);
-  select2.setAttribute("aria-label", "Piano per " + course.nome);
+  const select3 = el("select", void 0, parent);
+  select3.setAttribute("aria-label", "Piano per " + course.nome);
   for (const [label2, value] of [
     ["Mensile", course.mensile],
     ["Annuale (3 rate)", course.treRate],
     ["Annuale (1 rata)", course.annuale]
   ])
-    if (Number(value) > 0) el("option", label2 + " · " + money(Math.round(value * 100)), select2).value = label2;
-  const full = course.disponibilita?.rimanenti === 0, closed = course.fine < today3;
+    if (Number(value) > 0) el("option", label2 + " · " + money(Math.round(value * 100)), select3).value = label2;
+  const full = course.disponibilita?.rimanenti === 0, closed = course.fine < today5;
   const join = button(
     existing ? "Già iscritto" : !hasCard ? "Tessera richiesta" : full ? "Corso completo" : closed ? "Corso terminato" : "Iscriviti",
-    () => write("enroll", { corso: course.id, piano: select2.value }),
+    () => write("enroll", { corso: course.id, piano: select3.value }),
     parent
   );
-  select2.disabled = join.disabled = existing || !hasCard || full || closed || !select2.options.length || !ui.snapshot.capabilities.newEnrollments;
+  select3.disabled = join.disabled = existing || !hasCard || full || closed || !select3.options.length || !ui.snapshot.capabilities.newEnrollments;
 }
 var courseVisualCategory, courseActionPaths;
 var init_courses = __esm({
@@ -10626,7 +12098,7 @@ var init_core = __esm({
     init_session();
     $ = (id) => document.getElementById(id);
     resetToken = new URLSearchParams(location.search).get("token");
-    money = (cents) => (cents / 100).toLocaleString("it-IT", { style: "currency", currency: "EUR" });
+    money = (cents2) => (cents2 / 100).toLocaleString("it-IT", { style: "currency", currency: "EUR" });
   }
 });
 
@@ -10941,7 +12413,7 @@ var init_app = __esm({
 // public/demo-model.js
 var ReplicaModel = /* @__PURE__ */ (() => {
   const seed = () => ({});
-  const cents = (n) => Math.round(Number(n) * 100);
+  const cents2 = (n) => Math.round(Number(n) * 100);
   const uid = () => globalThis.crypto?.randomUUID?.() || "demo-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2);
   function validate(kind, r, s) {
     if (kind === "courses") {
@@ -10995,19 +12467,19 @@ var ReplicaModel = /* @__PURE__ */ (() => {
     return value;
   }
   function balance(s) {
-    const incoming = s.payments.reduce((a, p) => a + cents(p.importo), 0) + s.memberships.reduce(
-      (a, m) => a + cents(s.campaigns.find((c) => c.id === m.campagna)?.importo || 0),
+    const incoming = s.payments.reduce((a, p) => a + cents2(p.importo), 0) + s.memberships.reduce(
+      (a, m) => a + cents2(s.campaigns.find((c) => c.id === m.campagna)?.importo || 0),
       0
     );
-    const outgoing = s.expenses.filter((e) => e.tipo === "Generale").reduce((a, e) => a + cents(e.importo), 0);
+    const outgoing = s.expenses.filter((e) => e.tipo === "Generale").reduce((a, e) => a + cents2(e.importo), 0);
     return { incoming, outgoing, net: incoming - outgoing };
   }
   function courseBalance(s, id) {
-    const incoming = s.payments.filter((p) => s.enrollments.some((e) => e.id === p.iscrizione && e.corso === id)).reduce((a, p) => a + cents(p.importo), 0);
-    const expenses = s.expenses.filter((e) => e.tipo === "Per Corso" && (e.corsi || []).includes(id)).reduce((a, e) => a + cents(e.importo) / (e.corsi.length || 1), 0);
+    const incoming = s.payments.filter((p) => s.enrollments.some((e) => e.id === p.iscrizione && e.corso === id)).reduce((a, p) => a + cents2(p.importo), 0);
+    const expenses = s.expenses.filter((e) => e.tipo === "Per Corso" && (e.corsi || []).includes(id)).reduce((a, e) => a + cents2(e.importo) / (e.corsi.length || 1), 0);
     const c = s.courses.find((c2) => c2.id === id);
     const teacherRefunds = s.refunds.filter((r) => r.docente === c?.docente).reduce(
-      (a, r) => a + cents(r.importo) / Math.max(1, s.courses.filter((x) => x.docente === c.docente && x.stato === "Pubblicato").length),
+      (a, r) => a + cents2(r.importo) / Math.max(1, s.courses.filter((x) => x.docente === c.docente && x.stato === "Pubblicato").length),
       0
     );
     return {
@@ -11038,10 +12510,10 @@ var ReplicaModel = /* @__PURE__ */ (() => {
     }
     return out;
   }
-  function paymentReport(s, e, today3) {
-    let budget = s.payments.filter((p) => p.iscrizione === e.id).reduce((a, p) => a + cents(p.importo), 0);
+  function paymentReport(s, e, today5) {
+    let budget = s.payments.filter((p) => p.iscrizione === e.id).reduce((a, p) => a + cents2(p.importo), 0);
     const rows = schedule(s, e).map((r) => {
-      const due = cents(r.importo);
+      const due = cents2(r.importo);
       const paid = budget >= due;
       budget = Math.max(0, budget - due);
       return { ...r, paid };
@@ -11049,7 +12521,7 @@ var ReplicaModel = /* @__PURE__ */ (() => {
     return {
       paid: rows.filter((r) => r.paid).length,
       total: rows.length,
-      late: rows.filter((r) => !r.paid && r.data < today3).length,
+      late: rows.filter((r) => !r.paid && r.data < today5).length,
       next: rows.find((r) => !r.paid)?.data || "Completato"
     };
   }
@@ -11137,7 +12609,7 @@ var ReplicaModel = /* @__PURE__ */ (() => {
       if (raw[k]) next[k] = JSON.parse(JSON.stringify(raw[k]));
     return next;
   }
-  return { prepareImport, seed, cents, uid, save, balance, courseBalance, schedule, paymentReport, archive };
+  return { prepareImport, seed, cents: cents2, uid, save, balance, courseBalance, schedule, paymentReport, archive };
 })();
 var demo_model_default = ReplicaModel;
 
@@ -11145,6 +12617,7 @@ var demo_model_default = ReplicaModel;
 init_demo_access();
 init_dues();
 init_money_sources();
+init_rendiconto();
 init_actions();
 init_memberships();
 init_reports();
@@ -11207,7 +12680,7 @@ init_memberships();
 var demoRoles = { Amministratore: "a", Docente: "t1", Membro: "m1" };
 var today = () => (/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
 function demoSeed() {
-  const date = today(), year = Number(date.slice(0, 4)) - (Number(date.slice(5, 7)) < 9 ? 1 : 0), start = year + "-09-01", end = year + 1 + "-08-31";
+  const date = today(), year2 = Number(date.slice(0, 4)) - (Number(date.slice(5, 7)) < 9 ? 1 : 0), start = year2 + "-09-01", end = year2 + 1 + "-08-31";
   const user = (id, nome, ruolo) => ({
     id,
     nome,
@@ -11252,7 +12725,7 @@ function demoSeed() {
     campaigns: [
       {
         id: "ca1",
-        nome: "Tesseramento Demo " + year + "/" + (year + 1),
+        nome: "Tesseramento Demo " + year2 + "/" + (year2 + 1),
         descrizione: "Campagna dimostrativa attuale",
         importo: 30,
         valuta: "EUR",
@@ -11266,8 +12739,8 @@ function demoSeed() {
         descrizione: "Esempio di campagna futura",
         importo: 30,
         valuta: "EUR",
-        inizio: year + 1 + "-09-01",
-        fine: year + 2 + "-08-31",
+        inizio: year2 + 1 + "-09-01",
+        fine: year2 + 2 + "-08-31",
         stato: "Pubblicata"
       }
     ],
@@ -11380,6 +12853,7 @@ function demoSeed() {
     expenses: [],
     refunds: [],
     transfers: [],
+    otherMovements: [],
     drafts: [],
     archives: [],
     audit: []
@@ -11584,7 +13058,10 @@ function createDemoEngine(initial = demoSeed(), initialRevision = 1) {
       });
       result = { ok: true };
     } else if (path === "plan") result = registerPlan(next, actor, body);
-    else if (path === "calendar") result = calendarAction(next, actor, body);
+    else if (path === "rendiconto") {
+      allowed(actor, ["Amministratore"]);
+      result = applyRendicontoAction(next, actor, body, () => crypto.randomUUID());
+    } else if (path === "calendar") result = calendarAction(next, actor, body);
     else if (path === "compose") result = composeCommunication(next, actor, body);
     else if (path === "documents") result = documentAction(next, actor, body);
     else if (path === "documents/upload") {
@@ -11765,19 +13242,19 @@ text.textContent = "OFFLINE · Dati fittizi · Nessuna email o pagamento reale";
 banner.append(text);
 var label = document.createElement("label");
 label.textContent = "Esplora come ";
-var select = document.createElement("select");
-select.setAttribute("aria-label", "Ruolo della preview");
+var select2 = document.createElement("select");
+select2.setAttribute("aria-label", "Ruolo della preview");
 for (const value of Object.keys(demoRoles)) {
   const o = document.createElement("option");
   o.value = value;
   o.textContent = value === "Membro" ? "Allievo" : value;
-  select.append(o);
+  select2.append(o);
 }
-select.value = role;
-label.append(select);
+select2.value = role;
+label.append(select2);
 banner.append(label);
-select.onchange = () => {
-  role = select.value;
+select2.onchange = () => {
+  role = select2.value;
   try {
     sessionStorage.setItem(key + "-role", role);
   } catch {
@@ -11810,7 +13287,7 @@ for (const [title, targetRole, targetSection] of [
   b.textContent = title;
   b.onclick = () => {
     role = targetRole;
-    select.value = role;
+    select2.value = role;
     try {
       sessionStorage.setItem(key + "-role", role);
     } catch {

@@ -23,6 +23,8 @@ import { render } from "./render.js";
 import { renderCardCheck, renderQuality, renderReports } from "./reports.js";
 import { renderMirrorImport, renderMirrorReconciliation, renderSyncDashboard } from "./sync.js";
 import { renderOutgoings } from "./outgoings.js";
+import { renderAccountant } from "./accountant.js";
+import { renderLive } from "./live.js";
 import { applyClassFilters } from "./class-filters.js";
 
 function renderContent() {
@@ -284,6 +286,14 @@ function renderContent() {
   }
   if (ui.section === "outgoings" && ui.snapshot.actor.ruolo === "Amministratore") {
     renderOutgoings();
+    return;
+  }
+  if (ui.section === "accountant" && ui.snapshot.actor.ruolo === "Amministratore") {
+    renderAccountant();
+    return;
+  }
+  if (ui.section === "live" && ui.snapshot.actor.ruolo === "Amministratore") {
+    renderLive();
     return;
   }
   if (ui.section === "finance") {
