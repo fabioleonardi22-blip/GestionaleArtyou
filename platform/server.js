@@ -1,3 +1,4 @@
+import statutoArtyou from "./lib/statuto-artyou.js";
 import { portalOriginFor } from "./public/portal-origin.js";
 import { registrationContext, registrationInput } from "./lib/registration.js";
 import {
@@ -259,12 +260,16 @@ app.use(async (req, res, next) => {
 function publicDocumentURL(value) {
   try { const url = new URL(value); return url.protocol === "https:" ? url.href : null; } catch { return null; }
 }
+app.get("/api/statuto-artyou", statutoArtyou);
+const registrationRegulationsURL = () =>
+  publicDocumentURL(process.env.REGISTRATION_REGULATIONS_URL) ||
+  "https://gestionaleartyou.vercel.app/api/statuto-artyou";
 app.get("/api/access-settings", (_req, res) =>
   res.json({
     emailEnabled: emailEnabled(),
     consultation: consultationMode,
     beta: betaMode(),
-    regulationsURL: publicDocumentURL(process.env.REGISTRATION_REGULATIONS_URL),
+    regulationsURL: registrationRegulationsURL(),
     photoReleaseURL: publicDocumentURL(process.env.REGISTRATION_PHOTO_URL),
   }),
 );
@@ -402,7 +407,7 @@ app.post("/api/register", async (req, res, next) => {
   try {
     checkOrigin(req, applicationOrigins());
     if (redeemLimited(req)) throw new HttpError(429, "Troppi tentativi: riprova più tardi");
-    if (!publicDocumentURL(process.env.REGISTRATION_REGULATIONS_URL)) throw new HttpError(503, "Registrazione in preparazione: il regolamento deve essere collegato dall’amministrazione");
+    if (!registrationRegulationsURL()) throw new HttpError(503, "Registrazione in preparazione: il regolamento deve essere collegato dall’amministrazione");
     let registration;
     try { registration = registrationInput({...req.body,photo:publicDocumentURL(process.env.REGISTRATION_PHOTO_URL) ? req.body?.photo : false}); }
     catch (error) { throw new HttpError(400, error.message); }
