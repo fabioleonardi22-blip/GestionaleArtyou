@@ -33,6 +33,13 @@ const SOURCE_LABEL = {
   transfers: "Uscite · compensi",
   refunds: "Uscite · rimborsi",
   otherMovements: "Altri movimenti",
+  ledger: "Storico InfinityMundi",
+};
+const itDate = (d) => new Date(d + "T12:00:00").toLocaleDateString("it-IT");
+const dayAfter = (d) => {
+  const x = new Date(d + "T12:00:00");
+  x.setDate(x.getDate() + 1);
+  return x.toLocaleDateString("it-IT");
 };
 
 function selectedYear() {
@@ -119,6 +126,27 @@ function renderAccountant() {
     }
   }
 
+  const source = el("p", undefined, root);
+  source.className = "accountant-source";
+  source.append(
+    "Fino al " +
+      itDate(report.switchDate) +
+      " fanno fede i movimenti importati da InfinityMundi; dal " +
+      dayAfter(report.switchDate) +
+      " quelli registrati nel gestionale. Le uscite vengono sempre dal gestionale.",
+  );
+  if (report.excludedBeforeSwitch.length) {
+    const n = report.excludedBeforeSwitch.length;
+    source.append(
+      " " +
+        n +
+        (n === 1 ? " pagamento del gestionale datato" : " pagamenti del gestionale datati") +
+        " entro il passaggio non " +
+        (n === 1 ? "è contato" : "sono contati") +
+        " perché già nello storico.",
+    );
+  }
+
   renderSheet(root, report);
 
   const movementsPanel = el("section", undefined, root);
@@ -158,6 +186,8 @@ function renderAccountant() {
       ")",
     list,
   );
+  el("dt", "Data di passaggio", list);
+  el("dd", "InfinityMundi fino al " + itDate(report.switchDate) + ", poi gestionale", list);
   el("dt", "Rappresentante legale", list);
   el("dd", report.rappresentante || "Non indicato", list);
   el("dt", "Voci delle categorie di spesa", list);
@@ -173,7 +203,7 @@ function renderAccountant() {
   actions.className = "accountant-settings-actions";
   for (const [label, fn] of [
     ["Saldi di inizio anno", () => balancesEditor(year)],
-    ["Voci e rappresentante", () => settingsEditor()],
+    ["Voci, passaggio e rappresentante", () => settingsEditor()],
   ]) {
     const b = button(label, fn, actions);
     b.className = "accountant-secondary";
@@ -546,6 +576,13 @@ function settingsEditor() {
   rep.required = false;
   rep.maxLength = 120;
   rep.closest("label").classList.add("wide");
+  const cutoff = formInput(
+    form,
+    "Data di passaggio (InfinityMundi fino a questa data inclusa)",
+    "date",
+    rendiconto(state, ui.accountantYear).switchDate,
+  );
+  cutoff.closest("label").classList.add("wide");
   const used = new Set((state.expenses || []).map((e) => e.categoria || UNCATEGORIZED));
   const categories = [...new Set([...Object.keys(DEFAULT_CATEGORY_MAP), ...used])].filter(
     (c) => c !== "Affitto sale",
@@ -556,7 +593,10 @@ function settingsEditor() {
   submitWith(form, footer, () => {
     const categorie = Object.fromEntries(selects.map(([cat, s]) => [cat, s.value]));
     if (categorie["Costo sale"]) categorie["Affitto sale"] = categorie["Costo sale"];
-    return write("rendiconto", { action: "settings", settings: { rappresentante: rep.value, categorie } });
+    return write("rendiconto", {
+      action: "settings",
+      settings: { rappresentante: rep.value, dataPassaggio: cutoff.value, categorie },
+    });
   });
   $("detail").showModal();
 }

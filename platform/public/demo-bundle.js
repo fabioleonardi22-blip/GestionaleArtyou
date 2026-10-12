@@ -608,6 +608,10 @@ var init_money_sources = __esm({
 });
 
 // public/rendiconto.js
+function switchDate(state) {
+  const d = state?.rendicontoSettings?.dataPassaggio;
+  return typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : DEFAULT_SWITCH_DATE;
+}
 function accountFor(method) {
   const m = String(method || "").trim().toLowerCase();
   if (m === "contanti" || m === "cash") return "Cassa";
@@ -627,15 +631,29 @@ function cashMovements(state) {
   const enrollments = new Map((state?.enrollments || []).map((e) => [e.id, e]));
   const memberships = new Map((state?.memberships || []).map((m) => [m.id, m]));
   const name = (id) => users.get(id)?.nome || "";
-  const rows = [], warnings = [];
+  const rows = [], warnings = [], excluded2 = [];
+  const cutoff = switchDate(state);
+  const beforeSwitch = (p, key2, description) => {
+    if (typeof p.data === "string" && p.data <= cutoff) {
+      excluded2.push({ key: key2, data: p.data, amount: cents(p.importo), description });
+      return true;
+    }
+    return false;
+  };
   const push = (row) => {
     if (row.amount === null || year(row.data) === null) {
-      warnings.push({ key: row.key, reason: "Data o importo non validi", description: row.description });
+      warnings.push({
+        key: row.key,
+        data: row.data,
+        reason: "Data o importo non validi",
+        description: row.description
+      });
       return;
     }
     if (!row.account) {
       warnings.push({
         key: row.key,
+        data: row.data,
         reason: "Metodo di pagamento non indicato: conteggiato in banca",
         description: row.description
       });
@@ -647,6 +665,7 @@ function cashMovements(state) {
     if (p.metodo === "Stripe test") continue;
     const e = enrollments.get(p.iscrizione);
     const course = courses.get(e?.corso);
+    if (beforeSwitch(p, "payments:" + p.id, "Quota corso" + (course ? " · " + course.nome : ""))) continue;
     push({
       key: "payments:" + p.id,
       source: "payments",
@@ -665,6 +684,7 @@ function cashMovements(state) {
   for (const p of state?.membershipPayments || []) {
     if (p.metodo === "Stripe test") continue;
     const m = memberships.get(p.tessera ?? p.membership);
+    if (beforeSwitch(p, "membershipPayments:" + p.id, "Quota associativa")) continue;
     push({
       key: "membershipPayments:" + p.id,
       source: "membershipPayments",
@@ -678,6 +698,42 @@ function cashMovements(state) {
       description: "Quota associativa" + (m?.numero ? " · tessera " + m.numero : ""),
       who: name(m?.utente),
       registeredBy: name(p.registratoDa) || p.registratoDa || ""
+    });
+  }
+  const ids = /* @__PURE__ */ new Set(), stripeIds = /* @__PURE__ */ new Set();
+  for (const r of state?.ledger || []) {
+    if (!r || typeof r.data !== "string" || r.data > cutoff) continue;
+    if (String(r.metodo || "") === "Stripe test") continue;
+    if (ids.has(r.id) || r.stripeID && stripeIds.has(r.stripeID)) continue;
+    ids.add(r.id);
+    if (r.stripeID) stripeIds.add(r.stripeID);
+    const type = String(r.tipo || "").toLowerCase();
+    const voce = /tesseramento/.test(type) ? FIXED_SOURCES.membershipPayments : /corso/.test(type) ? FIXED_SOURCES.payments : null;
+    const course = courses.get(r.corso);
+    const description = voce ? (voce === FIXED_SOURCES.payments ? "Quota corso" : "Quota associativa") + (course ? " · " + course.nome : r.nome && voce === FIXED_SOURCES.payments ? " · " + r.nome : "") : (r.tipo || "Movimento") + (r.nome ? " · " + r.nome : "");
+    if (!voce) {
+      warnings.push({
+        key: "ledger:" + r.id,
+        data: r.data,
+        reason: "Movimento InfinityMundi di tipo «" + (r.tipo || "?") + "» da classificare: non conteggiato",
+        description: description + " · " + r.data
+      });
+      continue;
+    }
+    if (cents(r.importo) === null) continue;
+    push({
+      key: "ledger:" + r.id,
+      source: "ledger",
+      sourceId: r.id,
+      data: r.data,
+      direction: "in",
+      voce,
+      amount: cents(r.importo),
+      account: accountFor(r.metodo),
+      method: r.metodo || "",
+      description,
+      who: r.nomeUtente || name(r.utente) || r.emailUtente || "",
+      registeredBy: r.registratoDa || ""
     });
   }
   const map = categoryMap(state);
@@ -737,7 +793,7 @@ function cashMovements(state) {
     });
   }
   rows.sort((a, b) => String(a.data).localeCompare(String(b.data)) || a.key.localeCompare(b.key));
-  return { rows, warnings };
+  return { rows, warnings, excluded: excluded2, cutoff };
 }
 function openingBalances(state, targetYear, movements = cashMovements(state).rows) {
   const saldi = state?.rendicontoSettings?.saldi || {};
@@ -812,15 +868,15 @@ function yearReport(state, targetYear, movements) {
   };
 }
 function rendiconto(state, targetYear) {
-  const { rows, warnings } = cashMovements(state);
+  const { rows, warnings, excluded: excluded2, cutoff } = cashMovements(state);
   const y = Number(targetYear);
+  const inYears = (d) => [y, y - 1].includes(year(d));
   return {
     current: yearReport(state, y, rows),
     previous: yearReport(state, y - 1, rows),
-    warnings: warnings.filter((w) => {
-      const r = rows.find((x) => x.key === w.key);
-      return !r || [y, y - 1].includes(year(r.data));
-    }),
+    warnings: warnings.filter((w) => year(w.data) === null || inYears(w.data)),
+    switchDate: cutoff,
+    excludedBeforeSwitch: excluded2.filter((e) => inYears(e.data)),
     rappresentante: state?.rendicontoSettings?.rappresentante || "",
     categoryMap: categoryMap(state)
   };
@@ -854,6 +910,8 @@ function settingsProblem(input) {
   if (!input || typeof input !== "object") return "Impostazioni non valide";
   if (input.rappresentante !== void 0 && String(input.rappresentante).length > 120)
     return "Nome del rappresentante troppo lungo";
+  if (input.dataPassaggio !== void 0 && !/^\d{4}-\d{2}-\d{2}$/.test(String(input.dataPassaggio)))
+    return "Data di passaggio non valida";
   for (const [y, s] of Object.entries(input.saldi || {})) {
     if (!/^\d{4}$/.test(y)) return "Anno dei saldi non valido";
     for (const k of ["cassa", "banca", "prestitiSoci"]) {
@@ -918,6 +976,8 @@ function applyRendicontoAction(state, actor, input, newId) {
     Object.assign(next.categorie, input.settings.categorie || {});
     if (input.settings.rappresentante !== void 0)
       next.rappresentante = String(input.settings.rappresentante).trim();
+    if (input.settings.dataPassaggio !== void 0) next.dataPassaggio = input.settings.dataPassaggio;
+    else if (current.dataPassaggio) next.dataPassaggio = current.dataPassaggio;
     state.rendicontoSettings = next;
     state.audit.push({
       data: (/* @__PURE__ */ new Date()).toISOString(),
@@ -943,7 +1003,7 @@ function blockValue(row, yearReport2) {
   if (row.kind === "total" || row.kind === "result") return yearReport2.totals[row.total];
   return null;
 }
-var VOCI, VOCE_LABEL, VOCI_MANUALI, MOVEMENT_TYPES, ACCOUNTS, MOVEMENT_METHODS, DEFAULT_CATEGORY_MAP, UNCATEGORIZED, FIXED_SOURCES, cents, year, FIELDS, SHEET_BLOCKS, SUMMARY_ROWS;
+var VOCI, VOCE_LABEL, VOCI_MANUALI, MOVEMENT_TYPES, ACCOUNTS, MOVEMENT_METHODS, DEFAULT_CATEGORY_MAP, UNCATEGORIZED, FIXED_SOURCES, DEFAULT_SWITCH_DATE, cents, year, FIELDS, SHEET_BLOCKS, SUMMARY_ROWS;
 var init_rendiconto = __esm({
   "public/rendiconto.js"() {
     init_money_sources();
@@ -1019,6 +1079,7 @@ var init_rendiconto = __esm({
       transfers: "U.A2.2",
       refunds: "U.A4.2"
     };
+    DEFAULT_SWITCH_DATE = "2026-10-12";
     cents = (v) => {
       if (v === null || v === void 0 || v === "") return null;
       const n = Number(v);
@@ -9087,6 +9148,17 @@ function renderAccountant() {
       b.disabled = consultation && label2 !== "Vedi elenco";
     }
   }
+  const source = el("p", void 0, root);
+  source.className = "accountant-source";
+  source.append(
+    "Fino al " + itDate(report.switchDate) + " fanno fede i movimenti importati da InfinityMundi; dal " + dayAfter(report.switchDate) + " quelli registrati nel gestionale. Le uscite vengono sempre dal gestionale."
+  );
+  if (report.excludedBeforeSwitch.length) {
+    const n = report.excludedBeforeSwitch.length;
+    source.append(
+      " " + n + (n === 1 ? " pagamento del gestionale datato" : " pagamenti del gestionale datati") + " entro il passaggio non " + (n === 1 ? "è contato" : "sono contati") + " perché già nello storico."
+    );
+  }
   renderSheet(root, report);
   const movementsPanel = el("section", void 0, root);
   movementsPanel.className = "finance-panel purple";
@@ -9115,6 +9187,8 @@ function renderAccountant() {
     "Cassa " + money(o.cassa) + " · Banca " + money(o.banca) + " · Prestiti soci " + money(o.prestitiSoci) + " (" + o.source + ")",
     list
   );
+  el("dt", "Data di passaggio", list);
+  el("dd", "InfinityMundi fino al " + itDate(report.switchDate) + ", poi gestionale", list);
   el("dt", "Rappresentante legale", list);
   el("dd", report.rappresentante || "Non indicato", list);
   el("dt", "Voci delle categorie di spesa", list);
@@ -9127,7 +9201,7 @@ function renderAccountant() {
   actions.className = "accountant-settings-actions";
   for (const [label2, fn] of [
     ["Saldi di inizio anno", () => balancesEditor(year2)],
-    ["Voci e rappresentante", () => settingsEditor()]
+    ["Voci, passaggio e rappresentante", () => settingsEditor()]
   ]) {
     const b = button(label2, fn, actions);
     b.className = "accountant-secondary";
@@ -9472,6 +9546,13 @@ function settingsEditor() {
   rep.required = false;
   rep.maxLength = 120;
   rep.closest("label").classList.add("wide");
+  const cutoff = formInput(
+    form,
+    "Data di passaggio (InfinityMundi fino a questa data inclusa)",
+    "date",
+    rendiconto(state, ui.accountantYear).switchDate
+  );
+  cutoff.closest("label").classList.add("wide");
   const used = new Set((state.expenses || []).map((e) => e.categoria || UNCATEGORIZED));
   const categories = [.../* @__PURE__ */ new Set([...Object.keys(DEFAULT_CATEGORY_MAP), ...used])].filter(
     (c) => c !== "Affitto sale"
@@ -9482,7 +9563,10 @@ function settingsEditor() {
   submitWith(form, footer, () => {
     const categorie = Object.fromEntries(selects.map(([cat, s]) => [cat, s.value]));
     if (categorie["Costo sale"]) categorie["Affitto sale"] = categorie["Costo sale"];
-    return write("rendiconto", { action: "settings", settings: { rappresentante: rep.value, categorie } });
+    return write("rendiconto", {
+      action: "settings",
+      settings: { rappresentante: rep.value, dataPassaggio: cutoff.value, categorie }
+    });
   });
   $("detail").showModal();
 }
@@ -9642,7 +9726,7 @@ function downloadExcel(report, state) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1e3);
 }
-var today3, euro2, SOURCE_LABEL, select;
+var today3, euro2, SOURCE_LABEL, itDate, dayAfter, select;
 var init_accountant = __esm({
   "public/ui/accountant.js"() {
     init_rendiconto();
@@ -9659,7 +9743,14 @@ var init_accountant = __esm({
       expenses: "Uscite",
       transfers: "Uscite · compensi",
       refunds: "Uscite · rimborsi",
-      otherMovements: "Altri movimenti"
+      otherMovements: "Altri movimenti",
+      ledger: "Storico InfinityMundi"
+    };
+    itDate = (d) => (/* @__PURE__ */ new Date(d + "T12:00:00")).toLocaleDateString("it-IT");
+    dayAfter = (d) => {
+      const x = /* @__PURE__ */ new Date(d + "T12:00:00");
+      x.setDate(x.getDate() + 1);
+      return x.toLocaleDateString("it-IT");
     };
     select = (form, label2, options2, value) => {
       const s = el("select", void 0, el("label", label2, form));
@@ -9828,7 +9919,8 @@ var init_live = __esm({
       expenses: "Spesa",
       transfers: "Compenso",
       refunds: "Rimborso",
-      otherMovements: "Altro movimento"
+      otherMovements: "Altro movimento",
+      ledger: "InfinityMundi"
     };
     dayOf = (iso) => new Date(iso).toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
     timeOf = (iso) => new Date(iso).toLocaleTimeString("it-IT", { timeZone: "Europe/Rome", hour: "2-digit", minute: "2-digit" });
