@@ -13,6 +13,7 @@ export function registrationInput(input) {
   if (!["XS","S","M","L","XL","XXL","XXXL"].includes(input.size)) throw Error("Seleziona la taglia");
   if (!["1","2","3","post","teatro","standup","altro"].includes(input.year)) throw Error("Seleziona l'anno di corso");
   if (input.regulations !== true || input.privacy !== true) throw Error("Accetta regolamento e privacy");
+  if (input.photo !== true) throw Error("Accetta la liberatoria foto");
   return { firstName, lastName, phone, secondaryPhone, size:input.size, year:input.year,
     regulations:true, privacy:true, photo:input.photo === true, consentVersion:"2026-10-12", submittedAt:new Date().toISOString() };
 }
