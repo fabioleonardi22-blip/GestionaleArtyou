@@ -36,6 +36,8 @@ export function activeOutgoings(state) {
   );
 }
 
+const isRoom = (r) => r.categoria === "Costo sale" || r.categoria === "Affitto sale";
+
 // Riepilogo della pagina Uscite: totali del periodo per tipo. Importi in centesimi.
 export function outgoingsReport(state, { from = "", to = "" } = {}) {
   const inPeriod = (d) => typeof d === "string" && (!from || d >= from) && (!to || d <= to);
@@ -65,6 +67,10 @@ export function outgoingsReport(state, { from = "", to = "" } = {}) {
     general: sum((r) => r.tipo === "Spesa generale"),
     courses: sum((r) => r.tipo === "Spesa di corso"),
     teachers: sum((r) => r.kind !== "expenses"),
+    rooms: sum((r) => r.kind === "expenses" && isRoom(r)),
+    materials: sum((r) => r.kind === "expenses" && r.categoria === "Materiali"),
+    otherGeneral: sum((r) => r.tipo === "Spesa generale" && !isRoom(r) && r.categoria !== "Materiali"),
+    otherCourses: sum((r) => r.tipo === "Spesa di corso" && !isRoom(r) && r.categoria !== "Materiali"),
     cancelled: rows.filter((r) => !r.active).length,
   };
 }

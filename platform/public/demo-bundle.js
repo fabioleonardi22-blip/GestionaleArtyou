@@ -518,6 +518,10 @@ function outgoingsReport(state, { from = "", to = "" } = {}) {
     general: sum((r) => r.tipo === "Spesa generale"),
     courses: sum((r) => r.tipo === "Spesa di corso"),
     teachers: sum((r) => r.kind !== "expenses"),
+    rooms: sum((r) => r.kind === "expenses" && isRoom(r)),
+    materials: sum((r) => r.kind === "expenses" && r.categoria === "Materiali"),
+    otherGeneral: sum((r) => r.tipo === "Spesa generale" && !isRoom(r) && r.categoria !== "Materiali"),
+    otherCourses: sum((r) => r.tipo === "Spesa di corso" && !isRoom(r) && r.categoria !== "Materiali"),
     cancelled: rows.filter((r) => !r.active).length
   };
 }
@@ -587,13 +591,14 @@ function outgoingProblem(state, kind, input) {
     return "Direzione trasferimento non valida";
   return null;
 }
-var OUTGOING_KINDS;
+var OUTGOING_KINDS, isRoom;
 var init_money_sources = __esm({
   "public/money-sources.js"() {
     init_imported_finance();
     init_dues();
     init_access_roles();
     OUTGOING_KINDS = ["expenses", "refunds", "transfers"];
+    isRoom = (r) => r.categoria === "Costo sale" || r.categoria === "Affitto sale";
   }
 });
 
@@ -7928,9 +7933,11 @@ var init_sync = __esm({
 
 // public/ui/outgoings.js
 function typeOf(row) {
-  if (row.kind === "refunds") return TYPES[3];
-  if (row.kind === "transfers") return TYPES[2];
-  return row.tipo === "Per Corso" ? TYPES[1] : TYPES[0];
+  if (row.kind === "refunds") return byId("refund");
+  if (row.kind === "transfers") return byId("transfer");
+  if (row.categoria === "Costo sale" || row.categoria === "Affitto sale") return byId("rooms");
+  if (row.categoria === "Materiali") return byId("materials");
+  return row.tipo === "Per Corso" ? byId("course") : byId("general");
 }
 function renderOutgoings() {
   const root = el("div", void 0, $("view"));
@@ -7979,10 +7986,12 @@ function renderOutgoings() {
   ).className = "finance-reset";
   const report = outgoingsReport(ui.snapshot.state, { from: ui.outgoingsFrom, to: ui.outgoingsTo });
   const stats = el("div", void 0, root);
-  stats.className = "finance-stats";
+  stats.className = "finance-stats outgoings-stats";
   financeStat(stats, "Totale uscite", money(report.total), "red", "expense");
-  financeStat(stats, "Spese generali", money(report.general), "blue", "balance");
-  financeStat(stats, "Spese dei corsi", money(report.courses), "purple", "course");
+  financeStat(stats, "Costo sale", money(report.rooms), "blue", "calendar");
+  financeStat(stats, "Spese materiali", money(report.materials), "purple", "card");
+  financeStat(stats, "Altre spese generali", money(report.otherGeneral), "blue", "balance");
+  financeStat(stats, "Altre spese dei corsi", money(report.otherCourses), "purple", "course");
   financeStat(stats, "Compensi e rimborsi", money(report.teachers), "green", "user");
   const panel = el("section", void 0, root);
   panel.className = "finance-panel green";
@@ -8016,11 +8025,17 @@ function renderOutgoings() {
       return td;
     });
     cells[0].textContent = r.data;
-    const badge2 = el("span", r.tipo, cells[1]);
+    const badge2 = el(
+      "span",
+      r.categoria === "Costo sale" || r.categoria === "Materiali" ? typeOf(r).title : r.tipo,
+      cells[1]
+    );
     badge2.className = "finance-badge course";
     if (!r.active) el("span", "Annullata", cells[1]).className = "finance-badge outgoing-void";
     el("span", r.nome || r.note || "—", cells[2]);
-    if (r.categoria) el("small", r.categoria, cells[2]).className = "outgoing-sub";
+    if (r.sala) el("small", "Sala: " + r.sala, cells[2]).className = "outgoing-sub";
+    if (r.categoria && typeOf(r).categoria !== r.categoria)
+      el("small", r.categoria, cells[2]).className = "outgoing-sub";
     if (!r.active && r.motivoAnnullamento)
       el("small", "Motivo: " + r.motivoAnnullamento, cells[2]).className = "outgoing-sub";
     const who = [];
@@ -8046,18 +8061,26 @@ function outgoingEditor(type, existing) {
   amount.min = "0.01";
   amount.step = "0.01";
   name.maxLength = 200;
-  name.placeholder = type.kind === "expenses" ? "Es. affitto sala San Giovanni – ottobre" : "Es. lezioni di ottobre";
-  let category, courseBoxes, teacher, course;
-  if (type.kind === "expenses") {
+  name.placeholder = type.id === "rooms" ? "Es. sala prove – 4 lezioni di ottobre" : type.id === "materials" ? "Es. costumi per lo spettacolo di fine anno" : type.kind === "expenses" ? "Es. bolletta luce ottobre" : "Es. lezioni di ottobre";
+  let category, courseBoxes, teacher, course, room;
+  if (type.id === "rooms") {
+    room = formInput(form, "Sala o sede", "text", existing?.sala || "");
+    room.required = false;
+    room.maxLength = 120;
+    room.placeholder = "Es. San Giovanni, Via La Spezia 83";
+  }
+  if (type.kind === "expenses" && !type.categoria) {
     category = el("select", void 0, el("label", "Categoria", form));
     for (const c of CATEGORIES) el("option", c, category);
     if (existing?.categoria) category.value = existing.categoria;
   }
   const courses = ui.snapshot.state.courses.filter((c) => !c.cestinato);
-  if (type.id === "course") {
+  if (type.id === "course" || type.optionalCourses) {
     const box = el("fieldset", void 0, form);
     box.className = "outgoing-courses";
-    el("legend", "Corsi a cui attribuire la spesa", box);
+    el("legend", type.optionalCourses || "Corsi a cui attribuire la spesa", box);
+    if (type.optionalCourses)
+      el("p", "Se ne scegli più di uno, l'importo viene diviso in parti uguali.", box).className = "finance-caption";
     const chosen = new Set(existing?.corsi || []);
     courseBoxes = courses.map((c) => {
       const label2 = el("label", void 0, box), input = el("input", void 0, label2);
@@ -8114,12 +8137,13 @@ function outgoingEditor(type, existing) {
       registratoDa: existing?.registratoDa || ui.snapshot.actor.id
     };
     if (type.kind === "expenses") {
-      record.categoria = category.value;
-      record.tipo = type.id === "course" ? "Per Corso" : "Generale";
-      if (type.id === "course") {
-        record.corsi = courseBoxes.filter((b) => b.checked).map((b) => b.value);
-        if (!record.corsi.length) return error.textContent = "Scegli almeno un corso.";
-      } else delete record.corsi;
+      record.categoria = type.categoria || category.value;
+      const chosen = courseBoxes ? courseBoxes.filter((b) => b.checked).map((b) => b.value) : [];
+      if (type.id === "course" && !chosen.length) return error.textContent = "Scegli almeno un corso.";
+      record.tipo = chosen.length ? "Per Corso" : "Generale";
+      if (chosen.length) record.corsi = chosen;
+      else delete record.corsi;
+      if (room) record.sala = room.value.trim();
     } else {
       if (!teacher.value) return error.textContent = "Scegli il docente.";
       record.docente = teacher.value;
@@ -8191,7 +8215,7 @@ function cancelOutgoing(row) {
   };
   if (!$("detail").open) $("detail").showModal();
 }
-var today2, TYPES, CATEGORIES, METHODS;
+var today2, TYPES, CATEGORIES, byId, METHODS;
 var init_outgoings = __esm({
   "public/ui/outgoings.js"() {
     init_access_roles();
@@ -8203,10 +8227,28 @@ var init_outgoings = __esm({
     today2 = () => (/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
     TYPES = [
       {
+        id: "rooms",
+        kind: "expenses",
+        title: "Costo sale",
+        hint: "Affitto delle sale per lezioni, prove e spettacoli. Puoi collegarlo ai corsi che usano la sala.",
+        icon: "calendar",
+        categoria: "Costo sale",
+        optionalCourses: "Corsi che usano la sala (facoltativo)"
+      },
+      {
+        id: "materials",
+        kind: "expenses",
+        title: "Spese materiali",
+        hint: "Oggetti di scena, costumi, stampe, cancelleria. Puoi collegarle ai corsi che le usano.",
+        icon: "card",
+        categoria: "Materiali",
+        optionalCourses: "Corsi per cui servono i materiali (facoltativo)"
+      },
+      {
         id: "general",
         kind: "expenses",
         title: "Spesa generale",
-        hint: "Affitto sale, utenze, materiali, promozione: costi della scuola non legati a un corso.",
+        hint: "Utenze, promozione, servizi e altri costi della scuola non legati a un corso.",
         icon: "balance"
       },
       {
@@ -8231,7 +8273,8 @@ var init_outgoings = __esm({
         icon: "card"
       }
     ];
-    CATEGORIES = ["Affitto sale", "Utenze", "Materiali", "Promozione", "Servizi e consulenze", "Altro"];
+    CATEGORIES = ["Utenze", "Promozione", "Servizi e consulenze", "Costo sale", "Materiali", "Altro"];
+    byId = (id) => TYPES.find((t) => t.id === id);
     METHODS = ["Contanti", "Bonifico", "Carta"];
   }
 });

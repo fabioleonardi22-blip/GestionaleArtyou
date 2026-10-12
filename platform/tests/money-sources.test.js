@@ -185,3 +185,22 @@ test("Uscite: annullate e versamenti del docente non entrano nei totali", async 
   assert.equal(schoolFinance(s).outgoing, 55500, "Finanze usa gli stessi totali della pagina Uscite");
   assert.equal(outgoingsReport(s, { from: "2026-10-10" }).total, 21500, "filtro periodo");
 });
+
+test("Uscite: costo sale e materiali hanno totali propri, generali o per corso", async () => {
+  const { outgoingsReport } = await import("../public/money-sources.js");
+  const s = scenario();
+  s.expenses = [
+    { id: "s1", tipo: "Generale", categoria: "Costo sale", sala: "San Giovanni", importo: 400, data: "2026-10-01" },
+    { id: "s2", tipo: "Per Corso", corsi: ["c1"], categoria: "Costo sale", importo: 100, data: "2026-10-02" },
+    { id: "m1", tipo: "Per Corso", corsi: ["c1", "c3"], categoria: "Materiali", importo: 60, data: "2026-10-03" },
+    { id: "u1", tipo: "Generale", categoria: "Utenze", importo: 80, data: "2026-10-04" },
+  ];
+  const r = outgoingsReport(s);
+  assert.equal(r.rooms, 50000);
+  assert.equal(r.materials, 6000);
+  assert.equal(r.otherGeneral, 8000);
+  assert.equal(r.otherCourses, 0);
+  assert.equal(r.total, 64000);
+  assert.equal(r.rooms + r.materials + r.otherGeneral + r.otherCourses + r.teachers, r.total);
+  assert.equal(schoolFinance(s).outgoing, 64000);
+});
