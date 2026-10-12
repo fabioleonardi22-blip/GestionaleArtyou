@@ -409,7 +409,8 @@ app.post("/api/register", async (req, res, next) => {
     if (redeemLimited(req)) throw new HttpError(429, "Troppi tentativi: riprova più tardi");
     if (!registrationRegulationsURL()) throw new HttpError(503, "Registrazione in preparazione: il regolamento deve essere collegato dall’amministrazione");
     let registration;
-    try { registration = registrationInput({...req.body,photo:publicDocumentURL(process.env.REGISTRATION_PHOTO_URL) ? req.body?.photo : false}); }
+    if (!publicDocumentURL(process.env.REGISTRATION_PHOTO_URL)) throw new HttpError(503, "Registrazione in preparazione: la liberatoria foto deve essere collegata dall’amministrazione");
+    try { registration = registrationInput(req.body); }
     catch (error) { throw new HttpError(400, error.message); }
     const passwordError = checkNewPassword(req.body.password, req.body.passwordConfirm);
     if (passwordError) throw new HttpError(400, passwordError);
