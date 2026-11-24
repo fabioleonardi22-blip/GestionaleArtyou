@@ -37,7 +37,7 @@ export function sanitizeBookings(raw) {
     paymentMethod: text(b?.paymentMethod, 80),
     paymentProvider: ["stripe", "paypal", "cash"].includes(b?.paymentProvider) ? b.paymentProvider : "",
     paymentReference: text(b?.paymentReference, 255),
-    paymentDate: /^\\d{4}-\\d{2}-\\d{2}T/.test(String(b?.paymentDate || "")) ? text(b.paymentDate, 40) : "",
+    paymentDate: /^\d{4}-\\d{2}-\\d{2}T/.test(String(b?.paymentDate || "")) ? text(b.paymentDate, 40) : "",
     paymentStatus: ["verified", "manual_confirmed", "missing", "not_paid"].includes(b?.paymentStatus) ? b.paymentStatus : "missing",
   }));
 }
@@ -78,7 +78,7 @@ export function sanitizeShowReceipts(raw) {
   return raw.receipts.slice(0, 5000).flatMap((r) => {
     const id = text(r?.id, 220);
     const amount = Number(r?.amount);
-    const date = /^\\d{4}-\\d{2}-\\d{2}$/.test(String(r?.date || "")) ? String(r.date) : "";
+    const date = /^\d{4}-\\d{2}-\\d{2}$/.test(String(r?.date || "")) ? String(r.date) : "";
     if (!id.startsWith("show-booking:") || seen.has(id) || !date || !Number.isFinite(amount) || amount <= 0 ||
         r?.currency !== "EUR" || !["verified", "manual_confirmed"].includes(r?.status) ||
         !["stripe", "paypal", "cash"].includes(r?.provider)) return [];
