@@ -7,13 +7,13 @@
 //
 // Condiviso da server e browser.
 import { importedFinance } from "./imported-finance.js";
-import { isReferencePayment, validDate } from "./dues.js";
+import { isReferencePayment, isTestPayment, validDate } from "./dues.js";
 import { rolesFor } from "./access-roles.js";
 
 export { isReferencePayment };
 
 export function operationalPayments(state) {
-  return (state?.payments || []).filter((p) => !isReferencePayment(p));
+  return (state?.payments || []).filter((p) => !isReferencePayment(p) && !isTestPayment(p));
 }
 
 // Stato con i soli pagamenti del gestionale: base per scadenze, vista docente e scheda allievo.
