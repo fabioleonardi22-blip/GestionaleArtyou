@@ -26,6 +26,9 @@ jobs:
       - name: Install platform dependencies
         working-directory: platform
         run: npm ci
+      - name: Build generated demo preview
+        working-directory: platform
+        run: npm run build:preview
       - name: Static checks
         working-directory: platform
         run: npm run check
@@ -41,7 +44,9 @@ jobs:
         working-directory: platform
         env:
           PLAYWRIGHT_BASE_URL: https://gestionale-test-test.up.railway.app
-        run: npx playwright test tests/e2e/railway-smoke.spec.js
+        run: |
+          mkdir -p playwright-report
+          npx playwright test tests/e2e/railway-smoke.spec.js
       - name: Upload browser report
         if: always()
         uses: actions/upload-artifact@v4
