@@ -3001,3 +3001,29 @@ dialog#detail.outgoing-dialog .outgoing-form-actions .outgoing-submit.danger{bac
 .accountant-sources table{width:100%;margin-top:10px;border-collapse:collapse}
 .accountant-sources th,.accountant-sources td{padding:6px 8px;border-bottom:1px solid #edf0f2;text-align:left;font-size:13px}
 .accountant-sources td.rc-money{text-align:right;font-variant-numeric:tabular-nums;width:90px}
+
+
+/* Dialog editor: separa Salva e Chiudi, evitando sovrapposizioni durante lo scroll. */
+#detail #close{
+  position:static!important;
+  display:block;
+  clear:both;
+  width:auto;
+  min-height:42px;
+  margin:12px 0 0!important;
+}
+#detail-body form button[type="submit"]{
+  display:block;
+  clear:both;
+  min-height:42px;
+  margin:12px 0 0!important;
+}
+#detail-body form{
+  display:flex;
+  flex-direction:column;
+  align-items:stretch;
+  gap:10px;
+}
+#detail-body form button[type="submit"]{
+  align-self:flex-start;
+}
