@@ -1,5 +1,5 @@
 import { OperationError } from "./actions.js";
-import { validDate, euroCents, isTestPayment } from "./dues.js";
+import { validDate, euroCents } from "./dues.js";
 const membershipFail = (status, message) => {
   throw new OperationError(status, message);
 };
@@ -52,7 +52,7 @@ export function validateMembershipPayments(raw, state) {
 export function membershipSummary(state, card, date) {
   const campaign = state.campaigns.find((c) => c.id === card.campagna),
     quota = card.quota === 0 ? 0 : euroCents(card.quota),
-    rows = (state.membershipPayments || []).filter((p) => p.tessera === card.id && !isTestPayment(p));
+    rows = (state.membershipPayments || []).filter((p) => p.tessera === card.id);
   const validRows = rows.every((p) => euroCents(p.importo) !== null && validDate(p.data)),
     paid = validRows ? rows.filter((p) => p.data <= date).reduce((n, p) => n + euroCents(p.importo), 0) : 0,
     available = quota !== null && validRows;
