@@ -271,3 +271,28 @@ test("Stripe test payments are excluded consistently from school finance and tea
   assert.equal(enrollmentDues(s, s.enrollments.find((e) => e.id === "e1"), "2027-12-31").totalPaid,
     enrollmentDues({ ...s, payments: s.payments.filter((p) => p.id !== "stripe-test-course") }, s.enrollments.find((e) => e.id === "e1"), "2027-12-31").totalPaid + 7500);
 });
+
+
+test("Incassi spettacoli aggregati entrano una volta sola e restano separati da InfinityMundi", () => {
+  const s = scenario();
+  s.showReceipts = {
+    available: true,
+    receipts: [
+      { id: "show-booking:one", event: "Spettacolo A", date: "2026-10-12", amount: 30, currency: "EUR", method: "Carta (Stripe)", provider: "stripe", reference: "pi-show-1", status: "verified" },
+      { id: "show-booking:one", event: "Duplicato", date: "2026-10-12", amount: 30, currency: "EUR", method: "Carta (Stripe)", provider: "stripe", reference: "pi-show-1", status: "verified" },
+      { id: "show-booking:two", event: "Spettacolo B", date: "2026-10-13", amount: 15, currency: "EUR", method: "Contanti", provider: "cash", status: "manual_confirmed" },
+      { id: "show-booking:three", event: "Già nello storico", date: "2026-10-14", amount: 20, currency: "EUR", method: "Carta", provider: "stripe", reference: "already-in-ledger", status: "verified" }
+    ]
+  };
+  s.ledger.push({ id: "old-show", tipo: "altro", nome: "Vecchio spettacolo", data: "2026-10-14", importo: 20, stripeID: "already-in-ledger" });
+  const report = schoolFinance(s);
+  assert.equal(report.showReceiptsCount, 2);
+  assert.equal(report.showReceiptsDuplicates, 2);
+  assert.equal(report.rows.filter((r) => r.origin === "Sito Artyou · spettacoli").length, 2);
+  assert.equal(report.incoming, importedFinanceExpected(s) + 4500);
+  assert.equal(referenceFinance(s).incoming, 57500);
+  assert.equal(schoolFinance(s, { from: "2026-10-13" }).showReceiptsCount, 1);
+});
+function importedFinanceExpected(state) {
+  return schoolFinance({ ...state, showReceipts: { available: false, receipts: [] } }).incoming;
+}
