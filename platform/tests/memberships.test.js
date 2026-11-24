@@ -236,3 +236,16 @@ test("Restore rejects new membership receipts; preview blocks real checkout", ()
   );
   assert.equal(engine.perform("state", undefined, "Membro").state.membershipPayments.length, 1);
 });
+
+
+test("A campaign request by one member does not block other members", () => {
+  const s = demoSeed();
+  const first = s.users.find((u) => u.id === "m2");
+  const second = s.users.find((u) => u.id === "m1");
+  const firstCard = membership(s, first, { campagna: "ca1" });
+  const secondCard = membership(s, second, { campagna: "ca1" });
+  assert.equal(firstCard.utente, first.id);
+  assert.equal(secondCard.utente, second.id);
+  assert.equal(s.memberships.filter((m) => m.campagna === "ca1").length, 2);
+  assert.throws(() => membership(s, second, { campagna: "ca1" }), /Tessera già assegnata/);
+});
