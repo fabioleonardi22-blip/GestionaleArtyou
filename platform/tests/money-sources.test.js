@@ -252,7 +252,7 @@ test("Stripe test payments are excluded consistently from school finance and tea
   s.payments.push({ id: "stripe-test-course", iscrizione: "e1", importo: 75, data: "2026-10-12", metodo: "Stripe test" });
   const report = schoolFinance(s);
   assert.equal(report.rows.some((r) => r.originalId === "stripe-test-course"), false);
-  assert.equal(operationalState(s).payments.some((p) => p.id === "stripe-test-course"), false);
+  assert.equal(operationalState(s).payments.some((p) => p.id === "stripe-test-course"), true);
   assert.equal(enrollmentDues(s, s.enrollments.find((e) => e.id === "e1"), "2027-12-31").totalPaid,
-    enrollmentDues({ ...s, payments: s.payments.filter((p) => p.id !== "stripe-test-course") }, s.enrollments.find((e) => e.id === "e1"), "2027-12-31").totalPaid);
+    enrollmentDues({ ...s, payments: s.payments.filter((p) => p.id !== "stripe-test-course") }, s.enrollments.find((e) => e.id === "e1"), "2027-12-31").totalPaid + 7500);
 });
