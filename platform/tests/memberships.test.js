@@ -240,6 +240,8 @@ test("Restore rejects new membership receipts; preview blocks real checkout", ()
 
 test("A campaign request by one member does not block other members", () => {
   const s = demoSeed();
+  // Isola il test dalle tessere già presenti nel seed generale.
+  s.memberships = [];
   const first = s.users.find((u) => u.id === "m2");
   const second = s.users.find((u) => u.id === "m1");
   const firstCard = membership(s, first, { campagna: "ca1" });
