@@ -32,6 +32,13 @@ export function sanitizeBookings(raw) {
     statusLabel: text(b?.statusLabel, 40),
     checkinCode: text(b?.checkinCode, 64),
     checkedIn: b?.checkedIn === true,
+    amount: Number.isFinite(Number(b?.amount)) && b?.amount != null && Number(b.amount) >= 0 ? Number(Number(b.amount).toFixed(2)) : null,
+    currency: ["EUR"].includes(b?.currency) ? b.currency : "",
+    paymentMethod: text(b?.paymentMethod, 80),
+    paymentProvider: ["stripe", "paypal", "cash"].includes(b?.paymentProvider) ? b.paymentProvider : "",
+    paymentReference: text(b?.paymentReference, 255),
+    paymentDate: /^\\d{4}-\\d{2}-\\d{2}T/.test(String(b?.paymentDate || "")) ? text(b.paymentDate, 40) : "",
+    paymentStatus: ["verified", "manual_confirmed", "missing", "not_paid"].includes(b?.paymentStatus) ? b.paymentStatus : "missing",
   }));
 }
 
