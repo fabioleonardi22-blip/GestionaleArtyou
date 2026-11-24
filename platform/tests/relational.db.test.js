@@ -102,6 +102,20 @@ async function assertAligned(label) {
   const connection = await store.db().getConnection();
   try {
     const report = await relational.compareRelational(connection, state, revision, { deep: true });
+    if (!report.allineata) {
+      const diagnostics = [];
+      for (const item of report.collezioni.filter((c) => !c.allineata)) {
+        const collection = item.collezione;
+        if (collection === "(valori generali)") {
+          const [actual] = await connection.query("SELECT k,hash FROM ag_rec_root ORDER BY k LIMIT 5");
+          diagnostics.push({ collection, expected: relational.rootRows(state).slice(0, 5).map(({k,hash}) => ({k,hash})), actual });
+        } else {
+          const [actual] = await connection.query("SELECT rkey,pos,hash FROM " + relational.tableFor(collection) + " ORDER BY pos LIMIT 5");
+          diagnostics.push({ collection, expected: relational.collectionRows(collection, state[collection]).slice(0, 5).map(({rkey,pos,hash}) => ({rkey,pos,hash})), actual });
+        }
+      }
+      console.error("DIAGNOSTICA ALLINEAMENTO", JSON.stringify(diagnostics));
+    }
     assert.equal(
       report.allineata,
       true,
