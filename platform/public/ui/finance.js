@@ -429,10 +429,14 @@ function renderImportedFinance(ledgerOnly = false) {
     "p",
     ledgerOnly
       ? "Fonte: copia dei movimenti InfinityMundi. Serve solo a verificare che il gestionale funzioni: nessun importo viene sommato alle entrate della scuola."
-      : "Fonte: pagamenti registrati nel gestionale (quote corsi e tessere). I movimenti InfinityMundi non sono sommati: li trovi nel confronto in fondo alla pagina.",
+      : "Fonte: pagamenti del gestionale e incassi aggregati degli spettacoli dal sito Artyou. I movimenti InfinityMundi restano separati nel confronto in fondo alla pagina.",
     root,
   );
   source.className = "finance-source";
+  if (!ledgerOnly && report.showReceiptsAvailable === false)
+    el("p", "Incassi spettacoli non aggiornati: " + (report.showReceiptsUnavailableReason || "fonte non disponibile") + ". Gli altri totali restano consultabili.", root).className = "finance-warning";
+  else if (!ledgerOnly && report.showReceiptsCount)
+    el("p", report.showReceiptsCount + " incassi spettacoli aggregati inclusi nel totale; " + (report.showReceiptsDuplicates || 0) + " duplicati esclusi.", root).className = "finance-caption";
   if (report.testPayments)
     el("p", report.testPayments + " pagamenti Stripe test esclusi dalla contabilità reale.", root).className =
       "finance-caption";
