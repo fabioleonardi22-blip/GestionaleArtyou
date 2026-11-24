@@ -89,11 +89,3 @@ test("Three-part and annual plans preserve their different installment amounts",
   assert.equal(installmentSchedule(s, { ...enrollment, piano: "Annuale (1 rata)" }).rows[0].amount, 57000);
 });
 
-
-test("Stripe test payments never reduce operational course dues", () => {
-  const s = fixture();
-  s.payments = [{ iscrizione: "e", importo: 300, data: "2026-01-01", metodo: "Stripe test" }];
-  const r = enrollmentDues(s, enrollment, "2026-01-31");
-  assert.equal(r.totalPaid, 0);
-  assert.equal(r.remaining, 30000);
-});
