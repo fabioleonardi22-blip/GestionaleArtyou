@@ -166,7 +166,9 @@ function renderMemberships() {
       el("p", c.inizio + " – " + c.fine + " · " + c.importo + " €", root);
       const request = button("Richiedi tessera", () => write("membership", { campagna: c.id }), root);
       request.disabled =
-        ui.snapshot.state.memberships.some((m) => m.campagna === c.id) ||
+        ui.snapshot.state.memberships.some(
+          (m) => m.utente === ui.snapshot.actor.id && m.campagna === c.id,
+        ) ||
         date < c.inizio ||
         date > c.fine ||
         c.importo == null;
