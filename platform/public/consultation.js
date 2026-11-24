@@ -1,9 +1,12 @@
+import { PORTAL_ORIGIN } from "./portal-origin.js";
+
 const serverBeta =
   typeof process !== "undefined" && process?.env?.ARTYOU_ENV === "beta";
 const browserBeta =
   typeof window !== "undefined" &&
-  (/beta-operativa/.test(window.location.hostname) ||
-    /^gestionaleartyou-beta(?:-|\.)/.test(window.location.hostname));
+  (window.location.origin === PORTAL_ORIGIN ||
+    /beta-operativa/.test(window.location.hostname) ||
+    /^gestionaleartyou-beta(?:-|\\.)/.test(window.location.hostname));
 export const consultationMode = !(serverBeta || browserBeta);
 export const consultationMessage =
   "Modalità consultazione: i dati si aggiornano tramite importazione. Modifiche, pagamenti e invio email sono disattivati.";
