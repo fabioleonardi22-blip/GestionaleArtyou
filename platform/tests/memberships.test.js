@@ -251,3 +251,13 @@ test("A campaign request by one member does not block other members", () => {
   assert.equal(s.memberships.filter((m) => m.campagna === "ca1").length, 2);
   assert.throws(() => membership(s, second, { campagna: "ca1" }), /Tessera già assegnata/);
 });
+
+
+test("Stripe test payments never settle a membership quota", () => {
+  const s = pending();
+  s.membershipPayments = [{ id: "test-payment", tessera: "card0", importo: 30, data: today(), metodo: "Stripe test" }];
+  const summary = membershipSummary(s, s.memberships[0], today());
+  assert.equal(summary.paid, 0);
+  assert.equal(summary.remaining, 3000);
+  assert.equal(summary.settled, false);
+});
