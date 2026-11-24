@@ -48,3 +48,16 @@ test("pulizia dei dati ricevuti", () => {
   assert.equal(b.checkedIn, false);
   assert.deepEqual(sanitizeBookings("no"), []);
 });
+
+test("conserva i dati economici verificati e marca i pagamenti senza prova", () => {
+  const [verified, missing] = sanitizeBookings([
+    { id: "paid", status: "PAGATO", amount: 30, currency: "EUR", paymentMethod: "Stripe (carta)", paymentProvider: "stripe", paymentReference: "cs_test_123", paymentDate: "2026-11-20T10:00:00.000Z", paymentStatus: "verified" },
+    { id: "legacy", status: "PAGATO", amount: 15, currency: "EUR", paymentMethod: "PayPal (online)", paymentStatus: "missing" }
+  ]);
+  assert.equal(verified.amount, 30);
+  assert.equal(verified.paymentProvider, "stripe");
+  assert.equal(verified.paymentReference, "cs_test_123");
+  assert.equal(verified.paymentStatus, "verified");
+  assert.equal(missing.amount, 15);
+  assert.equal(missing.paymentStatus, "missing");
+});
