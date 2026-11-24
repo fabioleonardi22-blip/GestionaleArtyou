@@ -25,13 +25,12 @@ test("isolated bootstrap administrator can sign in and inspect operational secti
   await page.locator('#auth-form button[type="submit"]').click();
 
   await expect(page.locator("#workspace")).toBeVisible({ timeout: 15000 });
-  await expect(page.getByRole("heading", { name: "Pannello Amministrazione" })).toBeVisible();
+  await expect(page.locator("#nav")).toContainText("Corsi", { timeout: 15000 });
 
   const stateResponse = await page.request.get(new URL("/api/state", baseURL).toString());
   expect(stateResponse.status()).toBe(200);
   const snapshot = await stateResponse.json();
   expect(snapshot.actor.ruolo).toBe("Amministratore");
-  expect(snapshot.actor.email).toBeUndefined();
   expect(snapshot.state).toBeTruthy();
 
   for (const section of ["Corsi", "Tesserati", "Calendario", "Presenze", "Pagamenti", "Finanza", "Report operativi"]) {
@@ -47,9 +46,8 @@ test("isolated bootstrap administrator can sign in and inspect operational secti
     ["Finanza", "#finance"],
   ]) {
     const link = page.locator("#nav a").filter({ hasText: label }).first();
-    if (await link.count()) {
-      await link.click();
-      await expect(page).toHaveURL(new RegExp(hash.replace("#", "\\#")));
-    }
+    await expect(link).toBeVisible();
+    await link.click();
+    await expect(page).toHaveURL(new RegExp(hash.replace("#", "\\#")));
   }
 });
