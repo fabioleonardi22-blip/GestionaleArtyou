@@ -76,7 +76,7 @@ import {
 } from "./lib/documents.js";
 import { Readable } from "node:stream";
 import { sendEmail } from "./lib/auth.js";
-import { fetchSiteBookings } from "./lib/site-bookings.js";
+import { fetchSiteBookings, fetchSiteShowReceipts } from "./lib/site-bookings.js";
 import { fileURLToPath } from "node:url";
 import {
   readiness,
@@ -444,7 +444,7 @@ app.use("/api", async (req, res, next) => {
     next(e);
   }
 });
-app.get("/api/state", (req, res) => {
+app.get("/api/state", async (req, res) => {
   const date = new Date().toLocaleDateString("sv-SE", {
       timeZone: "Europe/Rome",
     }),
@@ -457,8 +457,10 @@ app.get("/api/state", (req, res) => {
     operational = operationalState(source),
     visible = visibleState(operational, req.actor);
   // L'amministratore riceve le copie a parte, solo per consultarle nel confronto.
-  if (req.actor.ruolo === "Amministratore")
+  if (req.actor.ruolo === "Amministratore") {
     visible.referencePayments = (source.payments || []).filter(isReferencePayment);
+    visible.showReceipts = await fetchSiteShowReceipts();
+  }
   res.json({
     actor: {
       id: req.actor.id,
