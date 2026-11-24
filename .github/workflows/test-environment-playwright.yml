@@ -55,3 +55,80 @@ jobs:
           path: platform/playwright-report/
           if-no-files-found: ignore
           retention-days: 7
+
+  authenticated-e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: artyou-e2e-password
+          MYSQL_DATABASE: artyou_e2e
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -partyou-e2e-password"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+    env:
+      ARTYOU_ENV: beta
+      DATABASE_URL: mysql://root:artyou-e2e-password@127.0.0.1:3306/artyou_e2e
+      BETTER_AUTH_SECRET: e2e-only-secret-key-not-for-production-000000000000
+      APP_ORIGIN: http://127.0.0.1:3000
+      BOOTSTRAP_ADMIN_EMAIL: e2e-admin@artyou.test
+      BOOTSTRAP_SIGNUP_OPEN: 'true'
+      EMAIL_DELIVERY_ENABLED: 'false'
+      PORT: '3000'
+      E2E_ADMIN_EMAIL: e2e-admin@artyou.test
+      E2E_ADMIN_PASSWORD: E2E-Only-Password-2026-Not-Production!
+      PLAYWRIGHT_BASE_URL: http://127.0.0.1:3000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: platform/package-lock.json
+      - name: Install platform dependencies
+        working-directory: platform
+        run: npm ci
+      - name: Build generated demo preview
+        working-directory: platform
+        run: npm run build:preview
+      - name: Run database migrations on disposable MySQL
+        working-directory: platform
+        run: npm run migrate
+      - name: Start isolated application
+        working-directory: platform
+        run: |
+          npm start > /tmp/artyou-e2e-server.log 2>&1 &
+          echo $! > /tmp/artyou-e2e-server.pid
+          for attempt in $(seq 1 40); do
+            if curl --fail --silent http://127.0.0.1:3000/health > /dev/null; then
+              echo "Application ready"
+              exit 0
+            fi
+            sleep 2
+          done
+          cat /tmp/artyou-e2e-server.log
+          exit 1
+      - name: Install Playwright Chromium
+        working-directory: platform
+        run: |
+          npm install --no-save @playwright/test
+          npx playwright install --with-deps chromium
+      - name: Run authenticated browser tests
+        working-directory: platform
+        run: |
+          mkdir -p playwright-report
+          npx playwright test tests/e2e/local-authenticated.spec.js
+      - name: Upload authenticated browser report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: artyou-authenticated-e2e-report
+          path: platform/playwright-report/
+          if-no-files-found: ignore
+          retention-days: 7
