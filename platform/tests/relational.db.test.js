@@ -107,11 +107,15 @@ async function assertAligned(label) {
       for (const item of report.collezioni.filter((c) => !c.allineata)) {
         const collection = item.collezione;
         if (collection === "(valori generali)") {
-          const [actual] = await connection.query("SELECT k,hash FROM ag_rec_root ORDER BY k LIMIT 5");
-          diagnostics.push({ collection, expected: relational.rootRows(state).slice(0, 5).map(({k,hash}) => ({k,hash})), actual });
+          const expected = relational.rootRows(state).sort((a,b) => a.k.localeCompare(b.k));
+          const [actual] = await connection.query("SELECT k,hash FROM ag_rec_root ORDER BY k");
+          const index = expected.findIndex((row,i) => row.k !== actual[i]?.k || row.hash !== actual[i]?.hash);
+          diagnostics.push({ collection, firstDifference: index, expected: expected.slice(Math.max(0,index-1),index+2), actual: actual.slice(Math.max(0,index-1),index+2) });
         } else {
-          const [actual] = await connection.query("SELECT rkey,pos,hash FROM " + relational.tableFor(collection) + " ORDER BY pos LIMIT 5");
-          diagnostics.push({ collection, expected: relational.collectionRows(collection, state[collection]).slice(0, 5).map(({rkey,pos,hash}) => ({rkey,pos,hash})), actual });
+          const expected = relational.collectionRows(collection, state[collection]);
+          const [actual] = await connection.query("SELECT rkey,pos,hash FROM " + relational.tableFor(collection) + " ORDER BY pos");
+          const index = expected.findIndex((row,i) => row.rkey !== actual[i]?.rkey || row.pos !== Number(actual[i]?.pos) || row.hash !== actual[i]?.hash);
+          diagnostics.push({ collection, firstDifference: index, expected: expected.slice(Math.max(0,index-1),index+2).map(({rkey,pos,hash})=>({rkey,pos,hash})), actual: actual.slice(Math.max(0,index-1),index+2) });
         }
       }
       console.error("DIAGNOSTICA ALLINEAMENTO", JSON.stringify(diagnostics));
