@@ -104,7 +104,7 @@ function addShowReceipts(report, source, filter = {}) {
     seen.add(id);
     if (!inPeriod(receipt.date)) continue;
     const cents = Math.round(Number(receipt.amount) * 100);
-    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(receipt.date) || !Number.isSafeInteger(cents) || cents <= 0 || receipt.currency !== "EUR") continue;
+    if (!/^\d{4}-\\d{2}-\\d{2}$/.test(receipt.date) || !Number.isSafeInteger(cents) || cents <= 0 || receipt.currency !== "EUR") continue;
     const row = {
       id, tipo: "incasso spettacolo", nome: String(receipt.event || "Spettacolo"),
       data: receipt.date, metodo: String(receipt.method || "Pagamento online"),
