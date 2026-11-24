@@ -1,4 +1,4 @@
-name: Test Environment Playwright
+name: Test Environment Playwright · Security-verified dependencies
 
 on:
   workflow_dispatch:
