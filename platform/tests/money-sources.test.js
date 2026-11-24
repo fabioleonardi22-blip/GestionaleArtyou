@@ -247,6 +247,21 @@ test("Uscite: magliette, assicurazioni e materiali spettacolo hanno totali propr
 });
 
 
+test("Il confronto InfinityMundi esclude uscite annullate e trasferimenti in entrata all'associazione", () => {
+  const s = scenario();
+  s.expenses = [
+    { id: "x1", tipo: "Generale", nome: "Affitto", importo: 300, data: "2026-10-05" },
+    { id: "x2", tipo: "Per Corso", corsi: ["c1"], nome: "Materiali", importo: 40, data: "2026-10-06" },
+    { id: "x3", tipo: "Generale", nome: "Annullata", importo: 300, data: "2026-10-05", annullata: true, motivoAnnullamento: "doppia" },
+  ];
+  s.transfers = [
+    { id: "t1", docente: "t1", direzione: "Associazione → Docente", importo: 200, data: "2026-10-10" },
+    { id: "t2", docente: "t1", direzione: "Docente → Associazione", importo: 110, data: "2026-10-10" },
+  ];
+  s.refunds = [{ id: "r1", docente: "t1", importo: 15, data: "2026-10-11" }];
+  assert.equal(referenceFinance(s).outgoing, 55500);
+});
+
 test("Stripe test payments are excluded consistently from school finance and teacher state", () => {
   const s = scenario();
   s.payments.push({ id: "stripe-test-course", iscrizione: "e1", importo: 75, data: "2026-10-12", metodo: "Stripe test" });
