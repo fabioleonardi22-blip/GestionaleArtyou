@@ -101,7 +101,10 @@ export function schoolFinance(state, filter = {}) {
 
 // Movimenti InfinityMundi da soli, per consultazione e confronto.
 export function referenceFinance(state, filter = {}) {
-  const report = importedFinance({ ...state, payments: [], membershipPayments: [] }, filter);
+  const report = importedFinance(
+    { ...state, ...activeOutgoings(state), payments: [], membershipPayments: [] },
+    filter,
+  );
   report.source = "InfinityMundi · solo confronto";
   return report;
 }
