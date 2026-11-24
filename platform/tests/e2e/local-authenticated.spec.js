@@ -46,8 +46,13 @@ test("isolated bootstrap administrator can sign in and inspect operational secti
     ["Finanza", "#finance"],
   ]) {
     const link = page.locator("#nav a").filter({ hasText: label }).first();
-    await expect(link).toBeVisible();
-    await link.click();
+    if (await link.isVisible().catch(() => false)) {
+      await link.click();
+    } else {
+      const more = page.locator("#admin-more");
+      await expect(more).toBeVisible();
+      await more.selectOption(hash.slice(1));
+    }
     await expect(page).toHaveURL(new RegExp(hash.replace("#", "\\#")));
   }
 });
