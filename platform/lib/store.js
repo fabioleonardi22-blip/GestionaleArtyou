@@ -192,8 +192,18 @@ export async function mutate(expected, fn, { perRecord = false } = {}) {
       revision + 1,
       json,
     ]);
+    // MySQL normalizza l'ordine delle chiavi nelle colonne JSON. La copia relazionale
+    // deve quindi essere costruita dal payload effettivamente persistito, non dall'oggetto
+    // ancora in memoria, altrimenti le impronte possono divergere pur con dati equivalenti.
+    let mirrorState = state;
+    if (relationalMirrorEnabled()) {
+      const [persisted] = await connection.execute(
+        "SELECT payload FROM " + table("ag_state") + " WHERE id=1",
+      );
+      mirrorState = parsePayload(persisted[0].payload);
+    }
     const mirror = relationalMirrorEnabled()
-      ? await mirrorInTransaction(connection, state, revision + 1)
+      ? await mirrorInTransaction(connection, mirrorState, revision + 1)
       : null;
     await connection.commit();
     mirror?.commitCache?.();
