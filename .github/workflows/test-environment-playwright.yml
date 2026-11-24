@@ -1,0 +1,52 @@
+name: Test Environment Playwright
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - qa/playwright-test-environment
+    paths:
+      - 'platform/**'
+      - '.github/workflows/test-environment-playwright.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: platform/package-lock.json
+      - name: Install platform dependencies
+        working-directory: platform
+        run: npm ci
+      - name: Static checks
+        working-directory: platform
+        run: npm run check
+      - name: Unit and integration tests
+        working-directory: platform
+        run: npm test
+      - name: Install Playwright
+        working-directory: platform
+        run: |
+          npm install --no-save @playwright/test
+          npx playwright install --with-deps chromium
+      - name: Run browser smoke tests against isolated test environment
+        working-directory: platform
+        env:
+          PLAYWRIGHT_BASE_URL: https://gestionale-test-test.up.railway.app
+        run: npx playwright test tests/e2e/railway-smoke.spec.js
+      - name: Upload browser report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: artyou-test-playwright-report
+          path: platform/playwright-report/
+          if-no-files-found: ignore
+          retention-days: 7
