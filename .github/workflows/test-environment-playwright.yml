@@ -164,3 +164,42 @@ jobs:
         env:
           TEST_DATABASE_URL: mysql://root:artyou-relational-password@127.0.0.1:3306/artyou_relational_e2e
         run: npm run test:db
+
+
+  dependency-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: platform/package-lock.json
+      - name: Install locked dependencies
+        working-directory: platform
+        run: npm ci
+      - name: Report dependency vulnerabilities
+        working-directory: platform
+        run: |
+          npm audit --json > /tmp/npm-audit.json || true
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const report = JSON.parse(fs.readFileSync('/tmp/npm-audit.json', 'utf8'));
+          console.log(JSON.stringify({
+            metadata: report.metadata?.vulnerabilities,
+            advisories: Object.entries(report.vulnerabilities || {}).map(([name, item]) => ({
+              name, severity: item.severity, direct: item.isDirect,
+              range: item.range, fixAvailable: item.fixAvailable,
+              via: item.via.map(v => typeof v === 'string' ? v : ({
+                title: v.title, url: v.url, range: v.range
+              }))
+            }))
+          }, null, 2));
+          NODE
+      - name: Upload full npm audit report
+        uses: actions/upload-artifact@v4
+        with:
+          name: artyou-npm-audit-report
+          path: /tmp/npm-audit.json
+          retention-days: 7
