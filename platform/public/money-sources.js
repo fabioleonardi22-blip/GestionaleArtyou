@@ -81,7 +81,53 @@ export function outgoingsReport(state, { from = "", to = "" } = {}) {
   };
 }
 
-// Entrate della scuola: solo pagamenti registrati nel gestionale (quote corsi e tessere).
+
+function addShowReceipts(report, source, filter = {}) {
+  const feed = source?.showReceipts;
+  report.showReceiptsAvailable = feed?.available === true;
+  report.showReceiptsUnavailableReason = feed?.available === false ? String(feed.reason || "Fonte non disponibile") : "";
+  report.showReceiptsCount = 0;
+  report.showReceiptsDuplicates = 0;
+  if (!report.showReceiptsAvailable || !Array.isArray(feed.receipts)) return report;
+  const inPeriod = (d) => (!filter.from || d >= filter.from) && (!filter.to || d <= filter.to);
+  const existingRefs = new Set((source.ledger || []).map((r) => String(r.stripeID || "")).filter(Boolean));
+  const existingIds = new Set((source.ledger || []).map((r) => String(r.id || "")));
+  const seen = new Set();
+  const monthly = new Map(report.monthly.map((r) => [r.month, { ...r }]));
+  let added = 0;
+  for (const receipt of feed.receipts) {
+    const id = String(receipt.id || ""), reference = String(receipt.reference || "");
+    if (!id || seen.has(id) || existingIds.has(id) || (reference && existingRefs.has(reference))) {
+      report.showReceiptsDuplicates++;
+      continue;
+    }
+    seen.add(id);
+    if (!inPeriod(receipt.date)) continue;
+    const cents = Math.round(Number(receipt.amount) * 100);
+    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(receipt.date) || !Number.isSafeInteger(cents) || cents <= 0 || receipt.currency !== "EUR") continue;
+    const row = {
+      id, tipo: "incasso spettacolo", nome: String(receipt.event || "Spettacolo"),
+      data: receipt.date, metodo: String(receipt.method || "Pagamento online"),
+      importo: cents / 100, amount: cents, origin: "Sito Artyou · spettacoli",
+      linked: false, utente: "", corso: "", registratoDa: "Feed aggregato sito",
+      paymentStatus: receipt.status
+    };
+    report.rows.push(row);
+    const key = receipt.date.slice(0, 7);
+    if (!monthly.has(key)) monthly.set(key, { month: key, incoming: 0, outgoing: 0, net: 0 });
+    monthly.get(key).incoming += cents;
+    report.incoming += cents;
+    report.newIncoming += cents;
+    added++;
+  }
+  report.monthly = [...monthly.values()].sort((a,b) => b.month.localeCompare(a.month)).map((r) => ({...r,net:r.incoming-r.outgoing}));
+  report.net = report.incoming - report.outgoing;
+  report.showReceiptsCount = added;
+  report.rows.sort((a,b) => String(b.data).localeCompare(String(a.data)));
+  return report;
+}
+
+// Entrate della scuola: pagamenti registrati nel gestionale e incassi verificati degli spettacoli.
 // I movimenti InfinityMundi non vengono sommati né usati per deduplicare.
 // Le uscite annullate non entrano nel bilancio.
 export function schoolFinance(state, filter = {}) {
@@ -95,8 +141,8 @@ export function schoolFinance(state, filter = {}) {
     },
     filter,
   );
-  report.source = "Pagamenti registrati nel gestionale";
-  return report;
+  report.source = "Pagamenti registrati nel gestionale e incassi spettacoli";
+  return addShowReceipts(report, state, filter);
 }
 
 // Movimenti InfinityMundi da soli, per consultazione e confronto.
