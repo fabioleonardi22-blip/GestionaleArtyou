@@ -19,9 +19,6 @@ export function isReferencePayment(p) {
   const tag = String(p?.fonte || "") + " " + String(p?.origin || "");
   return String(p?.id || "").startsWith("im-pay-") || /infinity\s*mundi/i.test(tag);
 }
-export function isTestPayment(p) {
-  return String(p?.metodo || "").trim().toLowerCase() === "stripe test";
-}
 // Le scadenze dipendono solo dai dati del gestionale: lo stato delle importazioni InfinityMundi
 // non blocca più il calcolo dei saldi.
 export function installmentSchedule(state, enrollment) {
@@ -86,7 +83,7 @@ export function enrollmentDues(state, enrollment, asOf) {
   const schedule = installmentSchedule(state, enrollment);
   if (!schedule.available) return schedule;
   const payments = (state.payments || []).filter(
-    (p) => p.iscrizione === enrollment.id && !isReferencePayment(p) && !isTestPayment(p),
+    (p) => p.iscrizione === enrollment.id && !isReferencePayment(p),
   );
   if (payments.some((p) => !validDate(p.data) || euroCents(p.importo) === null))
     return unavailable("Pagamenti con data o importo da verificare.");
