@@ -69,3 +69,44 @@ export async function fetchSiteBookings(email, { env = process.env, fetchImpl = 
     return { available: false, reason: "Prenotazioni del sito non disponibili", bookings: [] };
   return { available: true, reason: "", bookings: sanitizeBookings(data.bookings) };
 }
+
+
+// Feed finanziario aggregato: nessun dato personale e nessuna dipendenza dall'email del socio.
+export function sanitizeShowReceipts(raw) {
+  if (!raw || raw.source !== "artyou-show-bookings" || !Array.isArray(raw.receipts)) return [];
+  const seen = new Set();
+  return raw.receipts.slice(0, 5000).flatMap((r) => {
+    const id = text(r?.id, 220);
+    const amount = Number(r?.amount);
+    const date = /^\\d{4}-\\d{2}-\\d{2}$/.test(String(r?.date || "")) ? String(r.date) : "";
+    if (!id.startsWith("show-booking:") || seen.has(id) || !date || !Number.isFinite(amount) || amount <= 0 ||
+        r?.currency !== "EUR" || !["verified", "manual_confirmed"].includes(r?.status) ||
+        !["stripe", "paypal", "cash"].includes(r?.provider)) return [];
+    seen.add(id);
+    return [{
+      id, event: text(r.event, 255), date, amount: Number(amount.toFixed(2)), currency: "EUR",
+      method: text(r.method, 80), provider: r.provider, reference: text(r.reference, 255), status: r.status
+    }];
+  });
+}
+
+export async function fetchSiteShowReceipts({ from = "", to = "", env = process.env, fetchImpl = fetch } = {}) {
+  const config = siteIntegrationConfig(env);
+  if (!config) return { available: false, reason: "Collegamento con il sito non configurato", receipts: [] };
+  let response;
+  try {
+    response = await fetchImpl(config.origin + "/api/integrazione-incassi", {
+      method: "POST", redirect: "error", signal: AbortSignal.timeout(TIMEOUT_MS),
+      headers: { Authorization: "Bearer " + config.secret, "Content-Type": "application/json" },
+      body: JSON.stringify({ from, to })
+    });
+  } catch {
+    return { available: false, reason: "Fonte incassi spettacoli non raggiungibile", receipts: [] };
+  }
+  let data = null;
+  try { data = await response.json(); } catch { data = null; }
+  if (!response.ok || !data?.ok)
+    return { available: false, reason: "Incassi spettacoli non disponibili", receipts: [] };
+  const receipts = sanitizeShowReceipts(data);
+  return { available: true, reason: "", receipts, count: receipts.length };
+}
