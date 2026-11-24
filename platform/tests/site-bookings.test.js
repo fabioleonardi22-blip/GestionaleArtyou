@@ -61,3 +61,38 @@ test("conserva i dati economici verificati e marca i pagamenti senza prova", () 
   assert.equal(missing.amount, 15);
   assert.equal(missing.paymentStatus, "missing");
 });
+
+
+import { sanitizeShowReceipts, fetchSiteShowReceipts } from "../lib/site-bookings.js";
+
+test("feed aggregato accetta solo incassi senza dati personali e deduplica per ID stabile", () => {
+  const result = sanitizeShowReceipts({
+    source: "artyou-show-bookings",
+    receipts: [
+      { id: "show-booking:1", event: "Spettacolo", date: "2026-11-20", amount: 30, currency: "EUR", provider: "stripe", method: "Carta", status: "verified", email: "private@example.test" },
+      { id: "show-booking:1", event: "Duplicato", date: "2026-11-20", amount: 30, currency: "EUR", provider: "stripe", status: "verified" },
+      { id: "bad", date: "2026-11-20", amount: 10, currency: "EUR", provider: "cash", status: "manual_confirmed" },
+      { id: "show-booking:2", date: "2026-11-20", amount: 10, currency: "USD", provider: "cash", status: "manual_confirmed" }
+    ]
+  });
+  assert.equal(result.length, 1);
+  assert.equal(result[0].id, "show-booking:1");
+  assert.equal("email" in result[0], false);
+});
+
+test("client feed invia solo periodo e bearer, senza email o identità", async () => {
+  let seen;
+  const result = await fetchSiteShowReceipts({
+    from: "2026-11-01", to: "2026-11-30", env,
+    fetchImpl: async (url, opts) => {
+      seen = { url, opts };
+      return { ok: true, json: async () => ({ ok: true, source: "artyou-show-bookings", receipts: [
+        { id: "show-booking:3", event: "Show", date: "2026-11-20", amount: 25, currency: "EUR", provider: "paypal", method: "PayPal", status: "verified" }
+      ] }) };
+    }
+  });
+  assert.equal(seen.url, "https://artyouroma.it/api/integrazione-incassi");
+  assert.deepEqual(JSON.parse(seen.opts.body), { from: "2026-11-01", to: "2026-11-30" });
+  assert.equal(result.available, true);
+  assert.equal(result.receipts[0].amount, 25);
+});
