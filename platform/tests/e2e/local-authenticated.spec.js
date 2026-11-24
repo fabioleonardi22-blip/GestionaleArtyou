@@ -33,6 +33,25 @@ test("isolated bootstrap administrator can sign in and inspect operational secti
   expect(snapshot.actor.ruolo).toBe("Amministratore");
   expect(snapshot.state).toBeTruthy();
 
+  const roleFlows = await page.request.post(new URL("/api/beta-self-test", baseURL).toString(), {
+    data: { revision: snapshot.revision },
+    headers: { Origin: new URL(baseURL).origin },
+  });
+  expect(roleFlows.status(), "administrator-only isolated role workflow").toBe(200);
+  const roleReport = await roleFlows.json();
+  expect(roleReport.passed).toBe(true);
+  expect(roleReport.checks.map((item) => item.name)).toEqual([
+    "Creazione campagna",
+    "Richiesta tessera",
+    "Creazione corso",
+    "Iscrizione studente",
+    "Calendario lezione",
+    "Registrazione presenza",
+    "Pagamento manuale",
+    "Isolamento dati reali",
+  ]);
+  expect(roleReport.checks.every((item) => item.ok)).toBe(true);
+
   for (const section of ["Corsi", "Tesserati", "Calendario", "Presenze", "Pagamenti", "Finanza", "Report operativi"]) {
     await expect(page.locator("#nav")).toContainText(section);
   }
