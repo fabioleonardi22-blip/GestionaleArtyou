@@ -31,7 +31,7 @@ const names = {
   beta: "Collaudo Beta",
   quality: "Controlli archivio",
   reconcile: "Da riconciliare",
-  data: "Importazione e backup",
+  data: "Backup e ripristino",
   cardCheck: "Verifica tessera",
   guide: "Tutorial",
   profile: "Il mio profilo",
@@ -43,7 +43,11 @@ function renderNav() {
   const role = ui.snapshot.actor.ruolo,
     allowed =
       role === "Amministratore"
-        ? Object.keys(names)
+        ? Object.keys(names).filter(
+            (kind) =>
+              ui.snapshot.capabilities?.legacyMirror === true ||
+              !["ledger", "teacherReports", "reconcile"].includes(kind),
+          )
         : role === "Docente"
           ? [
               "overview",
