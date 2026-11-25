@@ -226,3 +226,24 @@ test("Uscite: data, metodo e motivo di annullamento sono controllati dal server"
   const saved = saveRecord(s, admin, "expenses", base);
   assert.ok(saved.id);
 });
+
+test("Cash payments reject zero, non-finite and sub-cent amounts without changing the ledger", () => {
+  const s = state();
+  const teacher = s.users.find((u) => u.id === "t");
+  for (const importo of [0, -1, NaN, Infinity, "abc", 1.001, 0.009]) {
+    assert.throws(
+      () => cashPayment(s, teacher, { iscrizione: "e", metodo: "Contanti", importo }),
+      /Importo non valido/,
+    );
+  }
+  assert.equal(s.payments.length, 0);
+});
+
+test("Cash payments preserve exact cents and accept valid decimal amounts", () => {
+  const s = state();
+  const teacher = s.users.find((u) => u.id === "t");
+  const row = cashPayment(s, teacher, { iscrizione: "e", metodo: "Bonifico", importo: "12.34" });
+  assert.equal(row.importo, 12.34);
+  assert.equal(s.payments.length, 1);
+});
+
