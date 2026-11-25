@@ -3,8 +3,8 @@ import { test, expect } from "@playwright/test";
 const baseURL = process.env.PLAYWRIGHT_BASE_URL;
 const adminEmail = process.env.E2E_ADMIN_EMAIL;
 const adminPassword = process.env.E2E_ADMIN_PASSWORD;
-const teacherEmail = process.env.E2E_TEACHER_EMAIL || adminEmail;
-const teacherPassword = process.env.E2E_TEACHER_PASSWORD || adminPassword;
+const teacherEmail = process.env.E2E_TEACHER_EMAIL || "e2e-docente@artyou.test";
+const teacherPassword = process.env.E2E_TEACHER_PASSWORD || "E2E-Only-Teacher-Password-2026!";
 if (!baseURL || !adminEmail || !adminPassword) {
   throw new Error("PLAYWRIGHT_BASE_URL, E2E_ADMIN_EMAIL and E2E_ADMIN_PASSWORD are required");
 }
@@ -80,6 +80,46 @@ test("isolated bootstrap administrator can sign in and inspect operational secti
 
 
 test("Docente can sign in independently with scoped access", async ({ page }) => {
+  // Create a genuinely separate auth identity and its Docente registry profile
+  // in the disposable CI database. No production or shared beta data is touched.
+  await page.goto(baseURL + "/?area=amministratore", { waitUntil: "domcontentloaded" });
+  await page.locator("#access-area").selectOption("amministratore");
+  await page.locator('#auth-form input[name="email"]').fill(adminEmail);
+  await page.locator('#auth-form input[name="password"]').fill(adminPassword);
+  await page.locator('#auth-form button[type="submit"]').click();
+  await expect(page.locator("#workspace")).toBeVisible({ timeout: 15000 });
+
+  const signup = await page.request.post(new URL("/api/auth/sign-up/email", baseURL).toString(), {
+    data: {
+      name: "E2E Teacher",
+      email: teacherEmail,
+      password: teacherPassword,
+      callbackURL: baseURL,
+    },
+  });
+  expect(signup.status(), "create a separate teacher authentication identity").toBeLessThan(300);
+
+  const currentState = await page.evaluate(async () => {
+    const response = await fetch("/api/state");
+    return response.json();
+  });
+  const teacherProfile = await page.request.post(new URL("/api/records/users", baseURL).toString(), {
+    data: {
+      revision: currentState.revision,
+      record: {
+        nome: "E2E Docente",
+        email: teacherEmail,
+        ruolo: "Docente",
+        anno: "",
+        telefono: "",
+        taglia: "",
+      },
+    },
+  });
+  expect(teacherProfile.status(), "assign the Docente role through the administrator workflow").toBe(200);
+
+  await page.locator("#logout").click();
+  await expect(page.locator("#auth-form")).toBeVisible({ timeout: 10000 });
   await page.goto(baseURL + "/?area=docenti", { waitUntil: "domcontentloaded" });
   await page.locator("#access-area").selectOption("docenti");
   await page.locator('#auth-form input[name="email"]').fill(teacherEmail);
@@ -98,7 +138,7 @@ test("Docente can sign in independently with scoped access", async ({ page }) =>
   await expect(page.locator("#nav")).not.toContainText("Tesserati");
 
   const snapshot = await page.evaluate(async () => {
-    const response = await fetch("/api/state", { headers: { "X-Artyou-Role": "Docente" } });
+    const response = await fetch("/api/state");
     return { status: response.status, body: await response.json() };
   });
   expect(snapshot.status).toBe(200);
@@ -119,7 +159,7 @@ test("Docente can sign in independently with scoped access", async ({ page }) =>
   const forbiddenWrite = await page.evaluate(async (revision) => {
     const response = await fetch("/api/records/courses", {
       method: "POST",
-      headers: { "Content-Type": "application/json", "X-Artyou-Role": "Docente" },
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ revision, record: {} }),
     });
     return response.status;
