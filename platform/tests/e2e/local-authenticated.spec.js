@@ -75,3 +75,62 @@ test("isolated bootstrap administrator can sign in and inspect operational secti
     await expect(page).toHaveURL(new RegExp(hash.replace("#", "\\#")));
   }
 });
+
+
+test("bootstrap dual-role identity can sign in independently as Docente with scoped access", async ({ page }) => {
+  await page.goto(baseURL + "/?area=docenti", { waitUntil: "domcontentloaded" });
+  await page.locator("#access-area").selectOption("docenti");
+  await page.locator('#auth-form input[name="email"]').fill(adminEmail);
+  await page.locator('#auth-form input[name="password"]').fill(adminPassword);
+  await page.locator('#auth-form button[type="submit"]').click();
+
+  await expect(page.locator("#workspace")).toBeVisible({ timeout: 15000 });
+  await expect(page.locator("#identity")).toContainText("Docente", { timeout: 15000 });
+  await expect(page.locator("#nav")).toContainText("Corsi");
+  await expect(page.locator("#nav")).toContainText("Calendario");
+  await expect(page.locator("#nav")).toContainText("Presenze");
+  await expect(page.locator("#nav")).toContainText("Pagamenti");
+  await expect(page.locator("#nav")).toContainText("Report operativi");
+  await expect(page.locator("#nav")).not.toContainText("Finanza");
+  await expect(page.locator("#nav")).not.toContainText("Utenti");
+  await expect(page.locator("#nav")).not.toContainText("Tesserati");
+
+  const snapshot = await page.evaluate(async () => {
+    const response = await fetch("/api/state", { headers: { "X-Artyou-Role": "Docente" } });
+    return { status: response.status, body: await response.json() };
+  });
+  expect(snapshot.status).toBe(200);
+  expect(snapshot.body.actor.ruolo).toBe("Docente");
+  expect(snapshot.body.state.ledger).toBeUndefined();
+  expect(snapshot.body.state.referencePayments).toBeUndefined();
+  expect(snapshot.body.state.showReceipts).toBeUndefined();
+  expect(snapshot.body.state.courses.every((course) => course.docente === snapshot.body.actor.id)).toBe(true);
+  const courseIds = new Set(snapshot.body.state.courses.map((course) => course.id));
+  expect(snapshot.body.state.enrollments.every((enrollment) => courseIds.has(enrollment.corso))).toBe(true);
+
+  const operations = await page.evaluate(async () => {
+    const response = await fetch("/api/operations");
+    return response.status;
+  });
+  expect(operations, "teacher cannot access administrator operations").toBe(403);
+
+  const forbiddenWrite = await page.evaluate(async (revision) => {
+    const response = await fetch("/api/records/courses", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Artyou-Role": "Docente" },
+      body: JSON.stringify({ revision, record: {} }),
+    });
+    return response.status;
+  }, snapshot.body.revision);
+  expect(forbiddenWrite, "teacher cannot create or edit courses").toBe(403);
+
+  for (const [label, hash] of [
+    ["Corsi", "#courses"],
+    ["Calendario", "#lessons"],
+    ["Presenze", "#attendance"],
+    ["Pagamenti", "#payments"],
+  ]) {
+    await page.locator("#nav a").filter({ hasText: label }).first().click();
+    await expect(page).toHaveURL(new RegExp(hash.replace("#", "\\#")));
+  }
+});
