@@ -39,7 +39,7 @@ test("isolated bootstrap administrator can sign in and inspect operational secti
   });
   expect(roleFlows.status(), "administrator-only isolated role workflow").toBe(200);
   const roleReport = await roleFlows.json();
-  expect(roleReport.passed).toBe(true);
+  expect(roleReport.passed, JSON.stringify(roleReport.checks, null, 2)).toBe(true);
   expect(roleReport.checks.map((item) => item.name)).toEqual([
     "Creazione campagna",
     "Richiesta tessera",
