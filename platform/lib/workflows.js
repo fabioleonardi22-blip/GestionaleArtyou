@@ -136,8 +136,7 @@ export function membership(state, actor, input) {
   if (campaign.valuta !== "EUR") fail(400, "Valuta campagna da verificare");
   if (
     campaign.importo == null ||
-    !Number.isFinite(Number(campaign.importo)) ||
-    Number(campaign.importo) < 0
+    !validEuroAmount(campaign.importo, { allowZero: true })
   )
     fail(400, "Importo della campagna da verificare");
   const row = modelSave(state, "memberships", {
@@ -262,8 +261,7 @@ export function saveRecord(state, actor, kind, input) {
       fail(400, "Stato o valuta campagna non validi");
     if (
       input.fine < input.inizio ||
-      !Number.isFinite(Number(input.importo)) ||
-      Number(input.importo) < 0
+      !validEuroAmount(input.importo, { allowZero: true })
     )
       fail(400, "Periodo o importo campagna non validi");
   }
