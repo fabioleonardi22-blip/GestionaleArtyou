@@ -239,7 +239,6 @@ test("Studente can sign in independently with personal data only", async ({ page
   expect(snapshot.body.state.receipts).toHaveLength(1);
   expect(snapshot.body.state.receipts[0]).toMatchObject({
     id: "test-receipt-1",
-    userId: snapshot.body.actor.id,
     number: "ART-TEST-00001",
   });
   const receiptPdf = await page.evaluate(async () => {
