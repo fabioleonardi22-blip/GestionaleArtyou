@@ -471,7 +471,7 @@ app.use("/api", async (req, res, next) => {
 async function deliverPendingPaymentReceipts(receiptId) {
   const snapshot = await readState();
   const pending = (snapshot.state.receipts || []).filter((r) =>
-    r.emailStatus !== "sent" && (!receiptId || r.id === receiptId),
+    Boolean(r.email) && r.emailStatus !== "sent" && (!receiptId || r.id === receiptId),
   );
   for (const receipt of pending) {
     try {
@@ -526,6 +526,7 @@ app.post("/api/my-receipts/:id/send", async (req, res, next) => {
       (r) => r.id === req.params.id && r.userId === req.actor.id,
     );
     if (!receipt) throw new HttpError(404, "Ricevuta non trovata");
+    if (!receipt.email) throw new HttpError(422, "Indirizzo email socio non disponibile");
     if (receipt.emailStatus === "sent") return res.json({ ok: true, status: "sent" });
     if (!emailEnabled()) throw new HttpError(503, "Invio email temporaneamente disattivato");
     await deliverPendingPaymentReceipts(receipt.id);
