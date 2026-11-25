@@ -83,6 +83,7 @@ export const COLLECTION_NAMES = [
   "lessons",
   "attendance",
   "payments",
+  "receipts",
   "expenses",
   "refunds",
   "transfers",
