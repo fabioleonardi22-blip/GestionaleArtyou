@@ -164,11 +164,12 @@ export function recordStripeEvent(state, event) {
     state.membershipPayments.push({ ...payment, tessera: pending.membership });
   } else {
     if (!state.enrollments.some((e) => e.id === pending.enrollment)) fail(409, "Iscrizione non presente");
-    state.payments.push({ ...payment, iscrizione: pending.enrollment });
+    const savedPayment = { ...payment, iscrizione: pending.enrollment };
+    state.payments.push(savedPayment);
     const enrollment = state.enrollments.find((e) => e.id === pending.enrollment);
     const user = state.users.find((u) => u.id === enrollment?.utente);
     const course = state.courses.find((c) => c.id === enrollment?.corso);
-    if (user?.email && course) createPaymentReceipt(state, payment, user, course);
+    if (user?.email && course) createPaymentReceipt(state, savedPayment, user, course);
   }
   state.webhookEvents.push(event.id);
   pending.paid = true;
