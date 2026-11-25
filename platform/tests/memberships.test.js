@@ -260,8 +260,8 @@ test("Course enrollment and membership requests are restricted to members", () =
   const teacher = s.users.find((u) => u.ruolo === "Docente");
   const course = s.courses.find((c) => c.stato === "Pubblicato");
   assert(admin && teacher && course);
-  assert.throws(() => membership(s, admin, { campagna: "ca1" }), /riservata/);
-  assert.throws(() => membership(s, teacher, { campagna: "ca1" }), /riservata/);
-  assert.throws(() => enroll(s, admin, { corso: course.id, piano: "Mensile" }), /riservata/);
-  assert.throws(() => enroll(s, teacher, { corso: course.id, piano: "Mensile" }), /riservata/);
+  assert.throws(() => membership(s, admin, { campagna: "ca1" }), /Operazione non consentita/);
+  assert.throws(() => membership(s, teacher, { campagna: "ca1" }), /Operazione non consentita/);
+  assert.throws(() => enroll(s, admin, { corso: course.id, piano: "Mensile" }), /Operazione non consentita/);
+  assert.throws(() => enroll(s, teacher, { corso: course.id, piano: "Mensile" }), /Operazione non consentita/);
 });
