@@ -481,7 +481,7 @@ export function renderMemberPage(snapshot, section, ctx) {
       info(dl, "Importo", money(receipt.amountCents));
       const statusLabel = receipt.emailStatus === "sent" ? "Email inviata" :
         receipt.emailStatus === "failed" ? "Invio email non riuscito" : "Email in attesa";
-      badge(statusLabel, card, receipt.emailStatus === "sent" ? "green" : "");
+      const emailBadge = badge(statusLabel, card, receipt.emailStatus === "sent" ? "green" : "");
       const actions = el("div", undefined, card);
       actions.className = "actions";
       const download = button("Scarica PDF", async () => {
@@ -504,7 +504,8 @@ export function renderMemberPage(snapshot, section, ctx) {
             const current = latest.state.receipts?.find((r) => r.id === receipt.id);
             if (current) receipt.emailStatus = current.emailStatus;
           });
-          badge("Email inviata", card, "green");
+          emailBadge.textContent = "Email inviata";
+          emailBadge.className = "member-badge green";
           retry.remove();
         }, actions);
         retry.className = "comm-btn-primary";
