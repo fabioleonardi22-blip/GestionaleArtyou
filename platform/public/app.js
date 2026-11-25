@@ -39,7 +39,7 @@ function syncPasswordConfirmation() {
   $("registration-fields").hidden = !ui.signup || bootstrapOnly;
   const emailLabel = $("auth-form").elements.email.closest("label");
   const passwordLabel = $("auth-form").elements.password.closest("label");
-  if (ui.signup) {
+  if (ui.signup && !bootstrapOnly) {
     const grid = document.querySelector(".registration-grid");
     grid.children[1].after(emailLabel);
     grid.after(passwordLabel);
