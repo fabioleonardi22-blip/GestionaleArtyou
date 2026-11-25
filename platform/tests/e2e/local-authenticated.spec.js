@@ -98,13 +98,6 @@ test("Docente can sign in independently with scoped access", async ({ page }) =>
   expect(provisioned.body.email).toMatch(/^docente-test-/);
   expect(provisioned.body.password).toBeTruthy();
 
-  const credentialsCheck = await request.post(new URL("/api/auth/sign-in/email", baseURL).toString(), {
-    data: { email: provisioned.body.email, password: provisioned.body.password },
-  });
-  expect(
-    credentialsCheck.status(),
-    "student test credentials must authenticate: " + (await credentialsCheck.text()).slice(0, 300),
-  ).toBeLessThan(300);
 
   await Promise.all([
     page.waitForNavigation({ waitUntil: "domcontentloaded" }),
@@ -187,6 +180,14 @@ test("Studente can sign in independently with personal data only", async ({ page
   expect(provisioned.status, "provision an isolated student test account").toBe(200);
   expect(provisioned.body.email).toMatch(/^studente-test-/);
   expect(provisioned.body.password).toBeTruthy();
+
+  const credentialsCheck = await request.post(new URL("/api/auth/sign-in/email", baseURL).toString(), {
+    data: { email: provisioned.body.email, password: provisioned.body.password },
+  });
+  expect(
+    credentialsCheck.status(),
+    "student test credentials must authenticate: " + (await credentialsCheck.text()).slice(0, 300),
+  ).toBeLessThan(300);
 
   await Promise.all([
     page.waitForNavigation({ waitUntil: "domcontentloaded" }),
