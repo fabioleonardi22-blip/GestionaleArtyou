@@ -124,7 +124,17 @@ async function loadState(revision) {
     const connection = await db().getConnection();
     try {
       const relational = await readRelational(connection, revision);
-      if (relational) return relational;
+      if (relational) {
+        // Le ricevute restano nel payload canonico JSON: non fanno parte dello schema relazionale.
+        const [canonicalRows] = await connection.execute(
+          "SELECT payload FROM " + table("ag_state") + " WHERE id=1",
+        );
+        const canonical = canonicalRows.length ? parsePayload(canonicalRows[0].payload) : {};
+        relational.receipts = structuredClone(canonical.receipts || []);
+        relational.receiptSequence = Number.isSafeInteger(canonical.receiptSequence)
+          ? canonical.receiptSequence : relational.receipts.length;
+        return relational;
+      }
     } catch (error) {
       console.error("Lettura relazionale non riuscita:", error?.code || error?.message);
     } finally {
@@ -332,6 +342,22 @@ export function importState(raw) {
     )
       throw new HttpError(400, "Collegamento documenti non valido");
   state.membershipPayments = validateMembershipPayments(raw.membershipPayments, state);
+  if (raw.receipts !== undefined && !Array.isArray(raw.receipts))
+    throw new HttpError(400, "Formato ricevute non valido");
+  state.receipts = structuredClone(raw.receipts || []);
+  const receiptIds = new Set(), receiptNumbers = new Set();
+  const paymentIds = new Set([...(state.payments || []), ...(state.membershipPayments || [])].map((p) => p.id));
+  for (const receipt of state.receipts) {
+    if (!receipt || typeof receipt.id !== "string" || !receipt.id || receiptIds.has(receipt.id) ||
+        typeof receipt.number !== "string" || !receipt.number || receiptNumbers.has(receipt.number) ||
+        !state.users.some((u) => u.id === receipt.userId) || !paymentIds.has(receipt.paymentId) ||
+        !Number.isSafeInteger(receipt.amountCents) || receipt.amountCents <= 0)
+      throw new HttpError(400, "Ricevuta pagamento non valida");
+    receiptIds.add(receipt.id);
+    receiptNumbers.add(receipt.number);
+  }
+  state.receiptSequence = Number.isSafeInteger(raw.receiptSequence) && raw.receiptSequence >= 0
+    ? raw.receiptSequence : state.receipts.length;
   state.financialDecisions = validateFinancialDecisions(raw.financialDecisions, state);
   for (const kind of ["mirrorDecisions", "syncRuns"]) {
     if (raw[kind] !== undefined && !Array.isArray(raw[kind]))
