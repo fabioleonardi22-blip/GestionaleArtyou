@@ -286,3 +286,21 @@ test("Confirmed payment still creates a downloadable receipt when the student ha
   assert.equal(s.receipts[0].emailStatus, "failed");
   assert.match(s.receipts[0].emailError, /email socio non disponibile/);
 });
+
+test("Receipt email reports provider failures so the student can retry", async () => {
+  const { sendEmail } = await import("../lib/auth.js");
+  const originalFetch = globalThis.fetch;
+  const old = { enabled: process.env.EMAIL_DELIVERY_ENABLED, key: process.env.RESEND_API_KEY, from: process.env.EMAIL_FROM };
+  process.env.EMAIL_DELIVERY_ENABLED = "true";
+  process.env.RESEND_API_KEY = "re_test_key";
+  process.env.EMAIL_FROM = "Artyou <noreply@example.test>";
+  globalThis.fetch = async () => ({ ok: false, status: 503, text: async () => "temporary provider error" });
+  try {
+    await assert.rejects(() => sendEmail({ to: "student@example.test", subject: "Ricevuta", text: "Test", id: "receipt-retry-test" }), /Invio email fallito/);
+  } finally {
+    globalThis.fetch = originalFetch;
+    for (const [key, value] of Object.entries({ EMAIL_DELIVERY_ENABLED: old.enabled, RESEND_API_KEY: old.key, EMAIL_FROM: old.from })) {
+      if (value === undefined) delete process.env[key]; else process.env[key] = value;
+    }
+  }
+});
