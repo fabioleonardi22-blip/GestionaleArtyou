@@ -19,9 +19,7 @@ const names = {
   payments: "Pagamenti",
   dues: "Scadenziario e saldi",
   documents: "Documenti",
-  ledger: "Movimenti importati",
   reports: "Report operativi",
-  teacherReports: "Report docenti importati",
   finance: "Finanza",
   outgoings: "Uscite",
   accountant: "Commercialista",
@@ -30,7 +28,6 @@ const names = {
   operations: "Servizi e ripristino",
   beta: "Collaudo Beta",
   quality: "Controlli archivio",
-  reconcile: "Da riconciliare",
   data: "Backup e ripristino",
   cardCheck: "Verifica tessera",
   guide: "Tutorial",
@@ -43,11 +40,7 @@ function renderNav() {
   const role = ui.snapshot.actor.ruolo,
     allowed =
       role === "Amministratore"
-        ? Object.keys(names).filter(
-            (kind) =>
-              ui.snapshot.capabilities?.legacyMirror === true ||
-              !["ledger", "teacherReports", "reconcile"].includes(kind),
-          )
+        ? Object.keys(names)
         : role === "Docente"
           ? [
               "overview",
