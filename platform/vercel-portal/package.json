@@ -1,0 +1,11 @@
+{
+  "name": "artyou-vercel-portal",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@vercel/config": "0.15.0"
+  }
+}

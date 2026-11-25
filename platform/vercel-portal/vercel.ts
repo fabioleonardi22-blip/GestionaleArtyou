@@ -1,16 +1,11 @@
-const backendUrl = process.env.BACKEND_URL;
-if (!backendUrl) throw new Error("BACKEND_URL is required for this deployment");
+import { routes, deploymentEnv, type VercelConfig } from "@vercel/config/v1";
 
-const backend = new URL(backendUrl);
-if (backend.protocol !== "https:" || !backend.hostname.endsWith(".up.railway.app")) {
-  throw new Error("BACKEND_URL must be an HTTPS Railway service domain");
-}
+const backend = deploymentEnv("BACKEND_URL");
 
-export const config = {
+export const config: VercelConfig = {
   version: 2,
   framework: null,
   buildCommand: "",
-  installCommand: "",
   outputDirectory: ".",
   headers: [
     {
@@ -32,7 +27,7 @@ export const config = {
     },
   ],
   rewrites: [
-    { source: "/", destination: backend.origin + "/" },
-    { source: "/:path*", destination: backend.origin + "/:path*" },
+    routes.rewrite("/", `${backend}/`),
+    routes.rewrite("/:path*", `${backend}/:path*`),
   ],
 };
