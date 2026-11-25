@@ -291,7 +291,8 @@ test("Confirmed payment still creates a downloadable receipt when the student ha
 test("Receipt email reports provider failures so the student can retry", async () => {
   const { sendEmail } = await import("../lib/auth.js");
   const originalFetch = globalThis.fetch;
-  const old = { enabled: process.env.EMAIL_DELIVERY_ENABLED, key: process.env.RESEND_API_KEY, from: process.env.EMAIL_FROM };
+  const old = { enabled: process.env.EMAIL_DELIVERY_ENABLED, key: process.env.RESEND_API_KEY, from: process.env.EMAIL_FROM, env: process.env.ARTYOU_ENV };
+  process.env.ARTYOU_ENV = "beta";
   process.env.EMAIL_DELIVERY_ENABLED = "true";
   process.env.RESEND_API_KEY = "re_test_key";
   process.env.EMAIL_FROM = "Artyou <noreply@example.test>";
@@ -300,7 +301,7 @@ test("Receipt email reports provider failures so the student can retry", async (
     await assert.rejects(() => sendEmail({ to: "student@example.test", subject: "Ricevuta", text: "Test", id: "receipt-retry-test" }), /Invio email fallito/);
   } finally {
     globalThis.fetch = originalFetch;
-    for (const [key, value] of Object.entries({ EMAIL_DELIVERY_ENABLED: old.enabled, RESEND_API_KEY: old.key, EMAIL_FROM: old.from })) {
+    for (const [key, value] of Object.entries({ EMAIL_DELIVERY_ENABLED: old.enabled, RESEND_API_KEY: old.key, EMAIL_FROM: old.from, ARTYOU_ENV: old.env })) {
       if (value === undefined) delete process.env[key]; else process.env[key] = value;
     }
   }
