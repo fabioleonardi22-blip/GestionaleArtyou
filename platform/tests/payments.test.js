@@ -304,3 +304,9 @@ test("Receipt email reports provider failures so the student can retry", async (
     }
   }
 });
+
+test("Receipt numbering recovers the sequence from imported receipts when the counter is absent", () => {
+  const state = { receipts: [{ id: "old", paymentId: "old-payment", number: "ART-2026-00042" }] };
+  const receipt = createPaymentReceipt(state, { id: "new-payment", importo: 10, data: "2026-11-25", metodo: "Stripe" }, { id: "member", email: "member@example.test", nome: "Mario" }, { nome: "Corso" });
+  assert.equal(receipt.number, "ART-2026-00043");
+});
