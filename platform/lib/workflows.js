@@ -26,6 +26,7 @@ export function enqueue(state, user, type, text) {
   });
 }
 export function enroll(state, actor, input) {
+  allowed(actor, ["Membro"]);
   const course = state.courses.find((c) => c.id === input.corso);
   if (!course || course.stato !== "Pubblicato")
     fail(400, "Corso non disponibile");
@@ -109,6 +110,7 @@ export function cashPayment(state, actor, input) {
   });
 }
 export function membership(state, actor, input) {
+  allowed(actor, ["Membro"]);
   const campaign = state.campaigns.find(
     (c) => c.id === input.campagna && c.stato === "Pubblicata",
   );
