@@ -29,6 +29,7 @@ Non eseguire operazioni di reset o cancellazione su database già esistenti.
 - Impostare `PUBLIC_REGISTRATION_ENABLED=false`: il blocco è applicato sia all'endpoint pubblico sia alla creazione diretta di account Better Auth.
 - Per il bootstrap, abilitare temporaneamente soltanto `BOOTSTRAP_SIGNUP_OPEN=true` in un ambiente isolato e con accesso controllato. Il server accetta esclusivamente l'indirizzo esatto configurato in `BOOTSTRAP_ADMIN_EMAIL`, crea l'account amministratore verificato e non apre le registrazioni studenti.
 - Riportare immediatamente `BOOTSTRAP_SIGNUP_OPEN=false` dopo la creazione dell'account. `PUBLIC_REGISTRATION_ENABLED` resta sempre `false` fino alla decisione successiva ai collaudi.
+- Al primo accesso, creare nell'anagrafica il record permanente dell'amministratore con la stessa email e il ruolo Amministratore, prima di creare altri utenti. In questo modo l'accesso non dipende più dal bootstrap temporaneo.
 - La registrazione studenti resta disattivata fino al completamento dei collaudi; per aprirla in seguito, modificare esclusivamente `PUBLIC_REGISTRATION_ENABLED` dopo approvazione.
 - Non lasciare mai la registrazione di bootstrap aperta su un dominio pubblico.
 
