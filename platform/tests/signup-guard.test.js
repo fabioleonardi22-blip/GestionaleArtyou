@@ -10,14 +10,16 @@ const state = {
   ],
 };
 const load = async () => ({ state });
-const env = { BOOTSTRAP_ADMIN_EMAIL: "info@example.test", PUBLIC_REGISTRATION_ENABLED: "true" };
+const env = { BOOTSTRAP_ADMIN_EMAILS: "info@example.test, secondo@example.test", PUBLIC_REGISTRATION_ENABLED: "true" };
 
 test("l'email di bootstrap non si registra dal modulo pubblico", async () => {
   assert.equal(await signupBlocked("INFO@example.test", env, load), true);
+  assert.equal(await signupBlocked("secondo@example.test", env, load), true);
   assert.equal(
     await signupBlocked("info@example.test", { ...env, BOOTSTRAP_SIGNUP_OPEN: "true" }, load),
     false,
   );
+  assert.equal(await signupBlocked("SECONDO@example.test", { ...env, BOOTSTRAP_SIGNUP_OPEN: "true" }, load), false);
 });
 test("installazione pulita: registrazione pubblica chiusa blocca ogni account non bootstrap", async () => {
   const closed = { ...env, PUBLIC_REGISTRATION_ENABLED: "false" };
@@ -25,6 +27,7 @@ test("installazione pulita: registrazione pubblica chiusa blocca ogni account no
   assert.equal(await signupBlocked("socio@example.test", closed, load), true);
   assert.equal(await signupBlocked("info@example.test", closed, load), true);
   assert.equal(await signupBlocked("info@example.test", { ...closed, BOOTSTRAP_SIGNUP_OPEN: "true" }, load), false);
+  assert.equal(await signupBlocked("secondo@example.test", { ...closed, BOOTSTRAP_SIGNUP_OPEN: "true" }, load), false);
 });
 test("solo i fixture nominati possono registrarsi nel test E2E beta isolato", async () => {
   const e2e = { ...env, ARTYOU_ENV: "beta", ARTYOU_E2E_TEST_MODE: "true", PUBLIC_REGISTRATION_ENABLED: "false" };
