@@ -24,10 +24,10 @@ Non eseguire operazioni di reset o cancellazione su database già esistenti.
 
 ## Primo amministratore
 
-- Impostare `BOOTSTRAP_ADMIN_EMAIL` all'indirizzo istituzionale dell'amministratore.
+- Impostare `BOOTSTRAP_ADMIN_EMAILS` con gli indirizzi autorizzati separati da virgola. È supportato anche `BOOTSTRAP_ADMIN_EMAIL` per compatibilità con installazioni precedenti.
 - Mantenere `BOOTSTRAP_SIGNUP_OPEN=false` finché non è stata predisposta la procedura controllata di creazione dell'account iniziale.
 - Impostare `PUBLIC_REGISTRATION_ENABLED=false`: il blocco è applicato sia all'endpoint pubblico sia alla creazione diretta di account Better Auth.
-- Per il bootstrap, abilitare temporaneamente soltanto `BOOTSTRAP_SIGNUP_OPEN=true` in un ambiente isolato e con accesso controllato. Il server accetta esclusivamente l'indirizzo esatto configurato in `BOOTSTRAP_ADMIN_EMAIL`, crea l'account amministratore verificato e non apre le registrazioni studenti.
+- Per il bootstrap, abilitare temporaneamente soltanto `BOOTSTRAP_SIGNUP_OPEN=true` in un ambiente isolato e con accesso controllato. Il server accetta esclusivamente gli indirizzi esatti presenti in `BOOTSTRAP_ADMIN_EMAILS` (separati da virgola), crea ciascun account iniziale verificato e non apre le registrazioni studenti.
 - Riportare immediatamente `BOOTSTRAP_SIGNUP_OPEN=false` dopo la creazione dell'account. `PUBLIC_REGISTRATION_ENABLED` resta sempre `false` fino alla decisione successiva ai collaudi.
 - Al primo accesso, creare nell'anagrafica il record permanente dell'amministratore con la stessa email e il ruolo Amministratore, prima di creare altri utenti. In questo modo l'accesso non dipende più dal bootstrap temporaneo.
 - La registrazione studenti resta disattivata fino al completamento dei collaudi; per aprirla in seguito, modificare esclusivamente `PUBLIC_REGISTRATION_ENABLED` dopo approvazione.
