@@ -74,6 +74,7 @@ jobs:
           --health-retries=10
     env:
       ARTYOU_ENV: beta
+      ARTYOU_E2E_TEST_MODE: 'true'
       DATABASE_URL: mysql://root:artyou-e2e-password@127.0.0.1:3306/artyou_e2e
       BETTER_AUTH_SECRET: e2e-only-secret-key-not-for-production-000000000000
       APP_ORIGIN: http://127.0.0.1:3000
