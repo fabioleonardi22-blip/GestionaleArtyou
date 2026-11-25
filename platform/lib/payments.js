@@ -163,17 +163,17 @@ export function recordStripeEvent(state, event) {
     state.membershipPayments ??= [];
     const savedPayment = { ...payment, tessera: pending.membership };
     state.membershipPayments.push(savedPayment);
-    const card = state.memberships.find((m) => m.id === pending.membership);
-    const user = state.users.find((u) => u.id === card?.utente);
-    const campaign = state.campaigns.find((c) => c.id === card?.campagna);
+    const card = (state.memberships || []).find((m) => m.id === pending.membership);
+    const user = (state.users || []).find((u) => u.id === card?.utente);
+    const campaign = (state.campaigns || []).find((c) => c.id === card?.campagna);
     if (user && campaign) createPaymentReceipt(state, savedPayment, user, { nome: "Tesseramento · " + campaign.nome });
   } else {
     if (!state.enrollments.some((e) => e.id === pending.enrollment)) fail(409, "Iscrizione non presente");
     const savedPayment = { ...payment, iscrizione: pending.enrollment };
     state.payments.push(savedPayment);
     const enrollment = state.enrollments.find((e) => e.id === pending.enrollment);
-    const user = state.users.find((u) => u.id === enrollment?.utente);
-    const course = state.courses.find((c) => c.id === enrollment?.corso);
+    const user = (state.users || []).find((u) => u.id === enrollment?.utente);
+    const course = (state.courses || []).find((c) => c.id === enrollment?.corso);
     if (user && course) createPaymentReceipt(state, savedPayment, user, course);
   }
   state.webhookEvents.push(event.id);
