@@ -51,6 +51,8 @@ export async function signupBlocked(email, env = process.env, loadState = readSt
     .trim()
     .toLowerCase();
   if (bootstrap && normalized === bootstrap) return env.BOOTSTRAP_SIGNUP_OPEN !== "true";
+  // La registrazione ordinaria è chiusa per impostazione predefinita nelle installazioni pulite.
+  if (env.PUBLIC_REGISTRATION_ENABLED !== "true") return true;
   try {
     const { state } = await loadState();
     return (state.users || []).some(
