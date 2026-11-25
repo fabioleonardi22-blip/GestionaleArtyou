@@ -10,12 +10,12 @@ Questa installazione è destinata a sostituire progressivamente InfinityMundi, s
 - Nessun account autenticato preesistente.
 - Nessun import automatico, mirror o sincronizzazione verso InfinityMundi.
 
-Il seed applicativo restituisce collezioni vuote. Il middleware blocca gli endpoint `/api/mirror/*` con HTTP 410, a meno che l'integrazione legacy non venga esplicitamente riabilitata. In questa installazione la variabile deve restare `LEGACY_MIRROR_IMPORT_ENABLED=false`.
+Il seed applicativo restituisce collezioni vuote. Il middleware blocca gli endpoint `/api/mirror*` con HTTP 410. In questa installazione la variabile deve restare `LEGACY_MIRROR_IMPORT_ENABLED=false`. Le schermate di importazione, confronto e riconciliazione InfinityMundi sono nascoste; la pagina Backup e ripristino resta dedicata agli archivi Artyou.
 
 ## Database
 
 1. Creare un database MySQL nuovo, dedicato a questa installazione.
-2. Configurare `DATABASE_URL` e, se necessario, `MYSQL_SSL=true`.
+2. Configurare `DATABASE_URL`, `PORT=3000` e, se necessario, `MYSQL_SSL=true`.
 3. Non riutilizzare database, credenziali, dump o volumi di InfinityMundi o delle vecchie installazioni.
 4. Avviare le migrazioni previste dal progetto con `npm run migrate`.
 5. Verificare che lo stato applicativo iniziale abbia tutte le collezioni vuote e che le tabelle auth non contengano account.
