@@ -247,3 +247,27 @@ test("Cash payments preserve exact cents and accept valid decimal amounts", () =
   assert.equal(s.payments.length, 1);
 });
 
+
+
+test("All outgoing categories reject sub-cent amounts without changing financial records", async () => {
+  const { saveRecord } = await import("../lib/workflows.js");
+  const s = { ...state(), expenses: [], refunds: [], transfers: [], audit: [] };
+  const admin = s.users.find((u) => u.ruolo === "Amministratore");
+  const base = { nome: "Test", importo: 12.341, data: "2026-10-05", metodo: "Bonifico" };
+  const cases = [
+    ["expenses", { ...base, tipo: "Generale" }],
+    ["refunds", { ...base, docente: "t" }],
+    ["transfers", { ...base, docente: "t", direzione: "Associazione → Docente" }],
+  ];
+  for (const [kind, record] of cases) {
+    assert.throws(
+      () => saveRecord(s, admin, kind, record),
+      /massimo due decimali/,
+      kind,
+    );
+    assert.equal(s[kind].length, 0, kind);
+  }
+  const saved = saveRecord(s, admin, "expenses", { ...base, importo: "12.34", tipo: "Generale" });
+  assert.equal(saved.importo, "12.34");
+  assert.equal(s.expenses.length, 1);
+});
