@@ -48,6 +48,10 @@ test("isolated bootstrap administrator can sign in and inspect operational secti
     "Calendario lezione",
     "Registrazione presenza",
     "Pagamento manuale",
+    "Iscrizione duplicata rifiutata",
+    "Ripetere la presenza aggiorna il record senza duplicarlo",
+    "Pagamento con frazioni inferiori al centesimo rifiutato",
+    "Docente non può registrare presenze nel corso di un altro docente",
     "Isolamento dati reali",
   ]);
   expect(roleReport.checks.every((item) => item.ok)).toBe(true);
