@@ -296,6 +296,7 @@ app.get("/api/access-settings", (_req, res) =>
   res.json({
     emailEnabled: emailEnabled(),
     registrationEnabled: process.env.PUBLIC_REGISTRATION_ENABLED === "true",
+    legacyMirrorEnabled: process.env.LEGACY_MIRROR_IMPORT_ENABLED === "true",
     consultation: consultationMode,
     beta: betaMode(),
     regulationsURL: registrationRegulationsURL(),
@@ -584,6 +585,7 @@ app.get("/api/state", async (req, res) => {
       consultation: consultationMode,
       beta: betaMode(),
       newEnrollments: !consultationMode,
+      legacyMirror: process.env.LEGACY_MIRROR_IMPORT_ENABLED === "true",
       studentTestScenario: req.actor.testAccount === true,
       registryEdit: canEditRegistry(req.snapshot.state, req.actor),
     },
