@@ -83,7 +83,6 @@ export const COLLECTION_NAMES = [
   "lessons",
   "attendance",
   "payments",
-  "receipts",
   "expenses",
   "refunds",
   "transfers",
@@ -102,7 +101,7 @@ export const COLLECTION_NAMES = [
   "syncRuns",
   "otherMovements",
 ];
-export const emptyState = () => Object.fromEntries(COLLECTION_NAMES.map((k) => [k, []]));
+export const emptyState = () => ({ ...Object.fromEntries(COLLECTION_NAMES.map((k) => [k, []])), receipts: [], receiptSequence: 0 });
 
 const parsePayload = (payload) => (typeof payload === "string" ? JSON.parse(payload) : payload);
 
@@ -145,6 +144,8 @@ export async function readState() {
   const revision = Number(rows[0].revision);
   if (cache?.revision === revision) return { revision, state: structuredClone(cache.state) };
   const state = await loadState(revision);
+  state.receipts ??= [];
+  state.receiptSequence ??= state.receipts.length;
   remember(revision, state);
   return { revision, state };
 }
