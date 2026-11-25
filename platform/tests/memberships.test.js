@@ -16,6 +16,7 @@ import {
   recordStripeEvent,
 } from "../lib/payments.js";
 import { visibleState } from "../lib/access.js";
+import { createPaymentReceipt } from "../lib/payment-receipts.js";
 import { encryptBackup, prepareRestore } from "../lib/operations.js";
 const pending = () => {
   const s = demoSeed();
@@ -60,6 +61,16 @@ test("Manual receipt, activation and suspension preserve verified payment histor
     membershipAction(s, a, { action: "payment", id: "card0", importo: 1, metodo: "Contanti" }),
   );
   membershipAction(s, a, { action: "payment", id: "card0", importo: 30, metodo: "Bonifico" });
+  const payment = s.membershipPayments[0];
+  const receipt = createPaymentReceipt(
+    s,
+    payment,
+    s.users.find((user) => user.id === "m1"),
+    { nome: "Tesseramento · 2026/2027" },
+  );
+  assert.equal(receipt.paymentId, payment.id);
+  assert.equal(receipt.amountCents, 3000);
+  assert.equal(receipt.courseName, "Tesseramento · 2026/2027");
   assert.throws(() =>
     membershipAction(s, a, { action: "payment", id: "card0", importo: 30, metodo: "Bonifico" }),
   );
