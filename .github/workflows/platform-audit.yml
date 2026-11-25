@@ -1,9 +1,17 @@
 name: Platform Audit
 
 on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'platform/**'
+      - 'README.md'
+      - 'FRESH-INSTALL.md'
+      - '.github/workflows/platform-audit.yml'
   push:
     branches:
-      - piattaforma-funzionale
+      - integration/fresh-install-main-2026-11-25
     paths:
       - 'platform/**'
       - '.github/workflows/platform-audit.yml'

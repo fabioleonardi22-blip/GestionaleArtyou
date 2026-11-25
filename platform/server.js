@@ -228,8 +228,8 @@ function studentTestScenario(state, userId) {
 }
 const app = express();
 // Nuova installazione indipendente: endpoint di importazione e riconciliazione legacy disattivati.
-app.use("/api/mirror", (req, res, next) => {
-  if (process.env.LEGACY_MIRROR_IMPORT_ENABLED !== "true")
+app.use((req, res, next) => {
+  if (req.path.startsWith("/api/mirror") && process.env.LEGACY_MIRROR_IMPORT_ENABLED !== "true")
     return res.status(410).json({ error: "Integrazione legacy disattivata in questa installazione" });
   next();
 });
