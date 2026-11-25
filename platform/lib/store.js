@@ -347,6 +347,13 @@ export function importState(raw) {
   state.receipts = structuredClone(raw.receipts || []);
   const receiptIds = new Set(), receiptNumbers = new Set();
   const paymentIds = new Set([...(state.payments || []), ...(state.membershipPayments || [])].map((p) => p.id));
+  // Le ricevute restano consultabili anche dopo l’archiviazione del corso: il pagamento
+  // originale è conservato nello snapshot immutabile dell’archivio.
+  for (const archive of state.archives || []) {
+    const archived = archive?.snapshot;
+    for (const payment of [...(archived?.payments || []), ...(archived?.membershipPayments || [])])
+      if (payment?.id) paymentIds.add(payment.id);
+  }
   for (const receipt of state.receipts) {
     if (!receipt || typeof receipt.id !== "string" || !receipt.id || receiptIds.has(receipt.id) ||
         typeof receipt.number !== "string" || !receipt.number || receiptNumbers.has(receipt.number) ||
