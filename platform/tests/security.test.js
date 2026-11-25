@@ -289,3 +289,20 @@ test("Course and campaign prices reject sub-cent amounts", async () => {
     /Periodo o importo campagna non validi/,
   );
 });
+
+
+test("Course and campaign records require valid start and end dates", async () => {
+  const { saveRecord } = await import("../lib/workflows.js");
+  const s = state(), admin = s.users[0];
+  assert.throws(
+    () => saveRecord(s, admin, "courses", { ...s.courses[0], inizio: "" }),
+    /Date del corso obbligatorie/,
+  );
+  assert.throws(
+    () => saveRecord(s, admin, "campaigns", {
+      id: "ca", nome: "Campagna", importo: 30, valuta: "EUR",
+      inizio: "", fine: "2027-12-31", stato: "Pubblicata",
+    }),
+    /Date della campagna obbligatorie/,
+  );
+});
