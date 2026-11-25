@@ -93,7 +93,14 @@ export function auth() {
       databaseHooks: {
         user: {
           create: {
-            before: async (user) => ((await signupBlocked(user?.email)) ? false : undefined),
+            before: async (user) => {
+              if (await signupBlocked(user?.email)) return false;
+              const email = String(user?.email || "").trim().toLowerCase();
+              const bootstrap = String(process.env.BOOTSTRAP_ADMIN_EMAIL || "").trim().toLowerCase();
+              if (bootstrap && email === bootstrap && process.env.BOOTSTRAP_SIGNUP_OPEN === "true")
+                return { data: { ...user, emailVerified: true } };
+              return undefined;
+            },
             after: async (user) => {
               const registration = registrationContext.getStore();
               if (registration) await mutate(undefined, state => recordRegistration(state, user, registration));
