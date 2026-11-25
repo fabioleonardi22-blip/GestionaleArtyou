@@ -76,7 +76,7 @@ import {
 } from "./lib/documents.js";
 import { Readable } from "node:stream";
 import { sendEmail } from "./lib/auth.js";
-import { paymentReceiptPdf, receiptEmail } from "./lib/payment-receipts.js";
+import { createPaymentReceipt, paymentReceiptPdf, receiptEmail } from "./lib/payment-receipts.js";
 import { fetchSiteBookings, fetchSiteShowReceipts } from "./lib/site-bookings.js";
 import { fileURLToPath } from "node:url";
 import {
@@ -1458,6 +1458,21 @@ for (const [path, fn] of [
         (state) => fn(state, actorFor(state, req.session), req.body),
         { perRecord: true },
       );
+      if (path === "payment" && result.result?.id) {
+        const snapshot = await readState();
+        const payment = snapshot.state.payments.find((row) => row.id === result.result.id);
+        const enrollment = snapshot.state.enrollments.find((row) => row.id === payment?.iscrizione);
+        const user = snapshot.state.users.find((row) => row.id === enrollment?.utente);
+        const course = snapshot.state.courses.find((row) => row.id === enrollment?.corso);
+        if (payment && user && course) {
+          let receiptId;
+          await mutate(undefined, (state) => {
+            const savedPayment = state.payments.find((row) => row.id === payment.id);
+            if (savedPayment) receiptId = createPaymentReceipt(state, savedPayment, user, course).id;
+          });
+          if (receiptId) await deliverPendingPaymentReceipts(receiptId);
+        }
+      }
       res.json(result);
     } catch (e) {
       next(e);
