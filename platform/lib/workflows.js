@@ -6,7 +6,7 @@ import { checkRegistryEditor } from "./registry-editors.js";
 import { randomUUID } from "node:crypto";
 import { installmentSchedule, validDate } from "../public/dues.js";
 import { outgoingProblem } from "../public/money-sources.js";
-function modelSave(state, kind, record) {
+function validEuroAmount(value, { allowZero = false } = {}) {\n  const amount = Number(value), cents = amount * 100, rounded = Math.round(cents);\n  return Number.isFinite(amount) && (allowZero ? amount >= 0 : amount > 0) && Number.isSafeInteger(rounded) && Math.abs(cents - rounded) <= 1e-7;\n}\nfunction modelSave(state, kind, record) {
   try {
     return Model.save(state, kind, record);
   } catch (error) {
@@ -243,7 +243,7 @@ export function saveRecord(state, actor, kind, input) {
         input[key] !== null &&
         input[key] !== "" &&
         input[key] !== undefined &&
-        (!Number.isFinite(Number(input[key])) || Number(input[key]) < 0)
+        (!validEuroAmount(input[key], { allowZero: true }))
       )
         fail(400, "Prezzo corso non valido");
     if (
