@@ -2,6 +2,12 @@ name: Test Environment Playwright · Security-verified dependencies
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches:
+      - qa/teacher-e2e-validation-base
+    paths:
+      - 'platform/**'
+      - '.github/workflows/test-environment-playwright.yml'
   push:
     branches:
       - qa/playwright-test-environment
