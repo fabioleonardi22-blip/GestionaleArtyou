@@ -372,7 +372,12 @@ function financeStat(parent, label, value, tone, icon) {
 }
 
 function renderImportedFinance(ledgerOnly = false) {
+  const legacyMirror = ui.snapshot.capabilities?.legacyMirror === true;
   const root = el("div", undefined, $("view"));
+  if (ledgerOnly && !legacyMirror) {
+    el("p", "I movimenti importati sono disattivati in questa installazione.", root);
+    return;
+  }
   root.className = "finance-page";
   const top = el("div", undefined, root);
   top.className = "finance-heading";
@@ -383,7 +388,9 @@ function renderImportedFinance(ledgerOnly = false) {
     "p",
     ledgerOnly
       ? "Solo confronto: questi movimenti non entrano nelle entrate del gestionale."
-      : "Incassi registrati nel gestionale, bilanci e confronto con InfinityMundi.",
+      : legacyMirror
+        ? "Incassi registrati nel gestionale, bilanci e confronto con la fonte esterna."
+        : "Incassi e uscite registrati direttamente nel gestionale Artyou.",
     title,
   );
   const filters = el("div", undefined, root);
@@ -429,7 +436,9 @@ function renderImportedFinance(ledgerOnly = false) {
     "p",
     ledgerOnly
       ? "Fonte: copia dei movimenti InfinityMundi. Serve solo a verificare che il gestionale funzioni: nessun importo viene sommato alle entrate della scuola."
-      : "Fonte: pagamenti del gestionale e incassi aggregati degli spettacoli dal sito Artyou. I movimenti InfinityMundi restano separati nel confronto in fondo alla pagina.",
+      : legacyMirror
+        ? "Fonte: pagamenti del gestionale e incassi aggregati degli spettacoli dal sito Artyou. Le fonti esterne restano separate."
+        : "Fonte: pagamenti e movimenti registrati direttamente nel gestionale Artyou.",
     root,
   );
   source.className = "finance-source";
@@ -539,7 +548,7 @@ function renderImportedFinance(ledgerOnly = false) {
       report.issues.length + " movimenti esclusi per dati invalidi, duplicati o tipo da classificare.",
       root,
     ).className = "notice";
-  if (report.importedWarnings.length) {
+  if (legacyMirror && report.importedWarnings.length) {
     const warnings = section("Incassi importati da verificare", "search", "orange");
     el(
       "p",
@@ -754,7 +763,7 @@ function renderImportedFinance(ledgerOnly = false) {
   ).className = "finance-reset";
   draw();
   if (!ledgerOnly) {
-    renderReferenceComparison(root, section);
+    if (legacyMirror) renderReferenceComparison(root, section);
     return;
   }
   const reconcile = section("Associazione dei movimenti InfinityMundi ai corsi", "course", "purple");
