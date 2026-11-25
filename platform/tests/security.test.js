@@ -226,3 +226,95 @@ test("Uscite: data, metodo e motivo di annullamento sono controllati dal server"
   const saved = saveRecord(s, admin, "expenses", base);
   assert.ok(saved.id);
 });
+
+test("Cash payments reject zero, non-finite and sub-cent amounts without changing the ledger", () => {
+  const s = state();
+  const teacher = s.users.find((u) => u.id === "t");
+  for (const importo of [0, -1, NaN, Infinity, "abc", 1.001, 0.009]) {
+    assert.throws(
+      () => cashPayment(s, teacher, { iscrizione: "e", metodo: "Contanti", importo }),
+      /Importo non valido/,
+    );
+  }
+  assert.equal(s.payments.length, 0);
+});
+
+test("Cash payments preserve exact cents and accept valid decimal amounts", () => {
+  const s = state();
+  const teacher = s.users.find((u) => u.id === "t");
+  const row = cashPayment(s, teacher, { iscrizione: "e", metodo: "Bonifico", importo: "12.34" });
+  assert.equal(row.importo, 12.34);
+  assert.equal(s.payments.length, 1);
+});
+
+
+
+test("All outgoing categories reject sub-cent amounts without changing financial records", async () => {
+  const { saveRecord } = await import("../lib/workflows.js");
+  const s = { ...state(), expenses: [], refunds: [], transfers: [], audit: [] };
+  const admin = s.users.find((u) => u.ruolo === "Amministratore");
+  const base = { nome: "Test", importo: 12.341, data: "2026-10-05", metodo: "Bonifico" };
+  const cases = [
+    ["expenses", { ...base, tipo: "Generale" }],
+    ["refunds", { ...base, docente: "t" }],
+    ["transfers", { ...base, docente: "t", direzione: "Associazione → Docente" }],
+  ];
+  for (const [kind, record] of cases) {
+    assert.throws(
+      () => saveRecord(s, admin, kind, record),
+      /massimo due decimali/,
+      kind,
+    );
+    assert.equal(s[kind].length, 0, kind);
+  }
+  const saved = saveRecord(s, admin, "expenses", { ...base, importo: "12.34", tipo: "Generale" });
+  assert.equal(saved.importo, "12.34");
+  assert.equal(s.expenses.length, 1);
+});
+
+
+test("Course and campaign prices reject sub-cent amounts", async () => {
+  const { saveRecord } = await import("../lib/workflows.js");
+  const s = state(), admin = s.users[0];
+  assert.throws(
+    () => saveRecord(s, admin, "courses", { ...s.courses[0], mensile: 75.001 }),
+    /Prezzo corso non valido/,
+  );
+  const campaign = {
+    id: "ca", nome: "Campagna", importo: 30, valuta: "EUR",
+    inizio: "2026-01-01", fine: "2027-12-31", stato: "Pubblicata",
+  };
+  assert.throws(
+    () => saveRecord(s, admin, "campaigns", { ...campaign, importo: 30.001 }),
+    /Periodo o importo campagna non validi/,
+  );
+});
+
+
+test("Course and campaign records require valid start and end dates", async () => {
+  const { saveRecord } = await import("../lib/workflows.js");
+  const s = state(), admin = s.users[0];
+  assert.throws(
+    () => saveRecord(s, admin, "courses", { ...s.courses[0], inizio: "" }),
+    /Date del corso obbligatorie/,
+  );
+  assert.throws(
+    () => saveRecord(s, admin, "campaigns", {
+      id: "ca", nome: "Campagna", importo: 30, valuta: "EUR",
+      inizio: "", fine: "2027-12-31", stato: "Pubblicata",
+    }),
+    /Date della campagna obbligatorie/,
+  );
+});
+
+
+test("Attendance cannot be recorded before the enrollment start date", () => {
+  const s = state();
+  s.enrollments[0].inizio = "2026-11-01";
+  s.lessons[0].data = "2026-10-31";
+  assert.throws(
+    () => attendance(s, s.users[1], { lezione: "l", iscrizione: "e", presente: true }),
+    /prima dell'inizio dell'iscrizione/,
+  );
+  assert.equal(s.attendance.length, 0);
+});

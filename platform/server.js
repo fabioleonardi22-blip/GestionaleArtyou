@@ -76,6 +76,7 @@ import {
 } from "./lib/documents.js";
 import { Readable } from "node:stream";
 import { sendEmail } from "./lib/auth.js";
+import { createPaymentReceipt, paymentReceiptPdf, receiptEmail } from "./lib/payment-receipts.js";
 import { fetchSiteBookings, fetchSiteShowReceipts } from "./lib/site-bookings.js";
 import { fileURLToPath } from "node:url";
 import {
@@ -117,6 +118,7 @@ function studentTestScenario(state, userId) {
   copy.lessons = Array.isArray(copy.lessons) ? copy.lessons : [];
   copy.attendance = Array.isArray(copy.attendance) ? copy.attendance : [];
   copy.payments = Array.isArray(copy.payments) ? copy.payments : [];
+  copy.receipts = Array.isArray(copy.receipts) ? copy.receipts : [];
   copy.campaigns.push({
     id: campaignId,
     nome: "Tesseramento 2026/2027 · TEST",
@@ -204,6 +206,22 @@ function studentTestScenario(state, userId) {
     metodo: "Contanti",
     data: start,
     fonte: "Scenario di collaudo",
+    testOnly: true,
+  });
+  copy.receipts.push({
+    id: "test-receipt-1",
+    number: "ART-TEST-00001",
+    paymentId: "test-payment-1",
+    userId,
+    email: "studente-test@example.com",
+    studentName: "Studente Test",
+    courseName: "Improvvisazione 1° anno · TEST",
+    amountCents: 7500,
+    paymentDate: start,
+    method: "Contanti · TEST",
+    emailStatus: "failed",
+    emailAttempts: 1,
+    emailError: "Errore di invio simulato",
     testOnly: true,
   });
   return copy;
@@ -308,7 +326,14 @@ app.post(
         req.headers["stripe-signature"],
         process.env.STRIPE_WEBHOOK_SECRET,
       );
-      await mutate(undefined, (state) => recordStripeEvent(state, event));
+      const createdReceiptIds = [];
+      await mutate(undefined, (state) => {
+        const previous = new Set((state.receipts || []).map((receipt) => receipt.id));
+        recordStripeEvent(state, event);
+        for (const receipt of state.receipts || [])
+          if (!previous.has(receipt.id)) createdReceiptIds.push(receipt.id);
+      });
+      for (const receiptId of createdReceiptIds) await deliverPendingPaymentReceipts(receiptId);
       res.json({ received: true });
     } catch (e) {
       next(e);
@@ -444,6 +469,77 @@ app.use("/api", async (req, res, next) => {
     next(e);
   }
 });
+async function deliverPendingPaymentReceipts(receiptId) {
+  const snapshot = await readState();
+  const pending = (snapshot.state.receipts || []).filter((r) =>
+    Boolean(r.email) && r.emailStatus !== "sent" && (!receiptId || r.id === receiptId),
+  );
+  for (const receipt of pending) {
+    try {
+      await sendEmail(receiptEmail(receipt));
+      await mutate(undefined, (state) => {
+        const current = (state.receipts || []).find((r) => r.id === receipt.id);
+        if (current && current.emailStatus !== "sent") {
+          current.emailStatus = "sent";
+          current.emailSentAt = new Date().toISOString();
+          current.emailAttempts = (current.emailAttempts || 0) + 1;
+          delete current.emailError;
+        }
+      });
+    } catch (error) {
+      await mutate(undefined, (state) => {
+        const current = (state.receipts || []).find((r) => r.id === receipt.id);
+        if (current && current.emailStatus !== "sent") {
+          current.emailStatus = error?.notAttempted ? "pending" : "failed";
+          current.emailAttempts = (current.emailAttempts || 0) + 1;
+          current.emailError = String(error?.message || "Invio email fallito").slice(0, 160);
+        }
+      }).catch(() => {});
+      console.error("Invio ricevuta Artyou non riuscito:", receipt.number, error?.message || error);
+    }
+  }
+}
+
+app.get("/api/my-receipts", (req, res) => {
+  const receiptState = req.actor.testAccount === true
+    ? studentTestScenario(req.snapshot.state, req.actor.id)
+    : req.snapshot.state;
+  const receipts = (receiptState.receipts || [])
+    .filter((r) => r.userId === req.actor.id)
+    .map(({ id, number, courseName, amountCents, paymentDate, emailStatus, emailSentAt, email }) => ({
+      id, number, courseName, amountCents, paymentDate, emailStatus, emailSentAt, emailAvailable: Boolean(email),
+      downloadUrl: "/api/my-receipts/" + encodeURIComponent(id) + ".pdf",
+    }));
+  res.json({ receipts });
+});
+app.get("/api/my-receipts/:id.pdf", (req, res, next) => {
+  try {
+    const receiptState = req.actor.testAccount === true
+      ? studentTestScenario(req.snapshot.state, req.actor.id)
+      : req.snapshot.state;
+    const receipt = (receiptState.receipts || []).find(
+      (r) => r.id === req.params.id && r.userId === req.actor.id,
+    );
+    if (!receipt) throw new HttpError(404, "Ricevuta non trovata");
+    res.type("application/pdf").attachment(receipt.number + ".pdf").send(paymentReceiptPdf(receipt));
+  } catch (error) { next(error); }
+});
+app.post("/api/my-receipts/:id/send", async (req, res, next) => {
+  try {
+    if (req.actor.testAccount === true) throw new HttpError(503, "Invio email disattivato per gli account di collaudo");
+    const receipt = (req.snapshot.state.receipts || []).find(
+      (r) => r.id === req.params.id && r.userId === req.actor.id,
+    );
+    if (!receipt) throw new HttpError(404, "Ricevuta non trovata");
+    if (!receipt.email) throw new HttpError(422, "Indirizzo email socio non disponibile");
+    if (receipt.emailStatus === "sent") return res.json({ ok: true, status: "sent" });
+    if (!emailEnabled()) throw new HttpError(503, "Invio email temporaneamente disattivato");
+    await deliverPendingPaymentReceipts(receipt.id);
+    const updated = (await readState()).state.receipts.find((r) => r.id === receipt.id);
+    res.json({ ok: updated?.emailStatus === "sent", status: updated?.emailStatus || "pending" });
+  } catch (error) { next(error); }
+});
+
 app.get("/api/state", async (req, res) => {
   const date = new Date().toLocaleDateString("sv-SE", {
       timeZone: "Europe/Rome",
@@ -456,6 +552,11 @@ app.get("/api/state", async (req, res) => {
     // le copie InfinityMundi restano nell'archivio per il confronto in Finanze.
     operational = operationalState(source),
     visible = visibleState(operational, req.actor);
+  visible.receipts = (source.receipts || [])
+    .filter((receipt) => req.actor.ruolo === "Amministratore" || receipt.userId === req.actor.id)
+    .map(({ id, number, courseName, amountCents, paymentDate, emailStatus, emailSentAt, email }) => ({
+      id, number, courseName, amountCents, paymentDate, emailStatus, emailSentAt, emailAvailable: Boolean(email),
+    }));
   // L'amministratore riceve le copie a parte, solo per consultarle nel confronto.
   if (req.actor.ruolo === "Amministratore") {
     visible.referencePayments = (source.payments || []).filter(isReferencePayment);
@@ -579,20 +680,114 @@ app.post("/api/beta-self-test", async (req, res, next) => {
         iscrizione: enrollment.id,
         presente: true,
       });
+      // attendance restituisce il record persistito: la successiva modifica in-place
+      // aggiorna anche il riferimento. Conserviamo qui l'esito iniziale.
+      const initialPresenceRecorded = presence?.presente === true;
       const payment = cashPayment(sandbox, teacher, {
         iscrizione: enrollment.id,
         importo: 75,
         metodo: "Contanti",
         note: "Collaudo beta",
       });
+      const courseReceipt = createPaymentReceipt(sandbox, payment, student, course);
+      membershipAction(sandbox, admin, { action: "payment", id: card.id, importo: 30, metodo: "Bonifico" });
+      const membershipPayment = sandbox.membershipPayments.find((row) => row.tessera === card.id);
+      const membershipReceipt = createPaymentReceipt(sandbox, membershipPayment, student, { nome: "Tesseramento · " + campaign.nome });
+      let duplicateEnrollmentRejected = false;
+      try {
+        enroll(sandbox, student, { corso: course.id, piano: "Mensile" });
+      } catch (error) {
+        duplicateEnrollmentRejected = /già presente|duplicat/i.test(error.message);
+      }
+      const attendanceBeforeRepeat = sandbox.attendance.filter(
+        (row) => row.lezione === lesson.id && row.iscrizione === enrollment.id,
+      ).length;
+      const repeatedPresence = attendance(sandbox, teacher, {
+        lezione: lesson.id,
+        iscrizione: enrollment.id,
+        presente: false,
+      });
+      const attendanceAfterRepeat = sandbox.attendance.filter(
+        (row) => row.lezione === lesson.id && row.iscrizione === enrollment.id,
+      ).length;
+      let subCentPaymentRejected = false;
+      try {
+        cashPayment(sandbox, teacher, {
+          iscrizione: enrollment.id,
+          importo: 1.001,
+          metodo: "Contanti",
+        });
+      } catch (error) {
+        subCentPaymentRejected = /importo non valido/i.test(error.message);
+      }
+      const otherTeacher = {
+        id: "beta-teacher-other",
+        nome: "Secondo Docente Beta",
+        email: "docente.beta2@example.com",
+        ruolo: "Docente",
+        anno: "",
+        telefono: "",
+        taglia: "",
+      };
+      sandbox.users.push(otherTeacher);
+      const otherCourse = saveRecord(sandbox, admin, "courses", {
+        nome: "Corso Beta Altro Docente",
+        sede: "Ambiente Beta",
+        anno: "1",
+        posti: 10,
+        tessera: false,
+        descrizione: "Corso isolato per test permessi",
+        inizio: year + "-01-01",
+        fine: year + "-12-31",
+        orario: "20:00",
+        mensile: 75,
+        treRate: 195,
+        annuale: 570,
+        giorni: "Mar",
+        stato: "Pubblicato",
+        docente: otherTeacher.id,
+      });
+      const otherLesson = saveRecord(sandbox, otherTeacher, "lessons", {
+        corso: otherCourse.id,
+        data: today,
+        stato: "Confermata",
+      });
+      const otherEnrollment = saveRecord(sandbox, admin, "enrollments", {
+        utente: student.id,
+        corso: otherCourse.id,
+        piano: "Mensile",
+        inizio: today,
+        sospesa: false,
+      });
+      let crossCourseAttendanceRejected = false;
+      try {
+        attendance(sandbox, teacher, {
+          lezione: otherLesson.id,
+          iscrizione: otherEnrollment.id,
+          presente: true,
+        });
+      } catch (error) {
+        crossCourseAttendanceRejected = error.status === 403;
+      }
       const checks = [
         ["Creazione campagna", Boolean(campaign?.id)],
         ["Richiesta tessera", Boolean(card?.id)],
         ["Creazione corso", Boolean(course?.id)],
         ["Iscrizione studente", Boolean(enrollment?.id)],
         ["Calendario lezione", Boolean(lesson?.id)],
-        ["Registrazione presenza", presence?.presente === true],
+        ["Registrazione presenza", initialPresenceRecorded],
         ["Pagamento manuale", Number(payment?.importo) === 75],
+        ["Ricevuta per pagamento manuale corso", courseReceipt?.paymentId === payment?.id && courseReceipt?.amountCents === 7500],
+        ["Ricevuta per tesseramento manuale", membershipReceipt?.paymentId === membershipPayment?.id && membershipReceipt?.amountCents === 3000],
+        ["Iscrizione duplicata rifiutata", duplicateEnrollmentRejected],
+        [
+          "Ripetere la presenza aggiorna il record senza duplicarlo",
+          attendanceBeforeRepeat === 1 &&
+            attendanceAfterRepeat === 1 &&
+            repeatedPresence.presente === false,
+        ],
+        ["Pagamento con frazioni inferiori al centesimo rifiutato", subCentPaymentRejected],
+        ["Docente non può registrare presenze nel corso di un altro docente", crossCourseAttendanceRejected],
         [
           "Isolamento dati reali",
           !state.users.some((u) => u.id === "beta-student") &&
@@ -708,6 +903,8 @@ app.post("/api/activate-access", async (req, res, next) => {
 app.post("/api/student-test-access", async (req, res, next) => {
   try {
     allowed(req.actor, ["Amministratore"]);
+    if (!betaMode() || process.env.ARTYOU_E2E_TEST_MODE !== "true")
+      throw new HttpError(404, "Fixture E2E non disponibile");
     const cleanup = async (email, authUserId) => {
       if (authUserId) {
         await db().execute(
@@ -819,6 +1016,74 @@ app.post("/api/student-test-access", async (req, res, next) => {
       throw error;
     }
     res.json({ ok: true, revision: result.revision, email, password });
+  } catch (e) {
+    next(e);
+  }
+});
+// Fixture di autenticazione Docente: disponibile esclusivamente nel job E2E beta isolato.
+app.post("/api/teacher-test-access", async (req, res, next) => {
+  try {
+    allowed(req.actor, ["Amministratore"]);
+    if (!betaMode() || process.env.ARTYOU_E2E_TEST_MODE !== "true")
+      throw new HttpError(404, "Fixture E2E non disponibile");
+    const suffix = randomUUID().replaceAll("-", "").slice(0, 10);
+    const email = "docente-test-" + suffix + "@example.com";
+    const password = "Artyou!" + randomUUID().replaceAll("-", "").slice(0, 14) + "9a";
+    const signup = await auth().api.signUpEmail({
+      body: { name: "Docente Test Artyou", email, password },
+    });
+    const authUserId = signup?.user?.id;
+    if (!authUserId) throw new HttpError(500, "Creazione account Docente non riuscita");
+    await db().execute(
+      "UPDATE " + table("ag_auth_user") + " SET emailVerified=1 WHERE id=?",
+      [authUserId],
+    );
+    try {
+      const result = await mutate(req.body.revision, (state) => {
+        const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
+        const year = Number(today.slice(0, 4));
+        const teacherId = "teacher-test-" + suffix;
+        const teacher = {
+          id: teacherId,
+          nome: "Docente Test Artyou",
+          email,
+          ruolo: "Docente",
+          anno: "",
+          telefono: "",
+          taglia: "",
+        };
+        state.users.push(teacher);
+        const course = saveRecord(state, req.actor, "courses", {
+          nome: "Corso Test Docente",
+          sede: "Ambiente QA",
+          anno: "1",
+          posti: 10,
+          tessera: false,
+          descrizione: "Corso isolato per il collaudo E2E",
+          inizio: today,
+          fine: String(year + 1) + "-12-31",
+          orario: "21:00",
+          mensile: 75,
+          treRate: 195,
+          annuale: 570,
+          giorni: "Gio",
+          stato: "Pubblicato",
+          docente: teacherId,
+        });
+        saveRecord(state, teacher, "lessons", {
+          corso: course.id,
+          data: today,
+          stato: "Confermata",
+        });
+        return { userId: teacherId, courseId: course.id };
+      });
+      res.json({ ok: true, revision: result.revision, email, password, ...result.result });
+    } catch (error) {
+      await db().execute("DELETE FROM " + table("ag_auth_session") + " WHERE userId=?", [authUserId]);
+      await db().execute("DELETE FROM " + table("ag_auth_account") + " WHERE userId=?", [authUserId]);
+      await db().execute("DELETE FROM " + table("ag_auth_user") + " WHERE id=?", [authUserId]);
+      throw error;
+    }
   } catch (e) {
     next(e);
   }
@@ -1113,14 +1378,26 @@ app.post("/api/relational-rebuild", async (req, res, next) => {
 });
 app.post("/api/card-action", async (req, res, next) => {
   try {
-    res.json(
-      await mutate(
-        req.body.revision,
-        (state) =>
-          membershipAction(state, actorFor(state, req.session), req.body),
-        { perRecord: true },
-      ),
+    let receiptId;
+    const result = await mutate(
+      req.body.revision,
+      (state) => {
+        const previousPayments = new Set((state.membershipPayments || []).map((row) => row.id));
+        const saved = membershipAction(state, actorFor(state, req.session), req.body);
+        if (req.body.action === "payment") {
+          const payment = (state.membershipPayments || []).find((row) => !previousPayments.has(row.id) && row.tessera === req.body.id);
+          const card = state.memberships.find((row) => row.id === payment?.tessera);
+          const user = state.users.find((row) => row.id === card?.utente);
+          const campaign = state.campaigns.find((row) => row.id === card?.campagna);
+          if (payment && user && campaign)
+            receiptId = createPaymentReceipt(state, payment, user, { nome: "Tesseramento · " + campaign.nome }).id;
+        }
+        return saved;
+      },
+      { perRecord: true },
     );
+    if (receiptId) await deliverPendingPaymentReceipts(receiptId);
+    res.json(result);
   } catch (e) {
     next(e);
   }
@@ -1195,11 +1472,22 @@ for (const [path, fn] of [
 ])
   app.post("/api/" + path, async (req, res, next) => {
     try {
+      let receiptId;
       const result = await mutate(
         req.body.revision,
-        (state) => fn(state, actorFor(state, req.session), req.body),
+        async (state) => {
+          const saved = await fn(state, actorFor(state, req.session), req.body);
+          if (path === "payment" && saved?.id) {
+            const enrollment = state.enrollments.find((row) => row.id === saved.iscrizione);
+            const user = state.users.find((row) => row.id === enrollment?.utente);
+            const course = state.courses.find((row) => row.id === enrollment?.corso);
+            if (user && course) receiptId = createPaymentReceipt(state, saved, user, course).id;
+          }
+          return saved;
+        },
         { perRecord: true },
       );
+      if (receiptId) await deliverPendingPaymentReceipts(receiptId);
       res.json(result);
     } catch (e) {
       next(e);

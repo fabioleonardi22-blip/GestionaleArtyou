@@ -191,6 +191,9 @@ export function outgoingProblem(state, kind, input) {
   if (!validDate(input?.data)) return "Data dell'uscita non valida";
   const amount = Number(input.importo);
   if (!Number.isFinite(amount) || amount <= 0) return "Importo deve essere positivo";
+  const cents = amount * 100;
+  if (!Number.isSafeInteger(Math.round(cents)) || Math.abs(cents - Math.round(cents)) > 1e-7)
+    return "Importo non valido: inserire un valore positivo con massimo due decimali";
   if (input.nome !== undefined && String(input.nome).length > 200) return "Descrizione troppo lunga";
   if (input.metodo !== undefined && !["Contanti", "Bonifico", "Carta"].includes(input.metodo))
     return "Metodo di pagamento non valido";

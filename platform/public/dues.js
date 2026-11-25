@@ -9,8 +9,14 @@ export function validDate(value) {
 }
 export function euroCents(value) {
   if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) return null;
-  const result = Math.round(value * 100);
-  return Number.isSafeInteger(result) && result > 0 && result <= 1e12 ? result : null;
+  const scaled = value * 100,
+    result = Math.round(scaled);
+  return Number.isSafeInteger(result) &&
+    result > 0 &&
+    result <= 1e12 &&
+    Math.abs(scaled - result) <= 1e-7
+    ? result
+    : null;
 }
 const unavailable = (reason) => ({ available: false, reason, rows: [] });
 // Pagamento copiato da InfinityMundi (mirror o riconciliazione manuale): resta in archivio solo

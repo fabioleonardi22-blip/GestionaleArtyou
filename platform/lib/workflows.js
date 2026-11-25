@@ -6,6 +6,10 @@ import { checkRegistryEditor } from "./registry-editors.js";
 import { randomUUID } from "node:crypto";
 import { installmentSchedule, validDate } from "../public/dues.js";
 import { outgoingProblem } from "../public/money-sources.js";
+function validEuroAmount(value, { allowZero = false } = {}) {
+  const amount = Number(value), cents = amount * 100, rounded = Math.round(cents);
+  return Number.isFinite(amount) && (allowZero ? amount >= 0 : amount > 0) && Number.isSafeInteger(rounded) && Math.abs(cents - rounded) <= 1e-7;
+}
 function modelSave(state, kind, record) {
   try {
     return Model.save(state, kind, record);
@@ -26,6 +30,7 @@ export function enqueue(state, user, type, text) {
   });
 }
 export function enroll(state, actor, input) {
+  allowed(actor, ["Membro"]);
   const course = state.courses.find((c) => c.id === input.corso);
   if (!course || course.stato !== "Pubblicato")
     fail(400, "Corso non disponibile");
@@ -73,6 +78,8 @@ export function attendance(state, actor, input) {
     (e) => e.id === input.iscrizione && e.corso === lesson.corso && !e.sospesa,
   );
   if (!enrollment) fail(400, "Iscrizione non valida");
+  if (validDate(enrollment.inizio) && enrollment.inizio > lesson.data)
+    fail(400, "Non è possibile registrare presenze prima dell'inizio dell'iscrizione");
   const index = state.attendance.findIndex(
       (a) => a.lezione === lesson.id && a.iscrizione === enrollment.id,
     ),
@@ -99,9 +106,17 @@ export function cashPayment(state, actor, input) {
   checkTeacherCourse(state, actor, enrollment.corso);
   if (!["Contanti", "Carta", "Bonifico"].includes(input.metodo))
     fail(400, "Metodo non consentito");
+  const amount = Number(input.importo);
+  if (
+    !Number.isFinite(amount) ||
+    amount <= 0 ||
+    !Number.isSafeInteger(Math.round(amount * 100)) ||
+    Math.abs(amount * 100 - Math.round(amount * 100)) > 1e-7
+  )
+    fail(400, "Importo non valido: inserire un valore positivo con massimo due decimali");
   return modelSave(state, "payments", {
     iscrizione: enrollment.id,
-    importo: Number(input.importo),
+    importo: amount,
     data: new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" }),
     metodo: input.metodo,
     note: String(input.note || "").slice(0, 2000),
@@ -109,6 +124,7 @@ export function cashPayment(state, actor, input) {
   });
 }
 export function membership(state, actor, input) {
+  allowed(actor, ["Membro"]);
   const campaign = state.campaigns.find(
     (c) => c.id === input.campagna && c.stato === "Pubblicata",
   );
@@ -126,8 +142,7 @@ export function membership(state, actor, input) {
   if (campaign.valuta !== "EUR") fail(400, "Valuta campagna da verificare");
   if (
     campaign.importo == null ||
-    !Number.isFinite(Number(campaign.importo)) ||
-    Number(campaign.importo) < 0
+    !validEuroAmount(campaign.importo, { allowZero: true })
   )
     fail(400, "Importo della campagna da verificare");
   const row = modelSave(state, "memberships", {
@@ -218,12 +233,18 @@ export function saveRecord(state, actor, kind, input) {
       fail(409, "Deve restare almeno un amministratore");
     input = { ...input, email };
   }
+  if (kind === "courses" && (!validDate(input.inizio) || !validDate(input.fine)))
+    fail(400, "Date del corso obbligatorie e non valide");
+  if (kind === "campaigns" && (!validDate(input.inizio) || !validDate(input.fine)))
+    fail(400, "Date della campagna obbligatorie e non valide");
   if (["courses", "campaigns", "lessons", "enrollments"].includes(kind)) {
     for (const k of ["inizio", "fine", "data"])
       if (input[k] !== undefined && !validDate(input[k]))
         fail(400, "Data non valida");
   }
   if (kind === "courses") {
+    if (!validDate(input.inizio) || !validDate(input.fine))
+      fail(400, "Date del corso obbligatorie e non valide");
     if (!["Bozza", "Pubblicato", "Chiuso"].includes(input.stato))
       fail(400, "Stato corso non valido");
     if (input.fine < input.inizio)
@@ -233,7 +254,7 @@ export function saveRecord(state, actor, kind, input) {
         input[key] !== null &&
         input[key] !== "" &&
         input[key] !== undefined &&
-        (!Number.isFinite(Number(input[key])) || Number(input[key]) < 0)
+        (!validEuroAmount(input[key], { allowZero: true }))
       )
         fail(400, "Prezzo corso non valido");
     if (
@@ -245,6 +266,8 @@ export function saveRecord(state, actor, kind, input) {
       fail(400, "Docente non valido");
   }
   if (kind === "campaigns") {
+    if (!validDate(input.inizio) || !validDate(input.fine))
+      fail(400, "Date della campagna obbligatorie e non valide");
     if (
       !["Bozza", "Pubblicata", "Chiusa"].includes(input.stato) ||
       input.valuta !== "EUR"
@@ -252,8 +275,7 @@ export function saveRecord(state, actor, kind, input) {
       fail(400, "Stato o valuta campagna non validi");
     if (
       input.fine < input.inizio ||
-      !Number.isFinite(Number(input.importo)) ||
-      Number(input.importo) < 0
+      !validEuroAmount(input.importo, { allowZero: true })
     )
       fail(400, "Periodo o importo campagna non validi");
   }

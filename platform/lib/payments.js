@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { fail } from "./access.js";
 import { enrollmentDues } from "../public/dues.js";
 import { membershipSummary } from "../public/memberships.js";
+import { createPaymentReceipt } from "./payment-receipts.js";
 export function membershipCheckoutSpec(state, actor, input) {
   const card = state.memberships.find(
     (m) => m.id === input.tessera && m.utente === actor.id && m.stato === "In attesa",
@@ -153,17 +154,27 @@ export function recordStripeEvent(state, event) {
     id: randomUUID(),
     importo: pending.amount / 100,
     data: new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" }),
-    metodo: "Stripe test",
+    metodo: "Stripe",
     stripeID: session.payment_intent,
     stripeSession: session.id,
   };
   if (pending.membership) {
     if (!state.memberships.some((m) => m.id === pending.membership)) fail(409, "Tessera non presente");
     state.membershipPayments ??= [];
-    state.membershipPayments.push({ ...payment, tessera: pending.membership });
+    const savedPayment = { ...payment, tessera: pending.membership };
+    state.membershipPayments.push(savedPayment);
+    const card = (state.memberships || []).find((m) => m.id === pending.membership);
+    const user = (state.users || []).find((u) => u.id === card?.utente);
+    const campaign = (state.campaigns || []).find((c) => c.id === card?.campagna);
+    if (user && campaign) createPaymentReceipt(state, savedPayment, user, { nome: "Tesseramento · " + campaign.nome });
   } else {
     if (!state.enrollments.some((e) => e.id === pending.enrollment)) fail(409, "Iscrizione non presente");
-    state.payments.push({ ...payment, iscrizione: pending.enrollment });
+    const savedPayment = { ...payment, iscrizione: pending.enrollment };
+    state.payments.push(savedPayment);
+    const enrollment = state.enrollments.find((e) => e.id === pending.enrollment);
+    const user = (state.users || []).find((u) => u.id === enrollment?.utente);
+    const course = (state.courses || []).find((c) => c.id === enrollment?.corso);
+    if (user && course) createPaymentReceipt(state, savedPayment, user, course);
   }
   state.webhookEvents.push(event.id);
   pending.paid = true;

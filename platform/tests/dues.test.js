@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { enrollmentDues, installmentSchedule } from "../public/dues.js";
+import { enrollmentDues, installmentSchedule, euroCents } from "../public/dues.js";
 const fixture = () => ({
   courses: [{ id: "c", inizio: "2026-01-01", fine: "2026-04-30", mensile: 75, treRate: 195, annuale: 570 }],
   payments: [],
@@ -89,3 +89,11 @@ test("Three-part and annual plans preserve their different installment amounts",
   assert.equal(installmentSchedule(s, { ...enrollment, piano: "Annuale (1 rata)" }).rows[0].amount, 57000);
 });
 
+
+
+test("Shared euro conversion rejects sub-cent and unsafe values", () => {
+  assert.equal(euroCents(12.34), 1234);
+  assert.equal(euroCents(12.341), null);
+  assert.equal(euroCents(0.001), null);
+  assert.equal(euroCents(Number.MAX_VALUE), null);
+});

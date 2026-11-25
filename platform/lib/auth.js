@@ -1,15 +1,14 @@
 import { registrationContext, recordRegistration } from "./registration.js";
 import { mutate } from "./store.js";
 import { portalOriginFor } from "../public/portal-origin.js";
-import { consultationMode } from "../public/consultation.js";
 import { betterAuth } from "better-auth";
 import { db, table, betaMode, readState } from "./store.js";
 import { applicationOrigins } from "./access.js";
 let instance;
 export function emailEnabled(env = process.env) {
-  return !consultationMode && env.EMAIL_DELIVERY_ENABLED === "true";
+  return env.ARTYOU_ENV === "beta" && env.EMAIL_DELIVERY_ENABLED === "true";
 }
-export async function sendEmail({ to, subject, text, id }) {
+export async function sendEmail({ to, subject, text, id, attachments }) {
   if (!emailEnabled()) {
     const error = new Error("Invio email sospeso dall’amministratore");
     error.notAttempted = true;
@@ -28,7 +27,7 @@ export async function sendEmail({ to, subject, text, id }) {
       "Content-Type": "application/json",
       ...(id ? { "Idempotency-Key": id } : {}),
     },
-    body: JSON.stringify({ from: process.env.EMAIL_FROM, to: [to], subject, text }),
+    body: JSON.stringify({ from: process.env.EMAIL_FROM, to: [to], subject, text, ...(Array.isArray(attachments) && attachments.length ? { attachments } : {}) }),
   });
   if (!response.ok) {
     // Il motivo del rifiuto (es. dominio mittente non verificato su Resend) finisce nei log di Railway.
@@ -78,7 +77,16 @@ export function auth() {
       session: { modelName: table("ag_auth_session") },
       account: { modelName: table("ag_auth_account") },
       verification: { modelName: table("ag_auth_verification") },
-      rateLimit: { enabled: true, storage: "database", modelName: table("ag_auth_rate_limit") },
+      rateLimit: {
+        enabled: true,
+        storage: "database",
+        modelName: table("ag_auth_rate_limit"),
+        // The CI suite signs in several isolated role accounts from one runner IP.
+        // Keep production throttling unchanged while preventing cross-test interference.
+        ...(process.env.ARTYOU_E2E_TEST_MODE === "true"
+          ? { customRules: { "/sign-in/email": { window: 10, max: 20 } } }
+          : {}),
+      },
       advanced: { ipAddress: { ipAddressHeaders: ["x-artyou-client-ip"] } },
       databaseHooks: {
         user: {

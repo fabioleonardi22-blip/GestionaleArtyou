@@ -80,7 +80,7 @@ let memberCategory = "all",
   memberHideEnded = false;
 export function renderMemberPage(snapshot, section, ctx) {
   if (snapshot.actor.ruolo !== "Membro") return false;
-  const { view, toolbar, el, button, goTo, money, courseAction, editProfile, loadShowBookings } = ctx,
+  const { view, toolbar, el, button, goTo, money, api, courseAction, editProfile, loadShowBookings } = ctx,
     state = snapshot.state,
     actor = snapshot.actor,
     date = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" }),
@@ -149,7 +149,6 @@ export function renderMemberPage(snapshot, section, ctx) {
   };
   if (!["overview", "courses", "enrollments", "profile", "trials", "payments"].includes(section))
     return false;
-  if (section === "payments" && !snapshot.capabilities?.consultation) return false;
   view.classList.add("member-page");
   if (snapshot.capabilities?.consultation) {
     const coverage = state.sourceCoverage;
@@ -460,6 +459,60 @@ export function renderMemberPage(snapshot, section, ctx) {
       info(dl, "Metodo", p.metodo);
       if (/test|demo/i.test(p.metodo || "")) badge("Pagamento di prova", box);
       if (p.data > date) badge("Data futura", box);
+    }
+    el("h2", "Le mie ricevute", view);
+    const receipts = (state.receipts || [])
+      .slice().sort((a, b) => String(b.paymentDate || "").localeCompare(String(a.paymentDate || "")));
+    const receiptList = el("div", undefined, view);
+    receiptList.className = "member-payment-grid";
+    if (!receipts.length) empty(
+      "Nessuna ricevuta disponibile",
+      "Le ricevute dei pagamenti registrati compariranno qui dopo la conferma.",
+      receiptList,
+    );
+    for (const receipt of receipts) {
+      const card = el("article", undefined, receiptList);
+      card.className = "member-panel member-receipt";
+      el("h3", receipt.courseName || "Pagamento", card);
+      const dl = el("dl", undefined, card);
+      dl.className = "member-info";
+      info(dl, "Numero ricevuta", receipt.number);
+      info(dl, "Data pagamento", receipt.paymentDate);
+      info(dl, "Importo", money(receipt.amountCents));
+      const statusLabel = receipt.emailStatus === "sent" ? "Email inviata" :
+        receipt.emailStatus === "failed" ? "Invio email non riuscito" : "Email in attesa";
+      const emailBadge = badge(statusLabel, card, receipt.emailStatus === "sent" ? "green" : "");
+      const actions = el("div", undefined, card);
+      actions.className = "actions";
+      const download = button("Scarica PDF", async () => {
+        const response = await fetch("/api/my-receipts/" + encodeURIComponent(receipt.id) + ".pdf");
+        if (!response.ok) throw Error("Download ricevuta non riuscito");
+        const blob = await response.blob();
+        const url = URL.createObjectURL(blob);
+        const link = el("a");
+        link.href = url;
+        link.download = receipt.number + ".pdf";
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }, actions);
+      download.className = "comm-btn-secondary";
+      if (!receipt.emailAvailable) {
+        el("p", "Email non disponibile: aggiorna l’indirizzo nell’anagrafica per ricevere la ricevuta.", card);
+      }
+      if (receipt.emailStatus !== "sent" && receipt.emailAvailable && !snapshot.capabilities?.consultation) {
+        const retry = button("Invia / riprova email", async () => {
+          const result = await api("my-receipts/" + encodeURIComponent(receipt.id) + "/send", {});
+          if (!result.ok) throw Error("Invio non completato: " + result.status);
+          await api("state").then((latest) => {
+            const current = latest.state.receipts?.find((r) => r.id === receipt.id);
+            if (current) receipt.emailStatus = current.emailStatus;
+          });
+          emailBadge.textContent = "Email inviata";
+          emailBadge.className = "member-badge green";
+          retry.remove();
+        }, actions);
+        retry.className = "comm-btn-primary";
+      }
     }
     el("h2", "Rate e saldi dei miei corsi", view);
     if (!own.length) el("p", "Nessuna iscrizione personale importata.", view);

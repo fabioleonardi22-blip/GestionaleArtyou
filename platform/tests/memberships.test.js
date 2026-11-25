@@ -8,7 +8,7 @@ import {
   validateMembershipPayments,
 } from "../public/memberships.js";
 import { demoSeed, createDemoEngine, today } from "../public/demo-engine.js";
-import { membership, saveRecord } from "../lib/workflows.js";
+import { enroll, membership, saveRecord } from "../lib/workflows.js";
 import {
   membershipCheckoutSpec,
   reserveMembershipCheckout,
@@ -16,6 +16,7 @@ import {
   recordStripeEvent,
 } from "../lib/payments.js";
 import { visibleState } from "../lib/access.js";
+import { createPaymentReceipt } from "../lib/payment-receipts.js";
 import { encryptBackup, prepareRestore } from "../lib/operations.js";
 const pending = () => {
   const s = demoSeed();
@@ -60,6 +61,16 @@ test("Manual receipt, activation and suspension preserve verified payment histor
     membershipAction(s, a, { action: "payment", id: "card0", importo: 1, metodo: "Contanti" }),
   );
   membershipAction(s, a, { action: "payment", id: "card0", importo: 30, metodo: "Bonifico" });
+  const payment = s.membershipPayments[0];
+  const receipt = createPaymentReceipt(
+    s,
+    payment,
+    s.users.find((user) => user.id === "m1"),
+    { nome: "Tesseramento · 2026/2027" },
+  );
+  assert.equal(receipt.paymentId, payment.id);
+  assert.equal(receipt.amountCents, 3000);
+  assert.equal(receipt.courseName, "Tesseramento · 2026/2027");
   assert.throws(() =>
     membershipAction(s, a, { action: "payment", id: "card0", importo: 30, metodo: "Bonifico" }),
   );
@@ -250,5 +261,52 @@ test("A campaign request by one member does not block other members", () => {
   assert.equal(secondCard.utente, second.id);
   assert.equal(s.memberships.filter((m) => m.campagna === "ca1").length, 2);
   assert.throws(() => membership(s, second, { campagna: "ca1" }), /Tessera già assegnata/);
+});
+
+
+
+test("Course enrollment and membership requests are restricted to members", () => {
+  const s = demoSeed();
+  const admin = s.users.find((u) => u.ruolo === "Amministratore");
+  const teacher = s.users.find((u) => u.ruolo === "Docente");
+  const course = s.courses.find((c) => c.stato === "Pubblicato");
+  assert(admin && teacher && course);
+  assert.throws(() => membership(s, admin, { campagna: "ca1" }), /Operazione non consentita/);
+  assert.throws(() => membership(s, teacher, { campagna: "ca1" }), /Operazione non consentita/);
+  assert.throws(() => enroll(s, admin, { corso: course.id, piano: "Mensile" }), /Operazione non consentita/);
+  assert.throws(() => enroll(s, teacher, { corso: course.id, piano: "Mensile" }), /Operazione non consentita/);
+});
+
+test("Membership webhook rejects wrong currency without changing receipts or activation", () => {
+  const s = pending();
+  s.checkouts = [{ stripeSession: "card-session", membership: "card0", amount: 3000, paid: false }];
+  const event = paidEvent("wrong-currency");
+  event.data.object.currency = "usd";
+  assert.throws(() => recordStripeEvent(s, event), /Pagamento non riconciliato/);
+  assert.equal(s.membershipPayments.length, 0);
+  assert.equal(s.checkouts[0].paid, false);
+  assert.equal(s.webhookEvents.includes("wrong-currency"), false);
+});
+
+test("Membership webhook metadata recovery refuses ambiguous pending reservations", () => {
+  const s = pending();
+  s.checkouts = [
+    { id: "r1", membership: "card0", amount: 3000, creating: true, paid: false },
+    { id: "r2", membership: "card0", amount: 3000, creating: true, paid: false },
+  ];
+  const event = paidEvent("ambiguous-membership");
+  event.data.object.metadata = { membership: "card0" };
+  event.data.object.client_reference_id = "card0";
+  assert.equal(recordStripeEvent(s, event), false);
+  assert.equal(s.membershipPayments.length, 0);
+  assert.equal(s.checkouts.every((item) => !item.stripeSession && !item.paid), true);
+});
+
+test("Membership webhook cannot attach a paid receipt to a deleted membership", () => {
+  const s = pending();
+  s.checkouts = [{ stripeSession: "card-session", membership: "deleted-membership", amount: 3000, paid: false }];
+  assert.throws(() => recordStripeEvent(s, paidEvent("missing-membership")), /Tessera non presente/);
+  assert.equal(s.membershipPayments.length, 0);
+  assert.equal(s.checkouts[0].paid, false);
 });
 

@@ -9,6 +9,7 @@ import {
   settleDraft,
 } from "../lib/operations.js";
 import { createDemoEngine, demoSeed } from "../public/demo-engine.js";
+import Model from "../lib/model.cjs";
 process.env.BACKUP_ENCRYPTION_KEY = "42".repeat(32);
 const session = { user: { email: "a@example.test", emailVerified: true } };
 test("Encrypted archives hide personal data, authenticate ciphertext and reject wrong keys", () => {
@@ -36,6 +37,21 @@ test("Restore retains external effects and current documents, rejects changed fi
   assert.equal(plan.state.lessons[1].stato, undefined);
   current.payments[0].importo = 50;
   assert.throws(() => prepareRestore(current, backup, session), /finanziario/);
+  const withReceipt = structuredClone(s);
+  const currentWithReceipt = structuredClone(s);
+  currentWithReceipt.receipts = [{
+    id: "receipt-new",
+    number: "ART-2026-00001",
+    paymentId: currentWithReceipt.payments[0].id,
+    userId: currentWithReceipt.users[0].id,
+    amountCents: 5000,
+    emailStatus: "sent",
+  }];
+  assert.throws(
+    () => prepareRestore(currentWithReceipt, encryptBackup(withReceipt, 1), session),
+    /finanziario/,
+    "a restore must not silently delete a receipt issued after the backup",
+  );
   assert.throws(
     () => prepareRestore(s, backup, { user: { email: "m1@example.test", emailVerified: true } }),
     /consentita/,
@@ -95,4 +111,15 @@ test("Readiness explicitly labels missing document and sandbox services, and dis
   );
   const ready = readiness({ BACKUP_ENCRYPTION_KEY: "42".repeat(32) });
   assert.match(ready.find((s) => s.nome === "Backup cifrati").nota, /Non sostituisce un backup SQL completo/);
+});
+
+
+test("Backup import rejects financial amounts with fractions below one cent", () => {
+  for (const kind of ["payments", "expenses", "refunds", "transfers"]) {
+    const s = demoSeed();
+    const row = s[kind][0];
+    if (!row) continue;
+    row.importo = 12.341;
+    assert.throws(() => Model.prepareImport(s), new RegExp("Importo non valido in " + kind));
+  }
 });
