@@ -579,6 +579,9 @@ app.post("/api/beta-self-test", async (req, res, next) => {
         iscrizione: enrollment.id,
         presente: true,
       });
+      // attendance restituisce il record persistito: la successiva modifica in-place
+      // aggiorna anche il riferimento. Conserviamo qui l'esito iniziale.
+      const initialPresenceRecorded = presence?.presente === true;
       const payment = cashPayment(sandbox, teacher, {
         iscrizione: enrollment.id,
         importo: 75,
@@ -667,7 +670,7 @@ app.post("/api/beta-self-test", async (req, res, next) => {
         ["Creazione corso", Boolean(course?.id)],
         ["Iscrizione studente", Boolean(enrollment?.id)],
         ["Calendario lezione", Boolean(lesson?.id)],
-        ["Registrazione presenza", presence?.presente === true],
+        ["Registrazione presenza", initialPresenceRecorded],
         ["Pagamento manuale", Number(payment?.importo) === 75],
         ["Iscrizione duplicata rifiutata", duplicateEnrollmentRejected],
         [
