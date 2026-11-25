@@ -25,6 +25,14 @@ jobs:
           curl --fail --silent --show-error "$BASE_URL/health" |
             node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const x=JSON.parse(s);if(x.ok!==true||x.database!==true)process.exit(1);console.log("health ok; database connected")})'
 
+      - name: Verify Better Auth schema is initialized with no active session
+        env:
+          BASE_URL: https://gestionale-clean-test.up.railway.app
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error "$BASE_URL/api/auth/get-session" |
+            node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const x=JSON.parse(s);if(x!==null)process.exit(1);console.log("auth schema reachable; no active session")})'
+
       - name: Verify closed registration and disabled email
         env:
           BASE_URL: https://gestionale-clean-test.up.railway.app
