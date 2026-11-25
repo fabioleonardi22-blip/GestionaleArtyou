@@ -2,7 +2,9 @@ import { randomUUID } from "node:crypto";
 
 function pdfText(value) {
   return String(value ?? "")
+    .replace(/°/g, "o")
     .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
     .replace(/[^\x20-\x7e]/g, "?")
     .replace(/[\\()]/g, "\\$&")
     .slice(0, 180);
