@@ -37,7 +37,8 @@ export function createPaymentReceipt(state, payment, user, course) {
   state.receipts ??= [];
   const existing = state.receipts.find((r) => r.paymentId === payment.id);
   if (existing) return existing;
-  state.receiptSequence = Number.isSafeInteger(state.receiptSequence) ? state.receiptSequence + 1 : 1;
+  const highestExistingNumber = state.receipts.reduce((highest, item) => Math.max(highest, Number(String(item.number || "").match(/-(\d+)$/)?.[1] || 0)), 0);
+  state.receiptSequence = Math.max(Number.isSafeInteger(state.receiptSequence) ? state.receiptSequence : 0, highestExistingNumber) + 1;
   const year = String(payment.data || new Date().toISOString().slice(0, 10)).slice(0, 4);
   const receipt = {
     id: randomUUID(),
