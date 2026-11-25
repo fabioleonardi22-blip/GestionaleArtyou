@@ -78,7 +78,16 @@ export function auth() {
       session: { modelName: table("ag_auth_session") },
       account: { modelName: table("ag_auth_account") },
       verification: { modelName: table("ag_auth_verification") },
-      rateLimit: { enabled: true, storage: "database", modelName: table("ag_auth_rate_limit") },
+      rateLimit: {
+        enabled: true,
+        storage: "database",
+        modelName: table("ag_auth_rate_limit"),
+        // The CI suite signs in several isolated role accounts from one runner IP.
+        // Keep production throttling unchanged while preventing cross-test interference.
+        ...(process.env.ARTYOU_E2E_TEST_MODE === "true"
+          ? { customRules: { "/sign-in/email": { window: 10, max: 20 } } }
+          : {}),
+      },
       advanced: { ipAddress: { ipAddressHeaders: ["x-artyou-client-ip"] } },
       databaseHooks: {
         user: {
