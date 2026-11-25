@@ -234,6 +234,27 @@ test("Studente can sign in independently with personal data only", async ({ page
   expect(snapshot.body.state.attendance.every((item) => item.iscrizione === "test-enrollment")).toBe(true);
   expect(snapshot.body.state.payments.length).toBeGreaterThan(0);
   expect(snapshot.body.state.payments.every((payment) => payment.iscrizione === "test-enrollment")).toBe(true);
+  expect(snapshot.body.state.receipts).toHaveLength(1);
+  expect(snapshot.body.state.receipts[0]).toMatchObject({
+    id: "test-receipt-1",
+    userId: snapshot.body.actor.id,
+    number: "ART-TEST-00001",
+  });
+  const receiptPdf = await page.evaluate(async () => {
+    const response = await fetch("/api/my-receipts/test-receipt-1.pdf");
+    return {
+      status: response.status,
+      type: response.headers.get("content-type"),
+      signature: Array.from(new Uint8Array(await response.arrayBuffer()).slice(0, 8)),
+    };
+  });
+  expect(receiptPdf.status).toBe(200);
+  expect(receiptPdf.type).toContain("application/pdf");
+  expect(receiptPdf.signature).toEqual([37, 80, 68, 70, 45, 49, 46, 52]);
+  await page.locator("#role-more").selectOption("payments");
+  await expect(page.locator("#view")).toContainText("Le mie ricevute");
+  await expect(page.locator("#view")).toContainText("ART-TEST-00001");
+  await expect(page.locator("#view")).toContainText("Scarica PDF");
   expect(snapshot.body.dues).toHaveLength(1);
   const showBookings = await page.evaluate(async () => {
     const response = await fetch("/api/my-show-bookings");
