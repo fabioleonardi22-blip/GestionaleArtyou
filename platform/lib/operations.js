@@ -8,6 +8,7 @@ const digest = (value) => createHash("sha256").update(JSON.stringify(value)).dig
 const financialKeys = [
   "payments",
   "membershipPayments",
+  "receipts",
   "expenses",
   "refunds",
   "transfers",
