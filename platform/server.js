@@ -1372,14 +1372,26 @@ app.post("/api/relational-rebuild", async (req, res, next) => {
 });
 app.post("/api/card-action", async (req, res, next) => {
   try {
-    res.json(
-      await mutate(
-        req.body.revision,
-        (state) =>
-          membershipAction(state, actorFor(state, req.session), req.body),
-        { perRecord: true },
-      ),
+    let receiptId;
+    const result = await mutate(
+      req.body.revision,
+      (state) => {
+        const previousPayments = new Set((state.membershipPayments || []).map((row) => row.id));
+        const saved = membershipAction(state, actorFor(state, req.session), req.body);
+        if (req.body.action === "payment") {
+          const payment = (state.membershipPayments || []).find((row) => !previousPayments.has(row.id) && row.tessera === req.body.id);
+          const card = state.memberships.find((row) => row.id === payment?.tessera);
+          const user = state.users.find((row) => row.id === card?.utente);
+          const campaign = state.campaigns.find((row) => row.id === card?.campagna);
+          if (payment && user && campaign)
+            receiptId = createPaymentReceipt(state, payment, user, { nome: "Tesseramento · " + campaign.nome }).id;
+        }
+        return saved;
+      },
+      { perRecord: true },
     );
+    if (receiptId) await deliverPendingPaymentReceipts(receiptId);
+    res.json(result);
   } catch (e) {
     next(e);
   }
