@@ -161,7 +161,12 @@ export function recordStripeEvent(state, event) {
   if (pending.membership) {
     if (!state.memberships.some((m) => m.id === pending.membership)) fail(409, "Tessera non presente");
     state.membershipPayments ??= [];
-    state.membershipPayments.push({ ...payment, tessera: pending.membership });
+    const savedPayment = { ...payment, tessera: pending.membership };
+    state.membershipPayments.push(savedPayment);
+    const card = state.memberships.find((m) => m.id === pending.membership);
+    const user = state.users.find((u) => u.id === card?.utente);
+    const campaign = state.campaigns.find((c) => c.id === card?.campagna);
+    if (user?.email && campaign) createPaymentReceipt(state, savedPayment, user, { nome: "Tesseramento · " + campaign.nome });
   } else {
     if (!state.enrollments.some((e) => e.id === pending.enrollment)) fail(409, "Iscrizione non presente");
     const savedPayment = { ...payment, iscrizione: pending.enrollment };
