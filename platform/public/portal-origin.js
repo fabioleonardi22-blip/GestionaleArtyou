@@ -1,5 +1,5 @@
 export const PORTAL_ORIGIN = "https://gestionaleartyou.vercel.app";
-export const BACKEND_ORIGIN = "https://gestionaleartyou-beta-production.up.railway.app";
+export const BACKEND_ORIGIN = "https://gestionale-clean-test.up.railway.app";
 // Preserve all configured origins. Only this application's known backend has a default portal.
 export function portalOriginFor(env) {
   return (
