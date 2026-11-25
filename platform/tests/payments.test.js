@@ -6,6 +6,7 @@ import {
   finishEnrollmentCheckout,
   recordStripeEvent,
 } from "../lib/payments.js";
+import { createPaymentReceipt, paymentReceiptPdf, receiptEmail } from "../lib/payment-receipts.js";
 const sample = () => ({
   courses: [{ id: "c", nome: "Corso", mensile: 75 }],
   enrollments: [
@@ -174,4 +175,49 @@ test("Webhook cannot attach a valid payment to a missing enrollment", () => {
   };
   assert.throws(() => recordStripeEvent(s, event), /Iscrizione non presente/);
   assert.equal(s.payments.length, 0);
+});
+
+
+test("Confirmed Stripe course payment creates one student receipt with a valid PDF attachment", () => {
+  const s = sample();
+  s.users = [{ id: "member", nome: "Mario", cognome: "Rossi", email: "mario@example.test" }];
+  const event = {
+    id: "evt_receipt",
+    type: "checkout.session.completed",
+    data: { object: {
+      id: "session", payment_status: "paid", currency: "eur", amount_total: 7500,
+      payment_intent: "pi_receipt",
+    } },
+  };
+  assert.equal(recordStripeEvent(s, event), true);
+  assert.equal(s.receipts.length, 1);
+  assert.equal(s.receipts[0].email, "mario@example.test");
+  assert.equal(s.receipts[0].courseName, "Corso");
+  assert.equal(s.receipts[0].amountCents, 7500);
+  assert.equal(s.receipts[0].emailStatus, "pending");
+  assert.equal(s.payments[0].receiptId, s.receipts[0].id);
+  assert.equal(recordStripeEvent(s, { ...event, id: "evt_receipt_duplicate" }), false);
+  assert.equal(s.receipts.length, 1);
+  const pdf = paymentReceiptPdf(s.receipts[0], {
+    ARTYOU_LEGAL_NAME: "Associazione ARTYOU",
+    ARTYOU_ADDRESS: "Roma",
+    ARTYOU_FISCAL_CODE: "123",
+  });
+  assert.equal(pdf.subarray(0, 8).toString(), "%PDF-1.4");
+  const email = receiptEmail(s.receipts[0]);
+  assert.equal(email.to, "mario@example.test");
+  assert.equal(email.attachments[0].filename, s.receipts[0].number + ".pdf");
+  assert.ok(Buffer.from(email.attachments[0].content, "base64").subarray(0, 8).toString() === "%PDF-1.4");
+});
+
+test("Receipt numbering is progressive and receipt creation is idempotent per payment", () => {
+  const s = { receipts: [], users: [] };
+  const user = { id: "m", email: "m@example.test", nome: "Mario" };
+  const course = { nome: "Corso" };
+  const firstPayment = { id: "p1", importo: 12.5, data: "2026-11-25", metodo: "Stripe test" };
+  const first = createPaymentReceipt(s, firstPayment, user, course);
+  assert.equal(createPaymentReceipt(s, firstPayment, user, course).id, first.id);
+  const second = createPaymentReceipt(s, { ...firstPayment, id: "p2" }, user, course);
+  assert.equal(s.receipts.length, 2);
+  assert.notEqual(first.number, second.number);
 });
