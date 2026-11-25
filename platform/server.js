@@ -219,8 +219,9 @@ function studentTestScenario(state, userId) {
     amountCents: 7500,
     paymentDate: start,
     method: "Contanti · TEST",
-    emailStatus: "sent",
+    emailStatus: "failed",
     emailAttempts: 1,
+    emailError: "Errore di invio simulato",
     testOnly: true,
   });
   return copy;
