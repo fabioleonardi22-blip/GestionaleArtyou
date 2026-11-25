@@ -118,6 +118,7 @@ function studentTestScenario(state, userId) {
   copy.lessons = Array.isArray(copy.lessons) ? copy.lessons : [];
   copy.attendance = Array.isArray(copy.attendance) ? copy.attendance : [];
   copy.payments = Array.isArray(copy.payments) ? copy.payments : [];
+  copy.receipts = Array.isArray(copy.receipts) ? copy.receipts : [];
   copy.campaigns.push({
     id: campaignId,
     nome: "Tesseramento 2026/2027 · TEST",
@@ -205,6 +206,21 @@ function studentTestScenario(state, userId) {
     metodo: "Contanti",
     data: start,
     fonte: "Scenario di collaudo",
+    testOnly: true,
+  });
+  copy.receipts.push({
+    id: "test-receipt-1",
+    number: "ART-TEST-00001",
+    paymentId: "test-payment-1",
+    userId,
+    email: "studente-test@example.com",
+    studentName: "Studente Test",
+    courseName: "Improvvisazione 1° anno · TEST",
+    amountCents: 7500,
+    paymentDate: start,
+    method: "Contanti · TEST",
+    emailStatus: "sent",
+    emailAttempts: 1,
     testOnly: true,
   });
   return copy;
@@ -309,8 +325,14 @@ app.post(
         req.headers["stripe-signature"],
         process.env.STRIPE_WEBHOOK_SECRET,
       );
-      await mutate(undefined, (state) => recordStripeEvent(state, event));
-      await deliverPendingPaymentReceipts();
+      const createdReceiptIds = [];
+      await mutate(undefined, (state) => {
+        const previous = new Set((state.receipts || []).map((receipt) => receipt.id));
+        recordStripeEvent(state, event);
+        for (const receipt of state.receipts || [])
+          if (!previous.has(receipt.id)) createdReceiptIds.push(receipt.id);
+      });
+      for (const receiptId of createdReceiptIds) await deliverPendingPaymentReceipts(receiptId);
       res.json({ received: true });
     } catch (e) {
       next(e);
@@ -488,7 +510,10 @@ app.get("/api/my-receipts", (req, res) => {
 });
 app.get("/api/my-receipts/:id.pdf", (req, res, next) => {
   try {
-    const receipt = (req.snapshot.state.receipts || []).find(
+    const receiptState = req.actor.testAccount === true
+      ? studentTestScenario(req.snapshot.state, req.actor.id)
+      : req.snapshot.state;
+    const receipt = (receiptState.receipts || []).find(
       (r) => r.id === req.params.id && r.userId === req.actor.id,
     );
     if (!receipt) throw new HttpError(404, "Ricevuta non trovata");
