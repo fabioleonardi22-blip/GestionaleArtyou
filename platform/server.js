@@ -585,6 +585,82 @@ app.post("/api/beta-self-test", async (req, res, next) => {
         metodo: "Contanti",
         note: "Collaudo beta",
       });
+      let duplicateEnrollmentRejected = false;
+      try {
+        enroll(sandbox, student, { corso: course.id, piano: "Mensile" });
+      } catch (error) {
+        duplicateEnrollmentRejected = /già presente|duplicat/i.test(error.message);
+      }
+      const attendanceBeforeRepeat = sandbox.attendance.filter(
+        (row) => row.lezione === lesson.id && row.iscrizione === enrollment.id,
+      ).length;
+      const repeatedPresence = attendance(sandbox, teacher, {
+        lezione: lesson.id,
+        iscrizione: enrollment.id,
+        presente: false,
+      });
+      const attendanceAfterRepeat = sandbox.attendance.filter(
+        (row) => row.lezione === lesson.id && row.iscrizione === enrollment.id,
+      ).length;
+      let subCentPaymentRejected = false;
+      try {
+        cashPayment(sandbox, teacher, {
+          iscrizione: enrollment.id,
+          importo: 1.001,
+          metodo: "Contanti",
+        });
+      } catch (error) {
+        subCentPaymentRejected = /importo non valido/i.test(error.message);
+      }
+      const otherTeacher = {
+        id: "beta-teacher-other",
+        nome: "Secondo Docente Beta",
+        email: "docente.beta2@example.com",
+        ruolo: "Docente",
+        anno: "",
+        telefono: "",
+        taglia: "",
+      };
+      sandbox.users.push(otherTeacher);
+      const otherCourse = saveRecord(sandbox, admin, "courses", {
+        nome: "Corso Beta Altro Docente",
+        sede: "Ambiente Beta",
+        anno: "1",
+        posti: 10,
+        tessera: false,
+        descrizione: "Corso isolato per test permessi",
+        inizio: year + "-01-01",
+        fine: year + "-12-31",
+        orario: "20:00",
+        mensile: 75,
+        treRate: 195,
+        annuale: 570,
+        giorni: "Mar",
+        stato: "Pubblicato",
+        docente: otherTeacher.id,
+      });
+      const otherLesson = saveRecord(sandbox, otherTeacher, "lessons", {
+        corso: otherCourse.id,
+        data: today,
+        stato: "Confermata",
+      });
+      const otherEnrollment = saveRecord(sandbox, admin, "enrollments", {
+        utente: student.id,
+        corso: otherCourse.id,
+        piano: "Mensile",
+        inizio: today,
+        sospesa: false,
+      });
+      let crossCourseAttendanceRejected = false;
+      try {
+        attendance(sandbox, teacher, {
+          lezione: otherLesson.id,
+          iscrizione: otherEnrollment.id,
+          presente: true,
+        });
+      } catch (error) {
+        crossCourseAttendanceRejected = error.status === 403;
+      }
       const checks = [
         ["Creazione campagna", Boolean(campaign?.id)],
         ["Richiesta tessera", Boolean(card?.id)],
@@ -593,6 +669,15 @@ app.post("/api/beta-self-test", async (req, res, next) => {
         ["Calendario lezione", Boolean(lesson?.id)],
         ["Registrazione presenza", presence?.presente === true],
         ["Pagamento manuale", Number(payment?.importo) === 75],
+        ["Iscrizione duplicata rifiutata", duplicateEnrollmentRejected],
+        [
+          "Ripetere la presenza aggiorna il record senza duplicarlo",
+          attendanceBeforeRepeat === 1 &&
+            attendanceAfterRepeat === 1 &&
+            repeatedPresence.presente === false,
+        ],
+        ["Pagamento con frazioni inferiori al centesimo rifiutato", subCentPaymentRejected],
+        ["Docente non può registrare presenze nel corso di un altro docente", crossCourseAttendanceRejected],
         [
           "Isolamento dati reali",
           !state.users.some((u) => u.id === "beta-student") &&
