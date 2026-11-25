@@ -30,13 +30,13 @@ passwordConfirmInput.autocomplete = "new-password";
 passwordConfirmInput.minLength = 12;
 passwordConfirmLabel.append(passwordConfirmInput);
 $("auth-form").elements.password.closest("label").after(passwordConfirmLabel);
-let registrationReady = false, photoReleaseReady = false;
+let registrationReady = false, photoReleaseReady = false, bootstrapOnly = false;
 function syncPasswordConfirmation() {
   document.querySelectorAll("#registration-fields input, #registration-fields select").forEach(field => {
-    field.disabled = !ui.signup;
-    field.required = ui.signup && field.dataset.required === "true";
+    field.disabled = !ui.signup || bootstrapOnly;
+    field.required = ui.signup && !bootstrapOnly && field.dataset.required === "true";
   });
-  $("registration-fields").hidden = !ui.signup;
+  $("registration-fields").hidden = !ui.signup || bootstrapOnly;
   const emailLabel = $("auth-form").elements.email.closest("label");
   const passwordLabel = $("auth-form").elements.password.closest("label");
   if (ui.signup) {
@@ -50,7 +50,7 @@ function syncPasswordConfirmation() {
     passwordLabel.after(passwordConfirmLabel);
   }
   const photoField = $("auth-form").elements.photo;
-  photoField.disabled = !ui.signup || !photoReleaseReady;
+  photoField.disabled = !ui.signup || bootstrapOnly || !photoReleaseReady;
   if (!photoReleaseReady) photoField.checked = false;
   $("auth-form").querySelector('button[type="submit"]').disabled = ui.signup && !registrationReady;
   $("auth-form").elements.email.disabled = false;
@@ -223,12 +223,15 @@ $("reset").onclick = async () => {
 
 api("access-settings")
   .then((settings) => {
-    registrationReady = Boolean(settings.regulationsURL && settings.photoReleaseURL);
+    const signupAvailable = settings.registrationEnabled === true || settings.bootstrapEnabled === true;
+    bootstrapOnly = settings.bootstrapEnabled === true && settings.registrationEnabled !== true;
+    registrationReady = signupAvailable && (bootstrapOnly || Boolean(settings.regulationsURL && settings.photoReleaseURL));
     photoReleaseReady = Boolean(settings.photoReleaseURL);
+    if (!signupAvailable && ui.signup) ui.signup = false;
     for (const [id,url] of [["regulations-link",settings.regulationsURL],["photo-release-link",settings.photoReleaseURL]]) {
       if (url) { $(id).href = url; $(id).removeAttribute("aria-disabled"); }
     }
-    $("registration-readiness").hidden = registrationReady;
+    $("registration-readiness").hidden = registrationReady || !signupAvailable;
     $("registration-readiness").textContent = !settings.regulationsURL
       ? "Scheda in preparazione: il regolamento deve essere collegato dall’amministrazione prima di inviare la registrazione."
       : "Scheda in preparazione: la liberatoria foto obbligatoria deve essere collegata dall’amministrazione prima di inviare la registrazione.";
@@ -238,7 +241,12 @@ api("access-settings")
     $("consultation-notice").hidden = settings.consultation !== true;
     $("reset").disabled = !ui.emailDelivery;
     $("register").disabled = false;
-    if (ui.betaEnvironment && ui.emailDelivery) {
+    $("register").hidden = !signupAvailable;
+    if (bootstrapOnly) {
+      $("auth-notice").textContent =
+        "Primo accesso amministratore: usa l'indirizzo configurato. Le registrazioni studenti restano chiuse.";
+      $("register").title = "Primo accesso amministratore";
+    } else if (ui.betaEnvironment && ui.emailDelivery) {
       $("auth-notice").textContent =
         "Crea il tuo account: riceverai un’email con il link per attivarlo. Pagamenti reali disattivati.";
       $("register").title = "Crea account";
