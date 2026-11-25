@@ -271,3 +271,21 @@ test("All outgoing categories reject sub-cent amounts without changing financial
   assert.equal(saved.importo, "12.34");
   assert.equal(s.expenses.length, 1);
 });
+
+
+test("Course and campaign prices reject sub-cent amounts", async () => {
+  const { saveRecord } = await import("../lib/workflows.js");
+  const s = state(), admin = s.users[0];
+  assert.throws(
+    () => saveRecord(s, admin, "courses", { ...s.courses[0], mensile: 75.001 }),
+    /Prezzo corso non valido/,
+  );
+  const campaign = {
+    id: "ca", nome: "Campagna", importo: 30, valuta: "EUR",
+    inizio: "2026-01-01", fine: "2027-12-31", stato: "Pubblicata",
+  };
+  assert.throws(
+    () => saveRecord(s, admin, "campaigns", { ...campaign, importo: 30.001 }),
+    /Periodo o importo campagna non validi/,
+  );
+});
