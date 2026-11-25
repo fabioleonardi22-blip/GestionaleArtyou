@@ -689,6 +689,10 @@ app.post("/api/beta-self-test", async (req, res, next) => {
         metodo: "Contanti",
         note: "Collaudo beta",
       });
+      const courseReceipt = createPaymentReceipt(sandbox, payment, student, course);
+      membershipAction(sandbox, admin, { action: "payment", id: card.id, importo: 30, metodo: "Bonifico" });
+      const membershipPayment = sandbox.membershipPayments.find((row) => row.tessera === card.id);
+      const membershipReceipt = createPaymentReceipt(sandbox, membershipPayment, student, { nome: "Tesseramento · " + campaign.nome });
       let duplicateEnrollmentRejected = false;
       try {
         enroll(sandbox, student, { corso: course.id, piano: "Mensile" });
@@ -773,6 +777,8 @@ app.post("/api/beta-self-test", async (req, res, next) => {
         ["Calendario lezione", Boolean(lesson?.id)],
         ["Registrazione presenza", initialPresenceRecorded],
         ["Pagamento manuale", Number(payment?.importo) === 75],
+        ["Ricevuta per pagamento manuale corso", courseReceipt?.paymentId === payment?.id && courseReceipt?.amountCents === 7500],
+        ["Ricevuta per tesseramento manuale", membershipReceipt?.paymentId === membershipPayment?.id && membershipReceipt?.amountCents === 3000],
         ["Iscrizione duplicata rifiutata", duplicateEnrollmentRejected],
         [
           "Ripetere la presenza aggiorna il record senza duplicarlo",
