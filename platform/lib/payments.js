@@ -154,7 +154,7 @@ export function recordStripeEvent(state, event) {
     id: randomUUID(),
     importo: pending.amount / 100,
     data: new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" }),
-    metodo: "Stripe test",
+    metodo: "Stripe",
     stripeID: session.payment_intent,
     stripeSession: session.id,
   };
