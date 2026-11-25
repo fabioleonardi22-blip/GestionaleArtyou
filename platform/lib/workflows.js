@@ -6,7 +6,11 @@ import { checkRegistryEditor } from "./registry-editors.js";
 import { randomUUID } from "node:crypto";
 import { installmentSchedule, validDate } from "../public/dues.js";
 import { outgoingProblem } from "../public/money-sources.js";
-function validEuroAmount(value, { allowZero = false } = {}) {\n  const amount = Number(value), cents = amount * 100, rounded = Math.round(cents);\n  return Number.isFinite(amount) && (allowZero ? amount >= 0 : amount > 0) && Number.isSafeInteger(rounded) && Math.abs(cents - rounded) <= 1e-7;\n}\nfunction modelSave(state, kind, record) {
+function validEuroAmount(value, { allowZero = false } = {}) {
+  const amount = Number(value), cents = amount * 100, rounded = Math.round(cents);
+  return Number.isFinite(amount) && (allowZero ? amount >= 0 : amount > 0) && Number.isSafeInteger(rounded) && Math.abs(cents - rounded) <= 1e-7;
+}
+function modelSave(state, kind, record) {
   try {
     return Model.save(state, kind, record);
   } catch (error) {
