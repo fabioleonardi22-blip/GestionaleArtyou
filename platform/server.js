@@ -295,6 +295,7 @@ const registrationPhotoURL = () =>
 app.get("/api/access-settings", (_req, res) =>
   res.json({
     emailEnabled: emailEnabled(),
+    registrationEnabled: process.env.PUBLIC_REGISTRATION_ENABLED === "true",
     consultation: consultationMode,
     beta: betaMode(),
     regulationsURL: registrationRegulationsURL(),
@@ -442,6 +443,8 @@ app.post("/api/register", async (req, res, next) => {
   try {
     checkOrigin(req, applicationOrigins());
     if (redeemLimited(req)) throw new HttpError(429, "Troppi tentativi: riprova più tardi");
+    if (process.env.PUBLIC_REGISTRATION_ENABLED !== "true")
+      throw new HttpError(403, "Registrazioni studenti temporaneamente disattivate");
     if (!registrationRegulationsURL()) throw new HttpError(503, "Registrazione in preparazione: il regolamento deve essere collegato dall’amministrazione");
     let registration;
     if (!registrationPhotoURL()) throw new HttpError(503, "Registrazione in preparazione: la liberatoria foto deve essere collegata dall’amministrazione");
