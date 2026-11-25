@@ -250,8 +250,9 @@ test("Confirmed Stripe membership payment creates a receipt for the member", () 
 test("Transactional receipt email sends the PDF attachment through Resend with an idempotency key", async () => {
   const { sendEmail } = await import("../lib/auth.js");
   const originalFetch = globalThis.fetch;
-  const old = { enabled: process.env.EMAIL_DELIVERY_ENABLED, key: process.env.RESEND_API_KEY, from: process.env.EMAIL_FROM };
+  const old = { enabled: process.env.EMAIL_DELIVERY_ENABLED, key: process.env.RESEND_API_KEY, from: process.env.EMAIL_FROM, env: process.env.ARTYOU_ENV };
   let request;
+  process.env.ARTYOU_ENV = "beta";
   process.env.EMAIL_DELIVERY_ENABLED = "true";
   process.env.RESEND_API_KEY = "re_test_key";
   process.env.EMAIL_FROM = "Artyou <noreply@example.test>";
@@ -271,7 +272,7 @@ test("Transactional receipt email sends the PDF attachment through Resend with a
     assert.equal(Buffer.from(request.body.attachments[0].content, "base64").subarray(0, 8).toString(), "%PDF-1.4");
   } finally {
     globalThis.fetch = originalFetch;
-    for (const [key, value] of Object.entries({ EMAIL_DELIVERY_ENABLED: old.enabled, RESEND_API_KEY: old.key, EMAIL_FROM: old.from })) {
+    for (const [key, value] of Object.entries({ EMAIL_DELIVERY_ENABLED: old.enabled, RESEND_API_KEY: old.key, EMAIL_FROM: old.from, ARTYOU_ENV: old.env })) {
       if (value === undefined) delete process.env[key]; else process.env[key] = value;
     }
   }
