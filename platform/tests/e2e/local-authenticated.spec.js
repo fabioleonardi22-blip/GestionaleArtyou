@@ -267,6 +267,11 @@ test("Studente can sign in independently with personal data only", async ({ page
   await expect(page.locator("#view")).toContainText("ART-TEST-00001");
   await expect(page.locator("#view")).toContainText("Scarica PDF");
   await expect(page.locator("#view")).toContainText("Invia / riprova email");
+  const testEmailAttempt = await page.evaluate(async () => {
+    const response = await fetch("/api/my-receipts/test-receipt-1/send", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+    return response.status;
+  });
+  expect(testEmailAttempt).toBe(503);
   expect(snapshot.body.dues).toHaveLength(1);
   const showBookings = await page.evaluate(async () => {
     const response = await fetch("/api/my-show-bookings");
