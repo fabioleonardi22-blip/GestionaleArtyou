@@ -233,6 +233,8 @@ export function saveRecord(state, actor, kind, input) {
         fail(400, "Data non valida");
   }
   if (kind === "courses") {
+    if (!validDate(input.inizio) || !validDate(input.fine))
+      fail(400, "Date del corso obbligatorie e non valide");
     if (!["Bozza", "Pubblicato", "Chiuso"].includes(input.stato))
       fail(400, "Stato corso non valido");
     if (input.fine < input.inizio)
@@ -254,6 +256,8 @@ export function saveRecord(state, actor, kind, input) {
       fail(400, "Docente non valido");
   }
   if (kind === "campaigns") {
+    if (!validDate(input.inizio) || !validDate(input.fine))
+      fail(400, "Date della campagna obbligatorie e non valide");
     if (
       !["Bozza", "Pubblicata", "Chiusa"].includes(input.stato) ||
       input.valuta !== "EUR"
