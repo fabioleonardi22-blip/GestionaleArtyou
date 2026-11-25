@@ -264,7 +264,8 @@ test("Studente can sign in independently with personal data only", async ({ page
     amountCents: 7500,
     emailAvailable: true,
   });
-  await page.locator("#role-more").selectOption("payments");
+  await page.locator('#nav a[href="#payments"]').click();
+  await expect(page).toHaveURL(/#payments/);
   await expect(page.locator("#view")).toContainText("Le mie ricevute");
   await expect(page.locator("#view")).toContainText("ART-TEST-00001");
   await expect(page.locator("#view")).toContainText("Scarica PDF");
