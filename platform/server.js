@@ -298,7 +298,7 @@ app.get("/api/access-settings", (_req, res) =>
     registrationEnabled: process.env.PUBLIC_REGISTRATION_ENABLED === "true",
     legacyMirrorEnabled: process.env.LEGACY_MIRROR_IMPORT_ENABLED === "true",
     bootstrapEnabled:
-      process.env.BOOTSTRAP_SIGNUP_OPEN === "true" && Boolean(process.env.BOOTSTRAP_ADMIN_EMAIL),
+      process.env.BOOTSTRAP_SIGNUP_OPEN === "true" && Boolean(String(process.env.BOOTSTRAP_ADMIN_EMAILS || process.env.BOOTSTRAP_ADMIN_EMAIL || "").trim()),
     consultation: consultationMode,
     beta: betaMode(),
     regulationsURL: registrationRegulationsURL(),
@@ -447,9 +447,10 @@ app.post("/api/register", async (req, res, next) => {
     checkOrigin(req, applicationOrigins());
     if (redeemLimited(req)) throw new HttpError(429, "Troppi tentativi: riprova più tardi");
     const submittedEmail = String(req.body?.email || "").trim().toLowerCase();
-    const bootstrapEmail = String(process.env.BOOTSTRAP_ADMIN_EMAIL || "").trim().toLowerCase();
+    const bootstrapEmails = String(process.env.BOOTSTRAP_ADMIN_EMAILS || process.env.BOOTSTRAP_ADMIN_EMAIL || "")
+      .split(",").map((email) => email.trim().toLowerCase()).filter(Boolean);
     const bootstrapSignup =
-      process.env.BOOTSTRAP_SIGNUP_OPEN === "true" && bootstrapEmail && submittedEmail === bootstrapEmail;
+      process.env.BOOTSTRAP_SIGNUP_OPEN === "true" && bootstrapEmails.includes(submittedEmail);
     if (process.env.PUBLIC_REGISTRATION_ENABLED !== "true" && !bootstrapSignup)
       throw new HttpError(403, "Registrazioni studenti temporaneamente disattivate");
     if (bootstrapSignup) {
