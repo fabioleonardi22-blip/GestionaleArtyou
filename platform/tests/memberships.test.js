@@ -265,3 +265,37 @@ test("Course enrollment and membership requests are restricted to members", () =
   assert.throws(() => enroll(s, admin, { corso: course.id, piano: "Mensile" }), /Operazione non consentita/);
   assert.throws(() => enroll(s, teacher, { corso: course.id, piano: "Mensile" }), /Operazione non consentita/);
 });
+
+test("Membership webhook rejects wrong currency without changing receipts or activation", () => {
+  const s = pending();
+  s.checkouts = [{ stripeSession: "card-session", membership: "card0", amount: 3000, paid: false }];
+  const event = paidEvent("wrong-currency");
+  event.data.object.currency = "usd";
+  assert.throws(() => recordStripeEvent(s, event), /Pagamento non riconciliato/);
+  assert.equal(s.membershipPayments.length, 0);
+  assert.equal(s.checkouts[0].paid, false);
+  assert.equal(s.webhookEvents.includes("wrong-currency"), false);
+});
+
+test("Membership webhook metadata recovery refuses ambiguous pending reservations", () => {
+  const s = pending();
+  s.checkouts = [
+    { id: "r1", membership: "card0", amount: 3000, creating: true, paid: false },
+    { id: "r2", membership: "card0", amount: 3000, creating: true, paid: false },
+  ];
+  const event = paidEvent("ambiguous-membership");
+  event.data.object.metadata = { membership: "card0" };
+  event.data.object.client_reference_id = "card0";
+  assert.equal(recordStripeEvent(s, event), false);
+  assert.equal(s.membershipPayments.length, 0);
+  assert.equal(s.checkouts.every((item) => !item.stripeSession && !item.paid), true);
+});
+
+test("Membership webhook cannot attach a paid receipt to a deleted membership", () => {
+  const s = pending();
+  s.checkouts = [{ stripeSession: "card-session", membership: "deleted-membership", amount: 3000, paid: false }];
+  assert.throws(() => recordStripeEvent(s, paidEvent("missing-membership")), /Tessera non presente/);
+  assert.equal(s.membershipPayments.length, 0);
+  assert.equal(s.checkouts[0].paid, false);
+});
+
