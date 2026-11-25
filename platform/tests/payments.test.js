@@ -276,3 +276,13 @@ test("Transactional receipt email sends the PDF attachment through Resend with a
     }
   }
 });
+
+test("Confirmed payment still creates a downloadable receipt when the student has no email address", () => {
+  const s = sample();
+  s.users = [{ id: "member", nome: "Mario", cognome: "Rossi" }];
+  const event = { id: "evt_receipt_no_email", type: "checkout.session.completed", data: { object: { id: "session", payment_status: "paid", currency: "eur", amount_total: 7500 } } };
+  assert.equal(recordStripeEvent(s, event), true);
+  assert.equal(s.receipts.length, 1);
+  assert.equal(s.receipts[0].emailStatus, "failed");
+  assert.match(s.receipts[0].emailError, /email socio non disponibile/);
+});
