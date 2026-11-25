@@ -26,6 +26,16 @@ test("installazione pulita: registrazione pubblica chiusa blocca ogni account no
   assert.equal(await signupBlocked("info@example.test", closed, load), true);
   assert.equal(await signupBlocked("info@example.test", { ...closed, BOOTSTRAP_SIGNUP_OPEN: "true" }, load), false);
 });
+test("solo i fixture nominati possono registrarsi nel test E2E beta isolato", async () => {
+  const e2e = { ...env, ARTYOU_ENV: "beta", ARTYOU_E2E_TEST_MODE: "true", PUBLIC_REGISTRATION_ENABLED: "false" };
+  assert.equal(await signupBlocked("docente-test-0123456789@example.com", e2e, load), false);
+  assert.equal(await signupBlocked("studente-test-abcdef0123@example.com", e2e, load), false);
+  assert.equal(await signupBlocked("persona@example.com", e2e, load), true);
+  assert.equal(
+    await signupBlocked("docente-test-0123456789@example.com", { ...e2e, ARTYOU_ENV: "production" }, load),
+    true,
+  );
+});
 test("gli amministratori dell'anagrafica non si registrano, i soci sì", async () => {
   assert.equal(await signupBlocked("admin@example.test", env, load), true);
   assert.equal(await signupBlocked("socio@example.test", env, load), false);
