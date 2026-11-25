@@ -9,6 +9,7 @@ import {
   settleDraft,
 } from "../lib/operations.js";
 import { createDemoEngine, demoSeed } from "../public/demo-engine.js";
+import Model from "../lib/model.cjs";
 process.env.BACKUP_ENCRYPTION_KEY = "42".repeat(32);
 const session = { user: { email: "a@example.test", emailVerified: true } };
 test("Encrypted archives hide personal data, authenticate ciphertext and reject wrong keys", () => {
@@ -95,4 +96,15 @@ test("Readiness explicitly labels missing document and sandbox services, and dis
   );
   const ready = readiness({ BACKUP_ENCRYPTION_KEY: "42".repeat(32) });
   assert.match(ready.find((s) => s.nome === "Backup cifrati").nota, /Non sostituisce un backup SQL completo/);
+});
+
+
+test("Backup import rejects financial amounts with fractions below one cent", () => {
+  for (const kind of ["payments", "expenses", "refunds", "transfers"]) {
+    const s = demoSeed();
+    const row = s[kind][0];
+    if (!row) continue;
+    row.importo = 12.341;
+    assert.throws(() => Model.prepareImport(s), new RegExp("Importo non valido in " + kind));
+  }
 });
