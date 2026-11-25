@@ -461,7 +461,7 @@ export function renderMemberPage(snapshot, section, ctx) {
       if (p.data > date) badge("Data futura", box);
     }
     el("h2", "Le mie ricevute", view);
-    const receipts = (state.receipts || []).filter((r) => r.userId === actor.id)
+    const receipts = (state.receipts || [])
       .slice().sort((a, b) => String(b.paymentDate || "").localeCompare(String(a.paymentDate || "")));
     const receiptList = el("div", undefined, view);
     receiptList.className = "member-payment-grid";
