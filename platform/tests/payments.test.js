@@ -101,3 +101,77 @@ test("Webhook can recover a reserved course checkout by metadata after an uncert
   assert.equal(s.payments.length, 1);
   assert.equal(s.checkouts[0].stripeSession, "cs_recovered");
 });
+
+test("Webhook ignores unpaid sessions without creating a payment or consuming the event", () => {
+  const s = sample();
+  const event = {
+    id: "evt_unpaid",
+    type: "checkout.session.completed",
+    data: { object: { id: "session", payment_status: "unpaid", currency: "eur", amount_total: 7500 } },
+  };
+  assert.equal(recordStripeEvent(s, event), false);
+  assert.equal(s.payments.length, 0);
+  assert.equal(s.webhookEvents?.includes("evt_unpaid") ?? false, false);
+});
+
+test("Webhook rejects a paid session with the wrong currency and leaves the ledger untouched", () => {
+  const s = sample();
+  const event = {
+    id: "evt_currency",
+    type: "checkout.session.completed",
+    data: { object: { id: "session", payment_status: "paid", currency: "usd", amount_total: 7500 } },
+  };
+  assert.throws(() => recordStripeEvent(s, event), /Pagamento non riconciliato/);
+  assert.equal(s.payments.length, 0);
+  assert.equal(s.checkouts[0].paid, undefined);
+});
+
+test("Expired checkout closes the reservation and a repeated expiration is harmless", () => {
+  const s = sample();
+  const event = {
+    id: "evt_expired",
+    type: "checkout.session.expired",
+    data: { object: { id: "session" } },
+  };
+  assert.equal(recordStripeEvent(s, event), false);
+  assert.equal(s.checkouts[0].closed, true);
+  assert.equal(recordStripeEvent(s, event), false);
+  assert.equal(s.checkouts[0].paid, undefined);
+});
+
+test("Webhook metadata recovery refuses ambiguous pending reservations", () => {
+  const s = sample();
+  s.checkouts = [
+    { id: "r1", enrollment: "e", amount: 7500, creating: true, paid: false },
+    { id: "r2", enrollment: "e", amount: 7500, creating: true, paid: false },
+  ];
+  const event = {
+    id: "evt_ambiguous",
+    type: "checkout.session.completed",
+    data: {
+      object: {
+        id: "cs_ambiguous",
+        client_reference_id: "e",
+        metadata: { enrollment: "e" },
+        payment_status: "paid",
+        currency: "eur",
+        amount_total: 7500,
+      },
+    },
+  };
+  assert.equal(recordStripeEvent(s, event), false);
+  assert.equal(s.payments.length, 0);
+  assert.equal(s.checkouts.every((c) => !c.stripeSession && !c.paid), true);
+});
+
+test("Webhook cannot attach a valid payment to a missing enrollment", () => {
+  const s = sample();
+  s.checkouts[0].enrollment = "deleted-enrollment";
+  const event = {
+    id: "evt_missing_enrollment",
+    type: "checkout.session.completed",
+    data: { object: { id: "session", payment_status: "paid", currency: "eur", amount_total: 7500 } },
+  };
+  assert.throws(() => recordStripeEvent(s, event), /Iscrizione non presente/);
+  assert.equal(s.payments.length, 0);
+});
