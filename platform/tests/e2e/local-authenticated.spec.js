@@ -266,6 +266,7 @@ test("Studente can sign in independently with personal data only", async ({ page
   await expect(page.locator("#view")).toContainText("Le mie ricevute");
   await expect(page.locator("#view")).toContainText("ART-TEST-00001");
   await expect(page.locator("#view")).toContainText("Scarica PDF");
+  await expect(page.locator("#view")).toContainText("Invia / riprova email");
   expect(snapshot.body.dues).toHaveLength(1);
   const showBookings = await page.evaluate(async () => {
     const response = await fetch("/api/my-show-bookings");
