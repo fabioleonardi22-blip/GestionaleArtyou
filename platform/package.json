@@ -1,0 +1,28 @@
+{
+  "name": "artyou-gestionale-platform",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "check": "node --check server.js && node --check migrate.js && node --check public/app.js && node scripts/build-preview.mjs --check",
+    "start": "node server.js",
+    "migrate": "node migrate.js",
+    "test:db": "node --test --test-concurrency=1 tests/relational.db.test.js",
+    "build:preview": "node scripts/build-preview.mjs",
+    "format": "prettier --write \"**/*.{js,mjs,cjs}\"",
+    "test:e2e": "node tests/e2e/demo-snapshot.cjs"
+  },
+  "dependencies": {
+    "@vercel/blob": "2.3.0",
+    "better-auth": "1.7.7",
+    "express": "5.1.0",
+    "mysql2": "3.24.5",
+    "qrcode-generator": "2.0.4",
+    "stripe": "19.1.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.10",
+    "prettier": "3.6.2"
+  }
+}

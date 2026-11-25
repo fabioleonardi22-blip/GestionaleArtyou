@@ -1,0 +1,257 @@
+name: Test Environment Playwright · Security-verified dependencies
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches:
+      - qa/teacher-e2e-validation-base
+    paths:
+      - 'platform/**'
+      - '.github/workflows/test-environment-playwright.yml'
+  push:
+    branches:
+      - qa/playwright-test-environment
+    paths:
+      - 'platform/**'
+      - '.github/workflows/test-environment-playwright.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: platform/package-lock.json
+      - name: Install platform dependencies
+        working-directory: platform
+        run: npm ci
+      - name: Build generated demo preview
+        working-directory: platform
+        run: npm run build:preview
+      - name: Static checks
+        working-directory: platform
+        run: npm run check
+      - name: Unit and integration tests
+        working-directory: platform
+        run: npm test
+      - name: Install Playwright
+        working-directory: platform
+        run: |
+          npm install --no-save @playwright/test
+          npx playwright install --with-deps chromium
+      - name: Run browser smoke tests against isolated test environment
+        working-directory: platform
+        env:
+          PLAYWRIGHT_BASE_URL: https://gestionale-test-test.up.railway.app
+        run: |
+          mkdir -p playwright-report
+          npx playwright test tests/e2e/railway-smoke.spec.js
+      - name: Upload browser report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: artyou-test-playwright-report
+          path: platform/playwright-report/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  authenticated-e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: artyou-e2e-password
+          MYSQL_DATABASE: artyou_e2e
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -partyou-e2e-password"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+    env:
+      ARTYOU_ENV: beta
+      ARTYOU_E2E_TEST_MODE: 'true'
+      DATABASE_URL: mysql://root:artyou-e2e-password@127.0.0.1:3306/artyou_e2e
+      BETTER_AUTH_SECRET: e2e-only-secret-key-not-for-production-000000000000
+      APP_ORIGIN: http://127.0.0.1:3000
+      BOOTSTRAP_ADMIN_EMAIL: e2e-admin@artyou.test
+      BOOTSTRAP_SIGNUP_OPEN: 'true'
+      EMAIL_DELIVERY_ENABLED: 'false'
+      PORT: '3000'
+      E2E_ADMIN_EMAIL: e2e-admin@artyou.test
+      E2E_ADMIN_PASSWORD: E2E-Only-Password-2026-Not-Production!
+      PLAYWRIGHT_BASE_URL: http://127.0.0.1:3000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: platform/package-lock.json
+      - name: Install platform dependencies
+        working-directory: platform
+        run: npm ci
+      - name: Build generated demo preview
+        working-directory: platform
+        run: npm run build:preview
+      - name: Run database migrations on disposable MySQL
+        working-directory: platform
+        run: npm run migrate
+      - name: Start isolated application
+        working-directory: platform
+        run: |
+          npm start > /tmp/artyou-e2e-server.log 2>&1 &
+          echo $! > /tmp/artyou-e2e-server.pid
+          for attempt in $(seq 1 40); do
+            if curl --fail --silent http://127.0.0.1:3000/health > /dev/null; then
+              echo "Application ready"
+              exit 0
+            fi
+            sleep 2
+          done
+          cat /tmp/artyou-e2e-server.log
+          exit 1
+      - name: Install Playwright Chromium
+        working-directory: platform
+        run: |
+          npm install --no-save @playwright/test
+          npx playwright install --with-deps chromium
+      - name: Run authenticated browser tests
+        working-directory: platform
+        run: |
+          mkdir -p playwright-report
+          npx playwright test tests/e2e/local-authenticated.spec.js --reporter=line,html --trace=retain-on-failure
+      - name: Upload authenticated browser report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: artyou-authenticated-e2e-report
+          path: |
+            platform/playwright-report/
+            platform/test-results/
+          if-no-files-found: warn
+          retention-days: 7
+
+  relational-db:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: artyou-relational-password
+          MYSQL_DATABASE: artyou_relational_e2e
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -partyou-relational-password"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: platform/package-lock.json
+      - name: Install platform dependencies
+        working-directory: platform
+        run: npm ci
+      - name: Run destructive relational integration tests on disposable MySQL
+        working-directory: platform
+        env:
+          TEST_DATABASE_URL: mysql://root:artyou-relational-password@127.0.0.1:3306/artyou_relational_e2e
+        run: npm run test:db
+
+
+  dependency-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: platform/package-lock.json
+      - name: Install locked dependencies
+        working-directory: platform
+        run: npm ci
+      - name: Report dependency vulnerabilities
+        working-directory: platform
+        run: |
+          npm audit --json > /tmp/npm-audit.json || true
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const report = JSON.parse(fs.readFileSync('/tmp/npm-audit.json', 'utf8'));
+          console.log(JSON.stringify({
+            metadata: report.metadata?.vulnerabilities,
+            advisories: Object.entries(report.vulnerabilities || {}).map(([name, item]) => ({
+              name, severity: item.severity, direct: item.isDirect,
+              range: item.range, fixAvailable: item.fixAvailable,
+              via: item.via.map(v => typeof v === 'string' ? v : ({
+                title: v.title, url: v.url, range: v.range
+              }))
+            }))
+          }, null, 2));
+          NODE
+      - name: Upload full npm audit report
+        uses: actions/upload-artifact@v4
+        with:
+          name: artyou-npm-audit-report
+          path: /tmp/npm-audit.json
+          retention-days: 7
+
+
+  dependency-remediation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: qa/playwright-test-environment
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: platform/package-lock.json
+      - name: Install locked dependencies
+        working-directory: platform
+        run: npm ci
+      - name: Apply non-breaking dependency security fixes
+        working-directory: platform
+        run: npm audit fix
+      - name: Require zero remaining advisories
+        working-directory: platform
+        run: npm audit --audit-level=moderate
+      - name: Verify application build and static checks
+        working-directory: platform
+        run: npm run build:preview && npm run check
+      - name: Run unit and integration tests
+        working-directory: platform
+        run: npm test
+      - name: Commit lockfile security updates to QA branch
+        run: |
+          if git diff --quiet -- platform/package-lock.json platform/package.json; then
+            echo "No dependency lockfile changes to commit"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add platform/package-lock.json platform/package.json
+          git commit -m "security: patch vulnerable transitive dependencies"
+          git push origin HEAD:qa/playwright-test-environment
