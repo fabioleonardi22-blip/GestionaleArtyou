@@ -3,6 +3,8 @@ import { test, expect } from "@playwright/test";
 const baseURL = process.env.PLAYWRIGHT_BASE_URL;
 const adminEmail = process.env.E2E_ADMIN_EMAIL;
 const adminPassword = process.env.E2E_ADMIN_PASSWORD;
+const teacherEmail = process.env.E2E_TEACHER_EMAIL || adminEmail;
+const teacherPassword = process.env.E2E_TEACHER_PASSWORD || adminPassword;
 if (!baseURL || !adminEmail || !adminPassword) {
   throw new Error("PLAYWRIGHT_BASE_URL, E2E_ADMIN_EMAIL and E2E_ADMIN_PASSWORD are required");
 }
@@ -77,11 +79,11 @@ test("isolated bootstrap administrator can sign in and inspect operational secti
 });
 
 
-test("bootstrap dual-role identity can sign in independently as Docente with scoped access", async ({ page }) => {
+test("Docente can sign in independently with scoped access", async ({ page }) => {
   await page.goto(baseURL + "/?area=docenti", { waitUntil: "domcontentloaded" });
   await page.locator("#access-area").selectOption("docenti");
-  await page.locator('#auth-form input[name="email"]').fill(adminEmail);
-  await page.locator('#auth-form input[name="password"]').fill(adminPassword);
+  await page.locator('#auth-form input[name="email"]').fill(teacherEmail);
+  await page.locator('#auth-form input[name="password"]').fill(teacherPassword);
   await page.locator('#auth-form button[type="submit"]').click();
 
   await expect(page.locator("#workspace")).toBeVisible({ timeout: 15000 });
