@@ -100,9 +100,17 @@ export function cashPayment(state, actor, input) {
   checkTeacherCourse(state, actor, enrollment.corso);
   if (!["Contanti", "Carta", "Bonifico"].includes(input.metodo))
     fail(400, "Metodo non consentito");
+  const amount = Number(input.importo);
+  if (
+    !Number.isFinite(amount) ||
+    amount <= 0 ||
+    !Number.isSafeInteger(Math.round(amount * 100)) ||
+    Math.abs(amount * 100 - Math.round(amount * 100)) > 1e-7
+  )
+    fail(400, "Importo non valido: inserire un valore positivo con massimo due decimali");
   return modelSave(state, "payments", {
     iscrizione: enrollment.id,
-    importo: Number(input.importo),
+    importo: amount,
     data: new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" }),
     metodo: input.metodo,
     note: String(input.note || "").slice(0, 2000),
