@@ -161,6 +161,18 @@ $("auth-form").onsubmit = async (e) => {
       callbackURL: location.origin,
     });
     if (ui.signup) {
+      if (bootstrapOnly) {
+        ui.signup = false;
+        syncPasswordConfirmation();
+        $("auth-form").querySelector("button").textContent = "Accedi";
+        $("register").textContent = "Registrati";
+        $("auth-form").elements.password.value = "";
+        authFeedback(
+          "Account amministratore creato e verificato. Accedi con le credenziali appena impostate.",
+          "success",
+        );
+        return;
+      }
       if (ui.betaEnvironment && !ui.emailDelivery) {
         ui.signup = false;
       syncPasswordConfirmation();
