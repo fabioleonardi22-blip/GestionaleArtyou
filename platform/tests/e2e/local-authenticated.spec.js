@@ -217,6 +217,27 @@ test("Studente can sign in independently with personal data only", async ({ page
   expect(snapshot.status).toBe(200);
   expect(snapshot.body.actor.ruolo).toBe("Membro");
   expect(snapshot.body.actor.testAccount).toBe(true);
+  // Require a populated, internally consistent student scenario: empty arrays
+  // must not make the privacy assertions pass vacuously.
+  expect(snapshot.body.state.courses.some((course) => course.id === "test-course" && course.testOnly === true)).toBe(true);
+  expect(snapshot.body.state.enrollments).toHaveLength(1);
+  expect(snapshot.body.state.enrollments[0]).toMatchObject({ id: "test-enrollment", utente: snapshot.body.actor.id, corso: "test-course" });
+  expect(snapshot.body.state.memberships).toHaveLength(1);
+  expect(snapshot.body.state.memberships[0]).toMatchObject({ id: "test-membership", utente: snapshot.body.actor.id, stato: "Attiva" });
+  expect(snapshot.body.state.lessons.length).toBeGreaterThan(0);
+  expect(snapshot.body.state.lessons.every((lesson) => lesson.corso === "test-course" && lesson.testOnly === true)).toBe(true);
+  expect(snapshot.body.state.attendance.length).toBeGreaterThan(0);
+  expect(snapshot.body.state.attendance.every((item) => item.iscrizione === "test-enrollment")).toBe(true);
+  expect(snapshot.body.state.payments.length).toBeGreaterThan(0);
+  expect(snapshot.body.state.payments.every((payment) => payment.iscrizione === "test-enrollment")).toBe(true);
+  expect(snapshot.body.dues).toHaveLength(1);
+  const showBookings = await page.evaluate(async () => {
+    const response = await fetch("/api/my-show-bookings");
+    return { status: response.status, body: await response.json() };
+  });
+  expect(showBookings.status).toBe(200);
+  expect(showBookings.body.available).toBe(false);
+  expect(showBookings.body.bookings).toEqual([]);
   expect(snapshot.body.state.ledger).toBeUndefined();
   expect(snapshot.body.state.referencePayments).toBeUndefined();
   expect(snapshot.body.state.showReceipts).toBeUndefined();
