@@ -508,6 +508,7 @@ const ReplicaModel = (() => {
     lessons: [{ id: "l1", corso: "c1", data: "2026-10-01" }],
     attendance: [],
     payments: [],
+    receipts: [],
     expenses: [],
     refunds: [],
     transfers: [],
