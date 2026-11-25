@@ -496,7 +496,10 @@ export function renderMemberPage(snapshot, section, ctx) {
         setTimeout(() => URL.revokeObjectURL(url), 1000);
       }, actions);
       download.className = "comm-btn-secondary";
-      if (receipt.emailStatus !== "sent" && !snapshot.capabilities?.consultation) {
+      if (!receipt.emailAvailable) {
+        el("p", "Email non disponibile: aggiorna l’indirizzo nell’anagrafica per ricevere la ricevuta.", card);
+      }
+      if (receipt.emailStatus !== "sent" && receipt.emailAvailable && !snapshot.capabilities?.consultation) {
         const retry = button("Invia / riprova email", async () => {
           const result = await api("my-receipts/" + encodeURIComponent(receipt.id) + "/send", {});
           if (!result.ok) throw Error("Invio non completato: " + result.status);
