@@ -76,6 +76,7 @@ import {
 } from "./lib/documents.js";
 import { Readable } from "node:stream";
 import { sendEmail } from "./lib/auth.js";
+import { paymentReceiptPdf, receiptEmail } from "./lib/payment-receipts.js";
 import { fetchSiteBookings, fetchSiteShowReceipts } from "./lib/site-bookings.js";
 import { fileURLToPath } from "node:url";
 import {
@@ -309,6 +310,7 @@ app.post(
         process.env.STRIPE_WEBHOOK_SECRET,
       );
       await mutate(undefined, (state) => recordStripeEvent(state, event));
+      await deliverPendingPaymentReceipts();
       res.json({ received: true });
     } catch (e) {
       next(e);
@@ -444,6 +446,69 @@ app.use("/api", async (req, res, next) => {
     next(e);
   }
 });
+async function deliverPendingPaymentReceipts(receiptId) {
+  const snapshot = await readState();
+  const pending = (snapshot.state.receipts || []).filter((r) =>
+    r.emailStatus !== "sent" && (!receiptId || r.id === receiptId),
+  );
+  for (const receipt of pending) {
+    try {
+      await sendEmail(receiptEmail(receipt));
+      await mutate(undefined, (state) => {
+        const current = (state.receipts || []).find((r) => r.id === receipt.id);
+        if (current && current.emailStatus !== "sent") {
+          current.emailStatus = "sent";
+          current.emailSentAt = new Date().toISOString();
+          current.emailAttempts = (current.emailAttempts || 0) + 1;
+          delete current.emailError;
+        }
+      });
+    } catch (error) {
+      await mutate(undefined, (state) => {
+        const current = (state.receipts || []).find((r) => r.id === receipt.id);
+        if (current && current.emailStatus !== "sent") {
+          current.emailStatus = error?.notAttempted ? "pending" : "failed";
+          current.emailAttempts = (current.emailAttempts || 0) + 1;
+          current.emailError = String(error?.message || "Invio email fallito").slice(0, 160);
+        }
+      }).catch(() => {});
+      console.error("Invio ricevuta Artyou non riuscito:", receipt.number, error?.message || error);
+    }
+  }
+}
+
+app.get("/api/my-receipts", (req, res) => {
+  const receipts = (req.snapshot.state.receipts || [])
+    .filter((r) => r.userId === req.actor.id)
+    .map(({ id, number, courseName, amountCents, paymentDate, emailStatus, emailSentAt }) => ({
+      id, number, courseName, amountCents, paymentDate, emailStatus, emailSentAt,
+      downloadUrl: "/api/my-receipts/" + encodeURIComponent(id) + ".pdf",
+    }));
+  res.json({ receipts });
+});
+app.get("/api/my-receipts/:id.pdf", (req, res, next) => {
+  try {
+    const receipt = (req.snapshot.state.receipts || []).find(
+      (r) => r.id === req.params.id && r.userId === req.actor.id,
+    );
+    if (!receipt) throw new HttpError(404, "Ricevuta non trovata");
+    res.type("application/pdf").attachment(receipt.number + ".pdf").send(paymentReceiptPdf(receipt));
+  } catch (error) { next(error); }
+});
+app.post("/api/my-receipts/:id/send", async (req, res, next) => {
+  try {
+    const receipt = (req.snapshot.state.receipts || []).find(
+      (r) => r.id === req.params.id && r.userId === req.actor.id,
+    );
+    if (!receipt) throw new HttpError(404, "Ricevuta non trovata");
+    if (receipt.emailStatus === "sent") return res.json({ ok: true, status: "sent" });
+    if (!emailEnabled()) throw new HttpError(503, "Invio email temporaneamente disattivato");
+    await deliverPendingPaymentReceipts(receipt.id);
+    const updated = (await readState()).state.receipts.find((r) => r.id === receipt.id);
+    res.json({ ok: updated?.emailStatus === "sent", status: updated?.emailStatus || "pending" });
+  } catch (error) { next(error); }
+});
+
 app.get("/api/state", async (req, res) => {
   const date = new Date().toLocaleDateString("sv-SE", {
       timeZone: "Europe/Rome",
