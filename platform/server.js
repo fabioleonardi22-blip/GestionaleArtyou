@@ -500,7 +500,10 @@ async function deliverPendingPaymentReceipts(receiptId) {
 }
 
 app.get("/api/my-receipts", (req, res) => {
-  const receipts = (req.snapshot.state.receipts || [])
+  const receiptState = req.actor.testAccount === true
+    ? studentTestScenario(req.snapshot.state, req.actor.id)
+    : req.snapshot.state;
+  const receipts = (receiptState.receipts || [])
     .filter((r) => r.userId === req.actor.id)
     .map(({ id, number, courseName, amountCents, paymentDate, emailStatus, emailSentAt }) => ({
       id, number, courseName, amountCents, paymentDate, emailStatus, emailSentAt,
