@@ -8,15 +8,25 @@ if (!baseURL || !adminEmail || !adminPassword) {
 }
 
 test("isolated bootstrap administrator can sign in and inspect operational sections", async ({ page, request }) => {
-  const signup = await request.post(new URL("/api/auth/sign-up/email", baseURL).toString(), {
+  const blockedStudentSignup = await request.post(new URL("/api/register", baseURL).toString(), {
+    data: { email: "student-blocked@artyou.test", password: adminPassword, passwordConfirm: adminPassword },
+    headers: { Origin: new URL(baseURL).origin },
+  });
+  expect(blockedStudentSignup.status(), "public student registration stays closed during bootstrap").toBe(403);
+
+  const signup = await request.post(new URL("/api/register", baseURL).toString(), {
     data: {
-      name: "E2E Administrator",
       email: adminEmail,
       password: adminPassword,
+      passwordConfirm: adminPassword,
       callbackURL: baseURL,
     },
+    headers: { Origin: new URL(baseURL).origin },
   });
-  expect(signup.status(), "create bootstrap identity in the disposable CI database").toBeLessThan(300);
+  expect(signup.status(), "create the one-time bootstrap administrator in the disposable CI database").toBeLessThan(300);
+  const bootstrapSession = await request.get(new URL("/api/auth/get-session", baseURL).toString());
+  expect(bootstrapSession.status()).toBe(200);
+  expect((await bootstrapSession.json()).user.emailVerified).toBe(true);
 
   await page.goto(baseURL, { waitUntil: "domcontentloaded" });
   await page.locator("#access-area").selectOption("amministratore");
