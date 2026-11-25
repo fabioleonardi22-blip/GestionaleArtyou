@@ -506,8 +506,8 @@ app.get("/api/my-receipts", (req, res) => {
     : req.snapshot.state;
   const receipts = (receiptState.receipts || [])
     .filter((r) => r.userId === req.actor.id)
-    .map(({ id, number, courseName, amountCents, paymentDate, emailStatus, emailSentAt, emailAvailable: Boolean(email), email }) => ({
-      id, number, courseName, amountCents, paymentDate, emailStatus, emailSentAt,
+    .map(({ id, number, courseName, amountCents, paymentDate, emailStatus, emailSentAt, email }) => ({
+      id, number, courseName, amountCents, paymentDate, emailStatus, emailSentAt, emailAvailable: Boolean(email),
       downloadUrl: "/api/my-receipts/" + encodeURIComponent(id) + ".pdf",
     }));
   res.json({ receipts });
@@ -554,8 +554,8 @@ app.get("/api/state", async (req, res) => {
     visible = visibleState(operational, req.actor);
   visible.receipts = (source.receipts || [])
     .filter((receipt) => req.actor.ruolo === "Amministratore" || receipt.userId === req.actor.id)
-    .map(({ id, number, courseName, amountCents, paymentDate, emailStatus, emailSentAt }) => ({
-      id, number, courseName, amountCents, paymentDate, emailStatus, emailSentAt,
+    .map(({ id, number, courseName, amountCents, paymentDate, emailStatus, emailSentAt, email }) => ({
+      id, number, courseName, amountCents, paymentDate, emailStatus, emailSentAt, emailAvailable: Boolean(email),
     }));
   // L'amministratore riceve le copie a parte, solo per consultarle nel confronto.
   if (req.actor.ruolo === "Amministratore") {
