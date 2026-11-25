@@ -37,6 +37,21 @@ test("Restore retains external effects and current documents, rejects changed fi
   assert.equal(plan.state.lessons[1].stato, undefined);
   current.payments[0].importo = 50;
   assert.throws(() => prepareRestore(current, backup, session), /finanziario/);
+  const withReceipt = structuredClone(s);
+  const currentWithReceipt = structuredClone(s);
+  currentWithReceipt.receipts = [{
+    id: "receipt-new",
+    number: "ART-2026-00001",
+    paymentId: currentWithReceipt.payments[0].id,
+    userId: currentWithReceipt.users[0].id,
+    amountCents: 5000,
+    emailStatus: "sent",
+  }];
+  assert.throws(
+    () => prepareRestore(currentWithReceipt, encryptBackup(withReceipt, 1), session),
+    /finanziario/,
+    "a restore must not silently delete a receipt issued after the backup",
+  );
   assert.throws(
     () => prepareRestore(s, backup, { user: { email: "m1@example.test", emailVerified: true } }),
     /consentita/,
