@@ -51,6 +51,12 @@ export async function signupBlocked(email, env = process.env, loadState = readSt
     .trim()
     .toLowerCase();
   if (bootstrap && normalized === bootstrap) return env.BOOTSTRAP_SIGNUP_OPEN !== "true";
+  // Solo i fixture nominati del test E2E possono creare identità usa-e-getta in beta CI.
+  const isolatedFixture =
+    env.ARTYOU_ENV === "beta" &&
+    env.ARTYOU_E2E_TEST_MODE === "true" &&
+    /^(docente-test-|studente-test-)[a-f0-9]{10}@example\\.com$/.test(normalized);
+  if (isolatedFixture) return false;
   // La registrazione ordinaria è chiusa per impostazione predefinita nelle installazioni pulite.
   if (env.PUBLIC_REGISTRATION_ENABLED !== "true") return true;
   try {
