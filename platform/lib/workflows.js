@@ -74,6 +74,8 @@ export function attendance(state, actor, input) {
     (e) => e.id === input.iscrizione && e.corso === lesson.corso && !e.sospesa,
   );
   if (!enrollment) fail(400, "Iscrizione non valida");
+  if (validDate(enrollment.inizio) && enrollment.inizio > lesson.data)
+    fail(400, "Non è possibile registrare presenze prima dell'inizio dell'iscrizione");
   const index = state.attendance.findIndex(
       (a) => a.lezione === lesson.id && a.iscrizione === enrollment.id,
     ),
