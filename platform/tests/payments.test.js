@@ -246,3 +246,33 @@ test("Confirmed Stripe membership payment creates a receipt for the member", () 
   assert.equal(s.receipts[0].courseName, "Tesseramento · 2026/2027");
   assert.equal(s.receipts[0].amountCents, 3000);
 });
+
+test("Transactional receipt email sends the PDF attachment through Resend with an idempotency key", async () => {
+  const { sendEmail } = await import("../lib/auth.js");
+  const originalFetch = globalThis.fetch;
+  const old = { enabled: process.env.EMAIL_DELIVERY_ENABLED, key: process.env.RESEND_API_KEY, from: process.env.EMAIL_FROM };
+  let request;
+  process.env.EMAIL_DELIVERY_ENABLED = "true";
+  process.env.RESEND_API_KEY = "re_test_key";
+  process.env.EMAIL_FROM = "Artyou <noreply@example.test>";
+  globalThis.fetch = async (url, options) => {
+    request = { url, options, body: JSON.parse(options.body) };
+    return { ok: true, json: async () => ({ id: "resend_test_id" }) };
+  };
+  try {
+    const receipt = { id: "receipt-test", number: "ART-2026-00001", email: "student@example.test", studentName: "Mario Rossi", courseName: "Corso test", amountCents: 7500, paymentDate: "2026-11-25", method: "Stripe" };
+    const payload = receiptEmail(receipt);
+    const result = await sendEmail(payload);
+    assert.equal(result.id, "resend_test_id");
+    assert.equal(request.url, "https://api.resend.com/emails");
+    assert.equal(request.options.headers["Idempotency-Key"], payload.id);
+    assert.equal(request.body.to[0], "student@example.test");
+    assert.equal(request.body.attachments[0].filename, "ART-2026-00001.pdf");
+    assert.equal(Buffer.from(request.body.attachments[0].content, "base64").subarray(0, 8).toString(), "%PDF-1.4");
+  } finally {
+    globalThis.fetch = originalFetch;
+    for (const [key, value] of Object.entries({ EMAIL_DELIVERY_ENABLED: old.enabled, RESEND_API_KEY: old.key, EMAIL_FROM: old.from })) {
+      if (value === undefined) delete process.env[key]; else process.env[key] = value;
+    }
+  }
+});
