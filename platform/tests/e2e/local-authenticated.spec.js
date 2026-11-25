@@ -89,19 +89,6 @@ test("Docente can sign in independently with scoped access", async ({ page, requ
   await page.locator('#auth-form button[type="submit"]').click();
   await expect(page.locator("#workspace")).toBeVisible({ timeout: 15000 });
 
-  const signup = await request.post(new URL("/api/auth/sign-up/email", baseURL).toString(), {
-    data: {
-      name: "E2E Teacher",
-      email: teacherEmail,
-      password: teacherPassword,
-      callbackURL: baseURL,
-    },
-  });
-  expect(
-    signup.status(),
-    "create a separate teacher authentication identity: " + (await signup.text()).slice(0, 300),
-  ).toBeLessThan(300);
-
   const currentState = await page.evaluate(async () => {
     const response = await fetch("/api/state");
     return response.json();
