@@ -552,7 +552,7 @@ app.get("/api/state", async (req, res) => {
     operational = operationalState(source),
     visible = visibleState(operational, req.actor);
   visible.receipts = (source.receipts || [])
-    .filter((receipt) => receipt.userId === req.actor.id)
+    .filter((receipt) => req.actor.ruolo === "Amministratore" || receipt.userId === req.actor.id)
     .map(({ id, number, courseName, amountCents, paymentDate, emailStatus, emailSentAt }) => ({
       id, number, courseName, amountCents, paymentDate, emailStatus, emailSentAt,
     }));
