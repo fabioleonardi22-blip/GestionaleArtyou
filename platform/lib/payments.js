@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { fail } from "./access.js";
 import { enrollmentDues } from "../public/dues.js";
 import { membershipSummary } from "../public/memberships.js";
+import { createPaymentReceipt } from "./payment-receipts.js";
 export function membershipCheckoutSpec(state, actor, input) {
   const card = state.memberships.find(
     (m) => m.id === input.tessera && m.utente === actor.id && m.stato === "In attesa",
@@ -164,6 +165,10 @@ export function recordStripeEvent(state, event) {
   } else {
     if (!state.enrollments.some((e) => e.id === pending.enrollment)) fail(409, "Iscrizione non presente");
     state.payments.push({ ...payment, iscrizione: pending.enrollment });
+    const enrollment = state.enrollments.find((e) => e.id === pending.enrollment);
+    const user = state.users.find((u) => u.id === enrollment?.utente);
+    const course = state.courses.find((c) => c.id === enrollment?.corso);
+    if (user?.email && course) createPaymentReceipt(state, payment, user, course);
   }
   state.webhookEvents.push(event.id);
   pending.paid = true;
