@@ -233,6 +233,10 @@ export function saveRecord(state, actor, kind, input) {
       fail(409, "Deve restare almeno un amministratore");
     input = { ...input, email };
   }
+  if (kind === "courses" && (!validDate(input.inizio) || !validDate(input.fine)))
+    fail(400, "Date del corso obbligatorie e non valide");
+  if (kind === "campaigns" && (!validDate(input.inizio) || !validDate(input.fine)))
+    fail(400, "Date della campagna obbligatorie e non valide");
   if (["courses", "campaigns", "lessons", "enrollments"].includes(kind)) {
     for (const k of ["inizio", "fine", "data"])
       if (input[k] !== undefined && !validDate(input[k]))
