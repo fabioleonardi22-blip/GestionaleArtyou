@@ -1,13 +1,23 @@
 # Gestionale Artyou
 
-Preview dimostrativa delle aree amministrazione, docente e allievo. Aprire index.html nel browser oppure importare il repository su Vercel come progetto statico (Framework: Other, nessun comando build).
+Repository del gestionale operativo Artyou. L'applicazione completa è in `platform/`.
 
-La grafica segue la palette del gestionale Eventi Artyou. Dati fittizi salvati nel browser; nessuna autenticazione reale, MySQL, email o addebito. Area docente ancora separata dal modello amministrativo. Rate e archiviazione richiedono validazione rispetto alla piattaforma originale.
+## Avvio locale
 
-## Sorgenti e verifica
+```bash
+cd platform
+npm ci
+npm run check
+npm test
+npm start
+```
 
-Sorgenti in demo/. Test: node demo/model.test.cjs. Le pagine demo sono noindex ed escluse dalla sitemap.
+Configurare le variabili a partire da `platform/.env.example`. Non committare segreti o dati reali.
 
-## Riservatezza
+## Installazione nuova
 
-Questo repository è pubblico: contiene soltanto codice e dati demo. La protezione della preview va configurata presso il servizio di hosting.
+La nuova installazione parte senza soci, formatori, corsi, iscrizioni, pagamenti o ricevute. Non importare backup o esportazioni provenienti da InfinityMundi. Per la procedura di primo amministratore e i controlli prima delle iscrizioni pubbliche, consultare [FRESH-INSTALL.md](FRESH-INSTALL.md).
+
+## Preview dimostrativa
+
+Il file `index.html` alla radice resta una preview statica separata e non è il gestionale operativo. Non usarla come destinazione di produzione.

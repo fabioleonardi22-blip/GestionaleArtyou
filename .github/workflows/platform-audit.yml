@@ -1,0 +1,40 @@
+name: Platform Audit
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'platform/**'
+      - 'README.md'
+      - 'FRESH-INSTALL.md'
+      - '.github/workflows/platform-audit.yml'
+  push:
+    branches:
+      - integration/fresh-install-main-2026-11-25
+    paths:
+      - 'platform/**'
+      - '.github/workflows/platform-audit.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: platform
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: platform/package-lock.json
+      - run: npm ci
+      - run: npm run build:preview
+      - run: npm run check
+      - run: npm test
+      - run: npm audit --omit=dev --audit-level=high

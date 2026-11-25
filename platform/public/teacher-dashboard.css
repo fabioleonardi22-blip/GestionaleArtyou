@@ -1,0 +1,64 @@
+
+/* Area docente: panoramica e calendario */
+body[data-role="Docente"] #workspace #view[data-section="overview"],
+body[data-role="Docente"] #workspace #view[data-section="lessons"]{background:#fff!important;border:1px solid #dce7df!important;border-radius:20px!important;padding:26px!important;box-shadow:0 6px 24px #183c2910!important}
+body[data-role="Docente"] #workspace #view .overview-intro{margin:0 0 22px;color:#536779;font-size:16px;line-height:1.6}
+body[data-role="Docente"] #workspace #view .overview-stats{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px!important;margin:0 0 24px!important}
+body[data-role="Docente"] #workspace #view .overview-stats article{display:grid!important;grid-template-columns:48px minmax(0,1fr)!important;gap:6px 14px!important;padding:20px!important;border-radius:16px!important;background:#eef7f1!important;border:1px solid #d3e6da!important;color:#256348!important;box-shadow:none!important;margin:0!important}
+body[data-role="Docente"] #workspace #view .overview-stats article:nth-child(2){background:#eef5fc!important;border-color:#d5e4f1!important;color:#2b6084!important}
+body[data-role="Docente"] #workspace #view .overview-stats article:nth-child(3){background:#fbf0f3!important;border-color:#eed4de!important;color:#993459!important}
+body[data-role="Docente"] #workspace #view .overview-stat-icon{grid-row:1/3;display:flex!important;align-items:center;justify-content:center;width:48px;height:48px;border-radius:14px;background:#ffffffb5;font-size:26px!important;font-weight:700!important;color:inherit!important}
+body[data-role="Docente"] #workspace #view .overview-stat-label{font-size:14px!important;line-height:1.4;color:inherit!important}
+body[data-role="Docente"] #workspace #view .overview-stats article>strong{font-size:30px!important;line-height:1.2;color:inherit!important;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+body[data-role="Docente"] #workspace #view .overview-actions{justify-content:flex-start!important;gap:10px!important;padding:0 0 24px!important;margin:0 0 24px!important;border-bottom:1px solid #e4eae6}
+body[data-role="Docente"] #workspace #view .overview-actions button{min-height:44px!important;padding:11px 22px!important;border-radius:12px!important;font-size:15px!important;box-shadow:none!important}
+body[data-role="Docente"] #workspace #view .overview-lessons-heading{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:16px}
+body[data-role="Docente"] #workspace #view .overview-lessons-heading h2{margin:0!important;font-size:21px!important;color:#253c33!important}
+body[data-role="Docente"] #workspace #view .overview-lessons-heading button{background:#edf6f0!important;color:#256348!important;box-shadow:none!important;border:1px solid #d3e6da!important;min-height:40px;border-radius:10px!important}
+body[data-role="Docente"] #workspace #view .overview-lesson-list{display:grid;gap:10px}
+body[data-role="Docente"] #workspace #view .overview-lesson-row{display:flex;align-items:center;gap:16px;padding:14px 16px;border:1px solid #e1e9e4;border-radius:14px;background:#fcfdfc}
+body[data-role="Docente"] #workspace #view .overview-date{display:flex;flex-direction:column;align-items:center;justify-content:center;flex:0 0 58px;min-height:62px;border-radius:12px;background:#eaf4ee;color:#286c49}
+body[data-role="Docente"] #workspace #view .overview-date strong{font-size:24px;line-height:1.2}
+body[data-role="Docente"] #workspace #view .overview-date span{text-transform:uppercase;font-size:12px;font-weight:700}
+body[data-role="Docente"] #workspace #view .overview-lesson-row>div:nth-child(2){min-width:0}
+body[data-role="Docente"] #workspace #view .overview-lesson-row>div:nth-child(2)>strong{font-size:16px;color:#283e34;overflow-wrap:anywhere}
+body[data-role="Docente"] #workspace #view .overview-lesson-row p{margin:5px 0 0!important;font-size:14px!important;color:#62736b!important;line-height:1.4}
+body[data-role="Docente"] #workspace #view .overview-lesson-status{margin-left:auto;color:#973548}
+body[data-role="Docente"] #workspace #toolbar[data-section="lessons"]{display:flex!important;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px!important;padding:16px!important;background:#fff!important;border:1px solid #dce7df!important;border-radius:16px!important;margin-bottom:18px!important}
+body[data-role="Docente"] .calendar-navigation,body[data-role="Docente"] .calendar-tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0}
+body[data-role="Docente"] #workspace #toolbar[data-section="lessons"] button{min-height:42px!important;font-size:14px!important;padding:10px 14px!important;border-radius:10px!important;box-shadow:none!important}
+body[data-role="Docente"] #workspace #toolbar .calendar-navigation button{background:#edf5ef!important;color:#276448!important;border:1px solid #d4e5d9!important}
+body[data-role="Docente"] #workspace #toolbar .calendar-navigation strong{font-size:19px;color:#253e32;text-transform:capitalize;min-width:140px;text-align:center}
+body[data-role="Docente"] #workspace #view .calendar-help{margin:0 0 18px!important;padding:13px 16px;border-radius:12px;background:#f2f6fa;color:#526777!important;font-size:14px!important;line-height:1.5}
+body[data-role="Docente"] #workspace #view .calendar-month-summary{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:18px;color:#2c5f45}
+body[data-role="Docente"] .calendar-month-summary span{font-size:14px;color:#687c70}
+body[data-role="Docente"] #workspace #view .calendar-grid{gap:8px!important;grid-template-columns:repeat(7,minmax(0,1fr))}
+body[data-role="Docente"] #workspace #view .calendar-weekday{padding:10px 4px!important;font-size:14px!important;font-weight:700!important;color:#5d7365!important}
+body[data-role="Docente"] #workspace #view .calendar-day{min-height:120px!important;padding:10px!important;border:1px solid #dce7df!important;border-radius:12px!important;background:#fff!important;min-width:0}
+body[data-role="Docente"] #workspace #view .calendar-day.is-weekend{background:#f6f8f6!important}
+body[data-role="Docente"] #workspace #view .calendar-day.is-today{border:2px solid #2a754d!important;background:#f0f8f2!important}
+body[data-role="Docente"] #workspace #view .calendar-day>strong{display:inline-flex;align-items:center;justify-content:center;min-width:26px;height:26px;font-size:14px!important;color:#425d4c!important;margin-bottom:4px}
+body[data-role="Docente"] #workspace #view .calendar-day.is-today>strong{background:#2a754d;color:#fff!important;border-radius:50%}
+body[data-role="Docente"] #workspace #view .calendar-event{display:block;width:100%;min-width:0;padding:10px!important;margin:4px 0!important;background:#e6f2ea!important;color:#205e3e!important;border:1px solid #c9e0d0!important;border-left:4px solid #337c53!important;border-radius:9px!important;font-size:13px!important;line-height:1.4!important;font-weight:650!important;text-align:left;white-space:normal!important;overflow-wrap:anywhere;box-shadow:none!important}
+body[data-role="Docente"] #workspace #view .calendar-event:hover{background:#d7ebdf!important}
+body[data-role="Docente"] #workspace #view .calendar-event.cancelled{background:#fbeced!important;color:#963c49!important;border-color:#ebcdd2!important;border-left-color:#aa4a5b!important}
+body[data-role="Docente"] .calendar-event-time{display:block;font-size:12px;margin-top:5px;font-weight:400}
+body[data-role="Docente"] #workspace #view button:focus-visible,body[data-role="Docente"] #workspace #toolbar button:focus-visible{outline:3px solid #296a9c;outline-offset:3px}
+@media(max-width:1000px){body[data-role="Docente"] #workspace #view .calendar-day{min-height:105px!important;padding:6px!important}body[data-role="Docente"] #workspace #view .calendar-grid{gap:4px!important}body[data-role="Docente"] #workspace #view .calendar-event{padding:7px!important;font-size:12px!important}}
+@media(max-width:700px){
+body[data-role="Docente"] #workspace #view[data-section="overview"],body[data-role="Docente"] #workspace #view[data-section="lessons"]{padding:16px!important;border-radius:16px!important}
+body[data-role="Docente"] #workspace #view .overview-stats{grid-template-columns:1fr!important;gap:10px!important}
+body[data-role="Docente"] #workspace #view .overview-stats article{padding:16px!important}
+body[data-role="Docente"] #workspace #view .overview-stats article>strong{font-size:26px!important}
+body[data-role="Docente"] #workspace #view .overview-actions button{flex:1 1 95px;padding:10px!important}
+body[data-role="Docente"] #workspace #view .overview-lessons-heading{align-items:flex-start;flex-direction:column}
+body[data-role="Docente"] #workspace #view .overview-lesson-row{padding:12px;gap:12px}
+body[data-role="Docente"] #workspace #view .calendar-grid{display:none!important}
+body[data-role="Docente"] #workspace #view .calendar-agenda{display:flex!important;flex-direction:column;gap:10px}
+body[data-role="Docente"] #workspace #view .calendar-agenda-item{background:#eff7f2!important;border:1px solid #d3e5da!important;color:#285f44!important;border-radius:13px!important;padding:16px!important;min-height:70px!important;font-size:15px!important;box-shadow:none!important}
+body[data-role="Docente"] #workspace #view .calendar-agenda-item.cancelled{background:#fbeced!important;color:#963c49!important}
+body[data-role="Docente"] #workspace #toolbar[data-section="lessons"]{padding:12px!important}
+body[data-role="Docente"] .calendar-navigation,body[data-role="Docente"] .calendar-tools{width:100%}
+body[data-role="Docente"] #workspace #toolbar .calendar-navigation strong{flex:1;min-width:100px;font-size:17px}
+body[data-role="Docente"] #workspace #toolbar[data-section="lessons"] button{font-size:13px!important;padding:10px!important}
+}
