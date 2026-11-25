@@ -724,9 +724,17 @@ const ReplicaModel = (() => {
     relation("refunds", "docente", "users");
     relation("transfers", "docente", "users");
     for (const k of ["payments", "expenses", "refunds", "transfers"])
-      for (const r of next[k])
-        if (typeof r.importo !== "number" || !Number.isFinite(r.importo) || r.importo <= 0)
+      for (const r of next[k]) {
+        const cents = Number(r.importo) * 100;
+        if (
+          typeof r.importo !== "number" ||
+          !Number.isFinite(r.importo) ||
+          r.importo <= 0 ||
+          !Number.isSafeInteger(Math.round(cents)) ||
+          Math.abs(cents - Math.round(cents)) > 1e-7
+        )
           throw Error("Importo non valido in " + k);
+      }
     for (const r of next.expenses)
       if (
         r.tipo === "Per Corso" &&
