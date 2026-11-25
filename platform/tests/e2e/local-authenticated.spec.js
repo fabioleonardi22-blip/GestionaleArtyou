@@ -3,7 +3,7 @@ import { test, expect } from "@playwright/test";
 const baseURL = process.env.PLAYWRIGHT_BASE_URL;
 const adminEmail = process.env.E2E_ADMIN_EMAIL;
 const adminPassword = process.env.E2E_ADMIN_PASSWORD;
-const teacherEmail = process.env.E2E_TEACHER_EMAIL || "e2e-docente@artyou.test";
+const teacherEmail = process.env.E2E_TEACHER_EMAIL || `e2e-docente-${Date.now()}@artyou.test`;
 const teacherPassword = process.env.E2E_TEACHER_PASSWORD || "E2E-Only-Teacher-Password-2026!";
 if (!baseURL || !adminEmail || !adminPassword) {
   throw new Error("PLAYWRIGHT_BASE_URL, E2E_ADMIN_EMAIL and E2E_ADMIN_PASSWORD are required");
@@ -79,9 +79,9 @@ test("isolated bootstrap administrator can sign in and inspect operational secti
 });
 
 
-test("Docente can sign in independently with scoped access", async ({ page }) => {
-  // Create a genuinely separate auth identity and its Docente registry profile
-  // in the disposable CI database. No production or shared beta data is touched.
+test("Docente can sign in independently with scoped access", async ({ page, request }) => {
+  // Bootstrap the administrator in this isolated browser test, then provision
+  // a separate auth identity through a clean API request context (no admin cookies).
   await page.goto(baseURL + "/?area=amministratore", { waitUntil: "domcontentloaded" });
   await page.locator("#access-area").selectOption("amministratore");
   await page.locator('#auth-form input[name="email"]').fill(adminEmail);
@@ -89,7 +89,7 @@ test("Docente can sign in independently with scoped access", async ({ page }) =>
   await page.locator('#auth-form button[type="submit"]').click();
   await expect(page.locator("#workspace")).toBeVisible({ timeout: 15000 });
 
-  const signup = await page.request.post(new URL("/api/auth/sign-up/email", baseURL).toString(), {
+  const signup = await request.post(new URL("/api/auth/sign-up/email", baseURL).toString(), {
     data: {
       name: "E2E Teacher",
       email: teacherEmail,
@@ -97,26 +97,34 @@ test("Docente can sign in independently with scoped access", async ({ page }) =>
       callbackURL: baseURL,
     },
   });
-  expect(signup.status(), "create a separate teacher authentication identity").toBeLessThan(300);
+  expect(
+    signup.status(),
+    "create a separate teacher authentication identity: " + (await signup.text()).slice(0, 300),
+  ).toBeLessThan(300);
 
   const currentState = await page.evaluate(async () => {
     const response = await fetch("/api/state");
     return response.json();
   });
-  const teacherProfile = await page.request.post(new URL("/api/records/users", baseURL).toString(), {
-    data: {
-      revision: currentState.revision,
-      record: {
-        nome: "E2E Docente",
-        email: teacherEmail,
-        ruolo: "Docente",
-        anno: "",
-        telefono: "",
-        taglia: "",
-      },
-    },
-  });
-  expect(teacherProfile.status(), "assign the Docente role through the administrator workflow").toBe(200);
+  const teacherProfile = await page.evaluate(async ({ revision, email }) => {
+    const response = await fetch("/api/records/users", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        revision,
+        record: {
+          nome: "E2E Docente",
+          email,
+          ruolo: "Docente",
+          anno: "",
+          telefono: "",
+          taglia: "",
+        },
+      }),
+    });
+    return { status: response.status, body: await response.json() };
+  }, { revision: currentState.revision, email: teacherEmail });
+  expect(teacherProfile.status, "assign the Docente role through the administrator workflow").toBe(200);
 
   await page.locator("#logout").click();
   await expect(page.locator("#auth-form")).toBeVisible({ timeout: 10000 });
@@ -128,14 +136,12 @@ test("Docente can sign in independently with scoped access", async ({ page }) =>
 
   await expect(page.locator("#workspace")).toBeVisible({ timeout: 15000 });
   await expect(page.locator("#identity")).toContainText("Docente", { timeout: 15000 });
-  await expect(page.locator("#nav")).toContainText("Corsi");
-  await expect(page.locator("#nav")).toContainText("Calendario");
-  await expect(page.locator("#nav")).toContainText("Presenze");
-  await expect(page.locator("#nav")).toContainText("Pagamenti");
-  await expect(page.locator("#nav")).toContainText("Report operativi");
-  await expect(page.locator("#nav")).not.toContainText("Finanza");
-  await expect(page.locator("#nav")).not.toContainText("Utenti");
-  await expect(page.locator("#nav")).not.toContainText("Tesserati");
+  for (const label of ["Corsi", "Calendario", "Presenze", "Pagamenti", "Report operativi"]) {
+    await expect(page.locator("#nav")).toContainText(label);
+  }
+  for (const label of ["Finanza", "Utenti", "Tesserati", "Campagne", "Servizi e ripristino"]) {
+    await expect(page.locator("#nav")).not.toContainText(label);
+  }
 
   const snapshot = await page.evaluate(async () => {
     const response = await fetch("/api/state");
@@ -150,12 +156,8 @@ test("Docente can sign in independently with scoped access", async ({ page }) =>
   const courseIds = new Set(snapshot.body.state.courses.map((course) => course.id));
   expect(snapshot.body.state.enrollments.every((enrollment) => courseIds.has(enrollment.corso))).toBe(true);
 
-  const operations = await page.evaluate(async () => {
-    const response = await fetch("/api/operations");
-    return response.status;
-  });
+  const operations = await page.evaluate(async () => (await fetch("/api/operations")).status);
   expect(operations, "teacher cannot access administrator operations").toBe(403);
-
   const forbiddenWrite = await page.evaluate(async (revision) => {
     const response = await fetch("/api/records/courses", {
       method: "POST",
@@ -171,6 +173,86 @@ test("Docente can sign in independently with scoped access", async ({ page }) =>
     ["Calendario", "#lessons"],
     ["Presenze", "#attendance"],
     ["Pagamenti", "#payments"],
+  ]) {
+    await page.locator("#nav a").filter({ hasText: label }).first().click();
+    await expect(page).toHaveURL(new RegExp(hash.replace("#", "\\#")));
+  }
+});
+
+test("Studente can sign in independently with personal data only", async ({ page }) => {
+  await page.goto(baseURL + "/?area=amministratore", { waitUntil: "domcontentloaded" });
+  await page.locator("#access-area").selectOption("amministratore");
+  await page.locator('#auth-form input[name="email"]').fill(adminEmail);
+  await page.locator('#auth-form input[name="password"]').fill(adminPassword);
+  await page.locator('#auth-form button[type="submit"]').click();
+  await expect(page.locator("#workspace")).toBeVisible({ timeout: 15000 });
+
+  const adminSnapshot = await page.evaluate(async () => {
+    const response = await fetch("/api/state");
+    return response.json();
+  });
+  const provisioned = await page.evaluate(async (revision) => {
+    const response = await fetch("/api/student-test-access", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ revision }),
+    });
+    return { status: response.status, body: await response.json() };
+  }, adminSnapshot.revision);
+  expect(provisioned.status, "provision an isolated student test account").toBe(200);
+  expect(provisioned.body.email).toMatch(/^studente-test-/);
+  expect(provisioned.body.password).toBeTruthy();
+
+  await page.locator("#logout").click();
+  await expect(page.locator("#auth-form")).toBeVisible({ timeout: 10000 });
+  await page.goto(baseURL + "/?area=allievi", { waitUntil: "domcontentloaded" });
+  await page.locator("#access-area").selectOption("allievi");
+  await page.locator('#auth-form input[name="email"]').fill(provisioned.body.email);
+  await page.locator('#auth-form input[name="password"]').fill(provisioned.body.password);
+  await page.locator('#auth-form button[type="submit"]').click();
+
+  await expect(page.locator("#workspace")).toBeVisible({ timeout: 15000 });
+  await expect(page.locator("#identity")).toContainText("Membro", { timeout: 15000 });
+  for (const label of ["Elenco Corsi", "Tesseramento", "Le mie iscrizioni", "Il mio calendario"]) {
+    await expect(page.locator("#nav")).toContainText(label);
+  }
+  for (const label of ["Finanza", "Utenti", "Report operativi", "Movimenti InfinityMundi", "Servizi e ripristino"]) {
+    await expect(page.locator("#nav")).not.toContainText(label);
+  }
+
+  const snapshot = await page.evaluate(async () => {
+    const response = await fetch("/api/state");
+    return { status: response.status, body: await response.json() };
+  });
+  expect(snapshot.status).toBe(200);
+  expect(snapshot.body.actor.ruolo).toBe("Membro");
+  expect(snapshot.body.actor.testAccount).toBe(true);
+  expect(snapshot.body.state.ledger).toBeUndefined();
+  expect(snapshot.body.state.referencePayments).toBeUndefined();
+  expect(snapshot.body.state.showReceipts).toBeUndefined();
+  expect(snapshot.body.state.users.every((user) => user.id === snapshot.body.actor.id)).toBe(true);
+  expect(snapshot.body.state.enrollments.every((enrollment) => enrollment.utente === snapshot.body.actor.id)).toBe(true);
+  expect(snapshot.body.state.memberships.every((membership) => membership.utente === snapshot.body.actor.id)).toBe(true);
+  const enrollmentIds = new Set(snapshot.body.state.enrollments.map((enrollment) => enrollment.id));
+  expect(snapshot.body.state.payments.every((payment) => enrollmentIds.has(payment.iscrizione))).toBe(true);
+
+  const operations = await page.evaluate(async () => (await fetch("/api/operations")).status);
+  expect(operations, "student cannot access administrator operations").toBe(403);
+  const forbiddenWrite = await page.evaluate(async (revision) => {
+    const response = await fetch("/api/records/courses", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ revision, record: {} }),
+    });
+    return response.status;
+  }, snapshot.body.revision);
+  expect(forbiddenWrite, "student cannot create or edit courses").toBe(403);
+
+  for (const [label, hash] of [
+    ["Elenco Corsi", "#courses"],
+    ["Le mie iscrizioni", "#enrollments"],
+    ["Il mio calendario", "#lessons"],
+    ["Tesseramento", "#memberships"],
   ]) {
     await page.locator("#nav a").filter({ hasText: label }).first().click();
     await expect(page).toHaveURL(new RegExp(hash.replace("#", "\\#")));
