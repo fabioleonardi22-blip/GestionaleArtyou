@@ -26,6 +26,9 @@ test("isolated bootstrap administrator can sign in and inspect operational secti
 
   await expect(page.locator("#workspace")).toBeVisible({ timeout: 15000 });
   await expect(page.locator("#nav")).toContainText("Corsi", { timeout: 15000 });
+  for (const legacyLabel of ["Movimenti importati", "Report docenti importati", "Da riconciliare"]) {
+    await expect(page.locator("#nav")).not.toContainText(legacyLabel);
+  }
 
   const stateResponse = await page.request.get(new URL("/api/state", baseURL).toString());
   expect(stateResponse.status()).toBe(200);
@@ -61,6 +64,8 @@ test("isolated bootstrap administrator can sign in and inspect operational secti
   for (const section of ["Corsi", "Tesserati", "Calendario", "Presenze", "Pagamenti", "Finanza", "Report operativi"]) {
     await expect(page.locator("#nav")).toContainText(section);
   }
+  await page.locator("#nav a").filter({ hasText: "Finanza" }).first().click();
+  await expect(page.locator("#view")).not.toContainText("InfinityMundi");
 
   for (const [label, hash] of [
     ["Corsi", "#courses"],
