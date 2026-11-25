@@ -48,6 +48,8 @@ test("isolated bootstrap administrator can sign in and inspect operational secti
     "Calendario lezione",
     "Registrazione presenza",
     "Pagamento manuale",
+    "Ricevuta per pagamento manuale corso",
+    "Ricevuta per tesseramento manuale",
     "Iscrizione duplicata rifiutata",
     "Ripetere la presenza aggiorna il record senza duplicarlo",
     "Pagamento con frazioni inferiori al centesimo rifiutato",
