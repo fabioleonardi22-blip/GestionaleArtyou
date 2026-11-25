@@ -47,11 +47,11 @@
   "rewrites": [
     {
       "source": "/",
-      "destination": "https://comfortable-celebration-production-1b2c.up.railway.app/"
+      "destination": "https://gestionale-clean-test.up.railway.app/"
     },
     {
       "source": "/:path*",
-      "destination": "https://comfortable-celebration-production-1b2c.up.railway.app/:path*"
+      "destination": "https://gestionale-clean-test.up.railway.app/:path*"
     }
   ]
 }
