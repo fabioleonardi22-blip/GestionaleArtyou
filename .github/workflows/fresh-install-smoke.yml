@@ -39,7 +39,7 @@ jobs:
         run: |
           set -euo pipefail
           curl --fail --silent --show-error "$BASE_URL/api/access-settings" |
-            node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const x=JSON.parse(s);if(x.registrationEnabled!==false||x.emailEnabled!==false)process.exit(1);console.log("public registration and email delivery are disabled")})'
+            node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const x=JSON.parse(s);if(x.registrationEnabled!==false||x.emailEnabled!==false||x.legacyMirrorEnabled!==false)process.exit(1);console.log("public registration, email delivery and legacy integrations are disabled")})'
 
       - name: Verify public registration endpoint is blocked
         env:
