@@ -1454,26 +1454,22 @@ for (const [path, fn] of [
 ])
   app.post("/api/" + path, async (req, res, next) => {
     try {
+      let receiptId;
       const result = await mutate(
         req.body.revision,
-        (state) => fn(state, actorFor(state, req.session), req.body),
+        async (state) => {
+          const saved = await fn(state, actorFor(state, req.session), req.body);
+          if (path === "payment" && saved?.id) {
+            const enrollment = state.enrollments.find((row) => row.id === saved.iscrizione);
+            const user = state.users.find((row) => row.id === enrollment?.utente);
+            const course = state.courses.find((row) => row.id === enrollment?.corso);
+            if (user && course) receiptId = createPaymentReceipt(state, saved, user, course).id;
+          }
+          return saved;
+        },
         { perRecord: true },
       );
-      if (path === "payment" && result.result?.id) {
-        const snapshot = await readState();
-        const payment = snapshot.state.payments.find((row) => row.id === result.result.id);
-        const enrollment = snapshot.state.enrollments.find((row) => row.id === payment?.iscrizione);
-        const user = snapshot.state.users.find((row) => row.id === enrollment?.utente);
-        const course = snapshot.state.courses.find((row) => row.id === enrollment?.corso);
-        if (payment && user && course) {
-          let receiptId;
-          await mutate(undefined, (state) => {
-            const savedPayment = state.payments.find((row) => row.id === payment.id);
-            if (savedPayment) receiptId = createPaymentReceipt(state, savedPayment, user, course).id;
-          });
-          if (receiptId) await deliverPendingPaymentReceipts(receiptId);
-        }
-      }
+      if (receiptId) await deliverPendingPaymentReceipts(receiptId);
       res.json(result);
     } catch (e) {
       next(e);
