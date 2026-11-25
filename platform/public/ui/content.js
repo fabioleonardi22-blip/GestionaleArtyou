@@ -194,11 +194,9 @@ function renderContent() {
       renderOfflineStorage();
       return;
     }
-    renderMirrorImport();
-    el("hr", undefined, $("view")).className = "mirror-import-separator";
     el(
       "p",
-      "Backup completo JSON: prima dell’importazione vedrai le quantità e potrai salvare una copia dell’archivio attuale.",
+      "Backup e ripristino dell’archivio Artyou. Importa esclusivamente backup generati da questa piattaforma.",
       $("view"),
     );
     const file = el("input", undefined, $("view"));
