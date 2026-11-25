@@ -8,7 +8,7 @@ import {
   validateMembershipPayments,
 } from "../public/memberships.js";
 import { demoSeed, createDemoEngine, today } from "../public/demo-engine.js";
-import { membership, saveRecord } from "../lib/workflows.js";
+import { enroll, membership, saveRecord } from "../lib/workflows.js";
 import {
   membershipCheckoutSpec,
   reserveMembershipCheckout,
@@ -252,3 +252,16 @@ test("A campaign request by one member does not block other members", () => {
   assert.throws(() => membership(s, second, { campagna: "ca1" }), /Tessera già assegnata/);
 });
 
+
+
+test("Course enrollment and membership requests are restricted to members", () => {
+  const s = demoSeed();
+  const admin = s.users.find((u) => u.ruolo === "Amministratore");
+  const teacher = s.users.find((u) => u.ruolo === "Docente");
+  const course = s.courses.find((c) => c.stato === "Pubblicato");
+  assert(admin && teacher && course);
+  assert.throws(() => membership(s, admin, { campagna: "ca1" }), /riservata/);
+  assert.throws(() => membership(s, teacher, { campagna: "ca1" }), /riservata/);
+  assert.throws(() => enroll(s, admin, { corso: course.id, piano: "Mensile" }), /riservata/);
+  assert.throws(() => enroll(s, teacher, { corso: course.id, piano: "Mensile" }), /riservata/);
+});
