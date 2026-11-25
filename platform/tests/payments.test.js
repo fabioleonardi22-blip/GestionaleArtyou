@@ -221,3 +221,28 @@ test("Receipt numbering is progressive and receipt creation is idempotent per pa
   assert.equal(s.receipts.length, 2);
   assert.notEqual(first.number, second.number);
 });
+
+
+test("Confirmed Stripe membership payment creates a receipt for the member", () => {
+  const s = {
+    ...sample(),
+    checkouts: [{ stripeSession: "session", membership: "card", amount: 3000 }],
+    memberships: [{ id: "card", utente: "member", campagna: "campaign" }],
+    campaigns: [{ id: "campaign", nome: "2026/2027" }],
+    membershipPayments: [],
+    users: [{ id: "member", nome: "Mario", email: "mario@example.test" }],
+  };
+  const event = {
+    id: "evt_membership_receipt",
+    type: "checkout.session.completed",
+    data: { object: {
+      id: "session", payment_status: "paid", currency: "eur", amount_total: 3000,
+      payment_intent: "pi_membership",
+    } },
+  };
+  assert.equal(recordStripeEvent(s, event), true);
+  assert.equal(s.membershipPayments.length, 1);
+  assert.equal(s.receipts.length, 1);
+  assert.equal(s.receipts[0].courseName, "Tesseramento · 2026/2027");
+  assert.equal(s.receipts[0].amountCents, 3000);
+});
