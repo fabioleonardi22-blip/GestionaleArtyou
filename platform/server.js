@@ -297,6 +297,8 @@ app.get("/api/access-settings", (_req, res) =>
     emailEnabled: emailEnabled(),
     registrationEnabled: process.env.PUBLIC_REGISTRATION_ENABLED === "true",
     legacyMirrorEnabled: process.env.LEGACY_MIRROR_IMPORT_ENABLED === "true",
+    bootstrapEnabled:
+      process.env.BOOTSTRAP_SIGNUP_OPEN === "true" && Boolean(process.env.BOOTSTRAP_ADMIN_EMAIL),
     consultation: consultationMode,
     beta: betaMode(),
     regulationsURL: registrationRegulationsURL(),
@@ -444,8 +446,32 @@ app.post("/api/register", async (req, res, next) => {
   try {
     checkOrigin(req, applicationOrigins());
     if (redeemLimited(req)) throw new HttpError(429, "Troppi tentativi: riprova più tardi");
-    if (process.env.PUBLIC_REGISTRATION_ENABLED !== "true")
+    const submittedEmail = String(req.body?.email || "").trim().toLowerCase();
+    const bootstrapEmail = String(process.env.BOOTSTRAP_ADMIN_EMAIL || "").trim().toLowerCase();
+    const bootstrapSignup =
+      process.env.BOOTSTRAP_SIGNUP_OPEN === "true" && bootstrapEmail && submittedEmail === bootstrapEmail;
+    if (process.env.PUBLIC_REGISTRATION_ENABLED !== "true" && !bootstrapSignup)
       throw new HttpError(403, "Registrazioni studenti temporaneamente disattivate");
+    if (bootstrapSignup) {
+      const passwordError = checkNewPassword(req.body.password, req.body.passwordConfirm);
+      if (passwordError) throw new HttpError(400, passwordError);
+      const body = {
+        name: "Amministratore iniziale",
+        email: submittedEmail,
+        password: req.body.password,
+        callbackURL: portalOriginFor(process.env) || process.env.APP_ORIGIN,
+      };
+      const response = await auth().handler(new Request(
+        (portalOriginFor(process.env) || process.env.APP_ORIGIN) + "/api/auth/sign-up/email",
+        {
+          method: "POST",
+          headers: fromNodeHeaders({ ...req.headers, "content-type": "application/json" }),
+          body: JSON.stringify(body),
+        },
+      ));
+      for (const cookie of response.headers.getSetCookie()) res.append("Set-Cookie", cookie);
+      return res.status(response.status).type("application/json").send(await response.text());
+    }
     if (!registrationRegulationsURL()) throw new HttpError(503, "Registrazione in preparazione: il regolamento deve essere collegato dall’amministrazione");
     let registration;
     if (!registrationPhotoURL()) throw new HttpError(503, "Registrazione in preparazione: la liberatoria foto deve essere collegata dall’amministrazione");
