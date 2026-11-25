@@ -74,6 +74,7 @@ function renderContent() {
         button,
         goTo,
         money,
+        api,
         courseAction: memberCourseAction,
         editProfile: (me, parent) => detailProfile(me, parent),
         loadShowBookings: () => api("my-show-bookings"),
