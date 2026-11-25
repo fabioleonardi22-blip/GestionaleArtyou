@@ -306,3 +306,15 @@ test("Course and campaign records require valid start and end dates", async () =
     /Date della campagna obbligatorie/,
   );
 });
+
+
+test("Attendance cannot be recorded before the enrollment start date", () => {
+  const s = state();
+  s.enrollments[0].inizio = "2026-11-01";
+  s.lessons[0].data = "2026-10-31";
+  assert.throws(
+    () => attendance(s, s.users[1], { lezione: "l", iscrizione: "e", presente: true }),
+    /prima dell'inizio dell'iscrizione/,
+  );
+  assert.equal(s.attendance.length, 0);
+});
