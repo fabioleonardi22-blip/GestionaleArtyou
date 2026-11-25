@@ -251,6 +251,17 @@ test("Studente can sign in independently with personal data only", async ({ page
   expect(receiptPdf.status).toBe(200);
   expect(receiptPdf.type).toContain("application/pdf");
   expect(receiptPdf.signature).toEqual([37, 80, 68, 70, 45, 49, 46, 52]);
+  const receiptList = await page.evaluate(async () => {
+    const response = await fetch("/api/my-receipts");
+    return { status: response.status, body: await response.json() };
+  });
+  expect(receiptList.status).toBe(200);
+  expect(receiptList.body.receipts).toHaveLength(1);
+  expect(receiptList.body.receipts[0]).toMatchObject({
+    id: "test-receipt-1",
+    number: "ART-TEST-00001",
+    amountCents: 7500,
+  });
   await page.locator("#role-more").selectOption("payments");
   await expect(page.locator("#view")).toContainText("Le mie ricevute");
   await expect(page.locator("#view")).toContainText("ART-TEST-00001");
