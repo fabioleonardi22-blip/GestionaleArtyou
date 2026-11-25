@@ -9,7 +9,7 @@ let instance;
 export function emailEnabled(env = process.env) {
   return !consultationMode && env.EMAIL_DELIVERY_ENABLED === "true";
 }
-export async function sendEmail({ to, subject, text, id }) {
+export async function sendEmail({ to, subject, text, id, attachments }) {
   if (!emailEnabled()) {
     const error = new Error("Invio email sospeso dall’amministratore");
     error.notAttempted = true;
@@ -28,7 +28,7 @@ export async function sendEmail({ to, subject, text, id }) {
       "Content-Type": "application/json",
       ...(id ? { "Idempotency-Key": id } : {}),
     },
-    body: JSON.stringify({ from: process.env.EMAIL_FROM, to: [to], subject, text }),
+    body: JSON.stringify({ from: process.env.EMAIL_FROM, to: [to], subject, text, ...(Array.isArray(attachments) && attachments.length ? { attachments } : {}) }),
   });
   if (!response.ok) {
     // Il motivo del rifiuto (es. dominio mittente non verificato su Resend) finisce nei log di Railway.
