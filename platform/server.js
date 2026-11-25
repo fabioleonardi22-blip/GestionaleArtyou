@@ -526,6 +526,7 @@ app.get("/api/my-receipts/:id.pdf", (req, res, next) => {
 });
 app.post("/api/my-receipts/:id/send", async (req, res, next) => {
   try {
+    if (req.actor.testAccount === true) throw new HttpError(503, "Invio email disattivato per gli account di collaudo");
     const receipt = (req.snapshot.state.receipts || []).find(
       (r) => r.id === req.params.id && r.userId === req.actor.id,
     );
