@@ -51,7 +51,8 @@ export function createPaymentReceipt(state, payment, user, course) {
     paymentDate: payment.data,
     method: payment.metodo,
     createdAt: new Date().toISOString(),
-    emailStatus: "pending",
+    emailStatus: user.email ? "pending" : "failed",
+    emailError: user.email ? undefined : "Indirizzo email socio non disponibile",
     emailAttempts: 0,
   };
   state.receipts.push(receipt);
