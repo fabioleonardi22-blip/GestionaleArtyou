@@ -15,7 +15,7 @@ Il seed applicativo restituisce collezioni vuote. Il middleware blocca gli endpo
 ## Database
 
 1. Creare un database MySQL nuovo, dedicato a questa installazione.
-2. Configurare `DATABASE_URL`, `PORT=3000` e, se necessario, `MYSQL_SSL=true`.
+2. Configurare `DATABASE_URL`, `APP_ORIGIN`, `CANONICAL_APP_ORIGIN` (dominio Vercel del portale), `PORT=3000` e, se necessario, `MYSQL_SSL=true`.
 3. Non riutilizzare database, credenziali, dump o volumi di InfinityMundi o delle vecchie installazioni.
 4. Avviare le migrazioni previste dal progetto con `npm run migrate`.
 5. Verificare che lo stato applicativo iniziale abbia tutte le collezioni vuote e che le tabelle auth non contengano account.
