@@ -506,7 +506,7 @@ app.get("/api/my-receipts", (req, res) => {
     : req.snapshot.state;
   const receipts = (receiptState.receipts || [])
     .filter((r) => r.userId === req.actor.id)
-    .map(({ id, number, courseName, amountCents, paymentDate, emailStatus, emailSentAt }) => ({
+    .map(({ id, number, courseName, amountCents, paymentDate, emailStatus, emailSentAt, emailAvailable: Boolean(email), email }) => ({
       id, number, courseName, amountCents, paymentDate, emailStatus, emailSentAt,
       downloadUrl: "/api/my-receipts/" + encodeURIComponent(id) + ".pdf",
     }));
