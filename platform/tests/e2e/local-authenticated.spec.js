@@ -74,7 +74,7 @@ test("isolated bootstrap administrator can sign in and inspect operational secti
   for (const section of ["Corsi", "Tesserati", "Calendario", "Presenze", "Pagamenti", "Finanza", "Report operativi"]) {
     await expect(page.locator("#nav")).toContainText(section);
   }
-  await page.locator("#nav a").filter({ hasText: "Finanza" }).first().click();
+  await page.locator('#nav a[data-kind="finance"]').first().evaluate((link) => link.click());
   await expect(page.locator("#view")).not.toContainText("InfinityMundi");
 
   for (const [label, hash] of [
