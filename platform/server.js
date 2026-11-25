@@ -823,6 +823,74 @@ app.post("/api/student-test-access", async (req, res, next) => {
     next(e);
   }
 });
+// Fixture di autenticazione Docente: disponibile esclusivamente nel job E2E beta isolato.
+app.post("/api/teacher-test-access", async (req, res, next) => {
+  try {
+    allowed(req.actor, ["Amministratore"]);
+    if (!betaMode() || process.env.ARTYOU_E2E_TEST_MODE !== "true")
+      throw new HttpError(404, "Fixture E2E non disponibile");
+    const suffix = randomUUID().replaceAll("-", "").slice(0, 10);
+    const email = "docente-test-" + suffix + "@example.com";
+    const password = "Artyou!" + randomUUID().replaceAll("-", "").slice(0, 14) + "9a";
+    const signup = await auth().api.signUpEmail({
+      body: { name: "Docente Test Artyou", email, password },
+    });
+    const authUserId = signup?.user?.id;
+    if (!authUserId) throw new HttpError(500, "Creazione account Docente non riuscita");
+    await db().execute(
+      "UPDATE " + table("ag_auth_user") + " SET emailVerified=1 WHERE id=?",
+      [authUserId],
+    );
+    try {
+      const result = await mutate(req.body.revision, (state) => {
+        const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
+        const year = Number(today.slice(0, 4));
+        const teacherId = "teacher-test-" + suffix;
+        const teacher = {
+          id: teacherId,
+          nome: "Docente Test Artyou",
+          email,
+          ruolo: "Docente",
+          anno: "",
+          telefono: "",
+          taglia: "",
+        };
+        state.users.push(teacher);
+        const course = saveRecord(state, req.actor, "courses", {
+          nome: "Corso Test Docente",
+          sede: "Ambiente QA",
+          anno: "1",
+          posti: 10,
+          tessera: false,
+          descrizione: "Corso isolato per il collaudo E2E",
+          inizio: today,
+          fine: String(year + 1) + "-12-31",
+          orario: "21:00",
+          mensile: 75,
+          treRate: 195,
+          annuale: 570,
+          giorni: "Gio",
+          stato: "Pubblicato",
+          docente: teacherId,
+        });
+        saveRecord(state, teacher, "lessons", {
+          corso: course.id,
+          data: today,
+          stato: "Confermata",
+        });
+        return { userId: teacherId, courseId: course.id };
+      });
+      res.json({ ok: true, revision: result.revision, email, password, ...result.result });
+    } catch (error) {
+      await db().execute("DELETE FROM " + table("ag_auth_session") + " WHERE userId=?", [authUserId]);
+      await db().execute("DELETE FROM " + table("ag_auth_account") + " WHERE userId=?", [authUserId]);
+      await db().execute("DELETE FROM " + table("ag_auth_user") + " WHERE id=?", [authUserId]);
+      throw error;
+    }
+  } catch (e) {
+    next(e);
+  }
+});
 app.post("/api/backup", (req, res, next) => {
   try {
     allowed(req.actor, ["Amministratore"]);
