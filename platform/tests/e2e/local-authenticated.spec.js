@@ -157,13 +157,16 @@ test("Docente can sign in independently with scoped access", async ({ page }) =>
   }
 });
 
-test("Studente can sign in independently with personal data only", async ({ page, request }) => {
+test("Studente can sign in independently with personal data only", async ({ page }) => {
   await page.goto(baseURL + "/?area=amministratore", { waitUntil: "domcontentloaded" });
   await page.locator("#access-area").selectOption("amministratore");
   await page.locator('#auth-form input[name="email"]').fill(adminEmail);
   await page.locator('#auth-form input[name="password"]').fill(adminPassword);
   await page.locator('#auth-form button[type="submit"]').click();
-  await expect(page.locator("#workspace")).toBeVisible({ timeout: 15000 });
+  await expect(
+    page.locator("#workspace"),
+    "bootstrap administrator login failed in student setup: " + (await page.locator("#auth-status").textContent()),
+  ).toBeVisible({ timeout: 15000 });
 
   const adminSnapshot = await page.evaluate(async () => {
     const response = await fetch("/api/state");
@@ -181,13 +184,8 @@ test("Studente can sign in independently with personal data only", async ({ page
   expect(provisioned.body.email).toMatch(/^studente-test-/);
   expect(provisioned.body.password).toBeTruthy();
 
-  const credentialsCheck = await request.post(new URL("/api/auth/sign-in/email", baseURL).toString(), {
-    data: { email: provisioned.body.email, password: provisioned.body.password },
-  });
-  expect(
-    credentialsCheck.status(),
-    "student test credentials must authenticate: " + (await credentialsCheck.text()).slice(0, 300),
-  ).toBeLessThan(300);
+  // The browser login below is the authoritative end-to-end credential check.
+  // Avoid consuming a second sign-in attempt through a separate API request context.
 
   await Promise.all([
     page.waitForNavigation({ waitUntil: "domcontentloaded" }),
