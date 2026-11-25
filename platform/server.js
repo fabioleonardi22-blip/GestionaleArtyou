@@ -521,6 +521,11 @@ app.get("/api/state", async (req, res) => {
     // le copie InfinityMundi restano nell'archivio per il confronto in Finanze.
     operational = operationalState(source),
     visible = visibleState(operational, req.actor);
+  visible.receipts = (source.receipts || [])
+    .filter((receipt) => receipt.userId === req.actor.id)
+    .map(({ id, number, courseName, amountCents, paymentDate, emailStatus, emailSentAt }) => ({
+      id, number, courseName, amountCents, paymentDate, emailStatus, emailSentAt,
+    }));
   // L'amministratore riceve le copie a parte, solo per consultarle nel confronto.
   if (req.actor.ruolo === "Amministratore") {
     visible.referencePayments = (source.payments || []).filter(isReferencePayment);
