@@ -86,7 +86,7 @@ export function receiptEmail(receipt) {
     text:
       "Ciao " + receipt.studentName + ",\n\n" +
       "abbiamo registrato il tuo pagamento di EUR " + (receipt.amountCents / 100).toFixed(2) +
-      " per il corso " + receipt.courseName + ".\n" +
+      " per " + receipt.courseName + ".\n" +
       "In allegato trovi la quietanza " + receipt.number + ".\n\n" +
       "Grazie,\nAssociazione ARTYOU",
     id: "artyou-payment-receipt-" + receipt.id,
