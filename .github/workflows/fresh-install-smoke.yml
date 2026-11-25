@@ -62,3 +62,52 @@ jobs:
             -H "Content-Type: application/json" --data '{}')
           test "$code" = "410" || { cat /tmp/mirror.json; echo "Expected HTTP 410, got $code"; exit 1; }
           echo "legacy import blocked (HTTP 410)"
+
+  production-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify production database-backed health
+        env:
+          BASE_URL: https://gestionale-production-0446ec9b.up.railway.app
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error "$BASE_URL/health" |
+            node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const x=JSON.parse(s);if(x.ok!==true||x.database!==true)process.exit(1);console.log("production health ok; database connected")})'
+
+      - name: Verify production bootstrap and public signup are closed
+        env:
+          BASE_URL: https://gestionale-production-0446ec9b.up.railway.app
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error "$BASE_URL/api/access-settings" |
+            node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const x=JSON.parse(s);if(x.registrationEnabled!==false||x.bootstrapEnabled!==false||x.emailEnabled!==false||x.legacyMirrorEnabled!==false)process.exit(1);console.log("production signup, bootstrap, email and legacy imports are disabled")})'
+
+      - name: Verify production auth store has no active session
+        env:
+          BASE_URL: https://gestionale-production-0446ec9b.up.railway.app
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error "$BASE_URL/api/auth/get-session" |
+            node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{if(JSON.parse(s)!==null)process.exit(1);console.log("production auth schema reachable; no active session")})'
+
+      - name: Verify production student signup is blocked
+        env:
+          BASE_URL: https://gestionale-production-0446ec9b.up.railway.app
+        run: |
+          set -euo pipefail
+          code=$(curl --silent --show-error --output /tmp/register-production.json --write-out "%{http_code}" \
+            -X POST "$BASE_URL/api/register" \
+            -H "Origin: $BASE_URL" -H "Content-Type: application/json" --data '{}')
+          test "$code" = "403" || { cat /tmp/register-production.json; echo "Expected HTTP 403, got $code"; exit 1; }
+
+      - name: Verify production mirror import is blocked
+        env:
+          BASE_URL: https://gestionale-production-0446ec9b.up.railway.app
+        run: |
+          set -euo pipefail
+          code=$(curl --silent --show-error --output /tmp/mirror-production.json --write-out "%{http_code}" \
+            -X POST "$BASE_URL/api/mirror-import" \
+            -H "Content-Type: application/json" --data '{}')
+          test "$code" = "410" || { cat /tmp/mirror-production.json; echo "Expected HTTP 410, got $code"; exit 1; }
+          echo "production mirror import blocked (HTTP 410)"
