@@ -467,7 +467,7 @@ export function renderMemberPage(snapshot, section, ctx) {
     receiptList.className = "member-payment-grid";
     if (!receipts.length) empty(
       "Nessuna ricevuta disponibile",
-      "Le ricevute dei pagamenti online compariranno qui dopo la conferma del pagamento.",
+      "Le ricevute dei pagamenti registrati compariranno qui dopo la conferma.",
       receiptList,
     );
     for (const receipt of receipts) {
