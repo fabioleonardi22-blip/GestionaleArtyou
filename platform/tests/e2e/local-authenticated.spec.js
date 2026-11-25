@@ -263,6 +263,7 @@ test("Studente can sign in independently with personal data only", async ({ page
     id: "test-receipt-1",
     number: "ART-TEST-00001",
     amountCents: 7500,
+    emailAvailable: true,
   });
   await page.locator("#role-more").selectOption("payments");
   await expect(page.locator("#view")).toContainText("Le mie ricevute");
