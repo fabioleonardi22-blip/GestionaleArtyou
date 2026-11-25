@@ -1,13 +1,12 @@
 import { registrationContext, recordRegistration } from "./registration.js";
 import { mutate } from "./store.js";
 import { portalOriginFor } from "../public/portal-origin.js";
-import { consultationMode } from "../public/consultation.js";
 import { betterAuth } from "better-auth";
 import { db, table, betaMode, readState } from "./store.js";
 import { applicationOrigins } from "./access.js";
 let instance;
 export function emailEnabled(env = process.env) {
-  return !consultationMode && env.EMAIL_DELIVERY_ENABLED === "true";
+  return env.ARTYOU_ENV === "beta" && env.EMAIL_DELIVERY_ENABLED === "true";
 }
 export async function sendEmail({ to, subject, text, id, attachments }) {
   if (!emailEnabled()) {
