@@ -43,7 +43,7 @@ async function paypalCall(config, path, { method = "GET", body, requestId, fetch
   return data;
 }
 
-export async function createPayPalOrder({ amountCents, reference, description, requestId, env = process.env, fetchImpl = fetch }) {
+export async function createPayPalOrder({ amountCents, reference, description, requestId, returnUrl, cancelUrl, env = process.env, fetchImpl = fetch }) {
   const config = paypalConfiguration(env);
   if (!config) throw new Error("Configurazione PayPal non valida");
   if (!Number.isSafeInteger(amountCents) || amountCents <= 0 || !reference || !requestId)
@@ -60,7 +60,7 @@ export async function createPayPalOrder({ amountCents, reference, description, r
         description: String(description || "Pagamento Artyou").slice(0, 127),
         amount: { currency_code: "EUR", value: (amountCents / 100).toFixed(2) },
       }],
-      payment_source: { paypal: { experience_context: { user_action: "PAY_NOW" } } },
+      payment_source: { paypal: { experience_context: { user_action: "PAY_NOW", ...(returnUrl ? { return_url: returnUrl } : {}), ...(cancelUrl ? { cancel_url: cancelUrl } : {}) } } },
     },
   });
   const approvalUrl = order?.links?.find((link) => link.rel === "approve")?.href;
