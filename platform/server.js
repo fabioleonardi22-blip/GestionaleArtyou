@@ -47,6 +47,7 @@ import {
   courseAction,
   updateProfile,
 } from "./lib/workflows.js";
+import { createPayPalOrder, capturePayPalOrder } from "./lib/paypal.js";
 import {
   stripe,
   stripeConfiguration,
@@ -55,6 +56,7 @@ import {
   reserveEnrollmentCheckout,
   finishEnrollmentCheckout,
   recordStripeEvent,
+  recordPayPalCapture,
 } from "./lib/payments.js";
 import { membershipAction, verifyMembership } from "./public/memberships.js";
 import { operationalReport } from "./public/reports.js";
@@ -1674,6 +1676,88 @@ app.post("/api/checkout", async (req, res, next) => {
     );
   } catch (e) {
     next(e);
+  }
+});
+app.post("/api/paypal-checkout", async (req, res, next) => {
+  try {
+    const kind = req.body?.kind;
+    if (!["enrollment", "membership"].includes(kind))
+      throw new HttpError(400, "Tipo di pagamento PayPal non valido");
+    const claimed = await mutate(req.body.revision, (state) =>
+      kind === "membership"
+        ? reserveMembershipCheckout(state, actorFor(state, req.session), req.body)
+        : reserveEnrollmentCheckout(state, actorFor(state, req.session), req.body),
+    );
+    if (claimed.result.reused)
+      return res.json({ revision: claimed.revision, result: { approvalUrl: claimed.result.url } });
+    const { reservation, name } = claimed.result;
+    let order;
+    try {
+      const base = returnOrigin(req);
+      order = await createPayPalOrder({
+        amountCents: reservation.amount,
+        reference: reservation.id,
+        description: name,
+        requestId: reservation.id,
+        returnUrl: base + "/?paypal=return&checkout=" + encodeURIComponent(reservation.id),
+        cancelUrl: base + "/?paypal=cancel&checkout=" + encodeURIComponent(reservation.id),
+      });
+    } catch (error) {
+      console.error("Creazione ordine PayPal non riuscita:", error?.message || error);
+      throw new HttpError(503, "PayPal non disponibile: riprova mantenendo lo stesso tentativo di pagamento");
+    }
+    await mutate(undefined, (state) => {
+      const pending = state.checkouts?.find((row) => row.id === reservation.id);
+      if (!pending || (pending.paypalOrderId && pending.paypalOrderId !== order.id))
+        throw new HttpError(409, "Tentativo PayPal cambiato: aggiorna la pagina");
+      pending.paypalOrderId = order.id;
+      pending.paypalApprovalUrl = order.approvalUrl;
+      pending.paypalCreating = false;
+    });
+    res.json({ revision: claimed.revision, result: { approvalUrl: order.approvalUrl, checkoutId: reservation.id } });
+  } catch (error) {
+    next(error);
+  }
+});
+app.post("/api/paypal-capture", async (req, res, next) => {
+  try {
+    const checkoutId = String(req.body?.checkoutId || "");
+    const snapshot = await readState();
+    const pending = (snapshot.state.checkouts || []).find((row) => row.id === checkoutId);
+    if (!pending || !pending.paypalOrderId)
+      throw new HttpError(404, "Ordine PayPal non trovato");
+    const actor = actorFor(snapshot.state, req.session);
+    if (pending.membership) {
+      const card = snapshot.state.memberships.find((row) => row.id === pending.membership);
+      if (!card || card.utente !== actor.id) throw new HttpError(403, "Pagamento non accessibile");
+    } else {
+      const enrollment = snapshot.state.enrollments.find((row) => row.id === pending.enrollment);
+      if (!enrollment || enrollment.utente !== actor.id) throw new HttpError(403, "Pagamento non accessibile");
+    }
+    if (pending.paid) return res.json({ ok: true, alreadyPaid: true });
+    let capture;
+    try {
+      capture = await capturePayPalOrder({
+        orderId: pending.paypalOrderId,
+        amountCents: pending.amount,
+        reference: pending.id,
+        requestId: pending.id + "-capture",
+      });
+    } catch (error) {
+      console.error("Cattura PayPal non riconciliata:", error?.message || error);
+      throw new HttpError(409, "Pagamento PayPal non confermato: verifica lo stato su PayPal prima di riprovare");
+    }
+    let receiptId;
+    const result = await mutate(undefined, (state) => {
+      const previous = new Set((state.receipts || []).map((receipt) => receipt.id));
+      const saved = recordPayPalCapture(state, checkoutId, capture);
+      receiptId = (state.receipts || []).find((receipt) => !previous.has(receipt.id))?.id;
+      return { paid: saved };
+    });
+    if (receiptId) await deliverPendingPaymentReceipts(receiptId);
+    res.json({ ok: true, revision: result.revision, ...result.result });
+  } catch (error) {
+    next(error);
   }
 });
 app.post("/api/reminders", async (req, res, next) => {
