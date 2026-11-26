@@ -1699,7 +1699,7 @@ app.post("/api/paypal-checkout", async (req, res, next) => {
         reference: reservation.id,
         description: name,
         requestId: reservation.id,
-        returnUrl: base + "/?paypal=return&checkout=" + encodeURIComponent(reservation.id),
+        returnUrl: base + "/?paypal=return&area=allievi&checkout=" + encodeURIComponent(reservation.id),
         cancelUrl: base + "/?paypal=cancel&checkout=" + encodeURIComponent(reservation.id),
       });
     } catch (error) {
