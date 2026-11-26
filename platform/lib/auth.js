@@ -69,7 +69,8 @@ export async function signupBlocked(email, env = process.env, loadState = readSt
           .toLowerCase() === normalized && u.ruolo === "Amministratore",
     );
   } catch {
-    return false;
+    // Fail closed: if the registry cannot be read, never create an unapproved identity.
+    return true;
   }
 }
 export function auth() {
