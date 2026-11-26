@@ -429,6 +429,17 @@ function renderContent() {
     return;
   }
   if (ui.section === "payments") {
+    const paypalParams = new URLSearchParams(location.search);
+    if (ui.snapshot.actor.ruolo === "Membro" && paypalParams.get("paypal") === "return" && paypalParams.get("checkout")) {
+      const checkoutId = paypalParams.get("checkout");
+      history.replaceState(null, "", location.pathname + "#payments");
+      const notice = el("p", "Verifica del pagamento PayPal in corso…", $("view"));
+      notice.setAttribute("role", "status");
+      api("paypal-capture", { checkoutId })
+        .then(() => { notice.textContent = "Pagamento PayPal confermato."; location.reload(); })
+        .catch((error) => { notice.textContent = error.message || "Pagamento PayPal non confermato. Contatta la segreteria prima di riprovare."; notice.setAttribute("role", "alert"); });
+      return;
+    }
     if (ui.snapshot.state.payments.length) {
       el("h2", "Storico pagamenti", $("view"));
       table(ui.snapshot.state.payments);
@@ -447,13 +458,23 @@ function renderContent() {
         el("p", "Versato " + money(due.totalPaid) + " · Residuo " + money(due.remaining), card);
         if (due.next && due.source === "Registrato" && due.next.remaining > 0) {
           el("p", "Prossima rata " + due.next.data + " · " + money(due.next.remaining), card);
+          const actions = el("div", undefined, card);
+          actions.className = "payment-actions";
           button(
-            "Paga " + money(due.next.remaining),
+            "Paga con carta",
             async () => {
               const r = await api("checkout", { iscrizione: e.id, revision: ui.snapshot.revision });
               location.assign(r.result.url);
             },
-            card,
+            actions,
+          );
+          button(
+            "Paga con PayPal",
+            async () => {
+              const r = await api("paypal-checkout", { kind: "enrollment", iscrizione: e.id, revision: ui.snapshot.revision });
+              location.assign(r.result.approvalUrl);
+            },
+            actions,
           );
         } else
           el(
