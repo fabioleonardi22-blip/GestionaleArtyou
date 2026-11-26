@@ -49,6 +49,7 @@ import {
 } from "./lib/workflows.js";
 import {
   stripe,
+  stripeConfiguration,
   reserveMembershipCheckout,
   finishMembershipCheckout,
   reserveEnrollmentCheckout,
@@ -329,12 +330,13 @@ app.post(
   express.raw({ type: "application/json", limit: "1mb" }),
   async (req, res, next) => {
     try {
-      if (!process.env.STRIPE_WEBHOOK_SECRET)
-        throw new HttpError(503, "Webhook non configurato");
+      const stripeConfig = stripeConfiguration();
+      if (!stripeConfig)
+        throw new HttpError(503, "Configurazione Stripe o webhook non valida per l'ambiente selezionato");
       const event = stripe().webhooks.constructEvent(
         req.body,
         req.headers["stripe-signature"],
-        process.env.STRIPE_WEBHOOK_SECRET,
+        stripeConfig.webhookSecret,
       );
       const createdReceiptIds = [];
       await mutate(undefined, (state) => {
