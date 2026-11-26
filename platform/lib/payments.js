@@ -55,9 +55,21 @@ export function finishMembershipCheckout(state, id, session) {
   pending.creating = false;
   return { url: session.url };
 }
-export function stripe() {
-  if (!process.env.STRIPE_SECRET_KEY?.startsWith("sk_test_")) fail(503, "Stripe test non configurato");
-  return new Stripe(process.env.STRIPE_SECRET_KEY);
+export function stripeConfiguration(env = process.env) {
+  const mode = String(env.STRIPE_MODE || "").trim().toLowerCase();
+  const secret = String(env.STRIPE_SECRET_KEY || "");
+  const webhookSecret = String(
+    mode === "live" ? env.STRIPE_WEBHOOK_SECRET_LIVE : env.STRIPE_WEBHOOK_SECRET_TEST,
+  );
+  const expectedPrefix = mode === "live" ? "sk_live_" : mode === "test" ? "sk_test_" : "";
+  if (!expectedPrefix || !secret.startsWith(expectedPrefix) || !webhookSecret.startsWith("whsec_"))
+    return null;
+  return { mode, secret, webhookSecret };
+}
+export function stripe(env = process.env) {
+  const config = stripeConfiguration(env);
+  if (!config) fail(503, "Configurazione Stripe non valida per l'ambiente selezionato");
+  return new Stripe(config.secret);
 }
 export function checkoutSpec(state, actor, input) {
   const e = state.enrollments.find((e) => e.id === input.iscrizione && e.utente === actor.id && !e.sospesa);
@@ -178,5 +190,54 @@ export function recordStripeEvent(state, event) {
   }
   state.webhookEvents.push(event.id);
   pending.paid = true;
+  return true;
+}
+
+export function recordPayPalCapture(state, reservationId, capture) {
+  const pending = state.checkouts?.find((row) => row.id === reservationId);
+  if (!pending || !pending.paypalOrderId || pending.paid)
+    return false;
+  if (
+    capture?.status !== "COMPLETED" ||
+    capture.amountCents !== pending.amount ||
+    typeof capture.captureId !== "string" ||
+    !capture.captureId
+  ) fail(400, "Pagamento PayPal non riconciliato");
+  const alreadyRecorded = [...(state.payments || []), ...(state.membershipPayments || [])]
+    .some((row) => row.paypalCaptureId === capture.captureId);
+  if (alreadyRecorded) {
+    pending.paid = true;
+    return false;
+  }
+  const payment = {
+    id: randomUUID(),
+    importo: pending.amount / 100,
+    data: new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" }),
+    metodo: "PayPal",
+    paypalOrderId: pending.paypalOrderId,
+    paypalCaptureId: capture.captureId,
+  };
+  if (pending.membership) {
+    const card = (state.memberships || []).find((row) => row.id === pending.membership);
+    if (!card) fail(409, "Tessera non presente");
+    state.membershipPayments ??= [];
+    const saved = { ...payment, tessera: pending.membership };
+    state.membershipPayments.push(saved);
+    const user = (state.users || []).find((row) => row.id === card.utente);
+    const campaign = (state.campaigns || []).find((row) => row.id === card.campagna);
+    if (user && campaign)
+      createPaymentReceipt(state, saved, user, { nome: "Tesseramento · " + campaign.nome });
+  } else {
+    const enrollment = (state.enrollments || []).find((row) => row.id === pending.enrollment);
+    if (!enrollment) fail(409, "Iscrizione non presente");
+    state.payments ??= [];
+    const saved = { ...payment, iscrizione: pending.enrollment };
+    state.payments.push(saved);
+    const user = (state.users || []).find((row) => row.id === enrollment.utente);
+    const course = (state.courses || []).find((row) => row.id === enrollment.corso);
+    if (user && course) createPaymentReceipt(state, saved, user, course);
+  }
+  pending.paid = true;
+  pending.paypalCaptureId = capture.captureId;
   return true;
 }

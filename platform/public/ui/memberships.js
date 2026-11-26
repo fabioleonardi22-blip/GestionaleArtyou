@@ -100,9 +100,9 @@ function renderMemberships() {
       button("Stampa tessera " + card.numero + " / salva PDF", () => printCard(card), root);
     if (admin && card.quota === undefined)
       button("Verifica/modifica tessera storica", () => editor("memberships", card), root);
-    if (!admin && card.stato === "In attesa" && report.available && report.remaining > 0)
+    if (!admin && card.stato === "In attesa" && report.available && report.remaining > 0) {
       button(
-        ui.snapshot.demo ? "Simula saldo tessera · nessun addebito" : "Paga quota tessera · Stripe test",
+        ui.snapshot.demo ? "Simula saldo tessera · nessun addebito" : "Paga quota tessera · Carta",
         async () => {
           if (ui.snapshot.demo) {
             await write("offline-payment", { tessera: card.id });
@@ -113,6 +113,16 @@ function renderMemberships() {
         },
         root,
       );
+      if (!ui.snapshot.demo)
+        button(
+          "Paga quota tessera · PayPal",
+          async () => {
+            const r = await api("paypal-checkout", { kind: "membership", tessera: card.id, revision: ui.snapshot.revision });
+            location.assign(r.result.approvalUrl);
+          },
+          root,
+        );
+    }
     if (admin && card.quota !== undefined) {
       if (report.available && report.remaining > 0) {
         const form = el("form", undefined, root),
