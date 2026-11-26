@@ -6,6 +6,12 @@ import { render } from "./render.js";
 
 async function load() {
   ui.snapshot = await api("state");
+  // First authenticated bootstrap is promoted to one permanent dual-role profile.
+  // The endpoint accepts only the configured bootstrap email and only while the registry is empty.
+  if (ui.snapshot.actor.id === "bootstrap") {
+    await api("bootstrap-profile", { revision: ui.snapshot.revision });
+    ui.snapshot = await api("state");
+  }
   lastLoad = Date.now();
   if (ui.activeRole && ui.snapshot.actor.ruolo !== ui.activeRole) {
     ui.snapshot = undefined;
