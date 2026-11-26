@@ -55,9 +55,21 @@ export function finishMembershipCheckout(state, id, session) {
   pending.creating = false;
   return { url: session.url };
 }
-export function stripe() {
-  if (!process.env.STRIPE_SECRET_KEY?.startsWith("sk_test_")) fail(503, "Stripe test non configurato");
-  return new Stripe(process.env.STRIPE_SECRET_KEY);
+export function stripeConfiguration(env = process.env) {
+  const mode = String(env.STRIPE_MODE || "").trim().toLowerCase();
+  const secret = String(env.STRIPE_SECRET_KEY || "");
+  const webhookSecret = String(
+    mode === "live" ? env.STRIPE_WEBHOOK_SECRET_LIVE : env.STRIPE_WEBHOOK_SECRET_TEST,
+  );
+  const expectedPrefix = mode === "live" ? "sk_live_" : mode === "test" ? "sk_test_" : "";
+  if (!expectedPrefix || !secret.startsWith(expectedPrefix) || !webhookSecret.startsWith("whsec_"))
+    return null;
+  return { mode, secret, webhookSecret };
+}
+export function stripe(env = process.env) {
+  const config = stripeConfiguration(env);
+  if (!config) fail(503, "Configurazione Stripe non valida per l'ambiente selezionato");
+  return new Stripe(config.secret);
 }
 export function checkoutSpec(state, actor, input) {
   const e = state.enrollments.find((e) => e.id === input.iscrizione && e.utente === actor.id && !e.sospesa);
