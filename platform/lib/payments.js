@@ -192,3 +192,52 @@ export function recordStripeEvent(state, event) {
   pending.paid = true;
   return true;
 }
+
+export function recordPayPalCapture(state, reservationId, capture) {
+  const pending = state.checkouts?.find((row) => row.id === reservationId);
+  if (!pending || !pending.paypalOrderId || pending.paid)
+    return false;
+  if (
+    capture?.status !== "COMPLETED" ||
+    capture.amountCents !== pending.amount ||
+    typeof capture.captureId !== "string" ||
+    !capture.captureId
+  ) fail(400, "Pagamento PayPal non riconciliato");
+  const alreadyRecorded = [...(state.payments || []), ...(state.membershipPayments || [])]
+    .some((row) => row.paypalCaptureId === capture.captureId);
+  if (alreadyRecorded) {
+    pending.paid = true;
+    return false;
+  }
+  const payment = {
+    id: randomUUID(),
+    importo: pending.amount / 100,
+    data: new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" }),
+    metodo: "PayPal",
+    paypalOrderId: pending.paypalOrderId,
+    paypalCaptureId: capture.captureId,
+  };
+  if (pending.membership) {
+    const card = (state.memberships || []).find((row) => row.id === pending.membership);
+    if (!card) fail(409, "Tessera non presente");
+    state.membershipPayments ??= [];
+    const saved = { ...payment, tessera: pending.membership };
+    state.membershipPayments.push(saved);
+    const user = (state.users || []).find((row) => row.id === card.utente);
+    const campaign = (state.campaigns || []).find((row) => row.id === card.campagna);
+    if (user && campaign)
+      createPaymentReceipt(state, saved, user, { nome: "Tesseramento · " + campaign.nome });
+  } else {
+    const enrollment = (state.enrollments || []).find((row) => row.id === pending.enrollment);
+    if (!enrollment) fail(409, "Iscrizione non presente");
+    state.payments ??= [];
+    const saved = { ...payment, iscrizione: pending.enrollment };
+    state.payments.push(saved);
+    const user = (state.users || []).find((row) => row.id === enrollment.utente);
+    const course = (state.courses || []).find((row) => row.id === enrollment.corso);
+    if (user && course) createPaymentReceipt(state, saved, user, course);
+  }
+  pending.paid = true;
+  pending.paypalCaptureId = capture.captureId;
+  return true;
+}
