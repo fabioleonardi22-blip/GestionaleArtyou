@@ -1335,6 +1335,48 @@ app.post("/api/import", async (req, res, next) => {
     next(e);
   }
 });
+app.post("/api/bootstrap-profile", async (req, res, next) => {
+  try {
+    const email = String(req.session?.user?.email || "").trim().toLowerCase();
+    const bootstrapEmail = String(process.env.BOOTSTRAP_ADMIN_EMAIL || "").trim().toLowerCase();
+    if (
+      req.actor?.id !== "bootstrap" ||
+      !email ||
+      !bootstrapEmail ||
+      email !== bootstrapEmail ||
+      req.snapshot.state.users.length !== 0
+    )
+      throw new HttpError(403, "Creazione profilo iniziale non consentita");
+    const result = await mutate(req.body.revision, (state) => {
+      if (state.users.length !== 0)
+        throw new HttpError(409, "Il profilo iniziale è già stato creato");
+      if (state.users.some((user) => String(user.email || "").trim().toLowerCase() === email))
+        throw new HttpError(409, "Esiste già una scheda per questo indirizzo email");
+      const user = {
+        id: randomUUID(),
+        nome: "Fabio Leonardi",
+        email,
+        ruolo: "Amministratore + Docente",
+      };
+      state.users.push(user);
+      state.audit ??= [];
+      state.audit.push({
+        id: randomUUID(),
+        tipo: "accesso",
+        azione: "creazione profilo amministratore e docente iniziale",
+        data: new Date().toISOString(),
+        registratoDa: user.id,
+        recordId: user.id,
+        next: { ruolo: user.ruolo, email: user.email },
+      });
+      return user;
+    });
+    res.json({ ok: true, userId: result.result?.id || result.id, ruolo: "Amministratore + Docente" });
+  } catch (error) {
+    next(error);
+  }
+});
+
 app.post("/api/access-role", async (req, res, next) => {
   try {
     const result = await mutate(req.body.revision, (state) =>
