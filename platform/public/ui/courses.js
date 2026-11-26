@@ -645,7 +645,10 @@ function adminCoursesTable(rows) {
     );
     courseActionButton("trash", "Cestina corso", () => courseTrash(row), actions);
   }
-  if (!rows.length) el("p", "Nessun corso disponibile.", wrap);
+  if (!rows.length) {
+    const empty = el("p", "Nessun corso disponibile.", wrap);
+    empty.style.paddingLeft = "8px";
+  }
 }
 
 function memberCourseAction(course, parent) {
