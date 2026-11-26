@@ -4,23 +4,23 @@ import { spawnSync } from "node:child_process";
 import { consultationMode, consultationRequestAllowed } from "../public/consultation.js";
 
 test("Consultation mode stays read-only outside writable beta/production environments", () => {
-  assert.equal(consultationMode, true);
+  assert.equal(consultationMode, !["beta", "production"].includes(process.env.ARTYOU_ENV));
   const production = spawnSync(
     process.execPath,
     ["--input-type=module", "-e", 'const m = await import("./public/consultation.js"); if (m.consultationMode) process.exit(1);'],
-    { cwd: new URL("..", import.meta.url), env: { ...process.env, ARYOU_ENV: "production" } },
+    { cwd: new URL("..", import.meta.url), env: { ...process.env, ARTYOU_ENV: "production" } },
   );
   assert.equal(production.status, 0, production.stderr.toString());
   const beta = spawnSync(
     process.execPath,
     ["--input-type=module", "-e", 'const m = await import("./public/consultation.js"); if (m.consultationMode) process.exit(1);'],
-    { cwd: new URL("..", import.meta.url), env: { ...process.env, ARYOU_ENV: "beta" } },
+    { cwd: new URL("..", import.meta.url), env: { ...process.env, ARTYOU_ENV: "beta" } },
   );
   assert.equal(beta.status, 0, beta.stderr.toString());
 });
 
 test("Consultation blocks all operational writes, webhook ingestion and unknown actions", () => {
-  assert.equal(consultationMode, true);
+  assert.equal(consultationMode, !["beta", "production"].includes(process.env.ARTYOU_ENV));
   for (const path of [
     "records/users", "records/courses", "enroll", "attendance", "payment",
     "membership", "profile", "calendar", "compose", "documents",
