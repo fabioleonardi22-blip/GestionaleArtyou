@@ -6,6 +6,7 @@ import {
   finishEnrollmentCheckout,
   recordStripeEvent,
   stripeConfiguration,
+  recordPayPalCapture,
 } from "../lib/payments.js";
 import { createPaymentReceipt, paymentReceiptPdf, receiptEmail } from "../lib/payment-receipts.js";
 const sample = () => ({
@@ -321,4 +322,30 @@ test("Stripe configuration requires matching explicit mode, key and webhook secr
   assert.equal(stripeConfiguration({ STRIPE_MODE: "test", STRIPE_SECRET_KEY: "sk_live_x", STRIPE_WEBHOOK_SECRET_TEST: "whsec_test" }), null);
   assert.equal(stripeConfiguration({ STRIPE_MODE: "test", STRIPE_SECRET_KEY: "sk_test_x", STRIPE_WEBHOOK_SECRET: "whsec_legacy" }), null);
   assert.equal(stripeConfiguration({ STRIPE_MODE: "unknown", STRIPE_SECRET_KEY: "sk_test_x", STRIPE_WEBHOOK_SECRET_TEST: "whsec_test" }), null);
+});
+
+test("Verified PayPal capture records exactly one enrollment payment and receipt", () => {
+  const s = sample();
+  s.users = [{ id: "member", nome: "Mario", cognome: "Rossi", email: "mario@example.test" }];
+  s.checkouts = [{ id: "checkout-paypal", enrollment: "e", amount: 7500, paypalOrderId: "ORDER-1", paid: false }];
+  const capture = { status: "COMPLETED", captureId: "CAPTURE-1", amountCents: 7500 };
+  assert.equal(recordPayPalCapture(s, "checkout-paypal", capture), true);
+  assert.equal(s.payments.length, 1);
+  assert.equal(s.payments[0].metodo, "PayPal");
+  assert.equal(s.payments[0].paypalCaptureId, "CAPTURE-1");
+  assert.equal(s.receipts.length, 1);
+  assert.equal(recordPayPalCapture(s, "checkout-paypal", capture), false);
+  assert.equal(s.payments.length, 1);
+});
+
+test("PayPal capture rejects wrong amount and missing checkout without ledger mutation", () => {
+  const s = sample();
+  s.checkouts = [{ id: "checkout-paypal", enrollment: "e", amount: 7500, paypalOrderId: "ORDER-1" }];
+  assert.throws(() => recordPayPalCapture(s, "checkout-paypal", {
+    status: "COMPLETED", captureId: "CAPTURE-X", amountCents: 100,
+  }), /non riconciliato/);
+  assert.equal(s.payments.length, 0);
+  assert.equal(recordPayPalCapture(s, "missing", {
+    status: "COMPLETED", captureId: "CAPTURE-X", amountCents: 7500,
+  }), false);
 });
