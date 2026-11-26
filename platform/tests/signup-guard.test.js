@@ -53,12 +53,12 @@ test("database non leggibile: la registrazione resta chiusa quando il flag pubbl
     true,
   );
 });
-test("database non leggibile: la registrazione ordinaria resta possibile", async () => {
+test("database non leggibile: la registrazione ordinaria viene bloccata (fail closed)", async () => {
   assert.equal(
     await signupBlocked("nuovo@example.test", env, async () => {
       throw new Error("down");
     }),
-    false,
+    true,
   );
   assert.equal(
     await signupBlocked("info@example.test", env, async () => {
