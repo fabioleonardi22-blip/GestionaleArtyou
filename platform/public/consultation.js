@@ -1,13 +1,14 @@
 import { PORTAL_ORIGIN } from "./portal-origin.js";
 
-const serverBeta =
-  typeof process !== "undefined" && process?.env?.ARTYOU_ENV === "beta";
+const serverWritable =
+  typeof process !== "undefined" &&
+  ["beta", "production"].includes(process?.env?.ARTYOU_ENV);
 const browserBeta =
   typeof window !== "undefined" &&
   (window.location.origin === PORTAL_ORIGIN ||
     /beta-operativa/.test(window.location.hostname) ||
     /^gestionaleartyou-beta(?:-|\\.)/.test(window.location.hostname));
-export const consultationMode = !(serverBeta || browserBeta);
+export const consultationMode = !(serverWritable || browserBeta);
 export const consultationMessage =
   "Modalità consultazione: i dati si aggiornano tramite importazione. Modifiche, pagamenti e invio email sono disattivati.";
 const permittedPosts = new Set([
