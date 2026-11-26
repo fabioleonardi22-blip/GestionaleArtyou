@@ -8,13 +8,13 @@ test("Consultation mode stays read-only outside writable beta/production environ
   const production = spawnSync(
     process.execPath,
     ["--input-type=module", "-e", 'const m = await import("./public/consultation.js"); if (m.consultationMode) process.exit(1);'],
-    { cwd: new URL("..", import.meta.url), env: { ...process.env, ARYOU_ENV: "production" } },
+    { cwd: new URL("..", import.meta.url), env: { ...process.env, ARTYOU_ENV: "production" } },
   );
   assert.equal(production.status, 0, production.stderr.toString());
   const beta = spawnSync(
     process.execPath,
     ["--input-type=module", "-e", 'const m = await import("./public/consultation.js"); if (m.consultationMode) process.exit(1);'],
-    { cwd: new URL("..", import.meta.url), env: { ...process.env, ARYOU_ENV: "beta" } },
+    { cwd: new URL("..", import.meta.url), env: { ...process.env, ARTYOU_ENV: "beta" } },
   );
   assert.equal(beta.status, 0, beta.stderr.toString());
 });
