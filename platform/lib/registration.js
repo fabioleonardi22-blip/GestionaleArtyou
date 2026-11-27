@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
+import { isAccountantEmail } from "./accountant-access.js";
 export const registrationContext = new AsyncLocalStorage();
 export function registrationInput(input) {
   const text = (key, max = 100) => {
@@ -19,6 +20,16 @@ export function registrationInput(input) {
 }
 export function recordRegistration(state, account, input) {
   const email = String(account.email).trim().toLowerCase();
+  if (input?.role === "Commercialista") {
+    if (!isAccountantEmail(email)) throw Error("Indirizzo non autorizzato per l'area Commercialista");
+    const existing = state.users.filter((u) => String(u.email || "").trim().toLowerCase() === email);
+    if (existing.length) throw Error("Account già presente: contatta l'amministrazione");
+    const user = { id: randomUUID(), nome: "Commercialista", email, ruolo: "Commercialista" };
+    state.users.push(user);
+    state.audit ??= [];
+    state.audit.push({ id: randomUUID(), tipo: "accesso", azione: "creazione account Commercialista", data: new Date().toISOString(), registratoDa: "registrazione autorizzata", recordId: user.id, next: { ruolo: user.ruolo, email } });
+    return user;
+  }
   const matching = state.users.filter(u => String(u.email || "").trim().toLowerCase() === email);
   if (matching.length > 1) throw Error("Email ambigua nell'anagrafica");
   // Una registrazione pubblica non cambia mai il ruolo o i dati di un'anagrafica esistente.
