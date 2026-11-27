@@ -2,12 +2,15 @@ import { accessRoles, rolesFor } from "../public/access-roles.js";
 import { allowed, fail } from "./access.js";
 import { checkRegistryEditor } from "./registry-editors.js";
 import { randomUUID } from "node:crypto";
+import { isAccountantEmail } from "./accountant-access.js";
 export function changeAccessRole(state, actor, input) {
   allowed(actor, ["Amministratore"]);
   checkRegistryEditor(state, actor);
   const row = state.users.find((user) => user.id === input.userId);
   if (!row) fail(404, "Utente non trovato");
   if (!accessRoles.includes(input.ruolo)) fail(400, "Ruolo non valido");
+  if (input.ruolo === "Commercialista" && !isAccountantEmail(row.email))
+    fail(403, "Il ruolo Commercialista è riservato all’indirizzo autorizzato");
   if (row.id === actor.id)
     fail(409, "Usa un altro amministratore per cambiare i tuoi accessi");
   if (
