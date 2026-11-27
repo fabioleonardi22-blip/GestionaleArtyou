@@ -528,6 +528,13 @@ app.use("/api", async (req, res, next) => {
     req.session = { ...session, requestedRole: req.headers["x-artyou-role"] };
     req.actor = actorFor(snapshot.state, req.session);
     req.snapshot = snapshot;
+    // Il ruolo Commercialista può leggere esclusivamente lo snapshot contabile:
+    // nessun endpoint di scrittura o altra API è raggiungibile, anche chiamandola direttamente.
+    if (
+      req.actor.ruolo === "Commercialista" &&
+      !(req.method === "GET" && req.originalUrl.split("?")[0] === "/api/state")
+    )
+      throw new HttpError(403, "Account Commercialista in sola lettura: è consentita solo la consultazione del rendiconto");
     next();
   } catch (e) {
     next(e);
