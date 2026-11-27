@@ -4,6 +4,7 @@ import { isAccountantEmail } from "../lib/accountant-access.js";
 import { signupBlocked } from "../lib/auth.js";
 import { recordRegistration, registrationContext } from "../lib/registration.js";
 import { actorFor, allowed, visibleState } from "../lib/access.js";
+import { changeAccessRole } from "../lib/access-roles.js";
 import { rendicontoAction } from "../lib/rendiconto-actions.js";
 
 const accountantEmail = "chianeseagn@yahoo.it";
@@ -63,4 +64,15 @@ test("Commercialista accede solo alla pagina contabile e riceve una proiezione s
   assert.equal(visible.payments[0].importo, 10000);
   assert.throws(() => allowed(actor, ["Amministratore"]), (error) => error.status === 403);
   assert.throws(() => rendicontoAction(state, actor, { action: "add" }), (error) => error.status === 403);
+});
+
+test("solo l'email autorizzata può ricevere il ruolo Commercialista dall'amministrazione", () => {
+  const state = { users: [
+    { id: "admin", email: "admin@example.test", ruolo: "Amministratore" },
+    { id: "other", email: "other@example.test", ruolo: "Membro" },
+    { id: "accountant", email: accountantEmail, ruolo: "Membro" },
+  ] };
+  assert.throws(() => changeAccessRole(state, state.users[0], { userId: "other", ruolo: "Commercialista" }), (error) => error.status === 403);
+  const result = changeAccessRole(state, state.users[0], { userId: "accountant", ruolo: "Commercialista" });
+  assert.equal(result.ruolo, "Commercialista");
 });
