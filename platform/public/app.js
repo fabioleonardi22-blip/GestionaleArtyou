@@ -32,11 +32,11 @@ passwordConfirmInput.minLength = 12;
 passwordConfirmLabel.append(passwordConfirmInput);
 $("auth-form").elements.password.closest("label").after(passwordConfirmLabel);
 let registrationReady = false, photoReleaseReady = false, bootstrapOnly = false;
-let publicRegistrationAvailable = false, accountantRegistrationAvailable = false;
+let publicRegistrationAvailable = false, accountantRegistrationAvailable = false, studentRegistrationReady = false;
 function syncPasswordConfirmation() {
   const accountantSignup = ui.signup && ui.activeRole === "Commercialista";
   const studentSignup = ui.signup && !bootstrapOnly && !accountantSignup;
-  registrationReady = accountantSignup ? accountantRegistrationAvailable : publicRegistrationAvailable && (bootstrapOnly || Boolean(registrationReady));
+  registrationReady = accountantSignup ? accountantRegistrationAvailable : studentRegistrationReady;
   $("register").hidden = !ui.signup && !(publicRegistrationAvailable || (ui.activeRole === "Commercialista" && accountantRegistrationAvailable));
   document.querySelectorAll("#registration-fields input, #registration-fields select").forEach(field => {
     field.disabled = !studentSignup;
@@ -245,9 +245,8 @@ api("access-settings")
     accountantRegistrationAvailable = settings.accountantRegistrationEnabled === true;
     const signupAvailable = publicRegistrationAvailable || accountantRegistrationAvailable;
     bootstrapOnly = settings.bootstrapEnabled === true && settings.registrationEnabled !== true;
-    registrationReady = ui.activeRole === "Commercialista"
-      ? accountantRegistrationAvailable
-      : publicRegistrationAvailable && (bootstrapOnly || Boolean(settings.regulationsURL && settings.photoReleaseURL));
+    studentRegistrationReady = publicRegistrationAvailable && (bootstrapOnly || Boolean(settings.regulationsURL && settings.photoReleaseURL));
+    registrationReady = ui.activeRole === "Commercialista" ? accountantRegistrationAvailable : studentRegistrationReady;
     photoReleaseReady = Boolean(settings.photoReleaseURL);
     if (!signupAvailable && ui.signup) ui.signup = false;
     for (const [id,url] of [["regulations-link",settings.regulationsURL],["photo-release-link",settings.photoReleaseURL]]) {
