@@ -1,4 +1,5 @@
 import { registrationContext, recordRegistration } from "./registration.js";
+import { isAccountantEmail } from "./accountant-access.js";
 import { mutate } from "./store.js";
 import { portalOriginFor } from "../public/portal-origin.js";
 import { betterAuth } from "better-auth";
@@ -47,6 +48,8 @@ export async function signupBlocked(email, env = process.env, loadState = readSt
     .trim()
     .toLowerCase();
   if (!normalized) return true;
+  // Eccezione nominativa: solo l’indirizzo autorizzato può creare l’account Commercialista.
+  if (isAccountantEmail(normalized, env)) return false;
   const bootstrapEmails = String(env.BOOTSTRAP_ADMIN_EMAILS || env.BOOTSTRAP_ADMIN_EMAIL || "")
     .split(",")
     .map((value) => value.trim().toLowerCase())
