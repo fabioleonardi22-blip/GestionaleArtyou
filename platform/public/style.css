@@ -3029,38 +3029,50 @@ dialog#detail.outgoing-dialog .outgoing-form-actions .outgoing-submit.danger{bac
 }
 
 
-/* Autorizzazione esplicita dell'account Commercialista nella riga Utenti. */
+/* Pulsante Commercialista: stessa riga e stessa dimensione degli altri comandi. */
+.admin-screen .user-actions {
+  white-space: nowrap !important;
+  width: 190px !important;
+  min-width: 190px !important;
+}
 .admin-screen .user-actions button.commercialista-authorization-button {
-  display: inline-flex;
-  width: 32px;
-  min-width: 32px;
-  height: 32px;
+  display: inline-flex !important;
+  vertical-align: middle;
+  flex: 0 0 32px;
+  box-sizing: border-box;
+  width: 32px !important;
+  min-width: 32px !important;
+  height: 32px !important;
+  min-height: 32px !important;
   align-items: center;
   justify-content: center;
-  margin: 0 3px;
-  padding: 0;
-  border: 1px solid transparent;
+  margin: 0 3px !important;
+  padding: 0 !important;
+  border: 1px solid transparent !important;
   border-radius: 8px;
-  color: #fff;
   font-size: 18px;
   font-weight: 800;
   line-height: 1;
   cursor: pointer;
 }
-.admin-screen .user-actions button.commercialista-authorization-button.is-pending {
-  background: #c62828;
-  border-color: #b71c1c;
-  color: #fff;
+/* Grigio = non ancora autorizzata; verde = autorizzazione concessa. */
+.admin-screen .user-actions button.commercialista-authorization-button.is-pending,
+.admin-screen .user-actions button.commercialista-authorization-button.is-pending:disabled {
+  background: #8a929b !important;
+  border-color: #747d87 !important;
+  color: #fff !important;
+  opacity: 1 !important;
+  cursor: pointer;
 }
 .admin-screen .user-actions button.commercialista-authorization-button.is-pending:hover {
-  background: #a91f1f;
+  background: #707984 !important;
 }
 .admin-screen .user-actions button.commercialista-authorization-button.is-authorized,
 .admin-screen .user-actions button.commercialista-authorization-button.is-authorized:disabled {
-  background: #2e7d32;
-  border-color: #256b29;
-  color: #fff;
-  opacity: 1;
+  background: #2e7d32 !important;
+  border-color: #256b29 !important;
+  color: #fff !important;
+  opacity: 1 !important;
   cursor: default;
 }
 .admin-screen .user-actions button.commercialista-authorization-button:focus-visible {
