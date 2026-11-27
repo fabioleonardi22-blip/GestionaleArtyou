@@ -1,4 +1,5 @@
 import { allowed, HttpError } from "./access.js";
+import { isAccountantEmail } from "./accountant-access.js";
 const normalize = (email) =>
   String(email || "")
     .trim()
@@ -19,4 +20,21 @@ export function activationTarget(state, actor, account, input) {
   if (note.length < 15 || note.length > 500)
     throw new HttpError(400, "Inserisci una nota di verifica da 15 a 500 caratteri");
   return { user: users[0], note };
+}
+
+/**
+ * L'amministratore può autorizzare direttamente soltanto l'account Commercialista
+ * predefinito e soltanto se esiste una singola anagrafica con quel ruolo.
+ */
+export function commercialistaAuthorizationTarget(state, actor, email) {
+  allowed(actor, ["Amministratore"]);
+  const normalized = normalize(email);
+  if (!isAccountantEmail(normalized))
+    throw new HttpError(403, "Email non autorizzata per l'accesso Commercialista");
+  const users = (state.users || []).filter(
+    (user) => normalize(user.email) === normalized && user.ruolo === "Commercialista" && !user.testAccount,
+  );
+  if (users.length !== 1)
+    throw new HttpError(404, "Deve esistere una sola anagrafica Commercialista per l'email autorizzata");
+  return users[0];
 }
