@@ -8,13 +8,14 @@ import { load, refresh, startAutoRefresh } from "./ui/session.js";
 
 
 const requestedArea = new URLSearchParams(location.search).get("area");
-const areaRoles = {amministratore:"Amministratore",docenti:"Docente",allievi:"Membro"};
+const areaRoles = {amministratore:"Amministratore",commercialista:"Commercialista",docenti:"Docente",allievi:"Membro"};
 if (areaRoles[requestedArea]) ui.activeRole = areaRoles[requestedArea];
 $("access-area").value = requestedArea in areaRoles ? requestedArea : "";
 $("access-area").onchange = () => {
   const area = $("access-area").value;
   if (area === "piano-operativo") { location.href = "https://artyoubeta2691001.vercel.app/calendario-docenti/?accedi"; return; }
   ui.activeRole = areaRoles[area] || "";
+  syncPasswordConfirmation();
   const url = new URL(location.href);
   if (area) url.searchParams.set("area", area); else url.searchParams.delete("area");
   history.replaceState(null,"",url.pathname+url.search+url.hash);
@@ -31,15 +32,20 @@ passwordConfirmInput.minLength = 12;
 passwordConfirmLabel.append(passwordConfirmInput);
 $("auth-form").elements.password.closest("label").after(passwordConfirmLabel);
 let registrationReady = false, photoReleaseReady = false, bootstrapOnly = false;
+let publicRegistrationAvailable = false, accountantRegistrationAvailable = false, studentRegistrationReady = false;
 function syncPasswordConfirmation() {
+  const accountantSignup = ui.signup && ui.activeRole === "Commercialista";
+  const studentSignup = ui.signup && !bootstrapOnly && !accountantSignup;
+  registrationReady = accountantSignup ? accountantRegistrationAvailable : studentRegistrationReady;
+  $("register").hidden = !ui.signup && !(publicRegistrationAvailable || (ui.activeRole === "Commercialista" && accountantRegistrationAvailable));
   document.querySelectorAll("#registration-fields input, #registration-fields select").forEach(field => {
-    field.disabled = !ui.signup || bootstrapOnly;
-    field.required = ui.signup && !bootstrapOnly && field.dataset.required === "true";
+    field.disabled = !studentSignup;
+    field.required = studentSignup && field.dataset.required === "true";
   });
-  $("registration-fields").hidden = !ui.signup || bootstrapOnly;
+  $("registration-fields").hidden = !studentSignup;
   const emailLabel = $("auth-form").elements.email.closest("label");
   const passwordLabel = $("auth-form").elements.password.closest("label");
-  if (ui.signup && !bootstrapOnly) {
+  if (studentSignup) {
     const grid = document.querySelector(".registration-grid");
     grid.children[1].after(emailLabel);
     grid.after(passwordLabel);
@@ -50,9 +56,9 @@ function syncPasswordConfirmation() {
     passwordLabel.after(passwordConfirmLabel);
   }
   const photoField = $("auth-form").elements.photo;
-  photoField.disabled = !ui.signup || bootstrapOnly || !photoReleaseReady;
+  photoField.disabled = !studentSignup || !photoReleaseReady;
   if (!photoReleaseReady) photoField.checked = false;
-  $("auth-form").querySelector('button[type="submit"]').disabled = ui.signup && !registrationReady;
+  $("auth-form").querySelector('button[type="submit"]').disabled = ui.signup && !registrationReady && !accountantSignup;
   $("auth-form").elements.email.disabled = false;
   $("auth-form").elements.email.required = !resetToken;
   $("auth-form").elements.password.disabled = false;
@@ -125,7 +131,7 @@ if ($("activation-form"))
 $("auth-form").onsubmit = async (e) => {
   e.preventDefault();
   const f = new FormData(e.currentTarget);
-  if (!ui.signup && !resetToken && !ui.activeRole) {
+  if (!resetToken && !ui.activeRole) {
     authFeedback("Scegli l'area di accesso.", "error"); $("access-area").focus(); return;
   }
   if ((resetToken || ui.signup) && f.get("password") !== f.get("passwordConfirm")) {
@@ -235,15 +241,18 @@ $("reset").onclick = async () => {
 
 api("access-settings")
   .then((settings) => {
-    const signupAvailable = settings.registrationEnabled === true || settings.bootstrapEnabled === true;
+    publicRegistrationAvailable = settings.registrationEnabled === true || settings.bootstrapEnabled === true;
+    accountantRegistrationAvailable = settings.accountantRegistrationEnabled === true;
+    const signupAvailable = publicRegistrationAvailable || accountantRegistrationAvailable;
     bootstrapOnly = settings.bootstrapEnabled === true && settings.registrationEnabled !== true;
-    registrationReady = signupAvailable && (bootstrapOnly || Boolean(settings.regulationsURL && settings.photoReleaseURL));
+    studentRegistrationReady = publicRegistrationAvailable && (bootstrapOnly || Boolean(settings.regulationsURL && settings.photoReleaseURL));
+    registrationReady = ui.activeRole === "Commercialista" ? accountantRegistrationAvailable : studentRegistrationReady;
     photoReleaseReady = Boolean(settings.photoReleaseURL);
     if (!signupAvailable && ui.signup) ui.signup = false;
     for (const [id,url] of [["regulations-link",settings.regulationsURL],["photo-release-link",settings.photoReleaseURL]]) {
       if (url) { $(id).href = url; $(id).removeAttribute("aria-disabled"); }
     }
-    $("registration-readiness").hidden = registrationReady || !signupAvailable;
+    $("registration-readiness").hidden = registrationReady || !publicRegistrationAvailable || ui.activeRole === "Commercialista";
     $("registration-readiness").textContent = !settings.regulationsURL
       ? "Scheda in preparazione: il regolamento deve essere collegato dall’amministrazione prima di inviare la registrazione."
       : "Scheda in preparazione: la liberatoria foto obbligatoria deve essere collegata dall’amministrazione prima di inviare la registrazione.";
@@ -253,7 +262,7 @@ api("access-settings")
     $("consultation-notice").hidden = settings.consultation !== true;
     $("reset").disabled = !ui.emailDelivery;
     $("register").disabled = false;
-    $("register").hidden = !signupAvailable;
+    $("register").hidden = !ui.signup && !(publicRegistrationAvailable || (ui.activeRole === "Commercialista" && accountantRegistrationAvailable));
     if (bootstrapOnly) {
       $("auth-notice").textContent =
         "Primo accesso amministratore: usa l'indirizzo configurato. Le registrazioni studenti restano chiuse.";

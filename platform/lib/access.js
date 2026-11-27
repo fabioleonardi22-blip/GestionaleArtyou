@@ -66,6 +66,23 @@ export function allowed(actor, roles) {
     fail(403, "Operazione non consentita per questo ruolo");
 }
 export function visibleState(state, actor) {
+  if (actor.ruolo === "Commercialista") {
+    // Proiezione contabile: nessuna email, telefono, documento o dato di contatto.
+    return {
+      users: (state.users || []).map(({ id, nome }) => ({ id, nome })),
+      courses: (state.courses || []).map(({ id, nome }) => ({ id, nome })),
+      enrollments: (state.enrollments || []).map(({ id, utente, corso }) => ({ id, utente, corso })),
+      memberships: (state.memberships || []).map(({ id, utente }) => ({ id, utente })),
+      payments: structuredClone(state.payments || []),
+      membershipPayments: structuredClone(state.membershipPayments || []),
+      expenses: structuredClone(state.expenses || []),
+      transfers: structuredClone(state.transfers || []),
+      refunds: structuredClone(state.refunds || []),
+      ledger: structuredClone(state.ledger || []),
+      otherMovements: structuredClone(state.otherMovements || []),
+      rendicontoSettings: structuredClone(state.rendicontoSettings || {}),
+    };
+  }
   if (actor.ruolo === "Amministratore") {
     if (!state.activationCodes) return state;
     const { activationCodes, ...rest } = state;

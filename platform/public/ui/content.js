@@ -287,7 +287,7 @@ function renderContent() {
     renderOutgoings();
     return;
   }
-  if (ui.section === "accountant" && ui.snapshot.actor.ruolo === "Amministratore") {
+  if (ui.section === "accountant" && ["Amministratore", "Commercialista"].includes(ui.snapshot.actor.ruolo)) {
     renderAccountant();
     return;
   }

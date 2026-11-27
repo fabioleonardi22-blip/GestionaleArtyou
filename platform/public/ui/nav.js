@@ -39,7 +39,9 @@ function renderNav() {
   $("nav").replaceChildren();
   const role = ui.snapshot.actor.ruolo,
     allowed =
-      role === "Amministratore"
+      role === "Commercialista"
+        ? ["accountant"]
+        : role === "Amministratore"
         ? Object.keys(names)
         : role === "Docente"
           ? [
@@ -70,7 +72,7 @@ function renderNav() {
               "trials",
               "guide",
             ];
-  if (!allowed.includes(ui.section)) ui.section = "overview";
+  if (!allowed.includes(ui.section)) ui.section = role === "Commercialista" ? "accountant" : "overview";
   const primary =
     role === "Docente"
       ? ["overview", "courses", "lessons", "attendance", "payments", "profile"]

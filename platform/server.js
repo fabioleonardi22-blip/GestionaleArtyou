@@ -1,6 +1,7 @@
 import statutoArtyou from "./lib/statuto-artyou.js";
 import { portalOriginFor } from "./public/portal-origin.js";
 import { registrationContext, registrationInput } from "./lib/registration.js";
+import { isAccountantEmail } from "./lib/accountant-access.js";
 import {
   consultationMode,
   consultationMessage,
@@ -296,6 +297,7 @@ app.get("/api/access-settings", (_req, res) =>
   res.json({
     emailEnabled: emailEnabled(),
     registrationEnabled: process.env.PUBLIC_REGISTRATION_ENABLED === "true",
+    accountantRegistrationEnabled: true,
     legacyMirrorEnabled: process.env.LEGACY_MIRROR_IMPORT_ENABLED === "true",
     bootstrapEnabled:
       process.env.BOOTSTRAP_SIGNUP_OPEN === "true" && Boolean(String(process.env.BOOTSTRAP_ADMIN_EMAILS || process.env.BOOTSTRAP_ADMIN_EMAIL || "").trim()),
@@ -451,7 +453,7 @@ app.post("/api/register", async (req, res, next) => {
       .split(",").map((email) => email.trim().toLowerCase()).filter(Boolean);
     const bootstrapSignup =
       process.env.BOOTSTRAP_SIGNUP_OPEN === "true" && bootstrapEmails.includes(submittedEmail);
-    if (process.env.PUBLIC_REGISTRATION_ENABLED !== "true" && !bootstrapSignup)
+    if (process.env.PUBLIC_REGISTRATION_ENABLED !== "true" && !bootstrapSignup && !isAccountantEmail(submittedEmail))
       throw new HttpError(403, "Registrazioni studenti temporaneamente disattivate");
     if (bootstrapSignup) {
       const passwordError = checkNewPassword(req.body.password, req.body.passwordConfirm);
@@ -470,6 +472,31 @@ app.post("/api/register", async (req, res, next) => {
           body: JSON.stringify(body),
         },
       ));
+      for (const cookie of response.headers.getSetCookie()) res.append("Set-Cookie", cookie);
+      return res.status(response.status).type("application/json").send(await response.text());
+    }
+    if (isAccountantEmail(submittedEmail)) {
+      const passwordError = checkNewPassword(req.body.password, req.body.passwordConfirm);
+      if (passwordError) throw new HttpError(400, passwordError);
+      const current = await readState();
+      if (current.state.users.some((user) => String(user.email || "").trim().toLowerCase() === submittedEmail))
+        throw new HttpError(409, "Account già presente: contatta l'amministrazione");
+      const body = {
+        name: "Commercialista",
+        email: submittedEmail,
+        password: req.body.password,
+        callbackURL: portalOriginFor(process.env) || process.env.APP_ORIGIN,
+      };
+      const response = await registrationContext.run({ role: "Commercialista" }, () =>
+        auth().handler(new Request(
+          (portalOriginFor(process.env) || process.env.APP_ORIGIN) + "/api/auth/sign-up/email",
+          {
+            method: "POST",
+            headers: fromNodeHeaders({ ...req.headers, "content-type": "application/json" }),
+            body: JSON.stringify(body),
+          },
+        )),
+      );
       for (const cookie of response.headers.getSetCookie()) res.append("Set-Cookie", cookie);
       return res.status(response.status).type("application/json").send(await response.text());
     }
@@ -501,6 +528,13 @@ app.use("/api", async (req, res, next) => {
     req.session = { ...session, requestedRole: req.headers["x-artyou-role"] };
     req.actor = actorFor(snapshot.state, req.session);
     req.snapshot = snapshot;
+    // Il ruolo Commercialista può leggere esclusivamente lo snapshot contabile:
+    // nessun endpoint di scrittura o altra API è raggiungibile, anche chiamandola direttamente.
+    if (
+      req.actor.ruolo === "Commercialista" &&
+      !(req.method === "GET" && req.originalUrl.split("?")[0] === "/api/state")
+    )
+      throw new HttpError(403, "Account Commercialista in sola lettura: è consentita solo la consultazione del rendiconto");
     next();
   } catch (e) {
     next(e);
@@ -616,7 +650,7 @@ app.get("/api/state", async (req, res) => {
       studentTestScenario: req.actor.testAccount === true,
       registryEdit: canEditRegistry(req.snapshot.state, req.actor),
     },
-    dues: visible.enrollments.map((e) => ({
+    dues: req.actor.ruolo === "Commercialista" ? [] : visible.enrollments.map((e) => ({
       id: e.id,
       ...enrollmentDues(source, e, date),
     })),
