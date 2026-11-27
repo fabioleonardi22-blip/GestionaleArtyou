@@ -643,7 +643,7 @@ app.get("/api/state", async (req, res) => {
       studentTestScenario: req.actor.testAccount === true,
       registryEdit: canEditRegistry(req.snapshot.state, req.actor),
     },
-    dues: visible.enrollments.map((e) => ({
+    dues: req.actor.ruolo === "Commercialista" ? [] : visible.enrollments.map((e) => ({
       id: e.id,
       ...enrollmentDues(source, e, date),
     })),
