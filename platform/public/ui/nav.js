@@ -379,6 +379,35 @@ function adminUsersTable(rows) {
     const docs = button("⌕", () => goTo("documents"), actions);
     docs.setAttribute("aria-label", "Apri gestione documenti");
     docs.title = "Documenti";
+    if (
+      row.ruolo === "Commercialista" &&
+      String(row.email || "").trim().toLowerCase() === "chianeseagn@yahoo.it"
+    ) {
+      const access = ui.snapshot.state.commercialistaAuthorization || {};
+      const authorized = access.authorized === true;
+      const authorization = button(
+        authorized ? "✓" : "!",
+        async () => {
+          if (authorized) return;
+          if (!access.registered) throw new Error("Registrazione della commercialista non trovata.");
+          if (!confirm("Autorizzare l'accesso di sola lettura per chianeseagn@yahoo.it?")) return;
+          await write("authorize-commercialista", { email: row.email });
+        },
+        actions,
+      );
+      authorization.className =
+        "commercialista-authorization-button " + (authorized ? "is-authorized" : "is-pending");
+      authorization.title = authorized
+        ? "Accesso autorizzato"
+        : access.registered
+          ? "Non autorizzato — clicca per autorizzare"
+          : "Registrazione non trovata";
+      authorization.setAttribute(
+        "aria-label",
+        authorized ? "Accesso Commercialista autorizzato" : "Autorizza accesso Commercialista",
+      );
+      authorization.disabled = authorized || !access.registered;
+    }
   }
   if (!rows.length) el("p", "Nessun utente trovato.", wrap);
 }
