@@ -3029,57 +3029,55 @@ dialog#detail.outgoing-dialog .outgoing-form-actions .outgoing-submit.danger{bac
 }
 
 
-/* Azioni utenti: quadrati allineati e centrati in ogni riga. */
-.user-actions {
-  display: flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  gap: 6px !important;
+/* Azioni utenti: ancorate a sinistra per mantenere fisse le colonne dei pulsanti. */
+.admin-screen td.user-actions {
+  display: table-cell !important;
+  text-align: left !important;
   white-space: nowrap !important;
-  width: 100% !important;
-  min-width: 170px !important;
-  box-sizing: border-box;
+  width: 180px !important;
+  min-width: 180px !important;
+  padding-left: 10px !important;
+  padding-right: 10px !important;
+  vertical-align: middle !important;
 }
-.user-actions button {
+.admin-screen td.user-actions > button {
   display: inline-flex !important;
-  flex: 0 0 34px !important;
-  align-items: center !important;
-  justify-content: center !important;
+  vertical-align: middle !important;
   box-sizing: border-box !important;
   width: 34px !important;
   min-width: 34px !important;
   max-width: 34px !important;
   height: 34px !important;
   min-height: 34px !important;
-  margin: 0 !important;
+  margin: 0 6px 0 0 !important;
   padding: 0 !important;
+  align-items: center !important;
+  justify-content: center !important;
   border-radius: 8px !important;
-  vertical-align: middle;
 }
-/* Commercialista: grigio con ! finché non autorizzata; verde con ✓ dopo la conferma. */
-.user-actions button.commercialista-authorization-button.is-pending,
-.user-actions button.commercialista-authorization-button.is-pending:disabled {
-  background: #8a929b !important;
-  background-color: #8a929b !important;
-  border: 1px solid #747d87 !important;
-  color: #fff !important;
+.admin-screen td.user-actions > button:last-child {
+  margin-right: 0 !important;
+}
+/* Stato Commercialista: rosso se in attesa, verde solo dopo autorizzazione. */
+.admin-screen td.user-actions > button.commercialista-authorization-button.is-pending,
+.admin-screen td.user-actions > button.commercialista-authorization-button.is-pending:disabled {
+  background: #c62828 !important;
+  background-color: #c62828 !important;
+  border: 1px solid #a91f1f !important;
+  color: #ffffff !important;
   opacity: 1 !important;
   cursor: pointer !important;
 }
-.user-actions button.commercialista-authorization-button.is-pending:hover {
-  background: #707984 !important;
-  background-color: #707984 !important;
-}
-.user-actions button.commercialista-authorization-button.is-authorized,
-.user-actions button.commercialista-authorization-button.is-authorized:disabled {
+.admin-screen td.user-actions > button.commercialista-authorization-button.is-authorized,
+.admin-screen td.user-actions > button.commercialista-authorization-button.is-authorized:disabled {
   background: #2e7d32 !important;
   background-color: #2e7d32 !important;
   border: 1px solid #256b29 !important;
-  color: #fff !important;
+  color: #ffffff !important;
   opacity: 1 !important;
   cursor: default !important;
 }
-.user-actions button.commercialista-authorization-button:focus-visible {
+.admin-screen td.user-actions > button.commercialista-authorization-button:focus-visible {
   outline: 3px solid #f0b429;
   outline-offset: 2px;
 }
