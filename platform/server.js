@@ -634,9 +634,24 @@ app.get("/api/state", async (req, res) => {
       "SELECT emailVerified FROM " + table("ag_auth_user") + " WHERE LOWER(email)=? LIMIT 2",
       ["chianeseagn@yahoo.it"],
     );
+    const accountantRegistry = (source.users || []).filter(
+      (user) =>
+        String(user.email || "").trim().toLowerCase() === "chianeseagn@yahoo.it" &&
+        user.ruolo === "Commercialista" &&
+        !user.testAccount,
+    );
+    const accountantManuallyAuthorized =
+      accountantRegistry.length === 1 &&
+      (source.audit || []).some(
+        (entry) =>
+          entry.tipo === "autorizzazione accesso" &&
+          entry.azione === "account Commercialista autorizzato manualmente" &&
+          entry.recordId === accountantRegistry[0].id &&
+          String(entry.next?.email || "").trim().toLowerCase() === "chianeseagn@yahoo.it",
+      );
     visible.commercialistaAuthorization = {
-      registered: accountantAccounts.length === 1,
-      authorized: accountantAccounts.length === 1 && Boolean(accountantAccounts[0].emailVerified),
+      registered: accountantAccounts.length === 1 && accountantRegistry.length === 1,
+      authorized: accountantManuallyAuthorized,
     };
     visible.referencePayments = (source.payments || []).filter(isReferencePayment);
     visible.showReceipts = await fetchSiteShowReceipts();
@@ -916,7 +931,16 @@ app.post("/api/authorize-commercialista", async (req, res, next) => {
             " SET emailVerified=1,updatedAt=CURRENT_TIMESTAMP WHERE id=?",
           [account.id],
         );
-        state.audit ??= [];
+      }
+      state.audit ??= [];
+      const alreadyAuthorized = state.audit.some(
+        (entry) =>
+          entry.tipo === "autorizzazione accesso" &&
+          entry.azione === "account Commercialista autorizzato manualmente" &&
+          entry.recordId === target.id &&
+          String(entry.next?.email || "").trim().toLowerCase() === email,
+      );
+      if (!alreadyAuthorized) {
         state.audit.push({
           id: randomUUID(),
           tipo: "autorizzazione accesso",
@@ -925,11 +949,11 @@ app.post("/api/authorize-commercialista", async (req, res, next) => {
           registratoDa: actor.id,
           recordId: target.id,
           note: "Autorizzazione manuale concessa dall'amministratore dalla gestione utenti",
-          previous: { emailVerified: false },
-          next: { emailVerified: true, role: "Commercialista", email },
+          previous: { emailVerified: Boolean(account.emailVerified), manuallyAuthorized: false },
+          next: { emailVerified: true, manuallyAuthorized: true, role: "Commercialista", email },
         });
       }
-      return { authorized: true, email, alreadyAuthorized: Boolean(account.emailVerified) };
+      return { authorized: true, email, alreadyAuthorized };
     });
     res.json(result);
   } catch (error) {
