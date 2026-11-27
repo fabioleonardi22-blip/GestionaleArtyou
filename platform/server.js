@@ -8,7 +8,7 @@ import {
   consultationRequestAllowed,
 } from "./public/consultation.js";
 import express from "express";
-import { activationTarget, ACTIVATABLE_ROLES } from "./lib/account-activation.js";
+import { activationTarget, ACTIVATABLE_ROLES, commercialistaAuthorizationTarget } from "./lib/account-activation.js";
 import {
   issueActivationCode,
   redeemActivationCode,
@@ -630,6 +630,14 @@ app.get("/api/state", async (req, res) => {
     }));
   // L'amministratore riceve le copie a parte, solo per consultarle nel confronto.
   if (req.actor.ruolo === "Amministratore") {
+    const [accountantAccounts] = await db().execute(
+      "SELECT emailVerified FROM " + table("ag_auth_user") + " WHERE LOWER(email)=? LIMIT 2",
+      ["chianeseagn@yahoo.it"],
+    );
+    visible.commercialistaAuthorization = {
+      registered: accountantAccounts.length === 1,
+      authorized: accountantAccounts.length === 1 && Boolean(accountantAccounts[0].emailVerified),
+    };
     visible.referencePayments = (source.payments || []).filter(isReferencePayment);
     visible.showReceipts = await fetchSiteShowReceipts();
   }
@@ -875,6 +883,57 @@ app.post("/api/beta-self-test", async (req, res, next) => {
     res.json({ ok: true, revision: result.revision, ...result.result });
   } catch (e) {
     next(e);
+  }
+});
+
+app.post("/api/authorize-commercialista", async (req, res, next) => {
+  try {
+    allowed(req.actor, ["Amministratore"]);
+    const email = String(req.body?.email || "").trim().toLowerCase();
+    const result = await mutate(req.body.revision, async (state, { connection }) => {
+      const actor = actorFor(state, req.session);
+      const target = commercialistaAuthorizationTarget(state, actor, email);
+      const [accounts] = await connection.execute(
+        "SELECT id,email,emailVerified FROM " + table("ag_auth_user") +
+          " WHERE LOWER(email)=? FOR UPDATE",
+        [email],
+      );
+      if (accounts.length !== 1)
+        throw new HttpError(404, "Account di registrazione non trovato o duplicato");
+      const account = accounts[0];
+      if (String(account.email || "").trim().toLowerCase() !== email)
+        throw new HttpError(409, "L'indirizzo dell'account non corrisponde");
+      const [credentials] = await connection.execute(
+        "SELECT id FROM " + table("ag_auth_account") +
+          " WHERE userId=? AND providerId='credential'",
+        [account.id],
+      );
+      if (credentials.length !== 1)
+        throw new HttpError(409, "La registrazione con password non è completa");
+      if (!account.emailVerified) {
+        await connection.execute(
+          "UPDATE " + table("ag_auth_user") +
+            " SET emailVerified=1,updatedAt=CURRENT_TIMESTAMP WHERE id=?",
+          [account.id],
+        );
+        state.audit ??= [];
+        state.audit.push({
+          id: randomUUID(),
+          tipo: "autorizzazione accesso",
+          azione: "account Commercialista autorizzato manualmente",
+          data: new Date().toISOString(),
+          registratoDa: actor.id,
+          recordId: target.id,
+          note: "Autorizzazione manuale concessa dall'amministratore dalla gestione utenti",
+          previous: { emailVerified: false },
+          next: { emailVerified: true, role: "Commercialista", email },
+        });
+      }
+      return { authorized: true, email, alreadyAuthorized: Boolean(account.emailVerified) };
+    });
+    res.json(result);
+  } catch (error) {
+    next(error);
   }
 });
 
