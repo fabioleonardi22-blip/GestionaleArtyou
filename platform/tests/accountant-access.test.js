@@ -68,7 +68,7 @@ test("Commercialista accede solo alla pagina contabile e riceve una proiezione s
 
 test("solo l'email autorizzata può ricevere il ruolo Commercialista dall'amministrazione", () => {
   const state = { users: [
-    { id: "admin", email: "admin@example.test", ruolo: "Amministratore" },
+    { id: "admin", nome: "Fabio Leonardi", email: "admin@example.test", ruolo: "Amministratore" },
     { id: "other", email: "other@example.test", ruolo: "Membro" },
     { id: "accountant", email: accountantEmail, ruolo: "Membro" },
   ] };
