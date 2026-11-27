@@ -262,7 +262,7 @@ api("access-settings")
     $("consultation-notice").hidden = settings.consultation !== true;
     $("reset").disabled = !ui.emailDelivery;
     $("register").disabled = false;
-    $("register").hidden = !signupAvailable;
+    $("register").hidden = !ui.signup && !(publicRegistrationAvailable || (ui.activeRole === "Commercialista" && accountantRegistrationAvailable));
     if (bootstrapOnly) {
       $("auth-notice").textContent =
         "Primo accesso amministratore: usa l'indirizzo configurato. Le registrazioni studenti restano chiuse.";
