@@ -53,7 +53,7 @@ function renderAccountant() {
   const state = ui.snapshot.state;
   const { year, years } = selectedYear();
   const report = rendiconto(state, year);
-  const consultation = Boolean(ui.snapshot.capabilities?.consultation);
+  const readOnly = ui.snapshot.actor.ruolo === "Commercialista" || Boolean(ui.snapshot.capabilities?.consultation);
   const root = el("div", undefined, $("view"));
   root.className = "finance-page accountant-page";
 
@@ -83,7 +83,7 @@ function renderAccountant() {
   button("Scarica Excel", () => downloadExcel(report, state), bar).className = "accountant-secondary";
   const add = button("Registra altro movimento", () => movementEditor(), bar);
   add.className = "accountant-secondary";
-  add.disabled = consultation;
+  add.disabled = readOnly;
 
   const c = report.current;
   const stats = el("div", undefined, root);
@@ -123,7 +123,7 @@ function renderAccountant() {
       el("span", text, row);
       const b = button(label, fn, row);
       b.className = "finance-detail-button";
-      b.disabled = consultation && label !== "Vedi elenco";
+      b.disabled = readOnly && label !== "Vedi elenco";
     }
   }
 
@@ -210,7 +210,7 @@ function renderAccountant() {
   ]) {
     const b = button(label, fn, actions);
     b.className = "accountant-secondary";
-    b.disabled = consultation;
+    b.disabled = readOnly;
   }
 }
 
