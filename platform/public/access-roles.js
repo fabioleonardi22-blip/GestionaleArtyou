@@ -1,6 +1,7 @@
 export const accessRoles = [
   "Membro",
   "Docente",
+  "Commercialista",
   "Amministratore",
   "Amministratore + Docente",
 ];
