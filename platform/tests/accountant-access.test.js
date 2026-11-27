@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { isAccountantEmail } from "../lib/accountant-access.js";
 import { signupBlocked } from "../lib/auth.js";
-import { recordRegistration } from "../lib/registration.js";
+import { recordRegistration, registrationContext } from "../lib/registration.js";
 import { actorFor, allowed, visibleState } from "../lib/access.js";
 import { rendicontoAction } from "../lib/rendiconto-actions.js";
 
@@ -12,7 +12,8 @@ test("solo l'indirizzo autorizzato può creare l'account Commercialista anche co
   const env = { PUBLIC_REGISTRATION_ENABLED: "false" };
   const load = async () => ({ state: { users: [] } });
   assert.equal(isAccountantEmail(accountantEmail), true);
-  assert.equal(await signupBlocked(accountantEmail, env, load), false);
+  assert.equal(await signupBlocked(accountantEmail, env, load), true);
+  assert.equal(await registrationContext.run({ role: "Commercialista" }, () => signupBlocked(accountantEmail, env, load)), false);
   assert.equal(await signupBlocked("altro@example.test", env, load), true);
 });
 
