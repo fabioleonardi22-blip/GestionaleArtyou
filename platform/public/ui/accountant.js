@@ -164,7 +164,7 @@ function renderAccountant() {
       "raccolte fondi, prestiti dei soci, versamenti dei contanti in banca.",
     movementsPanel,
   ).className = "finance-caption";
-  renderOtherMovements(movementsPanel, year, consultation);
+  renderOtherMovements(movementsPanel, year, readOnly);
 
   const settings = el("section", undefined, root);
   settings.className = "finance-panel";
