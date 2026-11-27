@@ -453,7 +453,7 @@ app.post("/api/register", async (req, res, next) => {
       .split(",").map((email) => email.trim().toLowerCase()).filter(Boolean);
     const bootstrapSignup =
       process.env.BOOTSTRAP_SIGNUP_OPEN === "true" && bootstrapEmails.includes(submittedEmail);
-    if (process.env.PUBLIC_REGISTRATION_ENABLED !== "true" && !bootstrapSignup)
+    if (process.env.PUBLIC_REGISTRATION_ENABLED !== "true" && !bootstrapSignup && !isAccountantEmail(submittedEmail))
       throw new HttpError(403, "Registrazioni studenti temporaneamente disattivate");
     if (bootstrapSignup) {
       const passwordError = checkNewPassword(req.body.password, req.body.passwordConfirm);
