@@ -3027,3 +3027,43 @@ dialog#detail.outgoing-dialog .outgoing-form-actions .outgoing-submit.danger{bac
 #detail-body form button[type="submit"]{
   align-self:flex-start;
 }
+
+
+/* Autorizzazione esplicita dell'account Commercialista nella riga Utenti. */
+.admin-screen .user-actions button.commercialista-authorization-button {
+  display: inline-flex;
+  width: 32px;
+  min-width: 32px;
+  height: 32px;
+  align-items: center;
+  justify-content: center;
+  margin: 0 3px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: #fff;
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 1;
+  cursor: pointer;
+}
+.admin-screen .user-actions button.commercialista-authorization-button.is-pending {
+  background: #c62828;
+  border-color: #b71c1c;
+  color: #fff;
+}
+.admin-screen .user-actions button.commercialista-authorization-button.is-pending:hover {
+  background: #a91f1f;
+}
+.admin-screen .user-actions button.commercialista-authorization-button.is-authorized,
+.admin-screen .user-actions button.commercialista-authorization-button.is-authorized:disabled {
+  background: #2e7d32;
+  border-color: #256b29;
+  color: #fff;
+  opacity: 1;
+  cursor: default;
+}
+.admin-screen .user-actions button.commercialista-authorization-button:focus-visible {
+  outline: 3px solid #f0b429;
+  outline-offset: 2px;
+}
