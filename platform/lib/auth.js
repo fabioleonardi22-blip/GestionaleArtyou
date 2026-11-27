@@ -48,8 +48,8 @@ export async function signupBlocked(email, env = process.env, loadState = readSt
     .trim()
     .toLowerCase();
   if (!normalized) return true;
-  // Eccezione nominativa: solo l’indirizzo autorizzato può creare l’account Commercialista.
-  if (isAccountantEmail(normalized, env)) return false;
+  // L’email autorizzata è ammessa solo nel flusso /api/register che imposta il contesto dedicato.
+  if (isAccountantEmail(normalized, env) && registrationContext.getStore()?.role === "Commercialista") return false;
   const bootstrapEmails = String(env.BOOTSTRAP_ADMIN_EMAILS || env.BOOTSTRAP_ADMIN_EMAIL || "")
     .split(",")
     .map((value) => value.trim().toLowerCase())
