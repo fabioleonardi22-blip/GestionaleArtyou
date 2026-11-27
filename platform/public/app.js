@@ -32,9 +32,12 @@ passwordConfirmInput.minLength = 12;
 passwordConfirmLabel.append(passwordConfirmInput);
 $("auth-form").elements.password.closest("label").after(passwordConfirmLabel);
 let registrationReady = false, photoReleaseReady = false, bootstrapOnly = false;
+let publicRegistrationAvailable = false, accountantRegistrationAvailable = false;
 function syncPasswordConfirmation() {
   const accountantSignup = ui.signup && ui.activeRole === "Commercialista";
   const studentSignup = ui.signup && !bootstrapOnly && !accountantSignup;
+  registrationReady = accountantSignup ? accountantRegistrationAvailable : publicRegistrationAvailable && (bootstrapOnly || Boolean(registrationReady));
+  $("register").hidden = !ui.signup && !(publicRegistrationAvailable || (ui.activeRole === "Commercialista" && accountantRegistrationAvailable));
   document.querySelectorAll("#registration-fields input, #registration-fields select").forEach(field => {
     field.disabled = !studentSignup;
     field.required = studentSignup && field.dataset.required === "true";
@@ -238,15 +241,19 @@ $("reset").onclick = async () => {
 
 api("access-settings")
   .then((settings) => {
-    const signupAvailable = settings.registrationEnabled === true || settings.bootstrapEnabled === true || settings.accountantRegistrationEnabled === true;
+    publicRegistrationAvailable = settings.registrationEnabled === true || settings.bootstrapEnabled === true;
+    accountantRegistrationAvailable = settings.accountantRegistrationEnabled === true;
+    const signupAvailable = publicRegistrationAvailable || accountantRegistrationAvailable;
     bootstrapOnly = settings.bootstrapEnabled === true && settings.registrationEnabled !== true;
-    registrationReady = (ui.activeRole === "Commercialista" && settings.accountantRegistrationEnabled === true) || (signupAvailable && (bootstrapOnly || Boolean(settings.regulationsURL && settings.photoReleaseURL)));
+    registrationReady = ui.activeRole === "Commercialista"
+      ? accountantRegistrationAvailable
+      : publicRegistrationAvailable && (bootstrapOnly || Boolean(settings.regulationsURL && settings.photoReleaseURL));
     photoReleaseReady = Boolean(settings.photoReleaseURL);
     if (!signupAvailable && ui.signup) ui.signup = false;
     for (const [id,url] of [["regulations-link",settings.regulationsURL],["photo-release-link",settings.photoReleaseURL]]) {
       if (url) { $(id).href = url; $(id).removeAttribute("aria-disabled"); }
     }
-    $("registration-readiness").hidden = registrationReady || !signupAvailable || ui.activeRole === "Commercialista";
+    $("registration-readiness").hidden = registrationReady || !publicRegistrationAvailable || ui.activeRole === "Commercialista";
     $("registration-readiness").textContent = !settings.regulationsURL
       ? "Scheda in preparazione: il regolamento deve essere collegato dall’amministrazione prima di inviare la registrazione."
       : "Scheda in preparazione: la liberatoria foto obbligatoria deve essere collegata dall’amministrazione prima di inviare la registrazione.";
