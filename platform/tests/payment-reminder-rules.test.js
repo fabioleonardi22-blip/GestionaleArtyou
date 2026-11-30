@@ -1,4 +1,5 @@
 import { test } from "node:test";
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import {
   evaluateReminder,
@@ -200,6 +201,7 @@ test("Global switches default to OFF and dry-run", () => {
   const off = reminderConfig({});
   assert.equal(off.enabled, false);
   assert.equal(off.mode, "dry-run");
+  assert.equal(off.defaultAutoEnabled, false);
   // abilitato ma senza modalità live: sempre simulazione
   assert.equal(reminderConfig({ PAYMENT_REMINDERS_ENABLED: "true" }).mode, "dry-run");
   // live senza email attive: simulazione
@@ -249,4 +251,13 @@ test("Only administrators pass the role check used by the reminder routes", () =
   assert.throws(() => allowed(act("m1@example.test"), ["Amministratore"]), { status: 403 });
   assert.throws(() => allowed(act("t1@example.test"), ["Amministratore"]), { status: 403 });
   assert.throws(() => actorFor(state, null), { status: 401 });
+});
+
+test("Automatic reminders are opt-in unless the default is exactly true", () => {
+  assert.equal(reminderConfig({}).defaultAutoEnabled, false);
+  for (const v of ["", "false", "TRUE", "1", "yes", undefined])
+    assert.equal(reminderConfig({ PAYMENT_REMINDERS_DEFAULT_ENABLED: v }).defaultAutoEnabled, false);
+  assert.equal(reminderConfig({ PAYMENT_REMINDERS_DEFAULT_ENABLED: "true" }).defaultAutoEnabled, true);
+  const env = readFileSync(new URL("../.env.example", import.meta.url), "utf8");
+  assert.match(env, /^PAYMENT_REMINDERS_DEFAULT_ENABLED=false$/m);
 });

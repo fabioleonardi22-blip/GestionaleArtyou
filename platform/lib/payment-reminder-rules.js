@@ -10,6 +10,7 @@ export const EMAIL_PATTERN = /^[^\s@<>(),;:"]+@[^\s@<>(),;:"]+\.[^\s@<>(),;:"]{2
 // Configurazione. Tutto è spento se non esplicitamente acceso:
 //   PAYMENT_REMINDERS_ENABLED=true   interruttore globale (kill switch); qualsiasi altro valore = spento
 //   PAYMENT_REMINDERS_MODE=live      senza questo valore ogni invio è una simulazione (dry-run)
+//   PAYMENT_REMINDERS_DEFAULT_ENABLED=true  solo così le iscrizioni senza scelta esplicita sono incluse; di default opt-in
 // L'invio reale richiede inoltre EMAIL_DELIVERY_ENABLED=true e le chiavi Resend (lib/auth.js sendEmail).
 export function reminderConfig(env = process.env) {
   const enabled = env.PAYMENT_REMINDERS_ENABLED === "true";
@@ -36,7 +37,7 @@ export function reminderConfig(env = process.env) {
     liveBlockedReason,
     allowlist,
     beta,
-    defaultAutoEnabled: env.PAYMENT_REMINDERS_DEFAULT_ENABLED !== "false",
+    defaultAutoEnabled: env.PAYMENT_REMINDERS_DEFAULT_ENABLED === "true",
   };
 }
 

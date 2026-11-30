@@ -83,7 +83,14 @@ export function renderReminderSection(parent, enrollment) {
     fact("Importo dovuto", overview.amountDueCents ? money(overview.amountDueCents) : "Nessuno");
     fact("Stato del pagamento", overview.paymentStatus);
     fact("Destinatario", overview.recipient || "Email non valida");
-    fact("Promemoria automatici", overview.autoEnabled ? "Attivi" : "Disattivati");
+    fact(
+      "Promemoria automatici",
+      overview.autoEnabled
+        ? "Attivi"
+        : overview.autoSetting?.explicit
+          ? "Disattivati"
+          : "Disattivati (da attivare)",
+    );
     fact(
       "Prossimo promemoria",
       overview.nextReminderDate ? dateLabel(overview.nextReminderDate) : "Nessuno previsto",

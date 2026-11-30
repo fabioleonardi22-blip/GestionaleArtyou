@@ -11,12 +11,14 @@ let store, R, rules, tables;
 const NOW = new Date("2026-12-05T09:30:00Z"); // 5 dicembre, 10:30 a Roma
 const liveEnv = {
   PAYMENT_REMINDERS_ENABLED: "true",
+  PAYMENT_REMINDERS_DEFAULT_ENABLED: "true",
   PAYMENT_REMINDERS_MODE: "live",
   EMAIL_DELIVERY_ENABLED: "true",
   RESEND_API_KEY: "test-not-a-key",
   EMAIL_FROM: "noreply@example.test",
 };
-const dryEnv = { PAYMENT_REMINDERS_ENABLED: "true" };
+// Le suite esistenti provano l'invio: includono le iscrizioni esplicitamente. Il default opt-in ha test dedicati.
+const dryEnv = { PAYMENT_REMINDERS_ENABLED: "true", PAYMENT_REMINDERS_DEFAULT_ENABLED: "true" };
 
 const baseState = (mutateState) => {
   const state = {
@@ -638,4 +640,51 @@ test("Reminder routes check the administrator role on the server", { skip: false
   assert.match(source, /const adminOnly = \(req\) => allowed\(req\.actor, \["Amministratore"\]\)/);
   // le rotte stanno dopo il middleware di autenticazione di /api
   assert.ok(source.indexOf('app.use("/api", async') < source.indexOf('"/api/payment-reminders/'));
+});
+
+test(
+  "Opt-in by default: an enrollment with no saved choice gets no automatic reminder",
+  { skip },
+  async () => {
+    const state = baseState();
+    const env = { PAYMENT_REMINDERS_ENABLED: "true" }; // nessun DEFAULT_ENABLED
+    const summary = await R.runScheduledReminders(deps(state, { env }));
+    assert.equal(summary.ineligible.reminders_disabled, 2);
+    assert.equal((await rows()).length, 0);
+    const overview = await R.reminderOverview(deps(state, { env }), "e1");
+    assert.equal(overview.autoEnabled, false);
+    assert.equal(overview.autoSetting.explicit, false);
+    assert.equal(overview.nextReminderDate, null);
+  },
+);
+
+test(
+  "Opt-in: an explicit admin choice enables one enrollment only, and saved choices ignore the default",
+  { skip },
+  async () => {
+    const state = baseState();
+    const env = { PAYMENT_REMINDERS_ENABLED: "true" };
+    await R.setAutoEnabled(store.db(), "e1", true, { actor: "adm", source: "admin" });
+    const summary = await R.runScheduledReminders(deps(state, { env }));
+    assert.equal(summary.ineligible.reminders_disabled, 1);
+    const created = await rows();
+    assert.equal(created.length, 1);
+    assert.equal(created[0].enrollment_id, "e1");
+    // una scelta già salvata resta com'è anche con il default acceso
+    await R.setAutoEnabled(store.db(), "e2", false, { actor: "adm", source: "admin" });
+    const on = { PAYMENT_REMINDERS_ENABLED: "true", PAYMENT_REMINDERS_DEFAULT_ENABLED: "true" };
+    assert.equal((await R.autoEnabledFor(store.db(), "e2", rules.reminderConfig(on))).enabled, false);
+    assert.equal((await R.autoEnabledFor(store.db(), "e1", rules.reminderConfig({}))).enabled, true);
+  },
+);
+
+test("Manual send does not depend on the automatic opt-in", { skip }, async () => {
+  const state = baseState();
+  const admin = { id: "adm", ruolo: "Amministratore" };
+  const result = await R.requestManualReminder(deps(state, { env: { PAYMENT_REMINDERS_ENABLED: "true" } }), {
+    enrollmentId: "e1",
+    requestId: "dddddddddddddddddddddd",
+    actor: admin,
+  });
+  assert.equal(result.status, "dry_run");
 });

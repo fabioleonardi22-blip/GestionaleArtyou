@@ -50,7 +50,7 @@ function demoReminders(state, actor, path, body) {
     });
     demoReminderLog.set(target, log);
   }
-  const auto = demoReminderAuto.get(target) ?? true;
+  const auto = demoReminderAuto.get(target) ?? false;
   const overview = {
     today: date, period: date.slice(0, 7), amountDueCents: due, totalCents: due, dueDate: rows.find((r) => r.remaining > 0)?.data || null,
     paymentStatus: !rows.length ? "Nessuna quota questo mese" : due === 0 ? "Pagata" : "Non pagata",

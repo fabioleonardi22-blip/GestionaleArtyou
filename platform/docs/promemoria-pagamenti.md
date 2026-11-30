@@ -43,7 +43,7 @@ Invio manuale: stesso `requestId` restituisce l'esito esistente; un secondo invi
 | `PAYMENT_REMINDERS_ENABLED` | `false` | interruttore globale; solo `true` lo accende. Spento: lo scheduler esce subito e gli invii manuali sono solo simulazioni |
 | `PAYMENT_REMINDERS_MODE` | `dry-run` | `live` per invii reali; altrimenti tutto è simulato e registrato come `dry_run` |
 | `PAYMENT_REMINDERS_ALLOWLIST` | vuoto | con `ARTYOU_ENV=beta` e `live`, gli unici indirizzi a cui si può scrivere |
-| `PAYMENT_REMINDERS_DEFAULT_ENABLED` | `true` | senza scelta esplicita dell'amministratore, le iscrizioni sono incluse (`false` per partecipazione solo su richiesta) |
+| `PAYMENT_REMINDERS_DEFAULT_ENABLED` | `false` | opt-in: senza una scelta esplicita dell'amministratore le iscrizioni (anche nuove) non ricevono promemoria automatici. Solo il valore `true` le include tutte. Le scelte già salvate nella tabella impostazioni non cambiano mai con questa variabile |
 | `EMAIL_DELIVERY_ENABLED`, `RESEND_API_KEY`, `EMAIL_FROM` | esistenti | necessarie per `live` |
 | `APP_ORIGIN` | esistente | indirizzo del portale nel link dell'email |
 
@@ -67,7 +67,7 @@ Un servizio cron nel progetto di test, stesso repository e branch `beta-operativ
 ## Ipotesi da confermare
 
 - Il modello dati non ha campi di stato per quota condonata/annullata: sono riconosciuti `condonata`, `annullata`, `esente` o uno `stato` equivalente sulla rata; analogamente per iscrizioni sospese/annullate e utenti inattivi. Da allineare ai campi reali.
-- Opt-out di default (`PAYMENT_REMINDERS_DEFAULT_ENABLED=true`).
+- Opt-in di default (`PAYMENT_REMINDERS_DEFAULT_ENABLED=false`): un amministratore deve attivare ogni iscrizione. L'invio manuale non dipende da questa scelta.
 - Finestra residua tra l'ultimo controllo e il passaggio `sending`: un pagamento confermato in quei millisecondi può non annullare l'email.
 
 ## Test
