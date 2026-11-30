@@ -208,6 +208,29 @@ function studentTestScenario(state, userId) {
   });
   return copy;
 }
+function clearBetaStripeFixtures(state, userIds) {
+  const courseIds = new Set(
+    (state.courses || [])
+      .filter((c) => c.testOnly === true && c.fonte === "Collaudo Stripe Sandbox")
+      .map((c) => c.id),
+  );
+  const enrollmentIds = new Set(
+    (state.enrollments || [])
+      .filter((e) => userIds.has(e.utente) && e.testOnly === true)
+      .map((e) => e.id),
+  );
+  const lessonIds = new Set(
+    (state.lessons || []).filter((l) => courseIds.has(l.corso)).map((l) => l.id),
+  );
+  state.courses = (state.courses || []).filter((c) => !courseIds.has(c.id));
+  state.enrollments = (state.enrollments || []).filter((e) => !enrollmentIds.has(e.id));
+  state.lessons = (state.lessons || []).filter((l) => !lessonIds.has(l.id));
+  state.attendance = (state.attendance || []).filter(
+    (a) => !enrollmentIds.has(a.iscrizione) && !lessonIds.has(a.lezione),
+  );
+  state.payments = (state.payments || []).filter((p) => !enrollmentIds.has(p.iscrizione));
+  state.checkouts = (state.checkouts || []).filter((c) => !enrollmentIds.has(c.enrollment));
+}
 const app = express();
 app.disable("x-powered-by");
 const returnOrigin = (req) => {
@@ -778,6 +801,7 @@ app.post("/api/student-test-access", async (req, res, next) => {
             .filter((u) => u.testAccount === true)
             .map((u) => u.id),
         );
+        clearBetaStripeFixtures(state, ids);
         state.users = (state.users || []).filter((u) => !ids.has(u.id));
         state.enrollments = (state.enrollments || []).filter(
           (e) => !ids.has(e.utente),
@@ -813,6 +837,7 @@ app.post("/api/student-test-access", async (req, res, next) => {
             .filter((u) => u.testAccount === true)
             .map((u) => u.id),
         );
+        clearBetaStripeFixtures(state, oldIds);
         state.users = (state.users || []).filter((u) => !oldIds.has(u.id));
         state.enrollments = (state.enrollments || []).filter(
           (e) => !oldIds.has(e.utente),
@@ -845,6 +870,123 @@ app.post("/api/student-test-access", async (req, res, next) => {
       throw error;
     }
     res.json({ ok: true, revision: result.revision, email, password });
+  } catch (e) {
+    next(e);
+  }
+});
+app.post("/api/beta-stripe-test-checkout", async (req, res, next) => {
+  try {
+    allowed(req.actor, ["Amministratore"]);
+    if (!betaMode()) throw new HttpError(403, "Collaudo Stripe disponibile solo nella Beta isolata");
+    if (!process.env.STRIPE_SECRET_KEY?.startsWith("sk_test_"))
+      throw new HttpError(503, "Stripe Sandbox non configurato: nessuna chiave live verrà utilizzata");
+    const testAccess = req.snapshot.state.testAccess;
+    if (
+      !testAccess?.userId ||
+      !req.snapshot.state.users.some((u) => u.id === testAccess.userId && u.testAccount === true)
+    )
+      throw new HttpError(409, "Crea prima un accesso studente test in Avanzate");
+    const client = stripe();
+    const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
+    const courseId = "beta-stripe-course-" + randomUUID();
+    const enrollmentId = "beta-stripe-enrollment-" + randomUUID();
+    const reservationId = randomUUID();
+    const claimed = await mutate(req.body.revision, (state) => {
+      const current = state.testAccess;
+      if (!current || current.userId !== testAccess.userId)
+        throw new HttpError(409, "L'accesso studente test è cambiato: aggiorna la pagina");
+      const student = state.users.find((u) => u.id === current.userId && u.testAccount === true);
+      if (!student) throw new HttpError(409, "Account studente test non disponibile");
+      state.courses ??= [];
+      state.enrollments ??= [];
+      state.checkouts ??= [];
+      state.courses.push({
+        id: courseId,
+        nome: "Checkout Stripe Sandbox · TEST",
+        sede: "Ambiente isolato",
+        anno: "1",
+        posti: 1,
+        tessera: false,
+        descrizione: "Corso temporaneo creato esclusivamente per verificare Stripe Sandbox.",
+        inizio: today,
+        fine: today,
+        orario: "00:00",
+        mensile: 1,
+        treRate: 3,
+        annuale: 12,
+        giorni: "—",
+        stato: "Pubblicato",
+        docente: "",
+        fonte: "Collaudo Stripe Sandbox",
+        testOnly: true,
+      });
+      state.enrollments.push({
+        id: enrollmentId,
+        utente: student.id,
+        corso: courseId,
+        piano: "Mensile",
+        inizio: today,
+        sospesa: false,
+        scadenze: [{ data: today, importo: 1 }],
+        fonte: "Collaudo Stripe Sandbox",
+        testOnly: true,
+      });
+      const reservation = {
+        id: reservationId,
+        enrollment: enrollmentId,
+        amount: 100,
+        paid: false,
+        creating: true,
+        testOnly: true,
+        createdAt: new Date().toISOString(),
+      };
+      state.checkouts.push(reservation);
+      return reservation;
+    });
+    let session;
+    try {
+      const base = returnOrigin(req);
+      session = await client.checkout.sessions.create(
+        {
+          mode: "payment",
+          line_items: [{
+            price_data: {
+              currency: "eur",
+              unit_amount: 100,
+              product_data: { name: "Collaudo Stripe Sandbox · TEST" },
+            },
+            quantity: 1,
+          }],
+          success_url: base + "/?payment=complete",
+          cancel_url: base + "/?payment=cancelled",
+          client_reference_id: enrollmentId,
+          metadata: { enrollment: enrollmentId, testOnly: "true" },
+        },
+        { idempotencyKey: reservationId },
+      );
+      if (!session.id || !session.url) throw new Error("Sessione Stripe incompleta");
+    } catch (error) {
+      await mutate(undefined, (state) => {
+        const pending = state.checkouts?.find((c) => c.id === reservationId);
+        if (pending) {
+          pending.creating = false;
+          pending.closed = true;
+        }
+      });
+      throw new HttpError(503, "Checkout Sandbox non creato. Verifica Stripe e riprova: nessun pagamento è stato eseguito");
+    }
+    const finished = await mutate(undefined, (state) =>
+      finishEnrollmentCheckout(state, reservationId, session),
+    );
+    res.json({
+      ok: true,
+      revision: finished.revision,
+      url: finished.result.url,
+      amount: 1,
+      currency: "EUR",
+      testOnly: true,
+      enrollmentId,
+    });
   } catch (e) {
     next(e);
   }
