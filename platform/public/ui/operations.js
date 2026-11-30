@@ -172,6 +172,7 @@ async function renderOperations() {
         el("small", "Copiale ora: la password non viene mostrata di nuovo.", creds);
         $("status").textContent = "Accesso studente test creato. Fai logout e accedi con queste credenziali.";
         ui.snapshot.revision = r.revision;
+        ui.snapshot.state.testAccess = { email: r.email };
         remove.hidden = false;
         stripeRun.disabled = ui.snapshot.capabilities?.beta !== true || ui.snapshot.capabilities?.consultation === true;
       } catch (e) {
@@ -190,6 +191,7 @@ async function renderOperations() {
       try {
         const r = await api("student-test-access", { action: "delete", revision: ui.snapshot.revision });
         ui.snapshot.revision = r.revision;
+        delete ui.snapshot.state.testAccess;
         creds.replaceChildren();
         el("strong", "Nessun accesso test attivo", creds);
         el("span", "Puoi generarne uno nuovo quando vuoi.", creds);
