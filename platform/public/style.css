@@ -3027,3 +3027,12 @@ dialog#detail.outgoing-dialog .outgoing-form-actions .outgoing-submit.danger{bac
 #detail-body form button[type="submit"]{
   align-self:flex-start;
 }
+
+/* Promemoria di pagamento (solo amministratore) */
+.pay-reminders{margin:16px 0;padding:14px 16px;border:1px solid #d9d4cc;border-radius:12px;background:#fff}
+.pay-reminders h4{margin:0 0 10px;font-size:14px}
+.pay-reminders h5{margin:14px 0 6px;font-size:13px}
+.pay-reminders-banner{margin:0 0 10px;padding:8px 10px;border-radius:8px;background:#fff6dd;border:1px solid #e6cf85;font-size:13px}
+.pay-reminders-message{margin:0 0 10px;padding:8px 10px;border-radius:8px;background:#e8f5ec;border:1px solid #9fd0ad;font-size:13px}
+.pay-reminders .pay-history-item small{display:block;color:#6b6b6b}
+.pay-reminders .pay-primary-button:disabled{opacity:.5;cursor:not-allowed}

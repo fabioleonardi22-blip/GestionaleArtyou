@@ -21,6 +21,8 @@ import {
   recordConflicts,
 } from "./relational.js";
 
+import { REMINDER_TABLES } from "./payment-reminder-tables.js";
+
 let pool;
 export const betaMode = () => process.env.ARTYOU_ENV === "beta";
 export const sharedBetaMode = () => betaMode() && process.env.BETA_SHARED_DB === "true";
@@ -54,6 +56,7 @@ export async function ensureBetaStorage() {
           "ag_auth_account",
           "ag_auth_verification",
           "ag_auth_rate_limit",
+          ...REMINDER_TABLES,
           ...(relationalMirrorEnabled() ? RELATIONAL_TABLES : []),
         ]) {
           await connection.execute("CREATE TABLE IF NOT EXISTS " + table(name) + " LIKE " + name);

@@ -2322,6 +2322,14 @@ var init_offline_finance = __esm({
   }
 });
 
+// public/portal-origin.js
+var PORTAL_ORIGIN;
+var init_portal_origin = __esm({
+  "public/portal-origin.js"() {
+    PORTAL_ORIGIN = "https://gestionaleartyou.vercel.app";
+  }
+});
+
 // public/consultation.js
 function consultationRequestAllowed(method, path) {
   const verb = String(method).toUpperCase();
@@ -2333,8 +2341,9 @@ function consultationRequestAllowed(method, path) {
 var serverBeta, browserBeta, consultationMessage, permittedPosts;
 var init_consultation = __esm({
   "public/consultation.js"() {
+    init_portal_origin();
     serverBeta = typeof process !== "undefined" && process?.env?.ARTYOU_ENV === "beta";
-    browserBeta = typeof window !== "undefined" && (/beta-operativa/.test(window.location.hostname) || /^gestionaleartyou-beta(?:-|\.)/.test(window.location.hostname));
+    browserBeta = typeof window !== "undefined" && (window.location.origin === PORTAL_ORIGIN || /beta-operativa/.test(window.location.hostname) || /^gestionaleartyou-beta(?:-|\\.)/.test(window.location.hostname));
     consultationMessage = "Modalità consultazione: i dati si aggiornano tramite importazione. Modifiche, pagamenti e invio email sono disattivati.";
     permittedPosts = /* @__PURE__ */ new Set([
       "/api/access-role",
@@ -2487,6 +2496,178 @@ var init_fields = __esm({
       registratoDa: "users",
       lezione: "lessons"
     };
+  }
+});
+
+// public/ui/payment-reminders.js
+function renderReminderSection(parent, enrollment) {
+  if (!canManageReminders()) return null;
+  const section = el("section", void 0, parent);
+  section.className = "pay-reminders";
+  section.dataset.testid = "payment-reminders";
+  el("h4", "Promemoria di pagamento", section);
+  const body = el("div", "Caricamento…", section);
+  let pendingRequest = requestId();
+  const draw = (overview, message) => {
+    body.replaceChildren();
+    if (message) {
+      const m = el("p", message, body);
+      m.className = "pay-reminders-message";
+      m.setAttribute("role", "status");
+    }
+    if (overview.system.mode !== "live") {
+      const banner2 = el(
+        "p",
+        overview.system.killSwitchOn ? "Promemoria spenti a livello globale: nessuna email viene inviata, le azioni vengono solo registrate come simulazione." : "Modalità prova: nessuna email viene inviata, le azioni vengono solo registrate come simulazione.",
+        body
+      );
+      banner2.className = "pay-reminders-banner";
+    }
+    const facts = el("dl", void 0, body);
+    facts.className = "pay-detail-facts";
+    const fact = (label2, value) => {
+      const row = el("div", void 0, facts);
+      el("dt", label2, row);
+      el("dd", value, row);
+    };
+    fact("Mese corrente", monthLabel(overview.period));
+    fact("Importo dovuto", overview.amountDueCents ? money(overview.amountDueCents) : "Nessuno");
+    fact("Stato del pagamento", overview.paymentStatus);
+    fact("Destinatario", overview.recipient || "Email non valida");
+    fact("Promemoria automatici", overview.autoEnabled ? "Attivi" : "Disattivati");
+    fact(
+      "Prossimo promemoria",
+      overview.nextReminderDate ? dateLabel(overview.nextReminderDate) : "Nessuno previsto"
+    );
+    if (overview.reasons.length) {
+      const why = el("p", "Non inviabile: " + overview.reasons.map((r) => r.label).join("; "), body);
+      why.className = "pay-detail-note";
+    }
+    const actions = el("div", void 0, body);
+    actions.className = "pay-detail-actions";
+    const send = el("button", "Invia promemoria ora", actions);
+    send.type = "button";
+    send.className = "pay-primary-button";
+    send.disabled = !overview.eligibleManual;
+    send.onclick = async () => {
+      const real = overview.system.mode === "live";
+      if (!confirm(
+        (real ? "Inviare ora un’email di sollecito a " : "Registrare una simulazione di invio per ") + (overview.recipient || "il socio") + " per " + money(overview.amountDueCents) + "?" + (real ? "" : "\nNessuna email verrà spedita.")
+      ))
+        return;
+      send.disabled = true;
+      try {
+        const out = await api("payment-reminders/send", {
+          enrollment: enrollment.id,
+          requestId: pendingRequest
+        });
+        pendingRequest = requestId();
+        const r = out.result;
+        draw(
+          out.overview,
+          r.duplicate ? "Richiesta già elaborata." : r.status === "sent" ? "Email accettata dal servizio di invio." : r.status === "dry_run" ? "Simulazione registrata: nessuna email inviata." : r.status === "suppressed" || r.status === "cancelled" ? "Non inviata: " + (r.reason || "non più idonea") : "Invio non riuscito: " + (r.reason || r.status)
+        );
+      } catch (error) {
+        send.disabled = false;
+        const m = el("p", error.message, body);
+        m.className = "pay-form-error";
+        m.setAttribute("role", "alert");
+      }
+    };
+    const toggle = el(
+      "button",
+      overview.autoEnabled ? "Disattiva promemoria automatici" : "Attiva promemoria automatici",
+      actions
+    );
+    toggle.type = "button";
+    toggle.className = "pay-link-button";
+    toggle.onclick = async () => {
+      toggle.disabled = true;
+      try {
+        draw(
+          await api("payment-reminders/auto", { enrollment: enrollment.id, enabled: !overview.autoEnabled }),
+          overview.autoEnabled ? "Promemoria automatici disattivati." : "Promemoria automatici attivati."
+        );
+      } catch (error) {
+        toggle.disabled = false;
+        const m = el("p", error.message, body);
+        m.className = "pay-form-error";
+        m.setAttribute("role", "alert");
+      }
+    };
+    const history2 = el("div", void 0, body);
+    history2.className = "pay-reminders-history";
+    el("h5", "Storico promemoria", history2);
+    if (!overview.history.length)
+      el("p", "Nessun promemoria registrato.", history2).className = "pay-detail-note";
+    for (const h of overview.history) {
+      const item = el("article", void 0, history2);
+      item.className = "pay-history-item";
+      const text2 = el("div", void 0, item);
+      if (h.kind === "event") {
+        el("strong", EVENTS[h.event] || h.event, text2);
+        if (h.detail) el("span", h.detail, text2);
+      } else {
+        el(
+          "strong",
+          h.label + (h.amountCents ? " · " + money(h.amountCents) : "") + (h.trigger === "manual" ? " · manuale" : " · " + (h.slot === "manual" ? "" : "giorno " + Number(h.slot))),
+          text2
+        );
+        if (h.reason) el("span", h.reason, text2);
+        el(
+          "small",
+          (h.mode === "live" ? "Invio reale" : "Simulazione") + " · tentativi: " + h.attempts,
+          text2
+        );
+      }
+      el(
+        "small",
+        stamp(h.at) + " · " + (h.actor === "sistema" ? "sistema" : h.actor) + " (" + (SOURCES[h.source] || h.source) + ")",
+        text2
+      );
+    }
+  };
+  api("payment-reminders/" + encodeURIComponent(enrollment.id)).then((overview) => draw(overview)).catch((error) => {
+    body.textContent = "Promemoria non disponibili: " + error.message;
+  });
+  return section;
+}
+var dateLabel, monthLabel, stamp, SOURCES, EVENTS, requestId, canManageReminders;
+var init_payment_reminders = __esm({
+  "public/ui/payment-reminders.js"() {
+    init_state();
+    init_core();
+    dateLabel = (value) => /^\d{4}-\d{2}-\d{2}$/.test(value || "") ? (/* @__PURE__ */ new Date(value + "T12:00:00Z")).toLocaleDateString("it-IT", {
+      day: "2-digit",
+      month: "long",
+      year: "numeric",
+      timeZone: "UTC"
+    }) : "—";
+    monthLabel = (period) => /^\d{4}-\d{2}$/.test(period || "") ? (/* @__PURE__ */ new Date(period + "-01T12:00:00Z")).toLocaleDateString("it-IT", {
+      month: "long",
+      year: "numeric",
+      timeZone: "UTC"
+    }) : "—";
+    stamp = (iso) => iso ? new Date(iso).toLocaleString("it-IT", {
+      timeZone: "Europe/Rome",
+      dateStyle: "short",
+      timeStyle: "short"
+    }) : "—";
+    SOURCES = {
+      cron: "automatico",
+      admin: "amministratore",
+      webhook: "Stripe",
+      payment: "pagamento registrato",
+      reconcile: "controllo"
+    };
+    EVENTS = {
+      auto_enabled: "Promemoria automatici attivati",
+      auto_disabled: "Promemoria automatici disattivati",
+      manual_requested: "Invio manuale richiesto",
+      cancelled: "Promemoria annullati"
+    };
+    requestId = () => globalThis.crypto?.randomUUID?.() || Date.now().toString(36) + Math.random().toString(36).slice(2, 14);
+    canManageReminders = () => ui.snapshot?.actor?.ruolo === "Amministratore";
   }
 });
 
@@ -3040,7 +3221,7 @@ var init_member_portal = __esm({
 function nextAttendance(value) {
   return value === null ? true : value === true ? false : null;
 }
-function attendanceToggle(cell, { lesson, enrollment, mark, name, dateLabel }) {
+function attendanceToggle(cell, { lesson, enrollment, mark, name, dateLabel: dateLabel2 }) {
   const value = mark?.presente === true ? true : mark?.presente === false ? false : null;
   const label2 = value === true ? "Presente" : value === false ? "Assente" : "Non compilata";
   const control = button(
@@ -3061,7 +3242,7 @@ function attendanceToggle(cell, { lesson, enrollment, mark, name, dateLabel }) {
     cell
   );
   control.className = "attendance-mark " + (value === true ? "mark-present" : value === false ? "mark-absent" : "mark-empty");
-  control.title = label2 + " · " + name + " · " + dateLabel;
+  control.title = label2 + " · " + name + " · " + dateLabel2;
   control.setAttribute("aria-label", control.title + ". Clic per cambiare");
   control.setAttribute("aria-pressed", value === null ? "false" : "true");
   return control;
@@ -3102,7 +3283,7 @@ function paymentMonths(course) {
     months.push(d.toISOString().slice(0, 7));
   return months;
 }
-function monthLabel(month) {
+function monthLabel2(month) {
   const text2 = (/* @__PURE__ */ new Date(month + "-01T12:00:00Z")).toLocaleDateString("it-IT", { month: "short", year: "numeric", timeZone: "UTC" }).replace(".", "");
   return text2.charAt(0).toUpperCase() + text2.slice(1);
 }
@@ -3436,6 +3617,7 @@ function showEnrollmentDetail(enrollment, payments) {
     if (p.note) el("em", p.note, text2);
     badge(paymentMethodLabel(p.metodo), "method", item);
   }
+  renderReminderSection(root, enrollment);
   const actions = el("div", void 0, root);
   actions.className = "pay-detail-actions";
   button("Piano rate completo", () => showDues(enrollment, report), actions).className = "pay-link-button";
@@ -3536,7 +3718,7 @@ function renderCoursePayments(view, course, enrollments, payments) {
     table3.className = "pay-coverage";
     const head2 = el("tr", void 0, el("thead", void 0, table3));
     el("th", "Iscritto", head2).scope = "col";
-    for (const month of months) el("th", monthLabel(month), head2).scope = "col";
+    for (const month of months) el("th", monthLabel2(month), head2).scope = "col";
     const body2 = el("tbody", void 0, table3);
     for (const e of enrollments) {
       const row = el("tr", void 0, body2), name = ref("users", e.utente), report = reportFor(e);
@@ -3546,7 +3728,7 @@ function renderCoursePayments(view, course, enrollments, payments) {
         td.className = "cov-" + cell.tone;
         const dot = el("span", void 0, td);
         dot.className = "cov-dot";
-        td.title = name + " · " + monthLabel(month) + " · " + cell.label + (cell.installment ? " · rata del " + longDate(cell.installment.data) : "");
+        td.title = name + " · " + monthLabel2(month) + " · " + cell.label + (cell.installment ? " · rata del " + longDate(cell.installment.data) : "");
         dot.setAttribute("aria-label", td.title);
         dot.setAttribute("role", "img");
       }
@@ -3609,6 +3791,7 @@ var init_course_payments = __esm({
     init_state();
     init_core();
     init_dues2();
+    init_payment_reminders();
     icons = {
       eye: "M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Zm10 3.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4Z",
       euro: "M17.5 6.2A7 7 0 0 0 7.8 9.5M17.5 17.8a7 7 0 0 1-9.7-3.3M4 10.5h10M4 13.5h10"
@@ -7080,7 +7263,9 @@ function renderMemberships() {
       el("h2", c.nome, root);
       el("p", c.inizio + " – " + c.fine + " · " + c.importo + " €", root);
       const request = button("Richiedi tessera", () => write("membership", { campagna: c.id }), root);
-      request.disabled = ui.snapshot.state.memberships.some((m) => m.campagna === c.id) || date < c.inizio || date > c.fine || c.importo == null;
+      request.disabled = ui.snapshot.state.memberships.some(
+        (m) => m.utente === ui.snapshot.actor.id && m.campagna === c.id
+      ) || date < c.inizio || date > c.fine || c.importo == null;
     }
   applySearch();
 }
@@ -7258,7 +7443,9 @@ async function renderOperations() {
         el("small", "Copiale ora: la password non viene mostrata di nuovo.", creds);
         $("status").textContent = "Accesso studente test creato. Fai logout e accedi con queste credenziali.";
         ui.snapshot.revision = r.revision;
+        ui.snapshot.state.testAccess = { email: r.email };
         remove.hidden = false;
+        stripeRun.disabled = ui.snapshot.capabilities?.beta !== true || ui.snapshot.capabilities?.consultation === true;
       } catch (e) {
         $("status").textContent = e.message;
       } finally {
@@ -7275,10 +7462,12 @@ async function renderOperations() {
       try {
         const r = await api("student-test-access", { action: "delete", revision: ui.snapshot.revision });
         ui.snapshot.revision = r.revision;
+        delete ui.snapshot.state.testAccess;
         creds.replaceChildren();
         el("strong", "Nessun accesso test attivo", creds);
         el("span", "Puoi generarne uno nuovo quando vuoi.", creds);
         remove.hidden = true;
+        stripeRun.disabled = true;
         $("status").textContent = "Accesso studente test eliminato.";
       } catch (e) {
         $("status").textContent = e.message;
@@ -7289,6 +7478,37 @@ async function renderOperations() {
   );
   remove.className = "btn-danger";
   remove.hidden = !existing;
+  const stripeTest = el("section", void 0, view);
+  stripeTest.className = "operations-section operations-test";
+  el("h3", "Collaudo pagamento Stripe Sandbox", stripeTest);
+  el(
+    "p",
+    "Genera un checkout reale di prova da 1,00 € usando esclusivamente la chiave sk_test. Il pagamento verrà associato all'iscrizione temporanea e marcato come test.",
+    stripeTest
+  );
+  const stripeActions = el("div", void 0, stripeTest);
+  stripeActions.className = "operations-actions";
+  const stripeRun = button(
+    "Crea checkout Stripe Sandbox · 1 €",
+    async () => {
+      stripeRun.disabled = true;
+      try {
+        const r = await api("beta-stripe-test-checkout", { revision: ui.snapshot.revision });
+        $("status").textContent = "Checkout di test creato. Si apre Stripe Sandbox per completare il pagamento.";
+        location.assign(r.url);
+      } catch (e) {
+        $("status").textContent = "Checkout non creato: " + e.message;
+        stripeRun.disabled = false;
+      }
+    },
+    stripeActions
+  );
+  stripeRun.className = "btn-primary";
+  stripeRun.disabled = !existing || ui.snapshot.capabilities?.beta !== true || ui.snapshot.capabilities?.consultation === true;
+  if (!existing) {
+    const hint = el("small", "Crea prima l'accesso studente test qui sopra.", stripeTest);
+    hint.className = "operations-notice";
+  }
   const pendingSection = el("section", void 0, view);
   pendingSection.className = "operations-section operations-pending";
   const pendingHead = el("div", void 0, pendingSection);
@@ -9922,8 +10142,8 @@ function ensureTimer() {
     }
     if (document.visibilityState !== "visible") return;
     refresh().then(() => {
-      const stamp = $("live-stamp");
-      if (stamp) stamp.textContent = "Ultimo controllo " + (/* @__PURE__ */ new Date()).toLocaleTimeString("it-IT");
+      const stamp2 = $("live-stamp");
+      if (stamp2) stamp2.textContent = "Ultimo controllo " + (/* @__PURE__ */ new Date()).toLocaleTimeString("it-IT");
     }).catch(() => {
     });
   }, LIVE_INTERVAL);
@@ -9946,9 +10166,9 @@ function renderLive() {
     "Ogni incasso e ogni spesa appena registrati, da chiunque. Si aggiorna da solo mentre la pagina è aperta.",
     title
   );
-  const stamp = el("p", "Ultimo controllo " + (/* @__PURE__ */ new Date()).toLocaleTimeString("it-IT"), title);
-  stamp.id = "live-stamp";
-  stamp.className = "live-stamp";
+  const stamp2 = el("p", "Ultimo controllo " + (/* @__PURE__ */ new Date()).toLocaleTimeString("it-IT"), title);
+  stamp2.id = "live-stamp";
+  stamp2.className = "live-stamp";
   const day = today4();
   const ofDay = feed.filter((r) => r.data === day);
   const year2 = Number(day.slice(0, 4));
@@ -10257,10 +10477,10 @@ function renderContent() {
       const row = el("article", void 0, lessonList);
       row.className = "overview-lesson-row";
       const date = /* @__PURE__ */ new Date(lesson.data + "T12:00:00Z");
-      const stamp = el("div", void 0, row);
-      stamp.className = "overview-date";
-      el("strong", date.toLocaleDateString("it-IT", { day: "2-digit", timeZone: "UTC" }), stamp);
-      el("span", date.toLocaleDateString("it-IT", { month: "short", timeZone: "UTC" }).replace(".", ""), stamp);
+      const stamp2 = el("div", void 0, row);
+      stamp2.className = "overview-date";
+      el("strong", date.toLocaleDateString("it-IT", { day: "2-digit", timeZone: "UTC" }), stamp2);
+      el("span", date.toLocaleDateString("it-IT", { month: "short", timeZone: "UTC" }).replace(".", ""), stamp2);
       const details = el("div", void 0, row);
       el("strong", formatValue(ui.snapshot.state, "corso", lesson.corso), details);
       const course = ui.snapshot.state.courses.find((c) => c.id === lesson.corso);
@@ -10504,6 +10724,28 @@ function renderContent() {
     return;
   }
   if (ui.section === "payments") {
+    if (ui.snapshot.actor.ruolo === "Amministratore" && ui.snapshot.capabilities?.beta === true) {
+      const testPanel = el("section", void 0, $("view"));
+      testPanel.className = "beta-test-panel";
+      el("h3", "Collaudo Stripe Sandbox", testPanel);
+      el("p", "Pagamento isolato da 1,00 €: il webhook registrerà il movimento come test, senza usare carte o fondi reali.", testPanel);
+      if (ui.snapshot.state.testAccess) {
+        button(
+          "Avvia checkout Stripe Sandbox · 1 €",
+          async () => {
+            try {
+              const r = await api("beta-stripe-test-checkout", { revision: ui.snapshot.revision });
+              location.assign(r.url);
+            } catch (e) {
+              $("status").textContent = "Checkout non creato: " + e.message;
+            }
+          },
+          testPanel
+        ).className = "btn-primary";
+      } else {
+        button("Crea prima l'accesso studente test", () => goTo("operations"), testPanel).className = "btn-secondary";
+      }
+    }
     if (ui.snapshot.state.payments.length) {
       el("h2", "Storico pagamenti", $("view"));
       table(ui.snapshot.state.payments);
@@ -10867,7 +11109,7 @@ function renderNav() {
     more.setAttribute("aria-label", "Altre funzioni");
     const first = el("option", "Altre funzioni…", more);
     first.value = "";
-    for (const kind of allowed2.filter((k) => !primary.includes(k))) {
+    for (const kind of allowed2.filter((k) => !primary.includes(k)).sort((a, b) => names[a].localeCompare(names[b], "it", { sensitivity: "base" }))) {
       const option = el("option", names[kind], more);
       option.value = kind;
     }
@@ -11062,7 +11304,7 @@ function renderAdminShell() {
     more.id = "admin-more";
     more.setAttribute("aria-label", "Altre funzioni amministrative");
     el("option", "Altre funzioni…", more).value = "";
-    for (const kind of Object.keys(names).filter((k) => !primary.includes(k))) {
+    for (const kind of Object.keys(names).filter((k) => !primary.includes(k)).sort((a, b) => names[a].localeCompare(names[b], "it", { sensitivity: "base" }))) {
       const o = el("option", names[kind], more);
       o.value = kind;
     }
@@ -11143,7 +11385,7 @@ var init_nav = __esm({
       accountant: "Commercialista",
       live: "Live",
       communications: "Comunicazioni",
-      operations: "Servizi e ripristino",
+      operations: "Avanzate",
       beta: "Collaudo Beta",
       sync: "Confronto InfinityMundi",
       quality: "Controlli archivio",
@@ -11173,11 +11415,12 @@ var init_nav = __esm({
 });
 
 // public/ui/editor.js
-function editor(kind, row) {
+function editor(kind, row = {}) {
   $("detail-body").replaceChildren();
   $("detail-title").textContent = (row.id ? "Modifica" : "Aggiungi") + " · " + names[kind];
   const form = el("form", void 0, $("detail-body"));
   const values = {};
+  const controlTypes = {};
   const error = el("p");
   error.setAttribute("role", "alert");
   for (const key2 of editable[kind]) {
@@ -11186,11 +11429,9 @@ function editor(kind, row) {
     if (key2 === "stato")
       opts = kind === "courses" ? ["Bozza", "Pubblicato", "Chiuso"] : kind === "campaigns" ? ["Bozza", "Pubblicata", "Chiusa"] : ["In attesa", "Attiva", "Sospesa"];
     const related = relationKinds[key2] ? referenceOptions(ui.snapshot.state, key2) : null;
-    const input = el(
-      opts || related ? "select" : key2 === "descrizione" ? "textarea" : "input",
-      void 0,
-      label2
-    );
+    const tag = opts || related ? "select" : key2 === "descrizione" ? "textarea" : "input";
+    const input = el(tag, void 0, label2);
+    let controlType = tag === "input" ? "text" : tag;
     if (opts || related) {
       const entries = related || opts.map((value) => ({ value, label: value || "Non specificato" }));
       if (related) {
@@ -11201,15 +11442,16 @@ function editor(kind, row) {
         const o = el("option", entry.label, input);
         o.value = entry.value;
       }
-    } else {
-      input.type = ["tessera", "sospesa"].includes(key2) ? "checkbox" : ["posti", "mensile", "treRate", "annuale", "importo"].includes(key2) ? "number" : ["inizio", "fine", "data"].includes(key2) ? "date" : key2 === "orario" ? "time" : key2 === "email" ? "email" : key2 === "telefono" ? "tel" : "text";
-      if (input.type === "number") {
+    } else if (tag === "input") {
+      controlType = ["tessera", "sospesa"].includes(key2) ? "checkbox" : ["posti", "mensile", "treRate", "annuale", "importo"].includes(key2) ? "number" : ["inizio", "fine", "data"].includes(key2) ? "date" : key2 === "orario" ? "time" : key2 === "email" ? "email" : key2 === "telefono" ? "tel" : "text";
+      input.type = controlType;
+      if (controlType === "number") {
         input.min = "0";
         input.step = key2 === "posti" ? "1" : "0.01";
       }
     }
     input.value = row[key2] ?? (key2 === "ruolo" ? "Membro" : key2 === "valuta" ? "EUR" : "");
-    if (input.type === "checkbox") input.checked = Boolean(row[key2]);
+    if (controlType === "checkbox") input.checked = Boolean(row[key2]);
     input.required = ![
       "docente",
       "anno",
@@ -11225,6 +11467,7 @@ function editor(kind, row) {
       "giorni"
     ].includes(key2);
     values[key2] = input;
+    controlTypes[key2] = controlType;
   }
   form.append(error);
   const save = el("button", "Salva", form);
@@ -11234,7 +11477,7 @@ function editor(kind, row) {
     save.disabled = true;
     const record = { ...row };
     for (const [key2, input] of Object.entries(values))
-      record[key2] = input.type === "checkbox" ? input.checked : input.type === "number" ? input.value === "" ? null : Number(input.value) : input.value;
+      record[key2] = controlTypes[key2] === "checkbox" ? input.checked : controlTypes[key2] === "number" ? input.value === "" ? null : Number(input.value) : input.value;
     try {
       await write("records/" + kind, { record });
       $("detail").close();
@@ -11526,6 +11769,7 @@ function showCourseEnrollmentDetail(course, e, due) {
     if (p.note) el("small", p.note, text2);
     el("span", p.metodo || "—", item).className = "payment-method-badge";
   }
+  renderReminderSection(root, e);
   $("detail").showModal();
 }
 function registerCoursePayment(course, e, due) {
@@ -11889,6 +12133,7 @@ function memberCourseAction(course, parent) {
 var courseVisualCategory, courseActionPaths;
 var init_courses = __esm({
   "public/ui/courses.js"() {
+    init_payment_reminders();
     init_consultation();
     init_class_groups();
     init_state();
@@ -11940,7 +12185,7 @@ function paymentOverview() {
     const head = el("tr", void 0, el("thead", void 0, table2));
     el("th", "Iscritto", head).scope = "col";
     for (const month of months)
-      el("th", monthLabel(month), head).scope = "col";
+      el("th", monthLabel2(month), head).scope = "col";
     const tbody = el("tbody", void 0, table2);
     for (const enrollment of enrollments) {
       const row = el("tr", void 0, tbody);
@@ -12899,6 +13144,67 @@ function readOfflineBackup(backup) {
 
 // public/demo-engine.js
 init_memberships();
+var demoReminderLog = /* @__PURE__ */ new Map();
+var demoReminderAuto = /* @__PURE__ */ new Map();
+function nextDemoSlot(date) {
+  const day = ["05", "12", "20"].find((d) => d >= date.slice(8));
+  if (day) return date.slice(0, 8) + day;
+  const next = new Date(Date.UTC(Number(date.slice(0, 4)), Number(date.slice(5, 7)), 5));
+  return next.toISOString().slice(0, 10);
+}
+function demoReminders(state, actor, path, body) {
+  allowed(actor, ["Amministratore"]);
+  const target = body?.enrollment || decodeURIComponent(path.slice("payment-reminders/".length));
+  const current = state.enrollments.find((e) => e.id === target);
+  if (!current) throw Error("Iscrizione non trovata");
+  const date = (/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
+  if (path === "payment-reminders/auto") demoReminderAuto.set(target, body.enabled);
+  const dues = enrollmentDues(state, current, date);
+  const rows = dues.available ? dues.rows.filter((r) => r.data.slice(0, 7) === date.slice(0, 7)) : [];
+  const due = rows.reduce((n, r) => n + r.remaining, 0);
+  const user = state.users.find((u) => u.id === current.utente);
+  const log = demoReminderLog.get(target) || [];
+  let result;
+  if (path === "payment-reminders/send") {
+    if (!due) throw Error("Promemoria non inviabile: quota del mese già saldata");
+    result = { status: "dry_run", mode: "dry-run" };
+    log.unshift({
+      kind: "reminder",
+      at: (/* @__PURE__ */ new Date()).toISOString(),
+      status: "dry_run",
+      label: "Simulato (nessuna email)",
+      reason: "Simulazione: nessuna email inviata",
+      period: date.slice(0, 7),
+      slot: "manual",
+      trigger: "manual",
+      mode: "dry-run",
+      amountCents: due,
+      attempts: 1,
+      actor: actor.id,
+      source: "admin"
+    });
+    demoReminderLog.set(target, log);
+  }
+  const auto = demoReminderAuto.get(target) ?? true;
+  const overview = {
+    today: date,
+    period: date.slice(0, 7),
+    amountDueCents: due,
+    totalCents: due,
+    dueDate: rows.find((r) => r.remaining > 0)?.data || null,
+    paymentStatus: !rows.length ? "Nessuna quota questo mese" : due === 0 ? "Pagata" : "Non pagata",
+    eligibleAuto: due > 0 && auto,
+    eligibleManual: due > 0 && Boolean(user?.email),
+    reasons: due > 0 ? [] : [{ code: "already_paid", label: "Quota del mese già saldata" }],
+    autoEnabled: auto,
+    autoSetting: { explicit: false },
+    nextReminderDate: auto && due > 0 ? nextDemoSlot(date) : null,
+    recipient: user?.email ? user.email.slice(0, 2) + "***@" + user.email.split("@")[1] : null,
+    system: { killSwitchOn: true, mode: "dry-run", note: "Preview: nessuna email" },
+    history: log
+  };
+  return path === "payment-reminders/send" ? { result, overview } : overview;
+}
 var demoRoles = { Amministratore: "a", Docente: "t1", Membro: "m1" };
 var today = () => (/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
 function demoSeed() {
@@ -13128,6 +13434,7 @@ function createDemoEngine(initial = demoSeed(), initialRevision = 1) {
       };
     }
     if (path === "access-settings") return { emailEnabled: false };
+    if (path.startsWith("payment-reminders")) return demoReminders(state, actor, path, body);
     if (path === "offline-finance") return offlineFinance(state, actor, body);
     if (path === "offline-backup") {
       allowed(actor, ["Amministratore"]);

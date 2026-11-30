@@ -10,6 +10,9 @@ platform/
 ├── migrate.js             crea le tabelle (eseguito da Railway prima di ogni avvio)
 ├── lib/                   logica solo server
 │   ├── store.js           lettura/scrittura dell'archivio, cache per revisione
+│   ├── payment-reminders.js        promemoria di pagamento: claim, invio, annullamento, scheduler (vedi docs/promemoria-pagamenti.md)
+│   ├── payment-reminder-rules.js   regole pure: calendario 5/12/20 Roma, idoneità, email
+│   ├── payment-reminder-tables.js  DDL delle 4 tabelle ag_payment_reminder*
 │   ├── relational.js      copia dell'archivio in tabelle ag_rec_* (vedi piano-archivio-relazionale.md)
 │   ├── access.js          ruoli e dati visibili a ciascun ruolo
 │   ├── auth.js            Better Auth, invio email

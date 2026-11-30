@@ -18,6 +18,49 @@ import { offlineFinance, offlineFinanceAction } from "./offline-finance.js";
 import { offlineBackup, readOfflineBackup } from "./offline-backup.js";
 import { membershipSummary } from "./memberships.js";
 
+// Promemoria di pagamento nella preview: solo simulazione, nessuna email e nessun database.
+const demoReminderLog = new Map();
+const demoReminderAuto = new Map();
+function nextDemoSlot(date) {
+  const day = ["05", "12", "20"].find((d) => d >= date.slice(8));
+  if (day) return date.slice(0, 8) + day;
+  const next = new Date(Date.UTC(Number(date.slice(0, 4)), Number(date.slice(5, 7)), 5));
+  return next.toISOString().slice(0, 10);
+}
+function demoReminders(state, actor, path, body) {
+  allowed(actor, ["Amministratore"]);
+  const target = body?.enrollment || decodeURIComponent(path.slice("payment-reminders/".length));
+  const current = state.enrollments.find((e) => e.id === target);
+  if (!current) throw Error("Iscrizione non trovata");
+  const date = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
+  if (path === "payment-reminders/auto") demoReminderAuto.set(target, body.enabled);
+  const dues = enrollmentDues(state, current, date);
+  const rows = dues.available ? dues.rows.filter((r) => r.data.slice(0, 7) === date.slice(0, 7)) : [];
+  const due = rows.reduce((n, r) => n + r.remaining, 0);
+  const user = state.users.find((u) => u.id === current.utente);
+  const log = demoReminderLog.get(target) || [];
+  let result;
+  if (path === "payment-reminders/send") {
+    if (!due) throw Error("Promemoria non inviabile: quota del mese già saldata");
+    result = { status: "dry_run", mode: "dry-run" };
+    log.unshift({
+      kind: "reminder", at: new Date().toISOString(), status: "dry_run", label: "Simulato (nessuna email)",
+      reason: "Simulazione: nessuna email inviata", period: date.slice(0, 7), slot: "manual", trigger: "manual",
+      mode: "dry-run", amountCents: due, attempts: 1, actor: actor.id, source: "admin",
+    });
+    demoReminderLog.set(target, log);
+  }
+  const auto = demoReminderAuto.get(target) ?? true;
+  const overview = {
+    today: date, period: date.slice(0, 7), amountDueCents: due, totalCents: due, dueDate: rows.find((r) => r.remaining > 0)?.data || null,
+    paymentStatus: !rows.length ? "Nessuna quota questo mese" : due === 0 ? "Pagata" : "Non pagata",
+    eligibleAuto: due > 0 && auto, eligibleManual: due > 0 && Boolean(user?.email), reasons: due > 0 ? [] : [{ code: "already_paid", label: "Quota del mese già saldata" }],
+    autoEnabled: auto, autoSetting: { explicit: false }, nextReminderDate: auto && due > 0 ? nextDemoSlot(date) : null,
+    recipient: user?.email ? user.email.slice(0, 2) + "***@" + user.email.split("@")[1] : null,
+    system: { killSwitchOn: true, mode: "dry-run", note: "Preview: nessuna email" }, history: log,
+  };
+  return path === "payment-reminders/send" ? { result, overview } : overview;
+}
 export const demoRoles = { Amministratore: "a", Docente: "t1", Membro: "m1" };
 export const today = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
 export function demoSeed() {
@@ -252,6 +295,7 @@ export function createDemoEngine(initial = demoSeed(), initialRevision = 1) {
       };
     }
     if (path === "access-settings") return { emailEnabled: false };
+    if (path.startsWith("payment-reminders")) return demoReminders(state, actor, path, body);
     if (path === "offline-finance") return offlineFinance(state, actor, body);
     if (path === "offline-backup") {
       allowed(actor, ["Amministratore"]);

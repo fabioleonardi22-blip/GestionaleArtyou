@@ -1,4 +1,5 @@
 // Corsi: elenco, scheda corso, partecipanti, iscrizione da parte del socio.
+import { renderReminderSection } from "./payment-reminders.js";
 import { consultationMessage } from "../consultation.js";
 import { courseCategory } from "../class-groups.js";
 import { ui } from "./state.js";
@@ -198,6 +199,7 @@ function showCourseEnrollmentDetail(course, e, due) {
     if (p.note) el("small", p.note, text);
     el("span", p.metodo || "—", item).className = "payment-method-badge";
   }
+  renderReminderSection(root, e);
   $("detail").showModal();
 }
 

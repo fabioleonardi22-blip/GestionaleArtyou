@@ -11,6 +11,7 @@ import {
 import { ui } from "./state.js";
 import { $, button, el, money, ref, write } from "./core.js";
 import { showDues } from "./dues.js";
+import { renderReminderSection } from "./payment-reminders.js";
 
 const icons = {
   eye: "M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Zm10 3.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4Z",
@@ -141,6 +142,8 @@ export function showEnrollmentDetail(enrollment, payments) {
     if (p.note) el("em", p.note, text);
     badge(paymentMethodLabel(p.metodo), "method", item);
   }
+
+  renderReminderSection(root, enrollment);
 
   const actions = el("div", undefined, root);
   actions.className = "pay-detail-actions";

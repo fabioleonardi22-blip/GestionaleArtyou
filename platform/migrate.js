@@ -14,6 +14,9 @@ await db().execute("INSERT IGNORE INTO ag_state(id,revision,payload) VALUES(1,0,
 ]);
 const { RELATIONAL_DDL } = await import("./lib/relational.js");
 for (const sql of RELATIONAL_DDL) await db().execute(sql);
+// Promemoria di pagamento: tabelle nuove, solo CREATE IF NOT EXISTS (nessuna modifica alle tabelle esistenti).
+const { REMINDER_DDL } = await import("./lib/payment-reminder-tables.js");
+for (const sql of REMINDER_DDL) await db().execute(sql);
 console.log("Migrazione completata nelle tabelle ag_*");
 // Copia relazionale (AG_RELATIONAL_MIRROR=true): riempimento e verifica all'avvio.
 // Un errore qui non blocca l'avvio: la copia resta non allineata e le letture usano il JSON.

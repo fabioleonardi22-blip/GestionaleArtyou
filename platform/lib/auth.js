@@ -34,7 +34,8 @@ export async function sendEmail({ to, subject, text, id }) {
     // Il motivo del rifiuto (es. dominio mittente non verificato su Resend) finisce nei log di Railway.
     const detail = (await response.text().catch(() => "")).slice(0, 300);
     console.error("Resend ha rifiutato l’email (" + response.status + "): " + detail);
-    throw new Error("Invio email fallito");
+    // Lo stato HTTP distingue un rifiuto definitivo (4xx) da un esito incerto (5xx): vedi lib/payment-reminders.js.
+    throw Object.assign(new Error("Invio email fallito"), { providerStatus: response.status });
   }
   const result = await response.json();
   if (typeof result.id !== "string" || !result.id) throw new Error("Esito email non verificabile");

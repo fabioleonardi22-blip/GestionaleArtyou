@@ -19,6 +19,15 @@ import { rendicontoAction } from "./lib/rendiconto-actions.js";
 import { toNodeHandler, fromNodeHeaders } from "better-auth/node";
 import { auth, emailEnabled } from "./lib/auth.js";
 import {
+  actorLabel,
+  recordStripeEventAndCancelReminders,
+  reconcileOpenReminders,
+  reminderOverview,
+  requestManualReminder,
+  setAutoEnabled,
+} from "./lib/payment-reminders.js";
+import { reminderConfig, romeClock } from "./lib/payment-reminder-rules.js";
+import {
   db,
   readState,
   mutate,
@@ -344,8 +353,9 @@ app.post(
       );
       eventType = event.type;
       phase = "database_mutation";
-      const outcome = await mutate(undefined, (state) =>
-        recordStripeEvent(state, event),
+      // Il pagamento e l'annullamento dei promemoria aperti stanno nella stessa transazione.
+      const outcome = await mutate(undefined, (state, { connection }) =>
+        recordStripeEventAndCancelReminders(state, event, connection),
       );
       console.info("[stripe-webhook] processed", {
         eventType,
@@ -1390,11 +1400,68 @@ for (const [path, fn] of [
         (state) => fn(state, actorFor(state, req.session), req.body),
         { perRecord: true },
       );
+      if (path === "payment") {
+        // Un pagamento registrato annulla subito i promemoria non più dovuti. Non blocca la risposta.
+        try {
+          const { state } = await readState();
+          await reconcileOpenReminders(db(), state, {
+            today: romeClock().date,
+            actor: actorLabel(req.actor),
+            source: "payment",
+            cfg: reminderConfig(),
+          });
+        } catch (error) {
+          console.error("[payment-reminders] riconciliazione non riuscita", { code: error?.code });
+        }
+      }
       res.json(result);
     } catch (e) {
       next(e);
     }
   });
+// Promemoria di pagamento: solo amministratori, verificato sul server a ogni richiesta.
+const reminderDeps = () => ({ exec: db(), readState, send: sendEmail, cfg: reminderConfig() });
+const adminOnly = (req) => allowed(req.actor, ["Amministratore"]);
+const enrollmentIdOf = (value) => {
+  const id = String(value || "");
+  if (!id || id.length > 64) throw new HttpError(400, "Iscrizione non valida");
+  return id;
+};
+app.get("/api/payment-reminders/:enrollment", async (req, res, next) => {
+  try {
+    adminOnly(req);
+    const id = enrollmentIdOf(req.params.enrollment);
+    if (!req.snapshot.state.enrollments.some((e) => e.id === id)) throw new HttpError(404, "Iscrizione non trovata");
+    res.json(await reminderOverview(reminderDeps(), id));
+  } catch (e) {
+    next(e);
+  }
+});
+app.post("/api/payment-reminders/send", async (req, res, next) => {
+  try {
+    adminOnly(req);
+    const result = await requestManualReminder(reminderDeps(), {
+      enrollmentId: enrollmentIdOf(req.body?.enrollment),
+      requestId: req.body?.requestId,
+      actor: req.actor,
+    });
+    res.json({ result, overview: await reminderOverview(reminderDeps(), enrollmentIdOf(req.body.enrollment)) });
+  } catch (e) {
+    next(e);
+  }
+});
+app.post("/api/payment-reminders/auto", async (req, res, next) => {
+  try {
+    adminOnly(req);
+    const id = enrollmentIdOf(req.body?.enrollment);
+    if (typeof req.body?.enabled !== "boolean") throw new HttpError(400, "Valore non valido");
+    if (!req.snapshot.state.enrollments.some((e) => e.id === id)) throw new HttpError(404, "Iscrizione non trovata");
+    await setAutoEnabled(db(), id, req.body.enabled, { actor: actorLabel(req.actor), source: "admin" });
+    res.json(await reminderOverview(reminderDeps(), id));
+  } catch (e) {
+    next(e);
+  }
+});
 app.post("/api/documents/upload", async (req, res, next) => {
   let uploaded;
   try {

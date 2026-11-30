@@ -33,6 +33,7 @@ Le migrazioni e la prima importazione privata sono state eseguite. Le iscrizioni
 - Importazione con conteggi prima della conferma e download del backup attuale; iscrizioni disabilitate in UI quando la riconciliazione è incompleta.
 - Stripe test: prezzi decisi dal server, firma webhook e registrazione idempotente; nessuna chiave live accettata.
 - Promemoria: preparazione di bozze deduplicate; invio di una bozza su comando amministratore con Resend configurato.
+- Promemoria di pagamento delle quote del mese (5, 12 e 20, ora di Roma): sezione solo amministratore nel dettaglio iscrizione, invio manuale con conferma, attivazione per iscrizione, storico, esecuzione da Railway cron. Interruttore globale e modalità prova spenti/attivi di default; nessuna email reale senza configurazione esplicita. Vedi docs/promemoria-pagamenti.md.
 - Nessuna email durante importazione, nessun addebito eseguito dai test.
 - Scadenziario in centesimi: pagamenti parziali, residui, arretrati e crediti; allocazione alle rate più vecchie. Pagamenti futuri esclusi dal saldo odierno. Nuove iscrizioni conservano date/importi; l'amministratore può registrare i piani originali. Nessun saldo attendibile su importazioni incomplete, prezzi mancanti o iscrizioni sospese.
 - I piani senza scadenze registrate sono stime: mensile dal giorno d'iscrizione, 3 rate a distanza di 3 mesi, rata unica iniziale. Queste convenzioni devono essere sostituite dai piani originali. Le stime non generano promemoria né checkout.
