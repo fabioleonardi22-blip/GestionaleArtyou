@@ -56,6 +56,29 @@ test("Stripe webhook is idempotent and requires paid matching amount", () => {
     recordStripeEvent(sample(), { ...event, data: { object: { ...event.data.object, amount_total: 1 } } }),
   );
 });
+test("Stripe Sandbox test checkout is recorded with an explicit test marker", () => {
+  const s = sample();
+  s.checkouts = [{ id: "test-reservation", enrollment: "e", amount: 7500, creating: true, paid: false, testOnly: true }];
+  const event = {
+    id: "evt_test_only",
+    type: "checkout.session.completed",
+    data: {
+      object: {
+        id: "cs_test_only",
+        client_reference_id: "e",
+        metadata: { enrollment: "e", testOnly: "true" },
+        payment_status: "paid",
+        currency: "eur",
+        amount_total: 7500,
+        payment_intent: "pi_test_only",
+      },
+    },
+  };
+  assert.equal(recordStripeEvent(s, event), true);
+  assert.equal(s.payments.length, 1);
+  assert.equal(s.payments[0].testOnly, true);
+  assert.equal(s.payments[0].fonte, "Collaudo Stripe Sandbox");
+});
 test("A different webhook event for the same paid session cannot double the payment", () => {
   const s = sample();
   const event = {
