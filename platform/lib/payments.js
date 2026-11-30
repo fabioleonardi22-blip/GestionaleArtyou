@@ -156,6 +156,9 @@ export function recordStripeEvent(state, event) {
     metodo: "Stripe test",
     stripeID: session.payment_intent,
     stripeSession: session.id,
+    ...(pending.testOnly === true
+      ? { testOnly: true, fonte: "Collaudo Stripe Sandbox" }
+      : {}),
   };
   if (pending.membership) {
     if (!state.memberships.some((m) => m.id === pending.membership)) fail(409, "Tessera non presente");
