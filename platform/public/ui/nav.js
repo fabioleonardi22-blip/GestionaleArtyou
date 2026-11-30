@@ -27,7 +27,7 @@ const names = {
   accountant: "Commercialista",
   live: "Live",
   communications: "Comunicazioni",
-  operations: "Servizi e ripristino",
+  operations: "Avanzate",
   beta: "Collaudo Beta",
   sync: "Confronto InfinityMundi",
   quality: "Controlli archivio",
@@ -107,7 +107,7 @@ function renderNav() {
     more.setAttribute("aria-label", "Altre funzioni");
     const first = el("option", "Altre funzioni…", more);
     first.value = "";
-    for (const kind of allowed.filter((k) => !primary.includes(k))) {
+    for (const kind of allowed.filter((k) => !primary.includes(k)).sort((a, b) => names[a].localeCompare(names[b], "it", { sensitivity: "base" }))) {
       const option = el("option", names[kind], more);
       option.value = kind;
     }
@@ -327,7 +327,7 @@ function renderAdminShell() {
     more.id = "admin-more";
     more.setAttribute("aria-label", "Altre funzioni amministrative");
     el("option", "Altre funzioni…", more).value = "";
-    for (const kind of Object.keys(names).filter((k) => !primary.includes(k))) {
+    for (const kind of Object.keys(names).filter((k) => !primary.includes(k)).sort((a, b) => names[a].localeCompare(names[b], "it", { sensitivity: "base" }))) {
       const o = el("option", names[kind], more);
       o.value = kind;
     }
