@@ -47,6 +47,7 @@ import {
   applicationOrigins,
   HttpError,
 } from "./lib/access.js";
+import { stripeWebhookErrorStatus } from "./lib/stripe-webhook-errors.js";
 import {
   enroll,
   attendance,
@@ -1650,7 +1651,8 @@ app.use(
 );
 app.use((err, req, res, _next) => {
   const known = err instanceof HttpError || err instanceof OperationError;
-  const status = known ? err.status : 503;
+  const stripeStatus = req.path === "/api/stripe-webhook" ? stripeWebhookErrorStatus(err) : null;
+  const status = known ? err.status : stripeStatus || 503;
   console.error("[http-error]", {
     method: req.method,
     path: req.path,
