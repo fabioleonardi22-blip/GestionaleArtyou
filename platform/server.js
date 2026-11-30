@@ -373,6 +373,7 @@ app.post(
         errorNumber: Number.isInteger(error?.errno) ? error.errno : undefined,
         httpStatus: Number.isInteger(error?.status) ? error.status : undefined,
       });
+      if (phase === "signature_verification" && !Number.isInteger(error?.status)) error.stripeWebhookPhase = phase;
       next(error);
     }
   },
@@ -1651,7 +1652,7 @@ app.use(
 );
 app.use((err, req, res, _next) => {
   const known = err instanceof HttpError || err instanceof OperationError;
-  const stripeStatus = req.path === "/api/stripe-webhook" ? stripeWebhookErrorStatus(err) : null;
+  const stripeStatus = req.path === "/api/stripe-webhook" ? stripeWebhookErrorStatus(err, err?.stripeWebhookPhase) : null;
   const status = known ? err.status : stripeStatus || 503;
   console.error("[http-error]", {
     method: req.method,
