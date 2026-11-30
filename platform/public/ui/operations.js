@@ -173,6 +173,7 @@ async function renderOperations() {
         $("status").textContent = "Accesso studente test creato. Fai logout e accedi con queste credenziali.";
         ui.snapshot.revision = r.revision;
         remove.hidden = false;
+        stripeRun.disabled = false;
       } catch (e) {
         $("status").textContent = e.message;
       } finally {
@@ -193,6 +194,7 @@ async function renderOperations() {
         el("strong", "Nessun accesso test attivo", creds);
         el("span", "Puoi generarne uno nuovo quando vuoi.", creds);
         remove.hidden = true;
+        stripeRun.disabled = true;
         $("status").textContent = "Accesso studente test eliminato.";
       } catch (e) {
         $("status").textContent = e.message;
@@ -203,6 +205,38 @@ async function renderOperations() {
   );
   remove.className = "btn-danger";
   remove.hidden = !existing;
+
+  const stripeTest = el("section", undefined, view);
+  stripeTest.className = "operations-section operations-test";
+  el("h3", "Collaudo pagamento Stripe Sandbox", stripeTest);
+  el(
+    "p",
+    "Genera un checkout reale di prova da 1,00 € usando esclusivamente la chiave sk_test. Il pagamento verrà associato all'iscrizione temporanea e marcato come test.",
+    stripeTest,
+  );
+  const stripeActions = el("div", undefined, stripeTest);
+  stripeActions.className = "operations-actions";
+  const stripeRun = button(
+    "Crea checkout Stripe Sandbox · 1 €",
+    async () => {
+      stripeRun.disabled = true;
+      try {
+        const r = await api("beta-stripe-test-checkout", { revision: ui.snapshot.revision });
+        $( "status" ).textContent = "Checkout di test creato. Si apre Stripe Sandbox per completare il pagamento.";
+        location.assign(r.url);
+      } catch (e) {
+        $("status").textContent = "Checkout non creato: " + e.message;
+        stripeRun.disabled = false;
+      }
+    },
+    stripeActions,
+  );
+  stripeRun.className = "btn-primary";
+  stripeRun.disabled = !existing || !ready;
+  if (!existing) {
+    const hint = el("small", "Crea prima l'accesso studente test qui sopra.", stripeTest);
+    hint.className = "operations-notice";
+  }
 
   const pendingSection = el("section", undefined, view);
   pendingSection.className = "operations-section operations-pending";
