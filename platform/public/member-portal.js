@@ -80,7 +80,7 @@ let memberCategory = "all",
   memberHideEnded = false;
 export function renderMemberPage(snapshot, section, ctx) {
   if (snapshot.actor.ruolo !== "Membro") return false;
-  const { view, toolbar, el, button, goTo, money, courseAction, editProfile, loadShowBookings } = ctx,
+  const { view, toolbar, el, button, goTo, money, api, courseAction, editProfile, loadShowBookings } = ctx,
     state = snapshot.state,
     actor = snapshot.actor,
     date = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" }),
@@ -475,8 +475,8 @@ export function renderMemberPage(snapshot, section, ctx) {
       el("p", "Versato " + money(due.totalPaid) + " · Residuo " + money(due.remaining), box);
       if (due.source !== "Registrato")
         el("p", "Scadenze stimate, da confrontare con il piano originale.", box);
-      for (const rate of due.rows || [])
-        el(
+      for (const rate of due.rows || []) {
+        const rateLine = el(
           "p",
           rate.data +
             " · " +
@@ -485,6 +485,31 @@ export function renderMemberPage(snapshot, section, ctx) {
             money(rate.remaining ?? 0),
           box,
         );
+        if (
+          due.source === "Registrato" &&
+          rate.remaining > 0 &&
+          rate === due.next &&
+          !e.sospesa &&
+          !snapshot.demo
+        ) {
+          const pay = button(
+            "Paga online · " + money(rate.remaining),
+            async () => {
+              if (typeof api !== "function") throw Error("Pagamento online temporaneamente non disponibile.");
+              const result = await api("checkout", {
+                iscrizione: e.id,
+                revision: snapshot.revision,
+              });
+              const url = result?.result?.url;
+              if (!url || !/^https:\/\/checkout\.stripe\.com\//.test(url))
+                throw Error("Stripe non ha restituito un collegamento di pagamento valido.");
+              location.assign(url);
+            },
+            box,
+          );
+          pay.className = "member-pay-online";
+        }
+      }
     }
     return true;
   }
