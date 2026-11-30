@@ -181,6 +181,7 @@ export function showPaymentForm(enrollment) {
   for (const [value, text] of [
     ["Bonifico", "Bonifico"],
     ["Carta", "Carta (POS)"],
+    ["PayPal", "PayPal"],
   ])
     el("option", text, method).value = value;
   const syncMethod = () => {
