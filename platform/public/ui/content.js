@@ -430,6 +430,28 @@ function renderContent() {
     return;
   }
   if (ui.section === "payments") {
+    if (ui.snapshot.actor.ruolo === "Amministratore" && ui.snapshot.capabilities?.beta === true) {
+      const testPanel = el("section", undefined, $("view"));
+      testPanel.className = "beta-test-panel";
+      el("h3", "Collaudo Stripe Sandbox", testPanel);
+      el("p", "Pagamento isolato da 1,00 €: il webhook registrerà il movimento come test, senza usare carte o fondi reali.", testPanel);
+      if (ui.snapshot.state.testAccess) {
+        button(
+          "Avvia checkout Stripe Sandbox · 1 €",
+          async () => {
+            try {
+              const r = await api("beta-stripe-test-checkout", { revision: ui.snapshot.revision });
+              location.assign(r.url);
+            } catch (e) {
+              $("status").textContent = "Checkout non creato: " + e.message;
+            }
+          },
+          testPanel,
+        ).className = "btn-primary";
+      } else {
+        button("Crea prima l'accesso studente test", () => goTo("operations"), testPanel).className = "btn-secondary";
+      }
+    }
     if (ui.snapshot.state.payments.length) {
       el("h2", "Storico pagamenti", $("view"));
       table(ui.snapshot.state.payments);
