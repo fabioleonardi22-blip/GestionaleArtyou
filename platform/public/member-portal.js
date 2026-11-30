@@ -488,7 +488,7 @@ export function renderMemberPage(snapshot, section, ctx) {
         if (
           due.source === "Registrato" &&
           rate.remaining > 0 &&
-          rate === due.next &&
+          rate.data === due.next.data &&
           !e.sospesa &&
           !snapshot.demo
         ) {
