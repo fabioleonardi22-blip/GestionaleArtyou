@@ -97,8 +97,10 @@ export function cashPayment(state, actor, input) {
   const enrollment = state.enrollments.find((e) => e.id === input.iscrizione);
   if (!enrollment) fail(404, "Iscrizione assente");
   checkTeacherCourse(state, actor, enrollment.corso);
-  if (!["Contanti", "Carta", "Bonifico", "PayPal"].includes(input.metodo))
-    fail(400, "Metodo non consentito");
+  if (!["Contanti", "Bonifico"].includes(input.metodo))
+    fail(400, "Carta e PayPal sono registrati automaticamente dopo la conferma del provider");
+  if (actor.ruolo === "Docente" && input.metodo !== "Contanti")
+    fail(403, "Il docente può registrare manualmente solo pagamenti in contanti");
   return modelSave(state, "payments", {
     iscrizione: enrollment.id,
     importo: Number(input.importo),
