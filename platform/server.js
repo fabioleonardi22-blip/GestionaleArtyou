@@ -255,8 +255,16 @@ app.use(async (req, res, next) => {
   try {
     await ensureBetaStorage();
     next();
-  } catch (e) {
-    next(e);
+  } catch (error) {
+    if (req.path === "/api/stripe-webhook") {
+      console.error("[stripe-webhook] storage_initialization_failed", {
+        method: req.method,
+        errorName: error?.name || "Error",
+        errorCode: typeof error?.code === "string" ? error.code : undefined,
+        errorNumber: Number.isInteger(error?.errno) ? error.errno : undefined,
+      });
+    }
+    next(error);
   }
 });
 function publicDocumentURL(value) {
@@ -300,18 +308,38 @@ app.post(
   "/api/stripe-webhook",
   express.raw({ type: "application/json", limit: "1mb" }),
   async (req, res, next) => {
+    let phase = "configuration";
+    let eventType;
     try {
       if (!process.env.STRIPE_WEBHOOK_SECRET)
         throw new HttpError(503, "Webhook non configurato");
+      phase = "signature_verification";
       const event = stripe().webhooks.constructEvent(
         req.body,
         req.headers["stripe-signature"],
         process.env.STRIPE_WEBHOOK_SECRET,
       );
-      await mutate(undefined, (state) => recordStripeEvent(state, event));
+      eventType = event.type;
+      phase = "database_mutation";
+      const outcome = await mutate(undefined, (state) =>
+        recordStripeEvent(state, event),
+      );
+      console.info("[stripe-webhook] processed", {
+        eventType,
+        eventId: event.id,
+        recorded: outcome?.result === true,
+      });
       res.json({ received: true });
-    } catch (e) {
-      next(e);
+    } catch (error) {
+      console.error("[stripe-webhook] failed", {
+        phase,
+        eventType,
+        errorName: error?.name || "Error",
+        errorCode: typeof error?.code === "string" ? error.code : undefined,
+        errorNumber: Number.isInteger(error?.errno) ? error.errno : undefined,
+        httpStatus: Number.isInteger(error?.status) ? error.status : undefined,
+      });
+      next(error);
     }
   },
 );
@@ -1389,15 +1417,22 @@ app.use(
     index: "index.html",
   }),
 );
-app.use((err, _req, res, _next) => {
+app.use((err, req, res, _next) => {
   const known = err instanceof HttpError || err instanceof OperationError;
-  res
-    .status(known ? err.status : 503)
-    .json({
-      error: known
-        ? err.message
-        : "Servizio non configurato o temporaneamente indisponibile",
-    });
+  const status = known ? err.status : 503;
+  console.error("[http-error]", {
+    method: req.method,
+    path: req.path,
+    status,
+    errorName: err?.name || "Error",
+    errorCode: typeof err?.code === "string" ? err.code : undefined,
+    errorNumber: Number.isInteger(err?.errno) ? err.errno : undefined,
+  });
+  res.status(status).json({
+    error: known
+      ? err.message
+      : "Servizio non configurato o temporaneamente indisponibile",
+  });
 });
 if (process.env.PORT) app.listen(Number(process.env.PORT));
 export default app;
