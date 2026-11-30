@@ -173,7 +173,7 @@ async function renderOperations() {
         $("status").textContent = "Accesso studente test creato. Fai logout e accedi con queste credenziali.";
         ui.snapshot.revision = r.revision;
         remove.hidden = false;
-        stripeRun.disabled = false;
+        stripeRun.disabled = ui.snapshot.capabilities?.beta !== true || ui.snapshot.capabilities?.consultation === true;
       } catch (e) {
         $("status").textContent = e.message;
       } finally {
