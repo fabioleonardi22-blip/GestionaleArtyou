@@ -232,7 +232,7 @@ async function renderOperations() {
     stripeActions,
   );
   stripeRun.className = "btn-primary";
-  stripeRun.disabled = !existing || !ready;
+  stripeRun.disabled = !existing || ui.snapshot.capabilities?.beta !== true || ui.snapshot.capabilities?.consultation === true;
   if (!existing) {
     const hint = el("small", "Crea prima l'accesso studente test qui sopra.", stripeTest);
     hint.className = "operations-notice";
