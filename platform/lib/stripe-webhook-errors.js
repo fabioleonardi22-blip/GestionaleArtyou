@@ -1,4 +1,5 @@
-export function stripeWebhookErrorStatus(error) {
-  // Stripe retries 5xx responses. A rejected signature is a permanent client error.
-  return error?.name === "StripeSignatureVerificationError" ? 400 : null;
+export function stripeWebhookErrorStatus(error, phase) {
+  // Any non-HTTP error from constructEvent is a rejected/malformed webhook request.
+  // Configuration HttpErrors keep their explicit 503 status in the final handler.
+  return phase === "signature_verification" && !Number.isInteger(error?.status) ? 400 : null;
 }
