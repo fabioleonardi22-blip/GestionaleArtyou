@@ -829,6 +829,28 @@ app.post("/api/student-test-access", async (req, res, next) => {
       "UPDATE " + table("ag_auth_user") + " SET emailVerified=1 WHERE id=?",
       [authUserId],
     );
+    // Verifica end-to-end delle credenziali prima di mostrarle all'amministratore.
+    // Se Better Auth non riesce ad autenticare l'account appena creato, non lasciamo
+    // un account orfano: lo eliminiamo e restituiamo un errore esplicito.
+    try {
+      const loginCheck = await auth().api.signInEmail({
+        body: { email, password },
+      });
+      if (loginCheck?.user?.id !== authUserId) {
+        throw new HttpError(500, "Verifica login dell'account studente test non riuscita");
+      }
+      await db().execute(
+        "DELETE FROM " + table("ag_auth_session") + " WHERE userId=?",
+        [authUserId],
+      );
+    } catch (error) {
+      await cleanup(email, authUserId);
+      throw new HttpError(
+        500,
+        "Account studente test creato ma verifica credenziali fallita: " +
+          String(error?.message || "errore autenticazione").slice(0, 180),
+      );
+    }
     let result;
     try {
       result = await mutate(req.body.revision, (state) => {
