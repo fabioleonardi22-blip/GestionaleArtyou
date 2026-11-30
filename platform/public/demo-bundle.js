@@ -2773,7 +2773,7 @@ function memberPaymentRows(state, actorId) {
 }
 function renderMemberPage(snapshot, section, ctx) {
   if (snapshot.actor.ruolo !== "Membro") return false;
-  const { view, toolbar, el: el2, button: button2, goTo: goTo2, money: money2, courseAction, editProfile, loadShowBookings } = ctx, state = snapshot.state, actor = snapshot.actor, date = (/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" }), me = state.users.find((u) => u.id === actor.id);
+  const { view, toolbar, el: el2, button: button2, goTo: goTo2, money: money2, api: api2, courseAction, editProfile, loadShowBookings } = ctx, state = snapshot.state, actor = snapshot.actor, date = (/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" }), me = state.users.find((u) => u.id === actor.id);
   const own = memberEnrollments(state, actor.id, { date }), cardValid = state.memberships.find(
     (m) => m.utente === actor.id && membershipSummary(state, m, date).valid
   );
@@ -3135,12 +3135,31 @@ function renderMemberPage(snapshot, section, ctx) {
       el2("p", "Versato " + money2(due.totalPaid) + " · Residuo " + money2(due.remaining), box);
       if (due.source !== "Registrato")
         el2("p", "Scadenze stimate, da confrontare con il piano originale.", box);
-      for (const rate of due.rows || [])
-        el2(
+      for (const rate of due.rows || []) {
+        const rateLine = el2(
           "p",
           rate.data + " · " + money2(rate.amount ?? Math.round(Number(rate.importo || 0) * 100)) + " · Residuo " + money2(rate.remaining ?? 0),
           box
         );
+        if (due.source === "Registrato" && rate.remaining > 0 && rate.data === due.next.data && !e.sospesa && !snapshot.demo) {
+          const pay = button2(
+            "Paga online · " + money2(rate.remaining),
+            async () => {
+              if (typeof api2 !== "function") throw Error("Pagamento online temporaneamente non disponibile.");
+              const result = await api2("checkout", {
+                iscrizione: e.id,
+                revision: snapshot.revision
+              });
+              const url = result?.result?.url;
+              if (!url || !/^https:\/\/checkout\.stripe\.com\//.test(url))
+                throw Error("Stripe non ha restituito un collegamento di pagamento valido.");
+              location.assign(url);
+            },
+            box
+          );
+          pay.className = "member-pay-online";
+        }
+      }
     }
     return true;
   }
@@ -3641,27 +3660,9 @@ function showPaymentForm(enrollment) {
   amount.required = true;
   amount.inputMode = "decimal";
   if (report.available && report.next?.remaining) amount.value = (report.next.remaining / 100).toFixed(2);
-  const cashLabel = el("label", void 0, form);
-  cashLabel.className = "pay-form-check";
-  const cash = el("input", void 0, cashLabel);
-  cash.type = "checkbox";
-  cash.checked = true;
-  cashLabel.append("Pagamento in contanti");
-  const methodLabel = el("label", "Altro metodo", form);
-  methodLabel.className = "pay-form-method";
-  const method = el("select", void 0, methodLabel);
-  for (const [value, text2] of [
-    ["Bonifico", "Bonifico"],
-    ["Carta", "Carta (POS)"],
-    ["PayPal", "PayPal"]
-  ])
-    el("option", text2, method).value = value;
-  const syncMethod = () => {
-    methodLabel.hidden = cash.checked;
-    method.disabled = cash.checked;
-  };
-  cash.onchange = syncMethod;
-  syncMethod();
+  const cashNotice = el("p", "Registrazione manuale del docente: solo pagamenti ricevuti in contanti. Carta e PayPal vengono registrati automaticamente dopo la conferma del pagamento.", form);
+  cashNotice.className = "pay-form-note";
+  const method = "Contanti";
   const noteLabel = el("label", "Note", form);
   const note = el("textarea", void 0, noteLabel);
   note.maxLength = 2e3;
@@ -3693,7 +3694,7 @@ function showPaymentForm(enrollment) {
       await write("payment", {
         iscrizione: enrollment.id,
         importo: value,
-        metodo: cash.checked ? "Contanti" : method.value,
+        metodo: method,
         note: note.value.trim()
       });
       $("detail").close();
@@ -10395,6 +10396,7 @@ function renderContent() {
       button,
       goTo,
       money,
+      api,
       courseAction: memberCourseAction,
       editProfile: (me, parent) => detailProfile(me, parent),
       loadShowBookings: () => api("my-show-bookings")
@@ -11795,7 +11797,7 @@ function registerCoursePayment(course, e, due) {
   const form = el("form", void 0, root);
   form.className = "manual-course-payment-form";
   const methodLabel = el("label", "Tipo di Pagamento", form), method = el("select", void 0, methodLabel);
-  for (const v of ["Contanti", "Carta"]) el("option", v, method);
+  for (const v of ["Contanti", "Bonifico"]) el("option", v, method);
   const customLine = el("label", void 0, form);
   customLine.className = "manual-payment-toggle";
   const custom = el("input", void 0, customLine);

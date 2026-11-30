@@ -119,6 +119,19 @@ const enrollment = {
 const en = await admin.call("records/enrollments", { record: enrollment });
 check("Admin iscrive l'allievo al corso", en.status === 200, en.data.error);
 
+// Un secondo docente con un proprio corso: serve a provare che il primo non lo vede né lo modifica,
+// anche su un database di prova vuoto.
+const otherTeacher = {
+  ...t,
+  id: "doc2-" + tag,
+  nome: "Altro Docente " + tag,
+  email: `doc2-${tag}@example.test`,
+};
+await admin.call("records/users", { record: otherTeacher });
+await admin.call("records/courses", {
+  record: { ...course, id: "corso2-" + tag, nome: "Altro Corso " + tag, docente: otherTeacher.id },
+});
+
 // Account di accesso per docente e allievo (in prova la verifica email si marca dal database).
 await signup(t.email, t.nome);
 await signup(s.email, s.nome);
@@ -142,9 +155,10 @@ check(
   ts.state.enrollments.some((e) => e.id === enrollment.id),
 );
 const seenStudent = ts.state.users.find((u) => u.id === s.id);
+// Dal commit e38d77d il docente vede l'email degli allievi dei propri corsi (Dettaglio Iscrizione); il telefono resta nascosto.
 check(
-  "Docente vede il nome dell'allievo ma non email e telefono",
-  seenStudent && !seenStudent.email && !seenStudent.telefono,
+  "Docente vede nome ed email dell'allievo del proprio corso ma non il telefono",
+  seenStudent && seenStudent.email === s.email && !seenStudent.telefono,
 );
 const series = await teacher.call("calendar", {
   action: "series",
