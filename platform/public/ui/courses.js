@@ -230,7 +230,7 @@ function registerCoursePayment(course, e, due) {
   form.className = "manual-course-payment-form";
   const methodLabel = el("label", "Tipo di Pagamento", form),
     method = el("select", undefined, methodLabel);
-  for (const v of ["Contanti", "Carta"]) el("option", v, method);
+  for (const v of ["Contanti", "Bonifico"]) el("option", v, method);
   const customLine = el("label", undefined, form);
   customLine.className = "manual-payment-toggle";
   const custom = el("input", undefined, customLine);
