@@ -3652,7 +3652,8 @@ function showPaymentForm(enrollment) {
   const method = el("select", void 0, methodLabel);
   for (const [value, text2] of [
     ["Bonifico", "Bonifico"],
-    ["Carta", "Carta (POS)"]
+    ["Carta", "Carta (POS)"],
+    ["PayPal", "PayPal"]
   ])
     el("option", text2, method).value = value;
   const syncMethod = () => {
