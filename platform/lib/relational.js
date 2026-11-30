@@ -366,16 +366,22 @@ export async function compareRelational(connection, state, revision, { deep = fa
   const [meta] = await connection.query(`SELECT collection,revision FROM ${table("ag_rec_meta")}`);
   const revisions = new Map(meta.map((m) => [m.collection, Number(m.revision)]));
   const collezioni = [];
-  const push = (name, expected, actual, corrupted = 0) =>
+  const push = (name, expected, actual, corrupted = 0) => {
+    const expectedDigest = digestOf(expected);
+    const actualDigest = digestOf(actual);
+    const revisionAligned = revisions.get(name) === revision;
+    const digestAligned = expectedDigest === actualDigest;
     collezioni.push({
       collezione: name === ROOT ? "(valori generali)" : name,
       json: expected.length,
       tabella: actual.length,
       revisioneCopia: revisions.get(name) ?? null,
       righeAlterate: corrupted,
-      allineata:
-        revisions.get(name) === revision && corrupted === 0 && digestOf(expected) === digestOf(actual),
+      improntaJson: expectedDigest,
+      improntaTabella: actualDigest,
+      allineata: revisionAligned && corrupted === 0 && digestAligned,
     });
+  };
   for (const collection of COLLECTIONS) {
     const [rows] = await connection.query(
       `SELECT rkey,hash${deep ? ",record" : ""} FROM ${table(tableFor(collection))} ORDER BY pos`,
