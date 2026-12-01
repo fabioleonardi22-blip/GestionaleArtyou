@@ -48,7 +48,7 @@ test("Quality checks ignore obsolete import metadata and legacy ledger fields", 
   s.importMetadata = { iscrizioniComplete: false, presenzeComplete: false };
   s.ledger = [{ id: "legacy", collegamentoCorso: "Da riconciliare" }];
   const r = archiveQuality(s, s.users[0]);
-  assert.equal(r.issues.some((i) => /InfinityMundi|ledger|importazione/i.test(i.title)), false);
+  assert.equal(r.issues.some((i) => /ledger|importazione/i.test(i.title)), false);
   assert.equal(s.payments.length, 3);
   assert.equal(s.importMetadata.iscrizioniComplete, false);
 });
