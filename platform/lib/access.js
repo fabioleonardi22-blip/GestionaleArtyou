@@ -78,7 +78,7 @@ export function visibleState(state, actor) {
       expenses: structuredClone(state.expenses || []),
       transfers: structuredClone(state.transfers || []),
       refunds: structuredClone(state.refunds || []),
-      ledger: structuredClone(state.ledger || []),
+
       otherMovements: structuredClone(state.otherMovements || []),
       rendicontoSettings: structuredClone(state.rendicontoSettings || {}),
     };
