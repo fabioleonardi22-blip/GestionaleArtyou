@@ -135,35 +135,6 @@ export function demoSeed() {
         note: "",
       },
     ],
-    ledger: [
-      {
-        id: "mov1",
-        data: date,
-        utente: "m1",
-        corso: "c1",
-        importo: 35,
-        metodo: "Contanti",
-        tipo: "Quota corso · Demo",
-      },
-      {
-        id: "mov2",
-        data: date,
-        utente: "m2",
-        corso: "c1",
-        importo: 75,
-        metodo: "Bonifico",
-        tipo: "Quota corso · Demo",
-      },
-      {
-        id: "mov3",
-        data: date,
-        utente: "m3",
-        corso: "c3",
-        importo: 90,
-        metodo: "Contanti",
-        tipo: "Quota corso · Demo",
-      },
-    ],
     teacherReports: [
       { id: "report1", docente: "t1", corso: "c1", iscritti: 2, incassi: 110 },
       { id: "report2", docente: "t2", corso: "c3", iscritti: 1, incassi: 90 },
@@ -221,12 +192,6 @@ export function demoSeed() {
     quota: 30,
   });
   sample.membershipPayments = [];
-  sample.ledgerDecisions = sample.ledger.map((row, i) => ({
-    id: row.id,
-    mode: "linked",
-    collection: "payments",
-    target: sample.payments[i].id,
-  }));
   for (const e of sample.enrollments)
     e.scadenze = installmentSchedule(sample, e).rows.map((r) => ({ data: r.data, importo: r.amount / 100 }));
   return sample;
@@ -385,7 +350,7 @@ export function createDemoEngine(initial = demoSeed(), initialRevision = 1) {
       allowed(actor, ["Amministratore"]);
       const saved = body.backup?.format === "artyou-demo-session" && backups.get(body.backup.id);
       if (!saved || body.token !== body.backup.id) throw Error("Verifica il backup di prova");
-      for (const k of ["payments", "membershipPayments", "expenses", "refunds", "transfers", "ledger"])
+      for (const k of ["payments", "membershipPayments", "expenses", "refunds", "transfers"])
         if (JSON.stringify(state[k] || []) !== JSON.stringify(saved[k] || []))
           throw Error("Movimenti cambiati: ripristino bloccato");
       const checkpoint = Model.uid(),
