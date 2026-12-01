@@ -1154,7 +1154,7 @@ app.post("/api/mirror-import", async (req, res, next) => {
         : null;
       const plan =
         courses.length || finance.length
-          ? mirrorImport(userPlan?.state || state, courses, finance)
+          ? mirrorImport(userPlan?.state || state, courses, finance, { sourceFilename: req.body.financeFilename || "" })
           : {
               state: userPlan.state,
               stats: {
