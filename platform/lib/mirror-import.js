@@ -187,8 +187,14 @@ export function mirrorImport(state, coursesRows = [], financeRows = [], options 
     return m;
   };
   const byName = coursesByName();
+  const sourceBatchId = options.sourceBatchId || stable(
+    "im-batch-",
+    String(options.sourceFilename || "") + "|" + JSON.stringify(financeRows.map((row) =>
+      Object.keys(row || {}).sort().map((key) => [key, String(row[key] ?? "").trim()]),
+    )),
+  );
   const sourceRowOccurrences = new Map();
-  for (const row of financeRows) {
+  for (const [sourceRowIndex, row] of financeRows.entries()) {
     if (
       String(row["Email Utente"] || "")
         .trim()
@@ -233,7 +239,10 @@ export function mirrorImport(state, coursesRows = [], financeRows = [], options 
     const candidates = /tesseramento/i.test(tipo) ? [] : byName.get(norm(courseName)) || [];
     const sourceMovementId = sourceValue(row, "ID Movimento", "Movimento ID", "Payment ID", "ID Pagamento");
     const legacyLedgerId = stable("im-ledger-", tipo + "|" + courseName + "|" + data + "|" + email + "|" + amount);
-    const rowLedgerId = stable("im-ledger-row-", rowSignature + "|" + occurrence);
+    const rowLedgerId = stable("im-ledger-row-", sourceBatchId + "|" + sourceRowIndex);
+    const sameBatchMovement = next.ledger.find(
+      (r) => r.sourceBatchId === sourceBatchId && Number(r.sourceRowIndex) === sourceRowIndex,
+    );
     const legacyMovement = next.ledger.find((r) => r.id === legacyLedgerId);
     const legacyMatches =
       legacyMovement &&
@@ -247,9 +256,11 @@ export function mirrorImport(state, coursesRows = [], financeRows = [], options 
       ? "im-ledger-" + stripe
       : sourceMovementId
         ? "im-ledger-src-" + sourceMovementId
-        : occurrence === 1 && (!legacyMovement || legacyMatches)
-          ? legacyLedgerId
-          : rowLedgerId;
+        : sameBatchMovement
+          ? sameBatchMovement.id
+          : occurrence === 1 && legacyMovement && !legacyMovement.sourceBatchId && legacyMatches
+            ? legacyLedgerId
+            : rowLedgerId;
     const remembered = next.mirrorDecisions.find((d) => d.id === "course:" + ledgerId);
     let course =
       candidates.length === 1
@@ -261,6 +272,8 @@ export function mirrorImport(state, coursesRows = [], financeRows = [], options 
     const ledger = {
       id: ledgerId,
       sourceMovementId,
+      sourceBatchId,
+      sourceRowIndex,
       tipo,
       nome: courseName,
       data,
@@ -317,7 +330,7 @@ export function mirrorImport(state, coursesRows = [], financeRows = [], options 
       ? "im-pay-" + stripe
       : sourceMovementId
         ? stable("im-pay-src-", sourceMovementId)
-        : occurrence === 1 && legacyPayment
+        : ledgerId === legacyLedgerId && legacyPayment
           ? legacyPaymentId
           : stable("im-pay-ledger-", ledgerId);
     const payment = {
@@ -327,6 +340,8 @@ export function mirrorImport(state, coursesRows = [], financeRows = [], options 
       metodo: method || "Importato",
       data,
       stripeID: stripe,
+      sourceBatchId,
+      sourceRowIndex,
       fonte: "InfinityMundi · mirror",
       readOnly: true,
     };
