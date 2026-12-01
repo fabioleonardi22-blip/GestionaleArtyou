@@ -387,7 +387,7 @@ export function rendiconto(state, targetYear) {
     current: yearReport(state, y, rows),
     previous: yearReport(state, y - 1, rows),
     warnings: warnings.filter((w) => year(w.data) === null || inYears(w.data)),
-     rappresentante: state?.rendicontoSettings?.rappresentante || "",
+    rappresentante: state?.rendicontoSettings?.rappresentante || "",
     categoryMap: categoryMap(state),
   };
 }
@@ -664,11 +664,11 @@ export function blockValue(row, yearReport) {
 // Riepilogo delle fonti per la pagina Commercialista: quanti dati ci sono in archivio e quanti
 // entrano nel rendiconto. Serve a capire subito perché una voce è vuota.
 export function sourceSummary(state) {
-  const { rows, warnings, excluded, cutoff } = cashMovements(state);
+  const { rows, warnings } = cashMovements(state);
   const counted = (src) => rows.filter((r) => r.source === src).length;
   const payments = state?.payments || [];
   return {
-     payments: {
+    payments: {
       total: payments.length,
       counted: counted("payments"),
      },
@@ -682,7 +682,7 @@ export function sourceSummary(state) {
       counted: counted("transfers") + counted("refunds"),
     },
     otherMovements: { total: (state?.otherMovements || []).length, counted: counted("otherMovements") },
-    excluded: excluded.length,
+
     warnings: warnings.length,
   };
 }
