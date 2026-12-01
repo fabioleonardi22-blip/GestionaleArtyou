@@ -22,7 +22,6 @@ const base = () => ({
     { id: "p1", iscrizione: "e1", importo: 100, data: "2026-02-10", metodo: "Contanti" },
     { id: "p2", iscrizione: "e1", importo: 150, data: "2026-03-10", metodo: "Bonifico" },
     { id: "p3", iscrizione: "e1", importo: 80, data: "2025-11-10", metodo: "Carta" },
-    { id: "im-pay-1", iscrizione: "e1", importo: 999, data: "2026-03-10", metodo: "Bonifico" },
     { id: "p4", iscrizione: "e1", importo: 70, data: "2026-03-11", metodo: "Stripe test" },
   ],
   membershipPayments: [{ id: "mp1", tessera: "m1", importo: 30, data: "2026-01-15", metodo: "Contanti" }],
@@ -271,24 +270,25 @@ test("date e riepilogo delle fonti autonome", async () => {
   assert.equal("ledger" in sum, false);
   assert.equal("cutoff" in sum, false);
 });
-test("date e importi degli archivi importati", async () => {
+test("date e importi dei pagamenti Artyou", async () => {
   const { isoDate, sourceSummary } = await import("../public/rendiconto.js");
   assert.equal(isoDate("12/03/2026"), "2026-03-12");
   assert.equal(isoDate("3-mar-26"), "2026-03-03");
   assert.equal(isoDate("2026-03-12T09:00:00Z"), "2026-03-12");
   assert.equal(isoDate("domani"), "");
   const s = {
-    rendicontoSettings: { dataPassaggio: "2026-10-12" },
-    ledger: [
-      { id: "a", tipo: "Rinnovo corso", data: "12/03/2026", importo: "1.234,50", metodo: "Bonifico" },
-      { id: "b", tipo: "Tesseramento", data: "5-feb-26", importo: "€ 30", metodo: "Contanti" },
-    ],
+    users: [{ id: "u", nome: "Allievo" }],
+    courses: [{ id: "c", nome: "Corso" }],
+    enrollments: [{ id: "e", utente: "u", corso: "c" }],
+    memberships: [{ id: "m", utente: "u", numero: "12" }],
+    payments: [{ id: "a", iscrizione: "e", data: "2026-03-12", importo: 1234.5, metodo: "Bonifico" }],
+    membershipPayments: [{ id: "b", tessera: "m", data: "2026-02-05", importo: 30, metodo: "Contanti" }],
   };
   const r = rendiconto(s, 2026).current;
   assert.equal(r.voci["E.A3.1"], 123450);
   assert.equal(r.voci["E.A1.1"], 3000);
   const sum = sourceSummary(s);
-  assert.equal(sum.ledger.total, 2);
-  assert.equal(sum.ledger.counted, 2);
-  assert.deepEqual(sum.ledger.years, { 2026: 2 });
+  assert.equal(sum.payments.total, 1);
+  assert.equal(sum.payments.counted, 1);
+  assert.equal(sum.membershipPayments.total, 1);
 });
