@@ -70,6 +70,7 @@ test("same movement in a distinct export batch is preserved for review, while ea
   assert.equal(second.state.payments.length, 2);
   assert.equal(new Set(second.state.payments.map((p) => p.id)).size, 2);
   assert.notEqual(first.state.ledger[0].sourceBatchId, second.state.ledger[1].sourceBatchId);
+  assert.ok(second.issues.some((issue) => issue.includes("Possibile movimento già presente in un altro export")));
   const repeated = mirrorImport(second.state, [course], [row], { sourceFilename: "finanze-07-ott-26.csv" });
   assert.equal(repeated.stats.ledgerImported, 0);
   assert.equal(repeated.stats.paymentsImported, 0);
@@ -95,4 +96,16 @@ test("updated and reordered CSV with the same filename keeps existing row IDs an
   assert.equal(reordered.stats.paymentsImported, 0);
   assert.equal(reordered.state.ledger.length, 2);
   assert.equal(reordered.state.payments.length, 2);
+});
+
+test("reused external movement IDs with conflicting row data are preserved separately", () => {
+  const firstRow = { ...movement(), "Stripe ID": "pi_same_source_id" };
+  const conflictingRow = { ...movement(), Data: "07-ott-26", Importo: "€80", "Stripe ID": "pi_same_source_id" };
+  const first = mirrorImport(seed(), [course], [firstRow], { sourceFilename: "finanze.csv" });
+  const second = mirrorImport(first.state, [course], [conflictingRow], { sourceFilename: "finanze.csv" });
+  assert.equal(second.state.ledger.length, 2);
+  assert.equal(new Set(second.state.ledger.map((r) => r.id)).size, 2);
+  assert.equal(second.state.payments.length, 2);
+  assert.equal(new Set(second.state.payments.map((p) => p.id)).size, 2);
+  assert.ok(second.issues.some((issue) => issue.includes("Identificativo sorgente ripetuto con dati diversi")));
 });
