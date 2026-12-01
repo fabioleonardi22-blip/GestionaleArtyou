@@ -21,7 +21,6 @@ import { betaEmptyImportCta, goTo, names, renderAdminShell } from "./nav.js";
 import { renderBetaLab, renderOperations } from "./operations.js";
 import { render } from "./render.js";
 import { renderCardCheck, renderQuality, renderReports } from "./reports.js";
-import { renderMirrorImport, renderMirrorReconciliation, renderSyncDashboard } from "./sync.js";
 import { renderOutgoings } from "./outgoings.js";
 import { renderAccountant } from "./accountant.js";
 import { renderLive } from "./live.js";
@@ -86,16 +85,8 @@ function renderContent() {
     renderBetaLab();
     return;
   }
-  if (ui.section === "sync") {
-    renderSyncDashboard();
-    return;
-  }
   if (ui.section === "quality") {
     renderQuality().catch((e) => ($("status").textContent = e.message));
-    return;
-  }
-  if (ui.section === "reconcile") {
-    renderMirrorReconciliation();
     return;
   }
   if (ui.section === "reports") {
@@ -277,10 +268,6 @@ function renderContent() {
   }
   if (ui.section === "guide") {
     renderGuide();
-    return;
-  }
-  if (ui.section === "ledger" && ui.snapshot.actor.ruolo === "Amministratore" && !ui.snapshot.demo) {
-    renderImportedFinance(true);
     return;
   }
   if (ui.section === "outgoings" && ui.snapshot.actor.ruolo === "Amministratore") {
