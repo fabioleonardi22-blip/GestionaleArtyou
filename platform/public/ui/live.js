@@ -23,7 +23,6 @@ const SOURCE_LABEL = {
   transfers: "Compenso",
   refunds: "Rimborso",
   otherMovements: "Altro movimento",
-  ledger: "InfinityMundi",
 };
 const dayOf = (iso) => new Date(iso).toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
 const timeOf = (iso) =>
