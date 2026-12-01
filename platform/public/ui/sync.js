@@ -786,7 +786,7 @@ function renderMirrorImport() {
     const users = usersInput.files[0] ? parseMirrorCsv(await usersInput.files[0].text()) : [],
       courses = coursesInput.files[0] ? parseMirrorCsv(await coursesInput.files[0].text()) : [],
       finance = financeInput.files[0] ? parseMirrorCsv(await financeInput.files[0].text()) : [];
-    return { users, usersFilename: usersInput.files[0]?.name, courses, finance };
+    return { users, usersFilename: usersInput.files[0]?.name, courses, finance, financeFilename: financeInput.files[0]?.name };
   };
   const preview = el("button", "Analizza importazione", card);
   preview.type = "button";
