@@ -164,3 +164,11 @@ test("first reimport preserves multiple legacy identical cash rows without mergi
   assert.equal(repeated.stats.ledgerImported, 0);
   assert.equal(repeated.stats.paymentsImported, 0);
 });
+
+test("zero-value movements are preserved but explicitly flagged for review", () => {
+  const zero = { ...movement(), Tipo: "Tesseramento", Nome: "Tesseramento", Importo: "€0" };
+  const result = mirrorImport(seed(), [], [zero], { sourceFilename: "finanze.csv" });
+  assert.equal(result.state.ledger.length, 1);
+  assert.equal(result.state.ledger[0].importo, 0);
+  assert.ok(result.issues.some((issue) => issue.includes("importo zero")));
+});
