@@ -260,6 +260,8 @@ export function mirrorImport(state, coursesRows = [], financeRows = [], options 
     const legacyMatches = legacyMovement && movementMatchesSourceRow(legacyMovement);
     const legacyExternalMovement = next.ledger.find(
       (candidate) =>
+        !candidate.sourceBatchId &&
+        !candidate.sourceRowSignature &&
         !claimedLegacyLedgerIds.has(candidate.id) &&
         (stripe
           ? String(candidate.stripeID || candidate.stripeId || "") === stripe
@@ -382,6 +384,8 @@ export function mirrorImport(state, coursesRows = [], financeRows = [], options 
     const legacyPayment = next.payments.find((p) => p.id === legacyPaymentId);
     const legacyExternalPayment = next.payments.find(
       (candidate) =>
+        !candidate.sourceBatchId &&
+        !candidate.sourceRowSignature &&
         !claimedLegacyPaymentIds.has(candidate.id) &&
         candidate.iscrizione === enrollment.id &&
         (stripe
