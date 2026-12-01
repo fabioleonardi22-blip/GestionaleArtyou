@@ -5,7 +5,6 @@
 // con AG_RELATIONAL_MIRROR=true e lette al posto del JSON con AG_RELATIONAL_READ=true.
 import mysql from "mysql2/promise";
 import { automaticCheckpoint } from "./automatic-backups.js";
-import { validateFinancialDecisions } from "./finance.js";
 import { HttpError } from "./access.js";
 import Model from "./model.cjs";
 import { validateMembershipPayments } from "../public/memberships.js";
@@ -94,7 +93,6 @@ export const COLLECTION_NAMES = [
   "documents",
   "documentRequirements",
   "membershipPayments",
-  "financialDecisions",
   "otherMovements",
 ];
 export const emptyState = () => ({ ...Object.fromEntries(COLLECTION_NAMES.map((k) => [k, []])), receipts: [], receiptSequence: 0 });
@@ -361,7 +359,6 @@ export function importState(raw) {
   }
   state.receiptSequence = Number.isSafeInteger(raw.receiptSequence) && raw.receiptSequence >= 0
     ? raw.receiptSequence : state.receipts.length;
-  state.financialDecisions = validateFinancialDecisions(raw.financialDecisions, state);
   Object.assign(state, validateRendicontoData(raw));
   state.outbox = [];
   state.webhookEvents = [];
