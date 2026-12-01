@@ -357,7 +357,7 @@ export function mirrorImport(state, coursesRows = [], financeRows = [], options 
       );
     const ledgerId = externalIdConflict
       ? rowLedgerId
-      : externalMovement?.id || legacyExternalMovement?.id || externalMovementId || sameBatchMovement?.id ||
+      : externalMovement?.id || legacyExternalMovement?.id || sameBatchMovement?.id || externalMovementId ||
         (occurrence === 1 && legacyMovement && !legacyMovement.sourceBatchId && legacyMatches
           ? legacyLedgerId
           : rowLedgerId);
