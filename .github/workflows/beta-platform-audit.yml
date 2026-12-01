@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   audit:
@@ -39,6 +39,16 @@ jobs:
           cache: npm
           cache-dependency-path: platform/package-lock.json
       - run: npm ci
+      - name: Refresh and commit generated preview assets
+        run: |
+          npm run build:preview
+          if ! git diff --quiet -- public/demo-bundle.js public/demo.html; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add public/demo-bundle.js public/demo.html
+            git commit -m "chore: refresh beta preview bundle [skip ci]"
+            git push
+          fi
       - run: npm run check
       - run: npm test
       - name: Test relational database on disposable MySQL
