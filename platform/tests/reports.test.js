@@ -89,10 +89,9 @@ test("Enrollment start excludes earlier unmarked lessons; current suspension doe
   assert.equal(c.present, 1);
   assert.equal(c.unmarked, 1);
 });
-test("Partial imported state stays marked partial and invalid filter dates are refused", () => {
+test("Operational reports use native Artyou records and reject invalid filter dates", () => {
   const s = data();
-  s.importMetadata = { iscrizioniComplete: false };
-  assert.equal(operationalReport(s, s.users[0], range, "2026-10-06").partial, true);
+  assert.equal("partial" in operationalReport(s, s.users[0], range, "2026-10-06"), false);
   assert.throws(() => operationalReport(s, s.users[0], { inizio: "2026-02-30", fine: "2026-10-06" }));
   assert.throws(() => operationalReport(s, s.users[0], { inizio: "2026-10-06", fine: "2026-10-01" }));
 });
