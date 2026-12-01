@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { financialReceipts, importedFinance, importedFinanceCSV } from "../public/imported-finance.js";
+import { financialReceipts, importedFinance, financeReportCSV } from "../public/financial-reports.js";
 
 const seed = () => ({
   users: [{ id: "u", nome: "Allievo" }, { id: "teacher", nome: "Docente", ruolo: "Docente" }],
@@ -20,7 +20,7 @@ const seed = () => ({
 
 test("Il riepilogo include solo pagamenti Artyou e quote tessere, mai il vecchio ledger", () => {
   const state = seed();
-  const report = importedFinance(state);
+  const report = financeReport(state);
   assert.equal(report.incoming, 10500);
   assert.equal(report.outgoing, 1101);
   assert.equal(report.net, 9399);
@@ -39,7 +39,7 @@ test("I pagamenti duplicati, con riferimenti mancanti, data non valida o importo
     { id: "zero", iscrizione: "e", data: "2026-10-03", importo: 0, metodo: "Contanti" },
     { id: "missing-enrollment", iscrizione: "absent", data: "2026-10-03", importo: 10, metodo: "Contanti" },
   );
-  const report = importedFinance(state);
+  const report = financeReport(state);
   assert.equal(report.rows.length, 2);
   assert.equal(report.issues.length, 4);
 });
@@ -56,10 +56,10 @@ test("I duplicati di ID nelle uscite vengono esclusi e il CSV neutralizza le for
   const state = seed();
   state.expenses.push({ ...state.expenses[0] });
   state.payments[0].nome = "=IMPORTXML()";
-  const report = importedFinance(state);
+  const report = financeReport(state);
   assert.ok(report.issues.some((issue) => /duplicato/.test(issue.reason)));
-  assert.match(importedFinanceCSV(report), /'=IMPORTXML/);
-  assert.throws(() => importedFinance(state, { from: "2026-10-01", to: "2026-09-01" }), /Intervallo non valido/);
+  assert.match(financeReportCSV(report), /'=IMPORTXML/);
+  assert.throws(() => financeReport(state, { from: "2026-10-01", to: "2026-09-01" }), /Intervallo non valido/);
 });
 
 test("Le uscite per corso sono ripartite in centesimi e quelle senza riferimento restano nel totale generale", () => {
@@ -70,7 +70,7 @@ test("Le uscite per corso sono ripartite in centesimi e quelle senza riferimento
     { id: "unallocated", tipo: "Per Corso", data: "2026-10-02", importo: 5, corsi: ["missing"] },
   ];
   state.refunds = [{ id: "refund", data: "2026-10-02", importo: 3, docente: "teacher" }];
-  const report = importedFinance(state);
+  const report = financeReport(state);
   assert.equal(report.outgoing, 1901);
   assert.equal(report.unallocatedOutgoing, 800);
   assert.equal(report.courses.find((row) => row.id === "c1").outgoing, 551);
@@ -80,7 +80,7 @@ test("Le uscite per corso sono ripartite in centesimi e quelle senza riferimento
 test("Un nuovo pagamento è incluso una volta e la membership resta distinta dai corsi", () => {
   const state = seed();
   state.payments.push({ id: "p2", iscrizione: "e", data: "2026-10-03", importo: 50, metodo: "Bonifico" });
-  const report = importedFinance(state);
+  const report = financeReport(state);
   assert.equal(report.incoming, 15500);
   assert.equal(report.courses.find((row) => row.id === "c1").incoming, 12500);
   assert.equal(report.rows.filter((row) => row.collection === "membershipPayments").length, 1);
