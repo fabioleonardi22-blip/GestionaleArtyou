@@ -1,7 +1,14 @@
 // Tabella dei pagamenti corsi.
 import { ui } from "./state.js";
 import { $, button, detail, el, ref } from "./core.js";
-import { coverageCell, monthLabel, paymentMethodLabel, paymentMonths } from "../teacher-view.js";
+import {
+  courseTeacherLabel,
+  coverageCell,
+  monthLabel,
+  paymentCourses,
+  paymentMethodLabel,
+  paymentMonths,
+} from "../teacher-view.js";
 
 const paymentIcons = {
  calendar:"M8 2v4m8-4v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14H3V6a2 2 0 0 1 2-2Z",
@@ -23,14 +30,23 @@ function paymentIcon(name,parent) {
 
 function paymentOverview() {
   const state = ui.snapshot.state;
-  for (const course of state.courses || []) {
+  const admin = ui.snapshot.actor?.ruolo === "Amministratore";
+  for (const course of paymentCourses(state, ui.snapshot.actor)) {
     const enrollments = state.enrollments.filter(e => e.corso === course.id && !e.sospesa);
-    if (!enrollments.length) continue;
+    // L'amministratore vede anche i corsi senza iscritti: nessuna classe resta fuori dall'elenco.
+    if (!enrollments.length && !admin) continue;
     const months = paymentMonths(course);
     const panel = el("article", undefined, $("view"));
     panel.className = "payment-visual-panel";
-    el("h2", course.nome, panel);
+    panel.dataset.courseId = course.id;
+    const courseHead = el("div", undefined, panel);
+    courseHead.className = "payment-course-head";
+    el("h2", course.nome, courseHead);
+    const teacher = courseTeacherLabel(course, state.users);
+    const teacherTag = el("span", teacher.text, courseHead);
+    teacherTag.className = "payment-course-teacher" + (teacher.assigned ? "" : " unassigned");
     el("h3", "Visuale Pagamenti", panel);
+    if (!enrollments.length) { el("p", "Nessun iscritto attivo in questo corso.", panel); continue; }
     if (!months.length) { el("p", "Date del corso da verificare.", panel); continue; }
     const wrap = el("div", undefined, panel);
     wrap.className = "table payment-coverage-wrap";
@@ -179,4 +195,4 @@ function paymentsTable(rows) {
   draw();
 }
 
-export { paymentsTable };
+export { paymentOverview, paymentsTable };

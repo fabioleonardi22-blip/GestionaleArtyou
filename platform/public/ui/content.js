@@ -26,6 +26,7 @@ import { renderOutgoings } from "./outgoings.js";
 import { renderAccountant } from "./accountant.js";
 import { renderLive } from "./live.js";
 import { renderTeacherCashReport } from "./teacher-cash-report.js";
+import { paymentOverview } from "./payments.js";
 import { applyClassFilters } from "./class-filters.js";
 
 function renderContent() {
@@ -458,7 +459,11 @@ function renderContent() {
     if (ui.snapshot.state.payments.length) {
       el("h2", "Storico pagamenti", $("view"));
       table(ui.snapshot.state.payments);
-    } else el("p", "Nessun pagamento registrato.", $("view"));
+    } else {
+      el("p", "Nessun pagamento registrato.", $("view"));
+      // Amministratore e Docente vedono comunque i riquadri dei propri corsi, con insegnante e iscritti.
+      if (["Amministratore", "Docente"].includes(ui.snapshot.actor.ruolo)) paymentOverview();
+    }
     if (ui.snapshot.actor.ruolo === "Membro") {
       el("h2", "Rate da pagare", $("view"));
       for (const e of ui.snapshot.state.enrollments) {

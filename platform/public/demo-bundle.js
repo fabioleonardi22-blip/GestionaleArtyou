@@ -3412,6 +3412,21 @@ function teacherManualCashDemo() {
   }
   return { ...monthlyCash(rows), byCourse: [...byCourse.values()].sort((a, b) => b.amount - a.amount) };
 }
+function courseTeacherLabel(course, users = []) {
+  const linked = course?.docente ? users.find((u) => u.id === course.docente)?.nome : "";
+  if (linked) return { text: "Insegnante: " + linked, assigned: true };
+  const name = String(course?.docenteNome || "").trim();
+  if (name) return { text: "Insegnante: " + name, assigned: true };
+  const source = String(course?.docenteFonte || "").trim();
+  if (source) return { text: "Insegnante: " + source + " (da collegare)", assigned: false };
+  return { text: "Insegnante: non assegnato", assigned: false };
+}
+function paymentCourses(state, actor) {
+  const courses = state?.courses || [];
+  if (actor?.ruolo === "Amministratore") return courses.filter((c) => !c.cestinato);
+  if (actor?.ruolo === "Docente") return courses.filter((c) => c.docente === actor.id);
+  return courses;
+}
 var init_teacher_view = __esm({
   "public/teacher-view.js"() {
     init_dues();
@@ -10519,6 +10534,222 @@ var init_teacher_cash_report = __esm({
   }
 });
 
+// public/ui/payments.js
+function paymentIcon(name, parent) {
+  const svg2 = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  for (const [key2, value] of Object.entries({ viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "1.8", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true", focusable: "false" })) svg2.setAttribute(key2, value);
+  svg2.classList.add("payment-icon");
+  const path = document.createElementNS(svg2.namespaceURI, "path");
+  path.setAttribute("d", paymentIcons[name]);
+  svg2.append(path);
+  parent.prepend(svg2);
+}
+function paymentOverview() {
+  const state = ui.snapshot.state;
+  const admin = ui.snapshot.actor?.ruolo === "Amministratore";
+  for (const course of paymentCourses(state, ui.snapshot.actor)) {
+    const enrollments = state.enrollments.filter((e) => e.corso === course.id && !e.sospesa);
+    if (!enrollments.length && !admin) continue;
+    const months = paymentMonths(course);
+    const panel = el("article", void 0, $("view"));
+    panel.className = "payment-visual-panel";
+    panel.dataset.courseId = course.id;
+    const courseHead = el("div", void 0, panel);
+    courseHead.className = "payment-course-head";
+    el("h2", course.nome, courseHead);
+    const teacher = courseTeacherLabel(course, state.users);
+    const teacherTag = el("span", teacher.text, courseHead);
+    teacherTag.className = "payment-course-teacher" + (teacher.assigned ? "" : " unassigned");
+    el("h3", "Visuale Pagamenti", panel);
+    if (!enrollments.length) {
+      el("p", "Nessun iscritto attivo in questo corso.", panel);
+      continue;
+    }
+    if (!months.length) {
+      el("p", "Date del corso da verificare.", panel);
+      continue;
+    }
+    const wrap = el("div", void 0, panel);
+    wrap.className = "table payment-coverage-wrap";
+    wrap.tabIndex = 0;
+    wrap.setAttribute("role", "region");
+    wrap.setAttribute("aria-label", "Pagamenti mensili " + course.nome + " (scorrevole)");
+    const table2 = el("table", void 0, wrap);
+    table2.className = "payment-coverage-table";
+    const head = el("tr", void 0, el("thead", void 0, table2));
+    el("th", "Iscritto", head).scope = "col";
+    for (const month of months)
+      el("th", monthLabel2(month), head).scope = "col";
+    const tbody = el("tbody", void 0, table2);
+    for (const enrollment of enrollments) {
+      const row = el("tr", void 0, tbody);
+      const name = ref("users", enrollment.utente);
+      el("th", name, row).scope = "row";
+      const report = ui.snapshot.dues?.find((d) => d.id === enrollment.id);
+      for (const month of months) {
+        const cell = el("td", void 0, row);
+        const coverage = coverageCell(report, month), installment = coverage.installment;
+        const covered = coverage.tone === "paid", partial = coverage.tone === "partial";
+        const label2 = coverage.label;
+        cell.className = covered ? "coverage-paid" : partial ? "coverage-partial" : !report?.available ? "coverage-unknown" : "coverage-empty";
+        const marker = el("span", covered ? "●" : partial ? "◐" : !report?.available ? "?" : "", cell);
+        marker.setAttribute("aria-label", name + " · " + month + " · " + label2);
+        cell.title = name + " · " + month + " · " + label2 + (installment ? " · Rata del " + installment.data : "");
+      }
+    }
+    el("p", "● Periodo saldato   ◐ Pagamento parziale   ? Dati da verificare. La copertura segue il piano rateale registrato.", panel).className = "payment-coverage-legend";
+  }
+}
+function paymentsTable(rows) {
+  paymentOverview();
+  const view = $("view");
+  const page = el("div", void 0, view);
+  page.className = "payment-history-page";
+  const summary = el("div", void 0, page);
+  summary.className = "payment-history-summary";
+  const tools = el("div", void 0, page);
+  tools.className = "payment-search-toolbar";
+  const search = el("input", void 0, tools);
+  search.type = "search";
+  search.placeholder = "Cerca allievo, corso o metodo";
+  search.setAttribute("aria-label", "Cerca nello storico pagamenti");
+  const count = el("p", void 0, tools);
+  count.setAttribute("role", "status");
+  const list = el("div", void 0, page);
+  const info = (row) => {
+    const enrollment = ui.snapshot.state.enrollments.find((e) => e.id === row.iscrizione), user = row.utente || enrollment?.utente, course = row.corso || enrollment?.corso;
+    return {
+      name: user ? ref("users", user) : row.nomeUtente || "Da verificare",
+      course: course ? ref("courses", course) : row.note || row.nome || "Da verificare"
+    };
+  };
+  const draw = () => {
+    list.replaceChildren();
+    const query = search.value.trim().toLocaleLowerCase("it");
+    const filtered = rows.filter((row) => {
+      const x = info(row);
+      return [x.name, x.course, row.metodo, paymentMethodLabel(row.metodo), row.data, row.fonte].join(" ").toLocaleLowerCase("it").includes(query);
+    });
+    count.textContent = filtered.length + " / " + rows.length + " pagamenti";
+    summary.replaceChildren();
+    const total = filtered.reduce((sum, row) => sum + (Number.isFinite(Number(row.importo)) ? Number(row.importo) : 0), 0);
+    const methods = new Set(filtered.map((row) => String(row.metodo || "").trim().toLowerCase()).filter(Boolean));
+    for (const [label2, value, icon2, tone] of [
+      ["Pagamenti visualizzati", String(filtered.length), "origin", "blue"],
+      ["Totale visualizzato", new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR" }).format(total), "money", "green"],
+      ["Metodi di pagamento", String(methods.size), "card", "sand"]
+    ]) {
+      const card = el("article", void 0, summary);
+      card.className = "payment-summary-card " + tone;
+      const symbol = el("span", void 0, card);
+      symbol.className = "payment-summary-symbol";
+      paymentIcon(icon2, symbol);
+      const text2 = el("div", void 0, card);
+      el("span", label2, text2);
+      el("strong", value, text2);
+    }
+    const wrap = el("div", void 0, list);
+    wrap.className = "table payment-history-wrap";
+    const t = el("table", void 0, wrap);
+    t.className = "payment-history-table";
+    const head = el("tr", void 0, el("thead", void 0, t));
+    const titles = ["Data pagamento", "Allievo", "Corso / causale", "Metodo", "Importo", "Origine", "Azioni"];
+    for (const [i, title] of titles.entries()) {
+      const th = el("th", void 0, head);
+      th.scope = "col";
+      th.className = "ph-" + ["date", "student", "course", "method", "amount", "origin", "actions"][i];
+      const label2 = el("span", title, th);
+      label2.className = "payment-column-label";
+      paymentIcon(["calendar", "user", "course", "card", "money", "origin", "eye"][i], label2);
+    }
+    const body = el("tbody", void 0, t);
+    for (const row of filtered) {
+      const x = info(row), tr = el("tr", void 0, body);
+      const rawDate = String(row.data || "");
+      const date = /^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? rawDate.split("-").reverse().join("/") : rawDate || "—";
+      const amount = Number(row.importo);
+      const values = [
+        date,
+        x.name,
+        x.course,
+        paymentMethodLabel(row.metodo),
+        Number.isFinite(amount) ? new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR" }).format(amount) : "Da verificare",
+        row.fonte || row.origin || "Gestionale"
+      ];
+      const columns = ["date", "student", "course", "method", "amount", "origin"];
+      for (const [i, value] of values.entries()) {
+        const td = el("td", value, tr);
+        td.dataset.label = titles[i];
+        td.className = "ph-" + columns[i];
+        if (i === 4) td.classList.add("payment-history-amount");
+        if (i === 3) {
+          td.classList.add("payment-history-method");
+          td.replaceChildren();
+          const badge2 = el("span", value, td);
+          badge2.className = "payment-method-badge";
+          const method = String(row.metodo || "").toLowerCase();
+          badge2.dataset.tone = /stripe|carta|card|pos/.test(method) ? "blue" : /contant|cash/.test(method) ? "green" : /bonific|bank/.test(method) ? "sand" : /paypal/.test(method) ? "sky" : "neutral";
+          paymentIcon("card", badge2);
+        }
+        if (i === 5) {
+          td.replaceChildren();
+          const badge2 = el("span", value, td);
+          badge2.className = "payment-origin-badge";
+          paymentIcon("origin", badge2);
+        }
+      }
+      const actions = el("td", void 0, tr);
+      actions.dataset.label = "Azioni";
+      actions.className = "ph-actions";
+      const open = button("Vedi dettaglio", () => detail(row), actions);
+      open.className = "payment-detail-button";
+      open.setAttribute("aria-label", "Vedi dettaglio pagamento di " + x.name + " del " + date);
+      paymentIcon("eye", open);
+    }
+    if (!filtered.length) el("p", "Nessun pagamento trovato.", list);
+  };
+  const find = button("Cerca", draw, tools);
+  find.className = "payment-search-button";
+  paymentIcon("search", find);
+  const reset2 = button(
+    "Azzera",
+    () => {
+      search.value = "";
+      draw();
+    },
+    tools
+  );
+  reset2.className = "payment-reset-button";
+  paymentIcon("reset", reset2);
+  search.oninput = draw;
+  search.onkeydown = (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      draw();
+    }
+  };
+  draw();
+}
+var paymentIcons;
+var init_payments = __esm({
+  "public/ui/payments.js"() {
+    init_state();
+    init_core();
+    init_teacher_view();
+    paymentIcons = {
+      calendar: "M8 2v4m8-4v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14H3V6a2 2 0 0 1 2-2Z",
+      user: "M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4 21v-2a8 8 0 0 1 16 0v2",
+      course: "M3 4h7l2 2 2-2h7v16h-7l-2 2-2-2H3ZM12 6v16",
+      card: "M3 5h18v14H3ZM3 10h18M7 15h3",
+      money: "M18 5a7 7 0 1 0 0 14M3 10h12M3 14h12",
+      origin: "M5 3h14v18H5ZM8 7h8M8 11h8M8 15h5",
+      eye: "M2 12s3-7 10-7 10 7 10 7-3 7-10 7S2 12 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z",
+      search: "M16 10a6 6 0 1 1-12 0 6 6 0 0 1 12 0Zm-2 4 7 7",
+      reset: "M3 10a9 9 0 1 1 2 9M3 3v7h7"
+    };
+  }
+});
+
 // public/ui/class-filters.js
 function applyClassFilters(view, section, rows, redraw) {
   const active = ui.listCategory[section] || "";
@@ -10989,7 +11220,10 @@ function renderContent() {
     if (ui.snapshot.state.payments.length) {
       el("h2", "Storico pagamenti", $("view"));
       table(ui.snapshot.state.payments);
-    } else el("p", "Nessun pagamento registrato.", $("view"));
+    } else {
+      el("p", "Nessun pagamento registrato.", $("view"));
+      if (["Amministratore", "Docente"].includes(ui.snapshot.actor.ruolo)) paymentOverview();
+    }
     if (ui.snapshot.actor.ruolo === "Membro") {
       el("h2", "Rate da pagare", $("view"));
       for (const e of ui.snapshot.state.enrollments) {
@@ -11179,6 +11413,7 @@ var init_content = __esm({
     init_accountant();
     init_live();
     init_teacher_cash_report();
+    init_payments();
     init_class_filters();
   }
 });
@@ -12388,211 +12623,6 @@ var init_courses = __esm({
       calendar: "M4 5h16v16H4zM8 3v4M16 3v4M4 10h16M8 14h2M14 14h2M8 18h2",
       participant: "M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0M2 21v-2a7 7 0 0 1 14 0v2M19 8v6M16 11h6",
       trash: "M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"
-    };
-  }
-});
-
-// public/ui/payments.js
-function paymentIcon(name, parent) {
-  const svg2 = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  for (const [key2, value] of Object.entries({ viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "1.8", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true", focusable: "false" })) svg2.setAttribute(key2, value);
-  svg2.classList.add("payment-icon");
-  const path = document.createElementNS(svg2.namespaceURI, "path");
-  path.setAttribute("d", paymentIcons[name]);
-  svg2.append(path);
-  parent.prepend(svg2);
-}
-function paymentOverview() {
-  const state = ui.snapshot.state;
-  for (const course of state.courses || []) {
-    const enrollments = state.enrollments.filter((e) => e.corso === course.id && !e.sospesa);
-    if (!enrollments.length) continue;
-    const months = paymentMonths(course);
-    const panel = el("article", void 0, $("view"));
-    panel.className = "payment-visual-panel";
-    el("h2", course.nome, panel);
-    el("h3", "Visuale Pagamenti", panel);
-    if (!months.length) {
-      el("p", "Date del corso da verificare.", panel);
-      continue;
-    }
-    const wrap = el("div", void 0, panel);
-    wrap.className = "table payment-coverage-wrap";
-    wrap.tabIndex = 0;
-    wrap.setAttribute("role", "region");
-    wrap.setAttribute("aria-label", "Pagamenti mensili " + course.nome + " (scorrevole)");
-    const table2 = el("table", void 0, wrap);
-    table2.className = "payment-coverage-table";
-    const head = el("tr", void 0, el("thead", void 0, table2));
-    el("th", "Iscritto", head).scope = "col";
-    for (const month of months)
-      el("th", monthLabel2(month), head).scope = "col";
-    const tbody = el("tbody", void 0, table2);
-    for (const enrollment of enrollments) {
-      const row = el("tr", void 0, tbody);
-      const name = ref("users", enrollment.utente);
-      el("th", name, row).scope = "row";
-      const report = ui.snapshot.dues?.find((d) => d.id === enrollment.id);
-      for (const month of months) {
-        const cell = el("td", void 0, row);
-        const coverage = coverageCell(report, month), installment = coverage.installment;
-        const covered = coverage.tone === "paid", partial = coverage.tone === "partial";
-        const label2 = coverage.label;
-        cell.className = covered ? "coverage-paid" : partial ? "coverage-partial" : !report?.available ? "coverage-unknown" : "coverage-empty";
-        const marker = el("span", covered ? "●" : partial ? "◐" : !report?.available ? "?" : "", cell);
-        marker.setAttribute("aria-label", name + " · " + month + " · " + label2);
-        cell.title = name + " · " + month + " · " + label2 + (installment ? " · Rata del " + installment.data : "");
-      }
-    }
-    el("p", "● Periodo saldato   ◐ Pagamento parziale   ? Dati da verificare. La copertura segue il piano rateale registrato.", panel).className = "payment-coverage-legend";
-  }
-}
-function paymentsTable(rows) {
-  paymentOverview();
-  const view = $("view");
-  const page = el("div", void 0, view);
-  page.className = "payment-history-page";
-  const summary = el("div", void 0, page);
-  summary.className = "payment-history-summary";
-  const tools = el("div", void 0, page);
-  tools.className = "payment-search-toolbar";
-  const search = el("input", void 0, tools);
-  search.type = "search";
-  search.placeholder = "Cerca allievo, corso o metodo";
-  search.setAttribute("aria-label", "Cerca nello storico pagamenti");
-  const count = el("p", void 0, tools);
-  count.setAttribute("role", "status");
-  const list = el("div", void 0, page);
-  const info = (row) => {
-    const enrollment = ui.snapshot.state.enrollments.find((e) => e.id === row.iscrizione), user = row.utente || enrollment?.utente, course = row.corso || enrollment?.corso;
-    return {
-      name: user ? ref("users", user) : row.nomeUtente || "Da verificare",
-      course: course ? ref("courses", course) : row.note || row.nome || "Da verificare"
-    };
-  };
-  const draw = () => {
-    list.replaceChildren();
-    const query = search.value.trim().toLocaleLowerCase("it");
-    const filtered = rows.filter((row) => {
-      const x = info(row);
-      return [x.name, x.course, row.metodo, paymentMethodLabel(row.metodo), row.data, row.fonte].join(" ").toLocaleLowerCase("it").includes(query);
-    });
-    count.textContent = filtered.length + " / " + rows.length + " pagamenti";
-    summary.replaceChildren();
-    const total = filtered.reduce((sum, row) => sum + (Number.isFinite(Number(row.importo)) ? Number(row.importo) : 0), 0);
-    const methods = new Set(filtered.map((row) => String(row.metodo || "").trim().toLowerCase()).filter(Boolean));
-    for (const [label2, value, icon2, tone] of [
-      ["Pagamenti visualizzati", String(filtered.length), "origin", "blue"],
-      ["Totale visualizzato", new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR" }).format(total), "money", "green"],
-      ["Metodi di pagamento", String(methods.size), "card", "sand"]
-    ]) {
-      const card = el("article", void 0, summary);
-      card.className = "payment-summary-card " + tone;
-      const symbol = el("span", void 0, card);
-      symbol.className = "payment-summary-symbol";
-      paymentIcon(icon2, symbol);
-      const text2 = el("div", void 0, card);
-      el("span", label2, text2);
-      el("strong", value, text2);
-    }
-    const wrap = el("div", void 0, list);
-    wrap.className = "table payment-history-wrap";
-    const t = el("table", void 0, wrap);
-    t.className = "payment-history-table";
-    const head = el("tr", void 0, el("thead", void 0, t));
-    const titles = ["Data pagamento", "Allievo", "Corso / causale", "Metodo", "Importo", "Origine", "Azioni"];
-    for (const [i, title] of titles.entries()) {
-      const th = el("th", void 0, head);
-      th.scope = "col";
-      th.className = "ph-" + ["date", "student", "course", "method", "amount", "origin", "actions"][i];
-      const label2 = el("span", title, th);
-      label2.className = "payment-column-label";
-      paymentIcon(["calendar", "user", "course", "card", "money", "origin", "eye"][i], label2);
-    }
-    const body = el("tbody", void 0, t);
-    for (const row of filtered) {
-      const x = info(row), tr = el("tr", void 0, body);
-      const rawDate = String(row.data || "");
-      const date = /^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? rawDate.split("-").reverse().join("/") : rawDate || "—";
-      const amount = Number(row.importo);
-      const values = [
-        date,
-        x.name,
-        x.course,
-        paymentMethodLabel(row.metodo),
-        Number.isFinite(amount) ? new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR" }).format(amount) : "Da verificare",
-        row.fonte || row.origin || "Gestionale"
-      ];
-      const columns = ["date", "student", "course", "method", "amount", "origin"];
-      for (const [i, value] of values.entries()) {
-        const td = el("td", value, tr);
-        td.dataset.label = titles[i];
-        td.className = "ph-" + columns[i];
-        if (i === 4) td.classList.add("payment-history-amount");
-        if (i === 3) {
-          td.classList.add("payment-history-method");
-          td.replaceChildren();
-          const badge2 = el("span", value, td);
-          badge2.className = "payment-method-badge";
-          const method = String(row.metodo || "").toLowerCase();
-          badge2.dataset.tone = /stripe|carta|card|pos/.test(method) ? "blue" : /contant|cash/.test(method) ? "green" : /bonific|bank/.test(method) ? "sand" : /paypal/.test(method) ? "sky" : "neutral";
-          paymentIcon("card", badge2);
-        }
-        if (i === 5) {
-          td.replaceChildren();
-          const badge2 = el("span", value, td);
-          badge2.className = "payment-origin-badge";
-          paymentIcon("origin", badge2);
-        }
-      }
-      const actions = el("td", void 0, tr);
-      actions.dataset.label = "Azioni";
-      actions.className = "ph-actions";
-      const open = button("Vedi dettaglio", () => detail(row), actions);
-      open.className = "payment-detail-button";
-      open.setAttribute("aria-label", "Vedi dettaglio pagamento di " + x.name + " del " + date);
-      paymentIcon("eye", open);
-    }
-    if (!filtered.length) el("p", "Nessun pagamento trovato.", list);
-  };
-  const find = button("Cerca", draw, tools);
-  find.className = "payment-search-button";
-  paymentIcon("search", find);
-  const reset2 = button(
-    "Azzera",
-    () => {
-      search.value = "";
-      draw();
-    },
-    tools
-  );
-  reset2.className = "payment-reset-button";
-  paymentIcon("reset", reset2);
-  search.oninput = draw;
-  search.onkeydown = (e) => {
-    if (e.key === "Enter") {
-      e.preventDefault();
-      draw();
-    }
-  };
-  draw();
-}
-var paymentIcons;
-var init_payments = __esm({
-  "public/ui/payments.js"() {
-    init_state();
-    init_core();
-    init_teacher_view();
-    paymentIcons = {
-      calendar: "M8 2v4m8-4v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14H3V6a2 2 0 0 1 2-2Z",
-      user: "M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4 21v-2a8 8 0 0 1 16 0v2",
-      course: "M3 4h7l2 2 2-2h7v16h-7l-2 2-2-2H3ZM12 6v16",
-      card: "M3 5h18v14H3ZM3 10h18M7 15h3",
-      money: "M18 5a7 7 0 1 0 0 14M3 10h12M3 14h12",
-      origin: "M5 3h14v18H5ZM8 7h8M8 11h8M8 15h5",
-      eye: "M2 12s3-7 10-7 10 7 10 7-3 7-10 7S2 12 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z",
-      search: "M16 10a6 6 0 1 1-12 0 6 6 0 0 1 12 0Zm-2 4 7 7",
-      reset: "M3 10a9 9 0 1 1 2 9M3 3v7h7"
     };
   }
 });

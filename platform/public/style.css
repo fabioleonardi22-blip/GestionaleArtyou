@@ -3070,3 +3070,9 @@ dialog#detail.outgoing-dialog .outgoing-form-actions .outgoing-submit.danger{bac
 #workspace #view .tcr-legend span{overflow-wrap:anywhere}
 @media(max-width:900px){#workspace #view .tcr-body{grid-template-columns:1fr}}
 @media(max-width:700px){#workspace #view .tcr-box{padding:16px}#workspace #view .tcr-stats{grid-template-columns:1fr;gap:10px}#workspace #view .tcr-legend li{grid-template-columns:12px minmax(0,1fr)}#workspace #view .tcr-legend strong{grid-column:2}}
+
+/* Pagamenti Corsi: insegnante vicino al titolo del corso. */
+.payment-course-head{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px;margin:0 0 14px}
+.payment-course-head h2{margin:0!important}
+.payment-course-teacher{display:inline-block;padding:5px 12px;border-radius:20px;background:#edf4fc;border:1px solid #c9dcef;color:#31597d;font-size:13px;font-weight:700;overflow-wrap:anywhere}
+.payment-course-teacher.unassigned{background:#fff5e7;border-color:#f0c77a;color:#865c25}

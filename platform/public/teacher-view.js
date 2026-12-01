@@ -180,3 +180,26 @@ export function teacherManualCashDemo() {
   }
   return { ...monthlyCash(rows), byCourse: [...byCourse.values()].sort((a, b) => b.amount - a.amount) };
 }
+
+// Insegnante responsabile di un corso, per i riquadri di Pagamenti Corsi.
+// Usa l'anagrafica (docente collegato), poi il nome già proiettato dal server, poi il nome della
+// fonte importata; senza nessuno dei tre il corso risulta non assegnato.
+export function courseTeacherLabel(course, users = []) {
+  const linked = course?.docente ? users.find((u) => u.id === course.docente)?.nome : "";
+  if (linked) return { text: "Insegnante: " + linked, assigned: true };
+  const name = String(course?.docenteNome || "").trim();
+  if (name) return { text: "Insegnante: " + name, assigned: true };
+  const source = String(course?.docenteFonte || "").trim();
+  if (source) return { text: "Insegnante: " + source + " (da collegare)", assigned: false };
+  return { text: "Insegnante: non assegnato", assigned: false };
+}
+
+// Corsi da mostrare in Pagamenti Corsi. L'Amministratore vede i corsi di tutti i docenti (esclusi i
+// cestinati); il Docente solo quelli a lui assegnati; ogni altro ruolo riceve già dal server solo i
+// propri. Non filtra mai per proprietario della sessione l'Amministratore.
+export function paymentCourses(state, actor) {
+  const courses = state?.courses || [];
+  if (actor?.ruolo === "Amministratore") return courses.filter((c) => !c.cestinato);
+  if (actor?.ruolo === "Docente") return courses.filter((c) => c.docente === actor.id);
+  return courses;
+}
