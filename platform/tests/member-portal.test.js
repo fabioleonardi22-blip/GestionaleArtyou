@@ -83,8 +83,7 @@ test("Availability derives only from current Artyou enrollments", () => {
   const s = state();
   const view = visibleState(s, s.users[0]);
   assert.deepEqual(memberAvailability(view.courses[0]), { remaining: 8, source: "Gestionale Artyou" });
-  assert.equal(view.sourceCoverage.enrollmentsComplete, true);
-  assert.equal(view.sourceCoverage.attendanceComplete, true);
+  assert.equal("sourceCoverage" in view, false);
   assert.equal(JSON.stringify(view).includes("importMetadata"), false);
 });
 test("Own attendance leaves unmarked lessons distinct from absence and cancellation", () => {
