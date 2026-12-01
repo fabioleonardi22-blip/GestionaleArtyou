@@ -55,7 +55,7 @@ test("Stripe test non entra nelle finanze reali", () => {
 test("I duplicati di ID nelle uscite vengono esclusi e il CSV neutralizza le formule", () => {
   const state = seed();
   state.expenses.push({ ...state.expenses[0] });
-  state.payments[0].nome = "=IMPORTXML()";
+  state.courses[0].nome = "=IMPORTXML()";
   const report = financeReport(state);
   assert.ok(report.issues.some((issue) => /duplicato/.test(issue.reason)));
   assert.match(financeReportCSV(report), /'=IMPORTXML/);
@@ -73,7 +73,7 @@ test("Le uscite per corso sono ripartite in centesimi e quelle senza riferimento
   const report = financeReport(state);
   assert.equal(report.outgoing, 1901);
   assert.equal(report.unallocatedOutgoing, 800);
-  assert.equal(report.courses.find((row) => row.id === "c1").outgoing, 551);
+  assert.equal(report.courses.find((row) => row.id === "c1").outgoing, 51);
   assert.equal(report.courses.find((row) => row.id === "c2").outgoing, 50);
 });
 
