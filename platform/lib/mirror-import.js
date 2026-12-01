@@ -263,7 +263,9 @@ export function mirrorImport(state, coursesRows = [], financeRows = [], options 
         !claimedLegacyLedgerIds.has(candidate.id) &&
         (stripe
           ? String(candidate.stripeID || candidate.stripeId || "") === stripe
-          : sourceMovementId && String(candidate.sourceMovementId || "") === sourceMovementId) &&
+          : sourceMovementId
+            ? String(candidate.sourceMovementId || "") === sourceMovementId
+            : true) &&
         movementMatchesSourceRow(candidate),
     );
     const externalMovementId = stripe
