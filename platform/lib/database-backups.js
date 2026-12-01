@@ -93,7 +93,7 @@ export async function collectDatabaseSnapshot(pool, { tablePrefix = "" } = {}) {
         [name],
       );
       const insertColumns = columnRows
-        .filter((column) => !/GENERATED/i.test(String(column.extra || "")))
+        .filter((column) => !/(VIRTUAL|STORED)\s+GENERATED/i.test(String(column.extra || "")))
         .map((column) => column.name);
       const [rows] = await connection.query("SELECT * FROM " + quoted);
       const encodedRows = rows.map(encode);
@@ -247,8 +247,6 @@ export async function restoreDatabaseBackup(pool, envelope, passphrase) {
       const columns = table.insertColumns;
       const quotedColumns = columns.map(identifier).join(",");
       const placeholders = "(" + columns.map(() => "?").join(",") + ")";
-      const sql = "INSERT INTO " + identifier(table.name) + " (" + quotedColumns + ") VALUES " +
-        table.rows.slice(0, 1).map(() => placeholders).join(",");
       for (let offset = 0; offset < table.rows.length; offset += 100) {
         const batch = table.rows.slice(offset, offset + 100);
         const values = batch.flatMap((row) => columns.map((column) => decode(row[column])));
