@@ -635,6 +635,7 @@ function renderImportedFinance() {
     choices,
   ).className = "finance-reset";
   draw();
+}
 
 export {
   renderOfflineFinance,
