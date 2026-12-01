@@ -24,10 +24,7 @@ const DROP = new Set([
   "checkouts",
   "activationCodes",
   "testAccess",
-  "mirrorDecisions",
-  "syncRuns",
   "archives",
-  "teacherReports",
 ]);
 // In tutte le altre collezioni si tolgono i campi personali o di testo libero.
 const PERSONAL =
@@ -76,8 +73,6 @@ export function anonymizeState(state) {
         if (PERSONAL.test(k)) continue;
         clean[k] = structuredClone(v);
       }
-      if (kind === "courses" && row.docente && label.has(row.docente))
-        clean.docenteFonte = "Docente " + label.get(row.docente).n;
       return clean;
     });
   }
