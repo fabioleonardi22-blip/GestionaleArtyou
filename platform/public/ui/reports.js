@@ -16,51 +16,6 @@ async function renderQuality() {
   );
   const result = await api("quality");
   if (ui.section !== "quality" || ui.snapshot.actor.ruolo !== "Amministratore") return;
-  if (result.comparison) {
-    const card = el("article", undefined, view);
-    card.className = "mirror-comparison";
-    el("h2", "Confronto fonte e copia", card);
-    el(
-      "p",
-      "Confrontiamo gli export archiviati, non i dati live di InfinityMundi. “Non disponibile” indica una fonte assente o non confrontabile.",
-      card,
-    );
-    const wrap = el("div", undefined, card);
-    wrap.className = "table";
-    const table = el("table", undefined, wrap),
-      head = el("tr", undefined, el("thead", undefined, table));
-    for (const label of ["Dato", "Fonte", "Copia", "Differenza", "Come leggerlo"]) el("th", label, head);
-    const body = el("tbody", undefined, table);
-    for (const row of result.comparison.comparisons) {
-      const tr = el("tr", undefined, body);
-      for (const value of [
-        row.label,
-        row.source ?? "Non disponibile",
-        row.copied,
-        row.difference === null ? "—" : row.difference > 0 ? "+" + row.difference : row.difference,
-        row.note,
-      ])
-        el("td", String(value), tr);
-      tr.className =
-        row.difference === null
-          ? "comparison-unknown"
-          : row.difference === 0
-            ? "comparison-match"
-            : "comparison-review";
-    }
-    const coverage = el("details", undefined, card);
-    el("summary", "Confronto degli iscritti per sede e corso", coverage);
-    for (const row of result.comparison.courseCoverage) {
-      const line = el(
-        "p",
-        row.nome + " · " + row.sede + " — Fonte: " + row.source + " · Copia: " + row.copied,
-        coverage,
-      );
-      line.className = row.source === row.copied ? "comparison-match" : "comparison-review";
-    }
-    if (!result.comparison.courseCoverage.length)
-      el("p", "Il numero di iscritti dichiarato dalla fonte non è disponibile.", coverage);
-  }
   const stats = el("div", undefined, view);
   stats.className = "stats";
   for (const [name, value] of [
@@ -252,16 +207,6 @@ function renderReports() {
       report = result;
       content.replaceChildren();
       coursesCSV.disabled = studentsCSV.disabled = false;
-      if (report.partial) {
-        const warning = el("div", undefined, content);
-        warning.className = "report-warning";
-        el("strong", "Dati parziali", warning);
-        el(
-          "p",
-          "Iscrizioni e presenze originali non sono ancora complete. Gli zeri indicano i dati presenti nella copia, non certificano assenza di attività o pagamenti su InfinityMundi.",
-          warning,
-        );
-      }
       el("p", "Dati fino al " + report.asOf + " · Lezioni future e annullate escluse.", content).className =
         "report-period";
       const stats = el("div", undefined, content);
