@@ -57,10 +57,10 @@ test("Diff writes only changed or moved rows and deletes missing ones", () => {
 });
 
 test("Root values keep everything that is not a known collection", () => {
-  const roots = rootRows({ users: [], importMetadata: { iscrizioniComplete: false }, futura: [1] });
+  const roots = rootRows({ users: [], rendicontoSettings: { rappresentante: "Presidente" }, futura: [1] });
   assert.deepEqual(
     roots.map((r) => r.k),
-    ["importMetadata", "futura"],
+    ["rendicontoSettings", "futura"],
   );
   assert.notEqual(digestOf(roots), digestOf(roots.slice(0, 1)));
 });
