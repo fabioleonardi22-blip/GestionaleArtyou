@@ -8931,7 +8931,7 @@ function renderMirrorImport() {
     for (const input of [usersInput, coursesInput, financeInput])
       if (input.files[0]?.size > 10 * 1024 * 1024) throw Error("CSV oltre 10 MB");
     const users = usersInput.files[0] ? parseMirrorCsv(await usersInput.files[0].text()) : [], courses = coursesInput.files[0] ? parseMirrorCsv(await coursesInput.files[0].text()) : [], finance = financeInput.files[0] ? parseMirrorCsv(await financeInput.files[0].text()) : [];
-    return { users, usersFilename: usersInput.files[0]?.name, courses, finance };
+    return { users, usersFilename: usersInput.files[0]?.name, courses, finance, financeFilename: financeInput.files[0]?.name };
   };
   const preview = el("button", "Analizza importazione", card);
   preview.type = "button";
