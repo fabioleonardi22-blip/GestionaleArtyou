@@ -287,7 +287,7 @@ export function mirrorImport(state, coursesRows = [], financeRows = [], options 
       );
     const ledgerId = externalIdConflict
       ? rowLedgerId
-      : externalMovementId || sameBatchMovement?.id ||
+      : externalMovementId || legacyExternalMovement?.id || sameBatchMovement?.id ||
         (occurrence === 1 && legacyMovement && !legacyMovement.sourceBatchId && legacyMatches
           ? legacyLedgerId
           : rowLedgerId);
@@ -347,6 +347,8 @@ export function mirrorImport(state, coursesRows = [], financeRows = [], options 
       origin: "InfinityMundi",
       readOnly: true,
     };
+    if (legacyExternalMovement && ledger.id === legacyExternalMovement.id)
+      claimedLegacyLedgerIds.add(legacyExternalMovement.id);
     const li = next.ledger.findIndex((r) => r.id === ledger.id);
     if (li >= 0) next.ledger[li] = ledger;
     else {
