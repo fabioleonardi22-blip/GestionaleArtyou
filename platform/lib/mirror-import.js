@@ -268,18 +268,74 @@ export function mirrorImport(state, coursesRows = [], financeRows = [], options 
       Number(candidate.importo) === Number(amount ?? 0) &&
       String(candidate.metodo || "") === method;
     const legacyMatches = legacyMovement && movementMatchesSourceRow(legacyMovement);
-    const legacyExternalMovement = next.ledger.find(
-      (candidate) =>
-        !candidate.sourceBatchId &&
-        !candidate.sourceRowSignature &&
-        !claimedLegacyLedgerIds.has(candidate.id) &&
-        (stripe
-          ? String(candidate.stripeID || candidate.stripeId || "") === stripe
-          : sourceMovementId
-            ? String(candidate.sourceMovementId || "") === sourceMovementId
-            : true) &&
-        movementMatchesSourceRow(candidate),
+    const externalMovementKey = stripe || sourceMovementId;
+    const legacyExternalById = externalMovementKey
+      ? next.ledger.find(
+          (candidate) =>
+            !candidate.sourceBatchId &&
+            !candidate.sourceRowSignature &&
+            !claimedLegacyLedgerIds.has(candidate.id) &&
+            (stripe
+              ? String(candidate.stripeID || candidate.stripeId || "") === stripe
+              : String(candidate.sourceMovementId || "") === sourceMovementId),
+        )
+      : null;
+    const legacyExternalMovement =
+      legacyExternalById ||
+      next.ledger.find(
+        (candidate) =>
+          !candidate.sourceBatchId &&
+          !candidate.sourceRowSignature &&
+          !claimedLegacyLedgerIds.has(candidate.id) &&
+          (stripe
+            ? String(candidate.stripeID || candidate.stripeId || "") === stripe
+            : sourceMovementId
+              ? String(candidate.sourceMovementId || "") === sourceMovementId
+              : true) &&
+          movementMatchesSourceRow(candidate),
+      );
+    const legacyExternalConflict = Boolean(
+      legacyExternalById && !movementMatchesSourceRow(legacyExternalById),
     );
+    const discrepancyFields = legacyExternalConflict
+      ? Object.entries({
+          tipo,
+          nome: courseName,
+          data,
+          metodo: method,
+          importo: amount ?? 0,
+          emailUtente: email,
+        })
+          .filter(([key, value]) => String(legacyExternalById[key] ?? "") !== String(value ?? ""))
+          .map(([key]) => key)
+      : [];
+    const sourceDiscrepancy = legacyExternalConflict
+      ? {
+          fields: discrepancyFields,
+          existing: {
+            tipo: legacyExternalById.tipo || "",
+            nome: legacyExternalById.nome || "",
+            data: legacyExternalById.data || "",
+            metodo: legacyExternalById.metodo || "",
+            importo: Number(legacyExternalById.importo ?? 0),
+            emailUtente: String(legacyExternalById.emailUtente || ""),
+          },
+          incoming: {
+            tipo,
+            nome: courseName,
+            data,
+            metodo: method,
+            importo: Number(amount ?? 0),
+            emailUtente: email,
+          },
+        }
+      : sameBatchMovement?.sourceDiscrepancy || undefined;
+    if (sourceDiscrepancy)
+      issues.push(
+        "Movimento già presente con lo stesso identificativo esterno ma metadati discordanti (" +
+          (sourceDiscrepancy.fields || []).join(", ") +
+          "): collegato al record esistente, nessun duplicato creato",
+      );
     const externalMovementId = stripe
       ? "im-ledger-" + stripe
       : sourceMovementId
@@ -349,6 +405,7 @@ export function mirrorImport(state, coursesRows = [], financeRows = [], options 
       stripeID: stripe,
       registratoDa: String(row["Registrato Da (Nome Cognome Ruolo)"] || ""),
       corso: course?.id || "",
+      ...(sourceDiscrepancy ? { sourceDiscrepancy } : {}),
       collegamentoCorso: /tesseramento/i.test(tipo)
         ? "Non applicabile"
         : course
@@ -373,7 +430,7 @@ export function mirrorImport(state, coursesRows = [], financeRows = [], options 
       if (candidates.length > 1) stats.ambiguousCoursePayments++;
       continue;
     }
-    if (!course || !user || amount === null || !data) continue;
+    if (!course || !user || amount === null || amount <= 0 || !data) continue;
     let enrollment = next.enrollments.find((e) => e.utente === user.id && e.corso === course.id);
     if (!enrollment) {
       enrollment = {
@@ -392,6 +449,12 @@ export function mirrorImport(state, coursesRows = [], financeRows = [], options 
     }
     const legacyPaymentId = stable("im-pay-", enrollment.id + "|" + data + "|" + amount + "|" + method);
     const legacyPayment = next.payments.find((p) => p.id === legacyPaymentId);
+    const sameBatchPayment = next.payments.find(
+      (p) =>
+        p.sourceBatchId === sourceBatchId &&
+        p.sourceRowSignature === rowSignature &&
+        Number(p.sourceRowOccurrence) === occurrence,
+    );
     const legacyExternalPayment = next.payments.find(
       (candidate) =>
         !candidate.sourceBatchId &&
@@ -409,14 +472,15 @@ export function mirrorImport(state, coursesRows = [], financeRows = [], options 
     );
     const paymentId = externalIdConflict
       ? strongStable("im-pay-ledger-", ledgerId)
-      : stripe
-        ? legacyExternalPayment?.id || "im-pay-" + stripe
-        : sourceMovementId
-          ? legacyExternalPayment?.id || stable("im-pay-src-", sourceMovementId)
-          : legacyExternalPayment?.id ||
-            (ledgerId === legacyLedgerId && legacyPayment
-              ? legacyPaymentId
-              : strongStable("im-pay-ledger-", ledgerId));
+      : sameBatchPayment?.id ||
+        (stripe
+          ? legacyExternalPayment?.id || "im-pay-" + stripe
+          : sourceMovementId
+            ? legacyExternalPayment?.id || stable("im-pay-src-", sourceMovementId)
+            : legacyExternalPayment?.id ||
+              (ledgerId === legacyLedgerId && legacyPayment
+                ? legacyPaymentId
+                : strongStable("im-pay-ledger-", ledgerId)));
     const payment = {
       id: paymentId,
       iscrizione: enrollment.id,
