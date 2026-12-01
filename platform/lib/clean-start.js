@@ -9,13 +9,10 @@ const RESET_COLLECTIONS = [
   "transfers",
   "membershipPayments",
   "otherMovements",
-  "documents",
   "drafts",
   "outbox",
   "webhookEvents",
-  "archives",
   "checkouts",
-  "audit",
 ];
 const LEGACY_KEYS = [
   "ledger",
