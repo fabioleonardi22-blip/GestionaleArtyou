@@ -95,7 +95,7 @@ const base = () => ({
   },
 });
 
-test("rendiconto: voci dalle fonti del gestionale, esclusi InfinityMundi, Stripe test e annullati", () => {
+test("rendiconto: voci dalle fonti del gestionale, esclusi Stripe test e annullati", () => {
   const r = rendiconto(base(), 2026).current;
   assert.equal(r.voci["E.A3.1"], 25000, "quote corsi");
   assert.equal(r.voci["E.A1.1"], 3000, "quote associative");
@@ -241,53 +241,36 @@ test("foglio del rendiconto e file Excel", async () => {
   assert.ok(cashMovements(base()).rows.every((r) => r.amount > 0));
 });
 
-test("storico InfinityMundi fino alla data di passaggio, poi solo il gestionale", () => {
+test("rendiconto autonomo: tutti i pagamenti registrati in Artyou contano senza date di passaggio", () => {
   const s = base();
-  s.rendicontoSettings = { dataPassaggio: "2026-02-28" };
   s.ledger = [
-    {
-      id: "l1",
-      tipo: "Rinnovo corso",
-      nome: "Improv 1",
-      corso: "c1",
-      data: "2026-01-10",
-      importo: 120,
-      metodo: "Stripe",
-      stripeID: "pi_1",
-    },
-    {
-      id: "l2",
-      tipo: "Rinnovo corso",
-      nome: "Improv 1",
-      data: "2026-01-11",
-      importo: 120,
-      metodo: "Stripe",
-      stripeID: "pi_1",
-    },
-    { id: "l3", tipo: "Tesseramento", data: "2026-02-01", importo: 30, metodo: "Contanti" },
-    { id: "l4", tipo: "Nuovo corso", data: "2026-03-05", importo: 200, metodo: "Bonifico" },
-    { id: "l5", tipo: "Rimborso", data: "2026-02-02", importo: 10, metodo: "Bonifico" },
-    { id: "l6", tipo: "Nuovo corso", data: "2026-02-03", importo: 50, metodo: "Stripe test" },
+    { id: "legacy-1", tipo: "Rinnovo corso", data: "2026-01-10", importo: 120, metodo: "Stripe" },
+    { id: "legacy-2", tipo: "Tesseramento", data: "2026-02-01", importo: 30, metodo: "Contanti" },
   ];
+  s.rendicontoSettings = { saldi: { 2026: { cassa: 0, banca: 0, prestitiSoci: 0 } } };
   const report = rendiconto(s, 2026);
-  const r = report.current;
-  // storico: l1 (l2 duplicato Stripe) 120 + gestionale dopo il passaggio: p2 150 (marzo)
-  assert.equal(r.voci["E.A3.1"], 12000 + 15000);
-  // tessera: storico l3; il pagamento gestionale mp1 di gennaio è escluso
-  assert.equal(r.voci["E.A1.1"], 3000);
-  assert.equal(report.switchDate, "2026-02-28");
-  assert.deepEqual(report.excludedBeforeSwitch.map((e) => e.key).sort(), [
-    "membershipPayments:mp1",
-    "payments:p1",
-    "payments:p3",
-  ]);
-  assert.ok(
-    report.warnings.some((w) => w.key === "ledger:l5"),
-    "tipo sconosciuto segnalato",
-  );
-  assert.equal(r.detail["E.A3.1"].find((x) => x.source === "ledger").account, "Banca");
+  assert.equal(report.current.voci["E.A3.1"], 33000, "tutti i pagamenti corsi Artyou");
+  assert.equal(report.current.voci["E.A1.1"], 3000, "tutti i pagamenti tessere Artyou");
+  assert.ok(cashMovements(s).rows.every((row) => row.source !== "ledger"));
+  assert.equal("switchDate" in report, false);
+  assert.equal("excludedBeforeSwitch" in report, false);
 });
 
+test("date e riepilogo delle fonti autonome", async () => {
+  const { isoDate, sourceSummary } = await import("../public/rendiconto.js");
+  assert.equal(isoDate("12/03/2026"), "2026-03-12");
+  assert.equal(isoDate("3-mar-26"), "2026-03-03");
+  assert.equal(isoDate("2026-03-12T09:00:00Z"), "2026-03-12");
+  assert.equal(isoDate("domani"), "");
+  const s = base();
+  s.ledger = [{ id: "legacy", tipo: "Rinnovo corso", data: "2026-03-12", importo: 1234.5 }];
+  const sum = sourceSummary(s);
+  assert.equal(sum.payments.total, s.payments.length);
+  assert.equal(sum.payments.counted, s.payments.length - 1, "Stripe test esclusi");
+  assert.equal(sum.membershipPayments.total, 1);
+  assert.equal("ledger" in sum, false);
+  assert.equal("cutoff" in sum, false);
+});
 test("date e importi degli archivi importati", async () => {
   const { isoDate, sourceSummary } = await import("../public/rendiconto.js");
   assert.equal(isoDate("12/03/2026"), "2026-03-12");
