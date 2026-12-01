@@ -426,8 +426,6 @@ export function settingsProblem(input) {
   if (!input || typeof input !== "object") return "Impostazioni non valide";
   if (input.rappresentante !== undefined && String(input.rappresentante).length > 120)
     return "Nome del rappresentante troppo lungo";
-  if (input.dataPassaggio !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(String(input.dataPassaggio)))
-    return "Data di passaggio non valida";
   for (const [y, s] of Object.entries(input.saldi || {})) {
     if (!/^\d{4}$/.test(y)) return "Anno dei saldi non valido";
     for (const k of ["cassa", "banca", "prestitiSoci"]) {
@@ -566,8 +564,6 @@ export function applyRendicontoAction(state, actor, input, newId) {
     Object.assign(next.categorie, input.settings.categorie || {});
     if (input.settings.rappresentante !== undefined)
       next.rappresentante = String(input.settings.rappresentante).trim();
-    if (input.settings.dataPassaggio !== undefined) next.dataPassaggio = input.settings.dataPassaggio;
-    else if (current.dataPassaggio) next.dataPassaggio = current.dataPassaggio;
     state.rendicontoSettings = next;
     state.audit.push({
       data: new Date().toISOString(),
