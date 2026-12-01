@@ -1602,9 +1602,9 @@ function operationalReport(state, actor, input = {}, todayDate = (/* @__PURE__ *
         unmarked,
         unknownDates,
         attendancePercent: present + absent ? Math.round(100 * present / (present + absent)) : null,
-        received: payments.filter((p) => p.iscrizione === e.id && p.metodo !== "Stripe test").reduce((n, p) => n + euroCents(p.importo), 0),
+        received: payments.filter((p) => p.iscrizione === e.id && paymentMethodClass(p.metodo) !== "test").reduce((n, p) => n + euroCents(p.importo), 0),
         ...byMethod(payments.filter((p) => p.iscrizione === e.id)),
-        testReceived: payments.filter((p) => p.iscrizione === e.id && p.metodo === "Stripe test").reduce((n, p) => n + euroCents(p.importo), 0)
+        testReceived: payments.filter((p) => p.iscrizione === e.id && paymentMethodClass(p.metodo) === "test").reduce((n, p) => n + euroCents(p.importo), 0)
       };
     });
     return {
