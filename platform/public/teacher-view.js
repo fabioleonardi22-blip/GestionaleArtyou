@@ -46,7 +46,11 @@ export function enrollmentPaymentStatus(report) {
   if (!report?.available) return { label: "Da verificare", tone: "unknown" };
   if (report.rows.some((r) => r.late)) return { label: "In ritardo", tone: "late" };
   if (report.remaining === 0) return { label: "Pagato", tone: "paid" };
-  if (report.rows.some((r) => r.remaining > 0 && r.status === "In scadenza"))
+  // Una rata in scadenza oggi pagata solo in parte (es. 5 su 10 euro) non è "Pagato".
+  if (
+    report.rows.some((r) => r.remaining > 0 && r.status === "In scadenza") ||
+    (Number.isFinite(report.due) && report.totalPaid < report.due)
+  )
     return { label: "Da pagare", tone: "pending" };
   return { label: "Pagato", tone: "paid" };
 }

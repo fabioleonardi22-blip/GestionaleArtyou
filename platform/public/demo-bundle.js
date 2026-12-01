@@ -3321,7 +3321,7 @@ function enrollmentPaymentStatus(report) {
   if (!report?.available) return { label: "Da verificare", tone: "unknown" };
   if (report.rows.some((r) => r.late)) return { label: "In ritardo", tone: "late" };
   if (report.remaining === 0) return { label: "Pagato", tone: "paid" };
-  if (report.rows.some((r) => r.remaining > 0 && r.status === "In scadenza"))
+  if (report.rows.some((r) => r.remaining > 0 && r.status === "In scadenza") || Number.isFinite(report.due) && report.totalPaid < report.due)
     return { label: "Da pagare", tone: "pending" };
   return { label: "Pagato", tone: "paid" };
 }
@@ -3744,6 +3744,7 @@ function showPaymentForm(enrollment) {
   const cashNotice = el("p", "Registrazione manuale del docente: solo pagamenti ricevuti in contanti. Carta e PayPal vengono registrati automaticamente dopo la conferma del pagamento.", form);
   cashNotice.className = "pay-form-note";
   const method = "Contanti";
+  const requestId2 = crypto.randomUUID();
   const noteLabel = el("label", "Note", form);
   const note = el("textarea", void 0, noteLabel);
   note.maxLength = 2e3;
@@ -3776,7 +3777,8 @@ function showPaymentForm(enrollment) {
         iscrizione: enrollment.id,
         importo: value,
         metodo: method,
-        note: note.value.trim()
+        note: note.value.trim(),
+        requestId: requestId2
       });
       $("detail").close();
     } catch (err) {
@@ -10650,6 +10652,9 @@ function paymentsTable(rows) {
     }
     const wrap = el("div", void 0, list);
     wrap.className = "table payment-history-wrap";
+    wrap.tabIndex = 0;
+    wrap.setAttribute("role", "region");
+    wrap.setAttribute("aria-label", "Storico pagamenti (scorrevole)");
     const t = el("table", void 0, wrap);
     t.className = "payment-history-table";
     const head = el("tr", void 0, el("thead", void 0, t));
@@ -11277,11 +11282,10 @@ function renderContent() {
     method.setAttribute("aria-label", "Metodo di pagamento");
     ["Contanti", "Bonifico"].forEach((m) => el("option", m, method));
     el("button", "Registra pagamento", form).type = "submit";
+    let requestId2 = crypto.randomUUID();
     form.onsubmit = (e) => {
       e.preventDefault();
-      write("payment", { iscrizione: en.value, importo: Number(amount.value), metodo: method.value }).catch(
-        (e2) => $("status").textContent = e2.message
-      );
+      write("payment", { iscrizione: en.value, importo: Number(amount.value), metodo: method.value, requestId: requestId2 }).then(() => requestId2 = crypto.randomUUID()).catch((e2) => $("status").textContent = e2.message);
     };
     return;
   }

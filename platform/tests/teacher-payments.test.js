@@ -54,6 +54,24 @@ test("enrollment status and summary for the payments table", () => {
   assert.equal(enrollmentPaymentStatus({ available: false }).label, "Da verificare");
 });
 
+test("a partial payment on an installment due today is not shown as paid", () => {
+  const dueToday = {
+    available: true,
+    rows: [{ data: "2026-12-01", amount: 1000, paid: 500, remaining: 500, late: false, status: "Parziale" }],
+    due: 1000,
+    totalPaid: 500,
+  };
+  assert.deepEqual(enrollmentPaymentStatus(dueToday), { label: "Da pagare", tone: "pending" });
+  assert.equal(
+    enrollmentPaymentStatus({
+      ...dueToday,
+      rows: [{ ...dueToday.rows[0], paid: 1000, remaining: 0 }],
+      totalPaid: 1000,
+    }).label,
+    "Pagato",
+  );
+});
+
 test("labels", () => {
   assert.equal(monthLabel("2026-10"), "Ott 2026");
   assert.equal(paymentMethodLabel("Stripe test"), "Stripe");

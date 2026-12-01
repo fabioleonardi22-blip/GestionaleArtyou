@@ -171,6 +171,8 @@ export function showPaymentForm(enrollment) {
   const cashNotice = el("p", "Registrazione manuale del docente: solo pagamenti ricevuti in contanti. Carta e PayPal vengono registrati automaticamente dopo la conferma del pagamento.", form);
   cashNotice.className = "pay-form-note";
   const method = "Contanti";
+  // Stesso identificativo per tutti i tentativi di questo modulo: un nuovo invio non duplica il movimento.
+  const requestId = crypto.randomUUID();
 
   const noteLabel = el("label", "Note", form);
   const note = el("textarea", undefined, noteLabel);
@@ -206,6 +208,7 @@ export function showPaymentForm(enrollment) {
         importo: value,
         metodo: method,
         note: note.value.trim(),
+        requestId,
       });
       $("detail").close();
     } catch (err) {

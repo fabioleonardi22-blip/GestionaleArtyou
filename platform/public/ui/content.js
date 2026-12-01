@@ -520,11 +520,12 @@ function renderContent() {
     method.setAttribute("aria-label", "Metodo di pagamento");
     ["Contanti", "Bonifico"].forEach((m) => el("option", m, method));
     el("button", "Registra pagamento", form).type = "submit";
+    let requestId = crypto.randomUUID();
     form.onsubmit = (e) => {
       e.preventDefault();
-      write("payment", { iscrizione: en.value, importo: Number(amount.value), metodo: method.value }).catch(
-        (e) => ($("status").textContent = e.message),
-      );
+      write("payment", { iscrizione: en.value, importo: Number(amount.value), metodo: method.value, requestId })
+        .then(() => (requestId = crypto.randomUUID()))
+        .catch((e) => ($("status").textContent = e.message));
     };
     return;
   }

@@ -128,6 +128,9 @@ function paymentsTable(rows) {
     }
     const wrap = el("div", undefined, list);
     wrap.className = "table payment-history-wrap";
+    wrap.tabIndex = 0;
+    wrap.setAttribute("role", "region");
+    wrap.setAttribute("aria-label", "Storico pagamenti (scorrevole)");
     const t = el("table", undefined, wrap);
     t.className = "payment-history-table";
     const head = el("tr", undefined, el("thead", undefined, t));

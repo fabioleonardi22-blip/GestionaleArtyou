@@ -93,6 +93,7 @@ export function attendance(state, actor, input) {
   else state.attendance.push(row);
   return row;
 }
+const MAX_MANUAL_PAYMENT_CENTS = 500000;
 export function cashPayment(state, actor, input) {
   const enrollment = state.enrollments.find((e) => e.id === input.iscrizione);
   if (!enrollment) fail(404, "Iscrizione assente");
@@ -101,13 +102,37 @@ export function cashPayment(state, actor, input) {
     fail(400, "Carta e PayPal sono registrati automaticamente dopo la conferma del provider");
   if (actor.ruolo === "Docente" && input.metodo !== "Contanti")
     fail(403, "Il docente può registrare manualmente solo pagamenti in contanti");
+  // Importo in euro con al massimo due decimali e un tetto contro i refusi (1000 al posto di 10).
+  const cents = Number(input.importo) * 100;
+  if (
+    typeof input.importo === "boolean" ||
+    input.importo === "" ||
+    !Number.isFinite(cents) ||
+    Math.abs(cents - Math.round(cents)) > 1e-6 ||
+    Math.round(cents) < 1 ||
+    Math.round(cents) > MAX_MANUAL_PAYMENT_CENTS
+  )
+    fail(400, "Importo non valido: da 0,01 a 5.000,00 euro, al massimo due decimali");
+  // Un nuovo invio con lo stesso identificativo (rete lenta, doppio clic, ripetizione) non crea un secondo movimento.
+  const requestId = input.requestId == null ? "" : String(input.requestId);
+  if (requestId && !/^[A-Za-z0-9-]{8,64}$/.test(requestId)) fail(400, "Identificativo richiesta non valido");
+  if (requestId) {
+    const same = (state.payments || []).find(
+      (p) => p.richiestaId === requestId && p.registratoDa === actor.id,
+    );
+    if (same) {
+      if (same.iscrizione !== enrollment.id) fail(409, "Identificativo richiesta già usato");
+      return same;
+    }
+  }
   return modelSave(state, "payments", {
     iscrizione: enrollment.id,
-    importo: Number(input.importo),
+    importo: Math.round(cents) / 100,
     data: new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" }),
     metodo: input.metodo,
     note: String(input.note || "").slice(0, 2000),
     registratoDa: actor.id,
+    ...(requestId ? { richiestaId: requestId } : {}),
   });
 }
 export function membership(state, actor, input) {
