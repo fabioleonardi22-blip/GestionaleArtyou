@@ -3,40 +3,22 @@ import assert from "node:assert/strict";
 import { createDemoEngine, demoSeed } from "../public/demo-engine.js";
 import { offlineFinance, offlineFinanceAction } from "../public/offline-finance.js";
 const admin = { id: "a", ruolo: "Amministratore" };
-test("Offline totals count paid courses once, exclude unpaid cards and unverified imported movements", () => {
+test("Offline totals use only native Artyou payments and ignore legacy ledger fields", () => {
   const s = demoSeed();
   assert.equal(offlineFinance(s, admin).incoming, 20000);
-  delete s.ledgerDecisions;
+  s.ledger = [{ id: "legacy", data: s.payments[0].data, importo: 999 }];
   const r = offlineFinance(s, admin);
   assert.equal(r.incoming, 20000);
-  assert.equal(r.pending.length, 3);
+  assert.equal(r.pending.length, 0);
   assert.throws(() => offlineFinance(s, { ruolo: "Membro" }));
 });
-test("Offline reconciliation rejects mismatched and duplicate links", () => {
+test("Offline finance no longer accepts external reconciliation actions", () => {
   const s = demoSeed();
   assert.throws(
-    () =>
-      offlineFinanceAction(s, admin, {
-        action: "reconcile",
-        id: "mov1",
-        mode: "linked",
-        collection: "payments",
-        target: "p2",
-      }),
-    /Importi/,
+    () => offlineFinanceAction(s, admin, { action: "reconcile", id: "legacy", mode: "linked" }),
+    /Operazione contabile non valida/,
   );
-  s.ledger.push({ id: "dupe", data: s.payments[0].data, importo: 35 });
-  assert.throws(
-    () =>
-      offlineFinanceAction(s, admin, {
-        action: "reconcile",
-        id: "dupe",
-        mode: "linked",
-        collection: "payments",
-        target: "p1",
-      }),
-    /già collegato/,
-  );
+  assert.equal(offlineFinance(s, admin).incoming, 20000);
 });
 test("Offline expenses and teacher payments preserve exact cent allocations and date boundaries", () => {
   const s = demoSeed(),
