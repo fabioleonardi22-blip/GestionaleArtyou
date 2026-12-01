@@ -76,3 +76,23 @@ test("same movement in a distinct export batch is preserved for review, while ea
   assert.equal(repeated.state.ledger.length, 2);
   assert.equal(repeated.state.payments.length, 2);
 });
+
+test("updated and reordered CSV with the same filename keeps existing row IDs and imports only new rows", () => {
+  const firstRow = movement();
+  const addedRow = { ...movement(), Data: "07-ott-26", Importo: "€80" };
+  const first = mirrorImport(seed(), [course], [firstRow], { sourceFilename: "finanze.csv" });
+  const firstLedgerId = first.state.ledger[0].id;
+  const firstPaymentId = first.state.payments[0].id;
+  const updated = mirrorImport(first.state, [course], [addedRow, firstRow], { sourceFilename: "finanze.csv" });
+  assert.equal(updated.state.ledger.length, 2);
+  assert.equal(updated.state.payments.length, 2);
+  assert.equal(updated.state.ledger.find((r) => r.importo === 75).id, firstLedgerId);
+  assert.equal(updated.state.payments.find((p) => p.importo === 75).id, firstPaymentId);
+  assert.equal(updated.stats.ledgerImported, 1);
+  assert.equal(updated.stats.paymentsImported, 1);
+  const reordered = mirrorImport(updated.state, [course], [firstRow, addedRow], { sourceFilename: "finanze.csv" });
+  assert.equal(reordered.stats.ledgerImported, 0);
+  assert.equal(reordered.stats.paymentsImported, 0);
+  assert.equal(reordered.state.ledger.length, 2);
+  assert.equal(reordered.state.payments.length, 2);
+});
