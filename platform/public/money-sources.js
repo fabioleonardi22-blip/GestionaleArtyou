@@ -123,7 +123,7 @@ function addShowReceipts(report, source, filter = {}) {
 // Entrate della scuola: pagamenti registrati nel gestionale e incassi verificati degli spettacoli.
 // Le uscite annullate non entrano nel bilancio.
 export function schoolFinance(state, filter = {}) {
-  const report = importedFinance(
+  const report = financeReport(
     {
       ...state,
       ...activeOutgoings(state),
