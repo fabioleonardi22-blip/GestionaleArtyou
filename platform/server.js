@@ -61,7 +61,7 @@ import { operationalReport } from "./public/reports.js";
 import { archiveQuality } from "./public/quality.js";
 import { randomUUID } from "node:crypto";
 import { enrollmentDues } from "./public/dues.js";
-import { operationalState, isReferencePayment } from "./public/money-sources.js";
+import { operationalState } from "./public/money-sources.js";
 import {
   calendarAction,
   composeCommunication,
@@ -87,12 +87,6 @@ import {
   claimDraft,
   settleDraft,
 } from "./lib/operations.js";
-import {
-  mirrorImport,
-  reconcileMirrorMovement,
-  reconcileMirrorRoster,
-} from "./lib/mirror-import.js";
-import { mergeMirrorUsers } from "./lib/mirror-users.js";
 import { canEditRegistry, checkRegistryUnchangedOrEditor } from "./lib/registry-editors.js";
 function studentTestScenario(state, userId) {
   const copy = structuredClone(state),
@@ -228,12 +222,6 @@ function studentTestScenario(state, userId) {
   return copy;
 }
 const app = express();
-// Nuova installazione indipendente: endpoint di importazione e riconciliazione legacy disattivati.
-app.use((req, res, next) => {
-  if (req.path.startsWith("/api/mirror") && process.env.LEGACY_MIRROR_IMPORT_ENABLED !== "true")
-    return res.status(410).json({ error: "Integrazione legacy disattivata in questa installazione" });
-  next();
-});
 app.disable("x-powered-by");
 const returnOrigin = (req) => {
   const origin = String(req.headers.origin || "");
@@ -298,7 +286,7 @@ app.get("/api/access-settings", (_req, res) =>
     emailEnabled: emailEnabled(),
     registrationEnabled: process.env.PUBLIC_REGISTRATION_ENABLED === "true",
     accountantRegistrationEnabled: true,
-    legacyMirrorEnabled: process.env.LEGACY_MIRROR_IMPORT_ENABLED === "true",
+
     bootstrapEnabled:
       process.env.BOOTSTRAP_SIGNUP_OPEN === "true" && Boolean(String(process.env.BOOTSTRAP_ADMIN_EMAILS || process.env.BOOTSTRAP_ADMIN_EMAIL || "").trim()),
     consultation: consultationMode,
@@ -653,7 +641,7 @@ app.get("/api/state", async (req, res) => {
       registered: accountantAccounts.length === 1 && accountantRegistry.length === 1,
       authorized: accountantManuallyAuthorized,
     };
-    visible.referencePayments = (source.payments || []).filter(isReferencePayment);
+
     visible.showReceipts = await fetchSiteShowReceipts();
   }
   res.json({
@@ -669,7 +657,7 @@ app.get("/api/state", async (req, res) => {
       consultation: consultationMode,
       beta: betaMode(),
       newEnrollments: !consultationMode,
-      legacyMirror: process.env.LEGACY_MIRROR_IMPORT_ENABLED === "true",
+
       studentTestScenario: req.actor.testAccount === true,
       registryEdit: canEditRegistry(req.snapshot.state, req.actor),
     },
@@ -1319,109 +1307,6 @@ app.post("/api/restore", async (req, res, next) => {
       },
     );
     res.json(result);
-  } catch (e) {
-    next(e);
-  }
-});
-app.post("/api/mirror-roster", async (req, res, next) => {
-  try {
-    allowed(req.actor, ["Amministratore"]);
-    const result = await mutate(req.body.revision, (state) => {
-      const before = structuredClone(state.users || []);
-      const out = reconcileMirrorRoster(state, {
-        courseId: req.body.courseId,
-        names: req.body.names,
-        actorId: req.actor.id,
-      });
-      checkRegistryUnchangedOrEditor({ ...state, users: before }, state, actorFor(state, req.session));
-      return out;
-    });
-    res.json({ ok: true, revision: result.revision, result: result.result });
-  } catch (e) {
-    next(e);
-  }
-});
-app.post("/api/mirror-reconcile", async (req, res, next) => {
-  try {
-    allowed(req.actor, ["Amministratore"]);
-    const result = await mutate(req.body.revision, (state) =>
-      reconcileMirrorMovement(state, {
-        ledgerId: req.body.ledgerId,
-        courseId: req.body.courseId,
-        actorId: req.actor.id,
-      }),
-    );
-    res.json({ ok: true, revision: result.revision, result: result.result });
-  } catch (e) {
-    next(e);
-  }
-});
-app.post("/api/mirror-import", async (req, res, next) => {
-  try {
-    allowed(req.actor, ["Amministratore"]);
-    const courses = Array.isArray(req.body.courses) ? req.body.courses : [],
-      finance = Array.isArray(req.body.finance) ? req.body.finance : [],
-      users = Array.isArray(req.body.users) ? req.body.users : [];
-    if (!courses.length && !finance.length && !users.length)
-      throw new HttpError(400, "Carica almeno un CSV InfinityMundi");
-    if (users.length > 5000)
-      throw new HttpError(413, "CSV utenti troppo grande");
-    const planFor = (state) => {
-      const userPlan = users.length
-        ? mergeMirrorUsers(state, users, req.body.usersFilename)
-        : null;
-      const plan =
-        courses.length || finance.length
-          ? mirrorImport(userPlan?.state || state, courses, finance)
-          : {
-              state: userPlan.state,
-              stats: {
-                coursesCreated: 0,
-                coursesUpdated: 0,
-                usersCreated: 0,
-                enrollmentsCreated: 0,
-                paymentsImported: 0,
-                ledgerImported: 0,
-                ambiguousCoursePayments: 0,
-              },
-              issues: [],
-            };
-      if (userPlan) {
-        plan.stats = {
-          ...plan.stats,
-          ...userPlan.stats,
-          usersCreated: plan.stats.usersCreated + userPlan.stats.usersCreated,
-        };
-        plan.issues.unshift(...userPlan.issues);
-      }
-      return plan;
-    };
-    if (courses.length > 5000 || finance.length > 50000)
-      throw new HttpError(413, "Importazione troppo grande");
-    if (req.body.preview) {
-      const plan = planFor(req.snapshot.state);
-      return res.json({
-        ok: true,
-        preview: true,
-        stats: plan.stats,
-        issues: plan.issues.slice(0, 200),
-        issueCount: plan.issues.length,
-      });
-    }
-    const result = await mutate(req.body.revision, (state) => {
-      const actor = actorFor(state, req.session);
-      allowed(actor, ["Amministratore"]);
-      const plan = planFor(state);
-      checkRegistryUnchangedOrEditor(state, plan.state, actor);
-      for (const k of Object.keys(state)) delete state[k];
-      Object.assign(state, plan.state);
-      return {
-        stats: plan.stats,
-        issues: plan.issues.slice(0, 200),
-        issueCount: plan.issues.length,
-      };
-    });
-    res.json({ ok: true, revision: result.revision, ...result.result });
   } catch (e) {
     next(e);
   }
