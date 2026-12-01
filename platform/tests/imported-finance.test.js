@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { financialReceipts, importedFinance, financeReportCSV } from "../public/financial-reports.js";
+import { financialReceipts, financeReport, financeReportCSV } from "../public/financial-reports.js";
 
 const seed = () => ({
   users: [{ id: "u", nome: "Allievo" }, { id: "teacher", nome: "Docente", ruolo: "Docente" }],
