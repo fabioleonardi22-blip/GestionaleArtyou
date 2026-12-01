@@ -79,25 +79,13 @@ test("Historic enrollment filter retains unknown dates and never includes anothe
   );
   assert.equal(memberEnrollments(s, "me", { date: "2026-10-07" }).length, 3);
 });
-test("Availability uses original aggregate for partial imports and never counts only the current member", () => {
+test("Availability derives only from current Artyou enrollments", () => {
   const s = state();
-  s.importMetadata = {
-    iscrizioniComplete: false,
-    presenzeComplete: false,
-    ultimoAggiornamento: "2026-10-07T12:00:00Z",
-    private: "hidden",
-  };
-  let view = visibleState(s, s.users[0]);
-  assert.equal(memberAvailability(view.courses[0]), null);
-  s.courses[0] = { ...s.courses[0], readOnly: true, postiRimanentiFonte: 3 };
-  view = visibleState(s, s.users[0]);
-  assert.deepEqual(memberAvailability(view.courses[0]), { remaining: 3, source: "Export InfinityMundi" });
-  assert.equal(view.sourceCoverage.enrollmentsComplete, false);
-  assert(!JSON.stringify(view).includes("hidden"));
-  delete s.importMetadata;
-  delete s.courses[0].readOnly;
-  view = visibleState(s, s.users[0]);
-  assert.equal(memberAvailability(view.courses[0]).remaining, 8);
+  const view = visibleState(s, s.users[0]);
+  assert.deepEqual(memberAvailability(view.courses[0]), { remaining: 8, source: "Gestionale Artyou" });
+  assert.equal(view.sourceCoverage.enrollmentsComplete, true);
+  assert.equal(view.sourceCoverage.attendanceComplete, true);
+  assert.equal(JSON.stringify(view).includes("importMetadata"), false);
 });
 test("Own attendance leaves unmarked lessons distinct from absence and cancellation", () => {
   const s = state(),
