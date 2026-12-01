@@ -287,7 +287,7 @@ export function mirrorImport(state, coursesRows = [], financeRows = [], options 
       );
     const ledgerId = externalIdConflict
       ? rowLedgerId
-      : externalMovementId || legacyExternalMovement?.id || sameBatchMovement?.id ||
+      : externalMovement?.id || legacyExternalMovement?.id || externalMovementId || sameBatchMovement?.id ||
         (occurrence === 1 && legacyMovement && !legacyMovement.sourceBatchId && legacyMatches
           ? legacyLedgerId
           : rowLedgerId);
@@ -378,15 +378,27 @@ export function mirrorImport(state, coursesRows = [], financeRows = [], options 
     }
     const legacyPaymentId = stable("im-pay-", enrollment.id + "|" + data + "|" + amount + "|" + method);
     const legacyPayment = next.payments.find((p) => p.id === legacyPaymentId);
+    const legacyExternalPayment = next.payments.find(
+      (candidate) =>
+        !claimedLegacyPaymentIds.has(candidate.id) &&
+        candidate.iscrizione === enrollment.id &&
+        (stripe
+          ? String(candidate.stripeID || candidate.stripeId || "") === stripe
+          : sourceMovementId && String(candidate.sourceMovementId || "") === sourceMovementId) &&
+        Number(candidate.importo) === Number(amount) &&
+        String(candidate.data || "") === data &&
+        String(candidate.metodo || "") === (method || "Importato"),
+    );
     const paymentId = externalIdConflict
       ? strongStable("im-pay-ledger-", ledgerId)
       : stripe
-        ? "im-pay-" + stripe
+        ? legacyExternalPayment?.id || "im-pay-" + stripe
         : sourceMovementId
-          ? stable("im-pay-src-", sourceMovementId)
-          : ledgerId === legacyLedgerId && legacyPayment
-            ? legacyPaymentId
-            : strongStable("im-pay-ledger-", ledgerId);
+          ? legacyExternalPayment?.id || stable("im-pay-src-", sourceMovementId)
+          : legacyExternalPayment?.id ||
+            (ledgerId === legacyLedgerId && legacyPayment
+              ? legacyPaymentId
+              : strongStable("im-pay-ledger-", ledgerId));
     const payment = {
       id: paymentId,
       iscrizione: enrollment.id,
@@ -401,6 +413,8 @@ export function mirrorImport(state, coursesRows = [], financeRows = [], options 
       fonte: "InfinityMundi · mirror",
       readOnly: true,
     };
+    if (legacyExternalPayment && payment.id === legacyExternalPayment.id)
+      claimedLegacyPaymentIds.add(legacyExternalPayment.id);
     const pi = next.payments.findIndex((p) => p.id === payment.id);
     if (pi >= 0) next.payments[pi] = payment;
     else {
