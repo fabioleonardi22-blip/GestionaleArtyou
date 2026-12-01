@@ -697,10 +697,6 @@ app.post("/api/beta-self-test", async (req, res, next) => {
           timeZone: "Europe/Rome",
         }),
         year = today.slice(0, 4);
-      sandbox.importMetadata = {
-        ...(sandbox.importMetadata || {}),
-        iscrizioniComplete: true,
-      };
       const admin = { ...req.actor },
         teacher = {
           id: "beta-teacher",
