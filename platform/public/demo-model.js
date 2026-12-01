@@ -223,12 +223,6 @@ const ReplicaModel = (() => {
         throw Error("Corsi spesa non validi");
     for (const r of next.courses)
       if (!Number.isInteger(r.posti) || r.posti < 1) throw Error("Capienza non valida");
-    for (const k of ["ledger", "teacherReports"]) {
-      if (raw[k] !== undefined && !Array.isArray(raw[k])) throw Error("Collezione non valida: " + k);
-      next[k] = JSON.parse(JSON.stringify(raw[k] || []));
-    }
-    for (const k of ["sourceExports", "importMetadata"])
-      if (raw[k]) next[k] = JSON.parse(JSON.stringify(raw[k]));
     return next;
   }
   return { prepareImport, seed, cents, uid, save, balance, courseBalance, schedule, paymentReport, archive };
