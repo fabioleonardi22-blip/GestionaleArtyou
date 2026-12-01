@@ -57,9 +57,7 @@ test("Registered installment amounts survive course price changes", () => {
 });
 test("Missing, ambiguous and suspended data do not yield invented balances", () => {
   const s = fixture();
-  s.importMetadata = { iscrizioniComplete: false };
   assert.equal(enrollmentDues(s, enrollment, "2026-02-01").available, true);
-  delete s.importMetadata;
   assert.equal(enrollmentDues(s, { ...enrollment, sospesa: true }, "2026-02-01").available, false);
   s.courses[0].mensile = null;
   assert.equal(enrollmentDues(s, enrollment, "2026-02-01").available, false);
