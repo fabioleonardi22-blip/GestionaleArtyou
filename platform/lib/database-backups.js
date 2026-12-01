@@ -134,6 +134,11 @@ export async function collectDatabaseSnapshot(pool, { tablePrefix = "" } = {}) {
   }
 }
 
+export async function createDatabaseBackup(pool, passphrase, options = {}) {
+  const snapshot = await collectDatabaseSnapshot(pool, options);
+  return encryptDatabaseBackup(snapshot, passphrase);
+}
+
 export function encryptDatabaseBackup(snapshot, passphrase) {
   requirePassphrase(passphrase);
   const salt = randomBytes(16);
