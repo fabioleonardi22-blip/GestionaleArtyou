@@ -5958,7 +5958,7 @@ function financeStat(parent, label2, value, tone, icon2) {
   el("span", label2, text2);
   el("strong", value, text2);
 }
-function renderImportedFinance() {
+function renderFinance() {
   const root = el("div", void 0, $("view"));
   root.className = "finance-page";
   const top = el("div", void 0, root);
@@ -9040,7 +9040,7 @@ function renderContent() {
       renderOfflineFinance().catch((e) => $("status").textContent = e.message);
       return;
     }
-    renderImportedFinance();
+    renderFinance();
     return;
   }
   if (ui.section === "communications") {
