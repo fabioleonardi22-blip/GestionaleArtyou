@@ -8,9 +8,8 @@
 // - impostazioni (rendicontoSettings): saldi di inizio anno, voce di ogni categoria di spesa,
 //   nome del rappresentante legale.
 //
-// Data di passaggio: fino a quella data (inclusa) fanno fede i movimenti importati da InfinityMundi
-// (registro "ledger": quote corsi e tessere), dal giorno dopo solo quelli registrati nel gestionale.
-// Così l'anno è completo e niente è contato due volte. Le uscite vengono sempre dal gestionale.
+// Tutti i movimenti economici sono registrati direttamente nel gestionale Artyou.
+// Non esistono più fonti esterne, importazioni o date di passaggio.
 // Importi in centesimi.
 // Condiviso da server, browser e preview.
 import { isActiveOutgoing, operationalPayments } from "./money-sources.js";
@@ -92,14 +91,7 @@ export const FIXED_SOURCES = {
   refunds: "U.A4.2",
 };
 
-// Scelta dell'associazione (12 ottobre 2026): InfinityMundi fa fede per tutto l'anno fino a oggi.
-export const DEFAULT_SWITCH_DATE = "2026-10-12";
-export function switchDate(state) {
-  const d = state?.rendicontoSettings?.dataPassaggio;
-  return typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : DEFAULT_SWITCH_DATE;
-}
-
-// Importi in centesimi: numeri o testi come "120", "120,50", "1.234,56", "€ 80".
+ // Importi in centesimi: numeri o testi come "120", "120,50", "1.234,56", "€ 80".
 const cents = (v) => {
   if (v === null || v === undefined || v === "") return null;
   let n = v;
@@ -182,18 +174,7 @@ export function cashMovements(state) {
   const memberships = new Map((state?.memberships || []).map((m) => [m.id, m]));
   const name = (id) => users.get(id)?.nome || "";
   const rows = [],
-    warnings = [],
-    excluded = [];
-  const cutoff = switchDate(state);
-  // Pagamenti del gestionale datati entro il passaggio: già presenti nello storico InfinityMundi.
-  const beforeSwitch = (p, key, description) => {
-    const d = isoDate(p.data);
-    if (d && d <= cutoff) {
-      excluded.push({ key, data: d, amount: cents(p.importo), description });
-      return true;
-    }
-    return false;
-  };
+    warnings = [];
   const push = (row) => {
     if (row.amount === null || year(row.data) === null) {
       warnings.push({
@@ -220,8 +201,7 @@ export function cashMovements(state) {
     if (p.metodo === "Stripe test") continue;
     const e = enrollments.get(p.iscrizione);
     const course = courses.get(e?.corso);
-    if (beforeSwitch(p, "payments:" + p.id, "Quota corso" + (course ? " · " + course.nome : ""))) continue;
-    push({
+     push({
       key: "payments:" + p.id,
       source: "payments",
       sourceId: p.id,
@@ -239,8 +219,7 @@ export function cashMovements(state) {
   for (const p of state?.membershipPayments || []) {
     if (p.metodo === "Stripe test") continue;
     const m = memberships.get(p.tessera ?? p.membership);
-    if (beforeSwitch(p, "membershipPayments:" + p.id, "Quota associativa")) continue;
-    push({
+     push({
       key: "membershipPayments:" + p.id,
       source: "membershipPayments",
       sourceId: p.id,
@@ -253,52 +232,6 @@ export function cashMovements(state) {
       description: "Quota associativa" + (m?.numero ? " · tessera " + m.numero : ""),
       who: name(m?.utente),
       registeredBy: name(p.registratoDa) || p.registratoDa || "",
-    });
-  }
-  // Storico InfinityMundi fino alla data di passaggio.
-  const ids = new Set(),
-    stripeIds = new Set();
-  for (const r of state?.ledger || []) {
-    const ledgerDate = isoDate(r?.data);
-    if (!r || !ledgerDate || ledgerDate > cutoff) continue;
-    if (String(r.metodo || "") === "Stripe test") continue;
-    if (ids.has(r.id) || (r.stripeID && stripeIds.has(r.stripeID))) continue;
-    ids.add(r.id);
-    if (r.stripeID) stripeIds.add(r.stripeID);
-    const type = String(r.tipo || "").toLowerCase();
-    const voce = /tesseramento/.test(type)
-      ? FIXED_SOURCES.membershipPayments
-      : /corso/.test(type)
-        ? FIXED_SOURCES.payments
-        : null;
-    const course = courses.get(r.corso);
-    const description = voce
-      ? (voce === FIXED_SOURCES.payments ? "Quota corso" : "Quota associativa") +
-        (course ? " · " + course.nome : r.nome && voce === FIXED_SOURCES.payments ? " · " + r.nome : "")
-      : (r.tipo || "Movimento") + (r.nome ? " · " + r.nome : "");
-    if (!voce) {
-      warnings.push({
-        key: "ledger:" + r.id,
-        data: isoDate(r.data) || r.data,
-        reason: "Movimento InfinityMundi di tipo «" + (r.tipo || "?") + "» da classificare: non conteggiato",
-        description: description + " · " + r.data,
-      });
-      continue;
-    }
-    if (cents(r.importo) === null) continue;
-    push({
-      key: "ledger:" + r.id,
-      source: "ledger",
-      sourceId: r.id,
-      data: isoDate(r.data) || r.data,
-      direction: "in",
-      voce,
-      amount: cents(r.importo),
-      account: accountFor(r.metodo),
-      method: r.metodo || "",
-      description,
-      who: r.nomeUtente || name(r.utente) || r.emailUtente || "",
-      registeredBy: r.registratoDa || "",
     });
   }
   const map = categoryMap(state);
@@ -363,7 +296,7 @@ export function cashMovements(state) {
     });
   }
   rows.sort((a, b) => String(a.data).localeCompare(String(b.data)) || a.key.localeCompare(b.key));
-  return { rows, warnings, excluded, cutoff };
+  return { rows, warnings };
 }
 
 // Saldi di inizio anno: quelli inseriti per l'anno, oppure quelli dell'ultimo anno impostato
@@ -447,16 +380,14 @@ function yearReport(state, targetYear, movements) {
 
 // Rendiconto dell'anno richiesto con il confronto dell'anno precedente.
 export function rendiconto(state, targetYear) {
-  const { rows, warnings, excluded, cutoff } = cashMovements(state);
+  const { rows, warnings } = cashMovements(state);
   const y = Number(targetYear);
   const inYears = (d) => [y, y - 1].includes(year(d));
   return {
     current: yearReport(state, y, rows),
     previous: yearReport(state, y - 1, rows),
     warnings: warnings.filter((w) => year(w.data) === null || inYears(w.data)),
-    switchDate: cutoff,
-    excludedBeforeSwitch: excluded.filter((e) => inYears(e.data)),
-    rappresentante: state?.rendicontoSettings?.rappresentante || "",
+     rappresentante: state?.rendicontoSettings?.rappresentante || "",
     categoryMap: categoryMap(state),
   };
 }
@@ -735,23 +666,12 @@ export function blockValue(row, yearReport) {
 export function sourceSummary(state) {
   const { rows, warnings, excluded, cutoff } = cashMovements(state);
   const counted = (src) => rows.filter((r) => r.source === src).length;
-  const ledger = state?.ledger || [];
-  const ledgerYears = {};
-  let ledgerBadDate = 0;
-  for (const r of ledger) {
-    const d = isoDate(r?.data);
-    if (!d) ledgerBadDate++;
-    else ledgerYears[d.slice(0, 4)] = (ledgerYears[d.slice(0, 4)] || 0) + 1;
-  }
   const payments = state?.payments || [];
   return {
-    cutoff,
-    ledger: { total: ledger.length, counted: counted("ledger"), years: ledgerYears, badDate: ledgerBadDate },
-    payments: {
+     payments: {
       total: payments.length,
       counted: counted("payments"),
-      reference: (state?.referencePayments || []).length,
-    },
+     },
     membershipPayments: {
       total: (state?.membershipPayments || []).length,
       counted: counted("membershipPayments"),
