@@ -856,7 +856,7 @@ section,#login,dialog{background:white;border-color:var(--line)}.table{border-co
 @media(max-width:620px){.report-course-grid{grid-template-columns:1fr}.report-summary{gap:6px}.report-dashboard .report-summary-card{padding:9px 8px}.report-summary-card span{font-size:10px}.report-summary-card strong{font-size:18px}.report-dashboard .report-course{padding:12px}.report-exports{justify-content:stretch}.report-exports button{flex:1}}
 
 
-/* InfinityMundi-style course page */
+/* Artyou course page */
 .ifm-course-head{display:flex;align-items:center;gap:14px;margin:0 0 10px}
 .ifm-course-head h2{margin:0;font-size:18px}
 .ifm-course-head .ifm-teacher-name{margin-left:auto;color:#7b675b;font-size:11px}
@@ -937,7 +937,7 @@ section,#login,dialog{background:white;border-color:var(--line)}.table{border-co
 .admin-course-table .course-actions .course-action:disabled{opacity:.45;cursor:not-allowed}
 
 
-/* InfinityMundi exact compact course layout v2 */
+/* Artyou compact course layout v2 */
 .admin-screen #view.ifm-course-page{
   max-width:1120px;
   margin:0 auto;
@@ -1051,7 +1051,7 @@ section,#login,dialog{background:white;border-color:var(--line)}.table{border-co
   line-height:1.25;
 }
 
-/* Tabelle, proporzioni come riferimento InfinityMundi */
+/* Tabelle e proporzioni del registro corsi Artyou */
 .ifm-course-page .ifm-scroll-table{
   overflow-x:auto;
   overflow-y:hidden;
@@ -1695,63 +1695,6 @@ body .school-header .school-menu-items button{display:block;width:100%;text-alig
 body .school-header .school-menu-items button:hover{background:#edf4fc;color:#1769b4}
 
 body .school-header .school-brand{background:transparent!important;border:0!important;padding:0!important;margin:0!important;border-radius:0!important;box-shadow:none!important;min-height:0!important}
-
-
-/* InfinityMundi synchronization dashboard */
-
-
-
-.sync-kicker{font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.08em;color:#75838c}
-.sync-overall{padding:7px 11px;border-radius:999px;font-size:11px;font-weight:800;white-space:nowrap}
-.sync-overall.ok{background:#edf8ef;color:#357746;border:1px solid #cde5d2}.sync-overall.review{background:#fff4e5;color:#8a5208;border:1px solid #efd2a8}
-
-.sync-stat{padding:12px 14px;border:1px solid #e0e5e8;border-radius:10px;background:#fff}
-.sync-stat strong{display:block;font-size:22px;line-height:1.05;margin-bottom:4px}.sync-stat span{font-size:10.5px;color:#56616a}
-.sync-stat.blue{border-top:3px solid #2f97e8}.sync-stat.green{border-top:3px solid #5b9a67}.sync-stat.orange{border-top:3px solid #d98b2d}.sync-stat.red{border-top:3px solid #c94d59}.sync-stat.purple{border-top:3px solid #8660b5}
-
-
-.sync-progress{height:8px;border-radius:999px;background:#edf1f3;overflow:hidden;margin:13px 0 7px}.sync-progress span{display:block;height:100%;background:#4d9560;border-radius:inherit}
-
-
-.sync-section-title{font-size:17px;margin:20px 0 9px}
-.sync-course-table table{min-width:920px}.sync-course-table th,.sync-course-table td{font-size:11.5px!important;vertical-align:middle}
-
-
-
-
-
-
-
-
-
-@media(max-width:980px){
-@media(max-width:640px){
-
-
-/* Sync operational discrepancy view */
-.sync-controls{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:0 0 10px}
-.sync-controls label{display:flex;align-items:center;gap:6px;font-size:11px;font-weight:700;color:#52606a}
-.sync-controls label:has(select){padding:0}
-.sync-controls select,.sync-controls input[type=search]{min-height:36px;padding:7px 9px;border:1px solid #cfd8dd;border-radius:8px;background:#fff;font-size:11px}
-.sync-controls input[type=search]{min-width:250px;flex:1}
-.sync-result-count{margin-left:auto;font-size:10.5px;color:#56616a}
-.sync-course-table td strong{display:block;font-size:11.5px}
-.sync-gap-note{display:block;margin-top:3px;font-size:9.5px;color:#a46614}
-.sync-gap-value{font-weight:800;color:#b45a1b}.sync-gap-zero{font-weight:700;color:#4c7f58}
-.sync-table-actions{display:flex;gap:5px;flex-wrap:wrap}.sync-table-actions button{font-size:10px!important;padding:6px 8px!important}
-.sync-row-review{background:#fffdfa}.sync-row-ok{background:#fbfefb}
-.sync-empty{text-align:center;color:#6c7880;padding:18px!important}
-.sync-detail-summary{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}
-.sync-detail-summary>div{padding:10px;border:1px solid #e0e5e7;border-radius:8px;background:#fafbfc}
-.sync-detail-summary span{display:block;font-size:9.5px;color:#56616a}.sync-detail-summary strong{display:block;margin-top:2px;font-size:18px}
-.sync-roster-list,.sync-compatible-list{display:flex;flex-direction:column;gap:6px;margin:8px 0 14px}
-.sync-roster-list>div,.sync-compatible-list>div{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:9px 10px;border:1px solid #e2e7e9;border-radius:7px;background:#fff}
-.sync-roster-list>div strong,.sync-compatible-list>div strong{display:block;font-size:11.5px}.sync-roster-list>div span,.sync-compatible-list>div span{font-size:9.5px;color:#68757d}
-.sync-compatible-list>div>div{display:flex;flex-direction:column;gap:2px}.sync-compatible-list button{font-size:10px!important}
-.sync-ambiguous-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-.sync-ambiguous-grid article{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border:1px solid #e2e6e8;border-radius:8px;background:#fff}
-.sync-ambiguous-grid article>div{display:flex;flex-direction:column;gap:2px}.sync-ambiguous-grid strong{font-size:11px}.sync-ambiguous-grid span{font-size:9.5px;color:#68757d}.sync-ambiguous-grid button{font-size:10px!important}
-@media(max-width:780px){.sync-controls{align-items:stretch}.sync-controls input[type=search]{min-width:0;width:100%;flex-basis:100%}.sync-result-count{margin-left:0}.sync-ambiguous-grid{grid-template-columns:1fr}.sync-detail-summary{grid-template-columns:1fr}.sync-roster-list>div,.sync-compatible-list>div{align-items:flex-start;flex-direction:column}}
 
 
 /* Admin dashboard: keep tiles on two rows */
