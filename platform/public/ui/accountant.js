@@ -373,9 +373,9 @@ function renderOtherMovements(panel, year, consultation) {
     return;
   }
   const wrap = el("div", undefined, panel);
-  wrap.className = "table finance-ledger-wrap";
+  wrap.className = "table finance-receipts-wrap";
   const t = el("table", undefined, wrap);
-  t.className = "finance-ledger";
+  t.className = "finance-receipts";
   const titles = ["Data", "Tipo", "Voce", "Descrizione", "Conto", "Importo", "Azioni"];
   const h = el("tr", undefined, t);
   for (const x of titles) el("th", x, h);
