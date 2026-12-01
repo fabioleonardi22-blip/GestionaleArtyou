@@ -417,12 +417,17 @@ export function reconcileMirrorMovement(state, input) {
     state.enrollments.push(enrollment);
   }
   if (Number(movement.importo) > 0 && movement.data) {
+    const legacyPaymentId = stable(
+      "im-pay-",
+      enrollment.id + "|" + movement.data + "|" + movement.importo + "|" + movement.metodo,
+    );
     const pid = movement.stripeID
       ? "im-pay-" + movement.stripeID
-      : stable(
-          "im-pay-",
-          enrollment.id + "|" + movement.data + "|" + movement.importo + "|" + movement.metodo,
-        );
+      : movement.sourceMovementId
+        ? stable("im-pay-src-", movement.sourceMovementId)
+        : state.payments?.some((p) => p.id === legacyPaymentId)
+          ? legacyPaymentId
+          : stable("im-pay-ledger-", movement.id);
     const payment = {
       id: pid,
       iscrizione: enrollment.id,
