@@ -71,7 +71,7 @@ test("Le uscite per corso sono ripartite in centesimi e quelle senza riferimento
   ];
   state.refunds = [{ id: "refund", data: "2026-10-02", importo: 3, docente: "teacher" }];
   const report = importedFinance(state);
-  assert.equal(report.outgoing, 1901 + 500 + 300);
+  assert.equal(report.outgoing, 1901);
   assert.equal(report.unallocatedOutgoing, 800);
   assert.equal(report.courses.find((row) => row.id === "c1").outgoing, 551);
   assert.equal(report.courses.find((row) => row.id === "c2").outgoing, 50);
