@@ -213,6 +213,7 @@ test("legacy payment identity is retained after the first reimport and remains i
   assert.equal(second.stats.paymentsImported, 0);
 });
 
+// Regression: a legacy external-ID match must remain stable on every reimport.
 test("same external movement ID with conflicting metadata is linked and flagged, not duplicated", () => {
   const state = seed();
   state.ledger = [{
