@@ -87,3 +87,40 @@ export function paymentCell(report, month) {
     remaining,
   };
 }
+
+
+// Riepilogo dei soli contanti registrati manualmente dal docente, aggregati su tutti i suoi corsi.
+export function teacherManualCashReport(state, teacherId) {
+  const courseIds = new Set((state?.courses || []).map((course) => course.id));
+  const enrollmentCourse = new Map(
+    (state?.enrollments || [])
+      .filter((enrollment) => courseIds.has(enrollment.corso))
+      .map((enrollment) => [enrollment.id, enrollment.corso]),
+  );
+  const byMonth = new Map();
+  for (const payment of state?.payments || []) {
+    if (
+      payment.registratoDa !== teacherId ||
+      !/^contanti$/i.test(String(payment.metodo || "").trim()) ||
+      payment.testOnly === true ||
+      !/^\\d{4}-\\d{2}-\\d{2}$/.test(payment.data || "")
+    ) continue;
+    const courseId = enrollmentCourse.get(payment.iscrizione);
+    const amount = Math.round(Number(payment.importo) * 100);
+    if (!courseId || !Number.isSafeInteger(amount) || amount <= 0) continue;
+    const month = payment.data.slice(0, 7);
+    const row = byMonth.get(month) || { month, amount: 0, count: 0, courses: new Set() };
+    row.amount += amount;
+    row.count += 1;
+    row.courses.add(courseId);
+    byMonth.set(month, row);
+  }
+  const months = [...byMonth.values()]
+    .sort((a, b) => a.month.localeCompare(b.month))
+    .map(({ courses, ...row }) => ({ ...row, courses: courses.size }));
+  return {
+    total: months.reduce((sum, row) => sum + row.amount, 0),
+    count: months.reduce((sum, row) => sum + row.count, 0),
+    months,
+  };
+}
