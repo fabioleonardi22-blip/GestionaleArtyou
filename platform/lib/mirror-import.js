@@ -384,7 +384,9 @@ export function mirrorImport(state, coursesRows = [], financeRows = [], options 
         candidate.iscrizione === enrollment.id &&
         (stripe
           ? String(candidate.stripeID || candidate.stripeId || "") === stripe
-          : sourceMovementId && String(candidate.sourceMovementId || "") === sourceMovementId) &&
+          : sourceMovementId
+            ? String(candidate.sourceMovementId || "") === sourceMovementId
+            : true) &&
         Number(candidate.importo) === Number(amount) &&
         String(candidate.data || "") === data &&
         String(candidate.metodo || "") === (method || "Importato"),
