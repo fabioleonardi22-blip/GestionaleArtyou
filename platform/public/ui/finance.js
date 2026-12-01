@@ -1,6 +1,6 @@
 import { rolesFor } from "../access-roles.js";
 // Finanza: movimenti importati, contabilità offline e riconciliazione.
-import { importedFinanceCSV } from "../imported-finance.js?v=20261008-import-review-v1";
+import { financeReportCSV } from "../financial-reports.js?v=20261008-import-review-v1";
 import { schoolFinance } from "../money-sources.js";
 import { offlineFinanceCSV } from "../offline-finance.js";
 import { ui } from "./state.js";
@@ -534,7 +534,7 @@ function renderImportedFinance() {
     "Esporta CSV",
     () =>
       downloadText(
-        importedFinanceCSV({ ...report, rows: filtered() }),
+        financeReportCSV({ ...report, rows: filtered() }),
         "artyou-incassi.csv",
         "text/csv;charset=utf-8",
       ),
