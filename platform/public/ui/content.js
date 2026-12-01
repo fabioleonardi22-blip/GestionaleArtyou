@@ -10,7 +10,7 @@ import { memberCourseAction, renderAdminCoursePage } from "./courses.js";
 import { renderDues } from "./dues.js";
 import { detailProfile, editable, editor } from "./editor.js";
 import {
-  renderImportedFinance,
+  renderFinance,
   renderOfflineFinance,
   renderOfflinePayments,
   renderOfflineStorage,
@@ -287,7 +287,7 @@ function renderContent() {
       renderOfflineFinance().catch((e) => ($("status").textContent = e.message));
       return;
     }
-    renderImportedFinance();
+    renderFinance();
     return;
   }
   if (ui.section === "communications") {
