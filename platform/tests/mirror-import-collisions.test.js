@@ -172,3 +172,87 @@ test("zero-value movements are preserved but explicitly flagged for review", () 
   assert.equal(result.state.ledger[0].importo, 0);
   assert.ok(result.issues.some((issue) => issue.includes("importo zero")));
 });
+
+
+test("legacy payment identity is retained after the first reimport and remains idempotent", () => {
+  const state = seed();
+  const legacyCourse = {
+    id: "course-legacy",
+    sourceId: "source-course-1",
+    nome: course["Nome Corso"],
+    sede: "Roma",
+    giorni: "Lun",
+    fonte: "InfinityMundi",
+    postiOccupatiFonte: 0,
+    annuale: 570,
+    treRate: 195,
+    inizio: "2026-10-01",
+  };
+  state.courses = [legacyCourse];
+  state.enrollments = [{
+    id: "enrollment-legacy",
+    utente: "user-1",
+    corso: "course-legacy",
+    sospesa: false,
+  }];
+  state.payments = [{
+    id: "beta-payment-export-finanze-0",
+    iscrizione: "enrollment-legacy",
+    importo: 75,
+    metodo: "contanti",
+    data: "2026-10-06",
+    stripeID: "pi_legacy_123",
+  }];
+  const row = { ...movement(), "Stripe ID": "pi_legacy_123" };
+  const first = mirrorImport(state, [course], [row], { sourceFilename: "finanze_06-ott-26.csv" });
+  assert.equal(first.state.payments.length, 1);
+  assert.equal(first.state.payments[0].id, "beta-payment-export-finanze-0");
+  const second = mirrorImport(first.state, [course], [row], { sourceFilename: "finanze_06-ott-26.csv" });
+  assert.equal(second.state.payments.length, 1);
+  assert.equal(second.state.payments[0].id, "beta-payment-export-finanze-0");
+  assert.equal(second.stats.paymentsImported, 0);
+});
+
+test("same external movement ID with conflicting metadata is linked and flagged, not duplicated", () => {
+  const state = seed();
+  state.ledger = [{
+    id: "export-finanze-153",
+    tipo: "Tesseramento",
+    nome: "Tesseramento",
+    data: "2026-09-24",
+    metodo: "bank_transfer",
+    importo: 30,
+    utente: "user-1",
+    emailUtente: "mario@example.test",
+    stripeID: "pi_method_mismatch",
+    origin: "InfinityMundi",
+    readOnly: true,
+  }];
+  const row = {
+    ...movement(),
+    Tipo: "Tesseramento",
+    Nome: "Tesseramento",
+    Data: "24-set-26",
+    Metodo: "stripe",
+    Importo: "€30",
+    "Stripe ID": "pi_method_mismatch",
+  };
+  const first = mirrorImport(state, [], [row], { sourceFilename: "finanze_06-ott-26.csv" });
+  assert.equal(first.state.ledger.length, 1);
+  assert.equal(first.state.ledger[0].id, "export-finanze-153");
+  assert.deepEqual(first.state.ledger[0].sourceDiscrepancy.fields, ["metodo"]);
+  assert.ok(first.issues.some((issue) => issue.includes("nessun duplicato creato")));
+  const second = mirrorImport(first.state, [], [row], { sourceFilename: "finanze_06-ott-26.csv" });
+  assert.equal(second.state.ledger.length, 1);
+  assert.equal(second.state.ledger[0].id, "export-finanze-153");
+  assert.deepEqual(second.state.ledger[0].sourceDiscrepancy.fields, ["metodo"]);
+});
+
+test("zero-value course movement stays in the ledger and never creates a payment", () => {
+  const zero = { ...movement(), Importo: "€0" };
+  const result = mirrorImport(seed(), [course], [zero], { sourceFilename: "zero.csv" });
+  assert.equal(result.state.ledger.length, 1);
+  assert.equal(result.state.ledger[0].importo, 0);
+  assert.equal(result.state.payments.length, 0);
+  assert.ok(result.issues.some((issue) => issue.includes("importo zero")));
+});
