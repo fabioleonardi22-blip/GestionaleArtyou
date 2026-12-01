@@ -18,9 +18,7 @@ export function offlineFinance(state, actor, filter = {}) {
   const { from = "", to = "" } = filter;
   if ((from && !validDate(from)) || (to && !validDate(to)) || (from && to && from > to))
     throw Error("Intervallo non valido");
-  const rows = [],
-    pending = [],
-    linked = new Set();
+  const rows = [];
   const add = (collection, row, category, direction) => {
     if (!validDate(row.data)) throw Error("Data del movimento da verificare: " + row.id);
     const amount = financialAmount(row.importo);
@@ -57,29 +55,6 @@ export function offlineFinance(state, actor, filter = {}) {
   for (const p of out.expenses) add("expenses", p, "Spese", "Uscita");
   for (const p of out.refunds) add("refunds", p, "Rimborsi docenti", "Uscita");
   for (const p of out.transfers) add("transfers", p, "Compensi docenti", "Uscita");
-  for (const row of state.ledger || []) {
-    const decision = (state.ledgerDecisions || []).find((d) => d.id === row.id);
-    if (!decision) {
-      pending.push(row);
-      continue;
-    }
-    if (decision.mode === "linked") {
-      const key = decision.collection + ":" + decision.target;
-      if (linked.has(key)) throw Error("Lo stesso pagamento è collegato a più movimenti");
-      linked.add(key);
-      const target = state[decision.collection]?.find((p) => p.id === decision.target);
-      if (!target || Math.round(Number(target.importo) * 100) !== Math.round(Number(row.importo) * 100))
-        throw Error("Collegamento storico non riconciliato");
-      continue;
-    }
-    if (decision.mode === "included")
-      add(
-        "ledger",
-        { ...row, importo: Math.abs(Number(row.importo)) },
-        "Storico riconciliato",
-        Number(row.importo) > 0 ? "Entrata" : "Uscita",
-      );
-  }
   rows.sort((a, b) => b.data.localeCompare(a.data) || a.id.localeCompare(b.id));
   const incoming = rows.filter((r) => r.direction === "Entrata").reduce((n, r) => n + r.amount, 0),
     outgoing = rows.filter((r) => r.direction === "Uscita").reduce((n, r) => n + r.amount, 0);
@@ -98,40 +73,10 @@ export function offlineFinance(state, actor, filter = {}) {
     }
     return { id: c.id, nome: c.nome, incoming: income, outgoing: expense, net: income - expense };
   });
-  return { rows, pending, incoming, outgoing, net: incoming - outgoing, courses, from, to };
+  return { rows, pending: [], incoming, outgoing, net: incoming - outgoing, courses, from, to };
 }
 export function offlineFinanceAction(state, actor, body) {
   allowed(actor, ["Amministratore"]);
-  if (body.action === "reconcile") {
-    const row = state.ledger.find((r) => r.id === body.id);
-    if (!row) throw Error("Movimento storico assente");
-    if (!["linked", "excluded", "included"].includes(body.mode)) throw Error("Scelta non valida");
-    const decision = { id: row.id, mode: body.mode };
-    if (body.mode === "linked") {
-      if (!["payments", "membershipPayments"].includes(body.collection))
-        throw Error("Collezione pagamento non valida");
-      const target = state[body.collection]?.find((p) => p.id === body.target);
-      if (!target || financialAmount(target.importo) !== financialAmount(row.importo))
-        throw Error("Importi differenti: collegamento non consentito");
-      if (
-        (state.ledgerDecisions || []).some(
-          (d) =>
-            d.id !== row.id &&
-            d.mode === "linked" &&
-            d.collection === body.collection &&
-            d.target === body.target,
-        )
-      )
-        throw Error("Pagamento già collegato a un movimento storico");
-      Object.assign(decision, { collection: body.collection, target: body.target });
-    }
-    if (body.mode === "included") financialAmount(Math.abs(Number(row.importo)));
-    if (body.mode === "included" && !validDate(row.data)) throw Error("Data storica da verificare");
-    state.ledgerDecisions ??= [];
-    state.ledgerDecisions = state.ledgerDecisions.filter((d) => d.id !== row.id);
-    state.ledgerDecisions.push(decision);
-    return decision;
-  }
   if (body.action !== "add" || !["expenses", "refunds", "transfers"].includes(body.kind))
     throw Error("Operazione contabile non valida");
   const amount = financialAmount(body.importo);
