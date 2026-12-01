@@ -386,7 +386,7 @@ function renderAdminCoursePage(course) {
   const visualTitle = el("div", undefined, visual);
   visualTitle.className = "ifm-panel-title";
   el("strong", "Visuale Pagamenti", visualTitle);
-  el("span", "Dati importati · non modificabili", visualTitle).className = "mirror-data-note";
+  el("span", "Riepilogo quote", visualTitle).className = "course-note";
   if (enrollments.length) {
     const wrap = el("div", undefined, visual);
     wrap.className = "ifm-scroll-table";
@@ -433,7 +433,7 @@ function renderAdminCoursePage(course) {
   el("strong", "Gestione Pagamenti", managementTitle);
   if (ui.snapshot.capabilities?.consultation)
     el("span", "Modalità consultazione · pagamenti disattivati", managementTitle).className =
-      "mirror-data-note";
+      "course-note";
   const wrap = el("div", undefined, management);
   wrap.className = "ifm-scroll-table";
   const t = el("table", undefined, wrap);
