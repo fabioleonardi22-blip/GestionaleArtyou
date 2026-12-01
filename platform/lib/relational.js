@@ -5,7 +5,7 @@
 //
 //   ag_rec_<collezione>  una riga per record: chiave, posizione, JSON esatto (colonna `record`), impronta
 //                        e colonne tipizzate indicizzate (email, corso, importo in centesimi…)
-//   ag_rec_root          i valori non-lista dello stato (importMetadata, sourceExports, …)
+//   ag_rec_root          i valori non-lista dello stato (impostazioni e metadati generali)
 //   ag_rec_meta          revisione, numero di righe e impronta complessiva per collezione
 //
 // Regole di sicurezza:
@@ -40,7 +40,7 @@ const ID = "VARCHAR(64) NULL";
 const col = (name, type, read) => ({ name, type, read });
 
 // Colonne tipizzate per collezione. Sono solo per ricerche e controlli: il record completo è nel JSON.
-// Le collezioni non elencate (audit, outbox, ledger, …) hanno solo chiave, posizione e JSON.
+// Le collezioni non elencate (audit, outbox, …) hanno solo chiave, posizione e JSON.
 export const COLUMNS = {
   users: [
     col("nome", "VARCHAR(255) NULL", (r) => str(255)(r.nome)),
@@ -135,16 +135,12 @@ export const COLLECTIONS = [
   "drafts",
   "archives",
   "audit",
-  "ledger",
-  "teacherReports",
   "outbox",
   "webhookEvents",
   "documents",
   "documentRequirements",
   "membershipPayments",
   "financialDecisions",
-  "mirrorDecisions",
-  "syncRuns",
   "otherMovements",
 ];
 
