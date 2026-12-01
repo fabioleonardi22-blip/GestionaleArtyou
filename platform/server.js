@@ -159,7 +159,6 @@ function studentTestScenario(state, userId) {
     giorni: "Gio",
     stato: "Pubblicato",
     docente: "",
-    docenteFonte: "Docente Test",
     fonte: "Scenario di collaudo",
     testOnly: true,
   });
