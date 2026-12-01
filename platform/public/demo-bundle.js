@@ -100,12 +100,8 @@ function validDate(value) {
 }
 function euroCents(value) {
   if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) return null;
-  const result = Math.round(value * 100);
-  return Number.isSafeInteger(result) && result > 0 && result <= 1e12 ? result : null;
-}
-function isReferencePayment(p) {
-  const tag = String(p?.fonte || "") + " " + String(p?.origin || "");
-  return String(p?.id || "").startsWith("im-pay-") || /infinity\s*mundi/i.test(tag);
+  const scaled = value * 100, result = Math.round(scaled);
+  return Number.isSafeInteger(result) && result > 0 && result <= 1e12 && Math.abs(scaled - result) <= 1e-7 ? result : null;
 }
 function installmentSchedule(state, enrollment) {
   if (enrollment.sospesa)
@@ -151,9 +147,7 @@ function enrollmentDues(state, enrollment, asOf) {
   if (!validDate(asOf)) return unavailable("Data di riferimento non valida.");
   const schedule = installmentSchedule(state, enrollment);
   if (!schedule.available) return schedule;
-  const payments = (state.payments || []).filter(
-    (p) => p.iscrizione === enrollment.id && !isReferencePayment(p)
-  );
+  const payments = (state.payments || []).filter((p) => p.iscrizione === enrollment.id);
   if (payments.some((p) => !validDate(p.data) || euroCents(p.importo) === null))
     return unavailable("Pagamenti con data o importo da verificare.");
   const totalPaid = payments.filter((p) => p.data <= asOf).reduce((n, p) => n + euroCents(p.importo), 0);
@@ -192,277 +186,196 @@ var init_dues = __esm({
   }
 });
 
-// public/imported-finance.js
-function snapshotFinance(state, filter = {}) {
-  const { from = "", to = "" } = filter;
-  if (from && !validDate(from) || to && !validDate(to) || from && to && from > to)
-    throw Error("Intervallo non valido");
-  const rows = [], issues = [], months = /* @__PURE__ */ new Map(), ids = /* @__PURE__ */ new Set(), stripeIds = /* @__PURE__ */ new Set();
-  const inPeriod = (d) => (!from || d >= from) && (!to || d <= to), amount = (r) => receiptCents(r);
-  const month = (d) => {
-    const key2 = d.slice(0, 7);
-    if (!months.has(key2)) months.set(key2, { month: key2, incoming: 0, outgoing: 0, net: 0 });
-    return months.get(key2);
-  };
-  for (const r of state.ledger || []) {
-    if (!validDate(r.data) || amount(r) === null) {
-      issues.push({ id: r.id, reason: "Data o importo non valido" });
-      continue;
-    }
-    if (!inPeriod(r.data)) continue;
-    if (ids.has(r.id) || r.stripeID && stripeIds.has(r.stripeID)) {
-      issues.push({ id: r.id, reason: "Movimento duplicato escluso" });
-      continue;
-    }
-    ids.add(r.id);
-    if (r.stripeID) stripeIds.add(r.stripeID);
-    if (r.metodo === "Stripe test") continue;
-    const type = String(r.tipo || "").toLowerCase();
-    if (!["tesseramento", "nuovo corso", "rinnovo corso"].includes(type)) {
-      issues.push({ id: r.id, reason: "Tipo movimento da classificare" });
-      continue;
-    }
-    const linked = type !== "tesseramento" && state.courses.some((c) => c.id === r.corso);
-    const row = { ...r, amount: amount(r), linked };
-    rows.push(row);
-    month(r.data).incoming += row.amount;
-  }
-  const expenses = (state.expenses || []).filter((r) => {
-    if (!validDate(r.data) || amount(r) === null) {
-      issues.push({ id: r.id, reason: "Spesa non valida" });
-      return false;
-    }
-    return inPeriod(r.data);
-  });
-  for (const e of expenses.filter((e2) => e2.tipo === "Generale")) month(e.data).outgoing += amount(e);
-  const monthly = [...months.values()].sort((a, b) => b.month.localeCompare(a.month)).map((m) => ({ ...m, net: m.incoming - m.outgoing }));
-  const courses = state.courses.map((c) => {
-    const receipts = rows.filter((r) => r.linked && r.corso === c.id), incoming2 = receipts.reduce((n, r) => n + r.amount, 0);
-    let outgoing2 = 0;
-    for (const e of expenses) {
-      const refs = e.corsi || (e.corso ? [e.corso] : []);
-      if (e.tipo === "Per Corso" && refs.includes(c.id)) {
-        const sorted = [...new Set(refs)].sort();
-        outgoing2 += Math.floor(amount(e) / sorted.length) + (sorted.indexOf(c.id) < amount(e) % sorted.length ? 1 : 0);
-      }
-    }
-    for (const r of [...state.refunds || [], ...state.transfers || []])
-      if (r.corso === c.id && validDate(r.data) && inPeriod(r.data) && amount(r) !== null)
-        outgoing2 += amount(r);
-    return { id: c.id, incoming: incoming2, outgoing: outgoing2, net: incoming2 - outgoing2, receipts };
-  });
-  const incoming = monthly.reduce((n, m) => n + m.incoming, 0), outgoing = monthly.reduce((n, m) => n + m.outgoing, 0), unlinked = rows.filter((r) => String(r.tipo).toLowerCase() !== "tesseramento" && !r.linked);
+// public/financial-reports.js
+function paymentReceipt(state, kind, payment) {
+  const membership = kind === "membershipPayments" ? (state.memberships || []).find((m) => m.id === (payment.tessera ?? payment.membership)) : null;
+  const enrollment = kind === "payments" ? (state.enrollments || []).find((e) => e.id === payment.iscrizione) : null;
+  const userId = membership?.utente || enrollment?.utente;
+  const courseId = enrollment?.corso || "";
+  const user = (state.users || []).find((u) => u.id === userId);
+  const course = (state.courses || []).find((c) => c.id === courseId);
+  if (!payment.id || !user || kind === "payments" && (!enrollment || !course)) return null;
   return {
-    rows,
-    monthly,
-    courses,
-    incoming,
-    outgoing,
-    net: incoming - outgoing,
-    unlinked,
-    issues,
-    newPayments: (state.payments || []).length + (state.membershipPayments || []).length,
-    source: state.importMetadata?.origine || "Archivio dei movimenti importati"
-  };
-}
-function importedFinanceCSV(report) {
-  const cell = (v) => '"' + String(v ?? "").replace(/^[=+@\-\t\r]/, "'$&").replaceAll('"', '""') + '"';
-  return "\uFEFF" + [
-    [
-      "Tipo",
-      "Nome",
-      "Corso ID",
-      "Data",
-      "Metodo",
-      "Importo EUR",
-      "Utente",
-      "Registrato da",
-      "Collegamento corso",
-      "Origine"
-    ],
-    ...report.rows.map((r) => [
-      r.tipo,
-      r.nome,
-      r.linked ? r.corso : "",
-      r.data,
-      r.metodo,
-      (r.amount / 100).toFixed(2),
-      r.nomeUtente || r.utente,
-      r.registratoDa,
-      r.linked ? "Verificato" : String(r.tipo).toLowerCase() === "tesseramento" ? "Non applicabile" : "Da riconciliare",
-      r.origin || "Importato"
-    ])
-  ].map((r) => r.map(cell).join(";")).join("\r\n");
-}
-function paymentReceipt(state, kind, p) {
-  const card = kind === "membershipPayments" ? (state.memberships || []).find((m) => m.id === p.tessera) : null;
-  const enrollment = kind === "payments" ? (state.enrollments || []).find((e) => e.id === p.iscrizione) : null;
-  const user = card?.utente || enrollment?.utente, course = enrollment?.corso || "";
-  if (!user || !(state.users || []).some((u) => u.id === user) || kind === "payments" && !(state.courses || []).some((c) => c.id === course))
-    return null;
-  return {
-    ...p,
-    id: kind + ":" + p.id,
-    originalId: p.id,
+    ...payment,
+    id: kind + ":" + payment.id,
+    originalId: payment.id,
     collection: kind,
-    origin: "Nuovo pagamento",
+    origin: "Pagamento Artyou",
     tipo: kind === "membershipPayments" ? "Tesseramento" : "rinnovo corso",
-    utente: user,
-    corso: course,
-    nome: kind === "membershipPayments" ? "Tesseramento" : state.courses.find((c) => c.id === course)?.nome,
-    nomeUtente: state.users.find((u) => u.id === user)?.nome,
-    registratoDa: p.registratoDa ? state.users.find((u) => u.id === p.registratoDa)?.nome || p.registratoDa : "—"
+    utente: userId,
+    corso: courseId,
+    nome: kind === "membershipPayments" ? "Tesseramento" : course?.nome || "Quota corso",
+    nomeUtente: user.nome,
+    registratoDa: payment.registratoDa ? (state.users || []).find((u) => u.id === payment.registratoDa)?.nome || payment.registratoDa : "—"
   };
 }
 function financialReceipts(state) {
-  const imported = (state.ledger || []).map((r) => ({ ...r, origin: "Importato" })), rows = [...imported], issues = [], pending = [], duplicates = [];
-  let tests = 0, added = 0;
-  const external = /* @__PURE__ */ new Map();
-  for (const row of imported)
-    if (row.stripeID && !external.has(row.stripeID)) external.set(row.stripeID, row);
+  const rows = [];
+  const issues = [];
+  let tests = 0;
   const seen2 = /* @__PURE__ */ new Set();
-  for (const kind of paymentKinds)
-    for (const p of state[kind] || []) {
-      const key2 = kind + ":" + p.id;
-      if (seen2.has(key2)) {
-        issues.push({ id: key2, reason: "ID nuovo pagamento duplicato" });
+  for (const kind of paymentKinds) {
+    for (const payment of state[kind] || []) {
+      const key2 = kind + ":" + payment.id;
+      if (!payment.id || seen2.has(key2)) {
+        issues.push({ id: key2, reason: "ID pagamento mancante o duplicato" });
         continue;
       }
       seen2.add(key2);
-      if (p.metodo === "Stripe test") {
+      if (payment.metodo === "Stripe test") {
         tests++;
         continue;
       }
-      const row = paymentReceipt(state, kind, p);
-      if (!row || !p.id || !validDate(p.data) || receiptCents(p) === null || receiptCents(p) === 0) {
-        issues.push({ id: key2, reason: "Nuovo pagamento con riferimenti, data o importo non validi" });
+      const row = paymentReceipt(state, kind, payment);
+      const amount = receiptCents(payment);
+      if (!row || !validDate(payment.data) || amount === null || amount <= 0) {
+        issues.push({ id: key2, reason: "Pagamento con riferimenti, data o importo non validi" });
         continue;
       }
-      const match = p.stripeID ? external.get(p.stripeID) : null;
-      if (match) {
-        if (receiptCents(match) === receiptCents(row) && (!match.utente || match.utente === row.utente)) {
-          duplicates.push({ key: key2, ledgerId: match.id, reason: "Identificatore di pagamento già presente" });
-        } else issues.push({ id: key2, reason: "Identificatore pagamento condiviso con dati discordanti" });
-        continue;
-      }
-      const decision = (state.financialDecisions || []).find((d) => d.id === key2);
-      if (decision?.mode === "linked") {
-        const linked = imported.find((r) => r.id === decision.ledgerId);
-        if (linked && sameReceipt(linked, row)) {
-          duplicates.push({
-            key: key2,
-            ledgerId: linked.id,
-            reason: "Collegamento verificato dall’amministratore"
-          });
-          continue;
-        }
-        issues.push({ id: key2, reason: "Collegamento al movimento importato non più valido" });
-        continue;
-      }
-      const candidates = imported.filter((r) => sameReceipt(r, row));
-      if (candidates.length && decision?.mode !== "additional") {
-        pending.push({
-          key: key2,
-          collection: kind,
-          paymentId: p.id,
-          row,
-          candidates: candidates.map((r) => r.id)
-        });
-        continue;
-      }
-      rows.push(row);
-      added++;
-      if (p.stripeID) external.set(p.stripeID, row);
+      rows.push({ ...row, amount, linked: kind === "membershipPayments" || Boolean(row.corso) });
     }
-  return { rows, issues, pending, duplicates, tests, added };
-}
-function sameReceipt(a, b) {
-  return Boolean(
-    a.utente && a.utente === b.utente && a.data === b.data && receiptCents(a) === receiptCents(b) && cashMethod(a.metodo) === cashMethod(b.metodo) && String(a.tipo).toLowerCase() === "tesseramento" === (String(b.tipo).toLowerCase() === "tesseramento") && (!a.corso || !b.corso || a.corso === b.corso)
-  );
-}
-function importedReceiptWarnings(rows) {
-  const groups = /* @__PURE__ */ new Map(), norm = (v) => String(v || "").trim().replace(/\s+/g, " ").toLowerCase();
-  for (const row of rows) {
-    const method = cashMethod(row.metodo), type = norm(row.tipo), course = type === "tesseramento" ? "membership" : row.corso || norm(row.nome);
-    if (row.origin !== "Importato" || row.stripeID || !row.utente || !course || !["cash", "bank"].includes(method))
-      continue;
-    const key2 = JSON.stringify([row.utente, row.data, row.amount, method, type, course]);
-    if (!groups.has(key2)) groups.set(key2, []);
-    groups.get(key2).push(row);
   }
-  return [...groups.values()].filter((group) => group.length > 1).map((rows2) => ({ rows: rows2, additionalAmount: rows2[0].amount * (rows2.length - 1) }));
+  return { rows, issues, pending: [], duplicates: [], tests, added: rows.length };
 }
-function importedFinance(state, filter = {}) {
+function snapshotFinance(state, receipts, filter = {}) {
+  const { from = "", to = "" } = filter;
+  if (from && !validDate(from) || to && !validDate(to) || from && to && from > to)
+    throw Error("Intervallo non valido");
+  const rows = [];
+  const issues = [];
+  const months = /* @__PURE__ */ new Map();
+  const inPeriod = (date) => (!from || date >= from) && (!to || date <= to);
+  const month = (date) => {
+    const key2 = date.slice(0, 7);
+    if (!months.has(key2)) months.set(key2, { month: key2, incoming: 0, outgoing: 0, net: 0 });
+    return months.get(key2);
+  };
+  for (const receipt of receipts) {
+    if (!validDate(receipt.data) || !Number.isSafeInteger(receipt.amount) || receipt.amount <= 0) {
+      issues.push({ id: receipt.id, reason: "Data o importo del pagamento non valido" });
+      continue;
+    }
+    if (!inPeriod(receipt.data)) continue;
+    rows.push(receipt);
+    month(receipt.data).incoming += receipt.amount;
+  }
+  const expenses = (state.expenses || []).filter((expense) => {
+    if (!validDate(expense.data) || receiptCents(expense) === null) {
+      issues.push({ id: expense.id, reason: "Spesa non valida" });
+      return false;
+    }
+    return inPeriod(expense.data);
+  });
+  for (const expense of expenses.filter((expense2) => expense2.tipo === "Generale"))
+    month(expense.data).outgoing += receiptCents(expense);
+  const courses = (state.courses || []).map((course) => {
+    const courseReceipts = rows.filter((row) => row.collection === "payments" && row.corso === course.id);
+    const incoming2 = courseReceipts.reduce((total, row) => total + row.amount, 0);
+    let outgoing2 = 0;
+    for (const expense of expenses) {
+      const refs = expense.corsi || (expense.corso ? [expense.corso] : []);
+      if (expense.tipo === "Per Corso" && refs.includes(course.id)) {
+        const sorted = [...new Set(refs)].sort();
+        const amount = receiptCents(expense);
+        outgoing2 += Math.floor(amount / sorted.length) + (sorted.indexOf(course.id) < amount % sorted.length ? 1 : 0);
+      }
+    }
+    for (const row of [...state.refunds || [], ...state.transfers || []])
+      if (row.corso === course.id && validDate(row.data) && inPeriod(row.data) && receiptCents(row) !== null)
+        outgoing2 += receiptCents(row);
+    return { id: course.id, incoming: incoming2, outgoing: outgoing2, net: incoming2 - outgoing2, receipts: courseReceipts };
+  });
+  const monthly = [...months.values()].sort((a, b) => b.month.localeCompare(a.month)).map((row) => ({ ...row, net: row.incoming - row.outgoing }));
+  const incoming = monthly.reduce((total, row) => total + row.incoming, 0);
+  const outgoing = monthly.reduce((total, row) => total + row.outgoing, 0);
+  const unlinked = rows.filter((row) => row.collection === "payments" && !row.linked);
+  return { rows, monthly, courses, incoming, outgoing, net: incoming - outgoing, unlinked, issues };
+}
+function financeReportCSV(report) {
+  const cell = (value) => '"' + String(value ?? "").replace(/^[=+@\-\t\r]/, "'$&").replaceAll('"', '""') + '"';
+  return "\uFEFF" + [
+    ["Tipo", "Nome", "Corso ID", "Data", "Metodo", "Importo EUR", "Utente", "Registrato da", "Collegamento corso", "Origine"],
+    ...report.rows.map((row) => [
+      row.tipo,
+      row.nome,
+      row.linked ? row.corso : "",
+      row.data,
+      row.metodo,
+      (row.amount / 100).toFixed(2),
+      row.nomeUtente || row.utente,
+      row.registratoDa,
+      row.linked ? "Verificato" : "Da verificare",
+      row.origin || "Artyou"
+    ])
+  ].map((row) => row.map(cell).join(";")).join("\r\n");
+}
+function financeReport(state, filter = {}) {
   const unified = financialReceipts(state);
   const unique = (kind) => {
     const seen2 = /* @__PURE__ */ new Set();
-    return (state[kind] || []).filter((r) => {
-      if (seen2.has(r.id)) {
-        unified.issues.push({ id: r.id, reason: "Uscita duplicata esclusa: " + kind });
+    return (state[kind] || []).filter((row) => {
+      if (seen2.has(row.id)) {
+        unified.issues.push({ id: row.id, reason: "Movimento duplicato escluso: " + kind });
         return false;
       }
-      seen2.add(r.id);
+      seen2.add(row.id);
       return true;
     });
   };
   const prepared = {
     ...state,
-    ledger: unified.rows,
     expenses: unique("expenses"),
     refunds: unique("refunds"),
     transfers: unique("transfers")
   };
-  const report = snapshotFinance(prepared, filter), historical = snapshotFinance({ ...state, payments: [], membershipPayments: [] }, filter);
-  const inPeriod = (d) => (!filter.from || d >= filter.from) && (!filter.to || d <= filter.to);
-  const monthly = new Map(report.monthly.map((r) => [r.month, { ...r }]));
+  const report = snapshotFinance(prepared, unified.rows, filter);
+  const inPeriod = (date) => (!filter.from || date >= filter.from) && (!filter.to || date <= filter.to);
+  const monthly = new Map(report.monthly.map((row) => [row.month, { ...row }]));
   let unallocated = 0;
-  for (const kind of ["expenses", "refunds", "transfers"])
-    for (const r of prepared[kind]) {
-      if (kind === "expenses" && r.tipo === "Generale") continue;
-      const c = receiptCents(r);
-      if (!validDate(r.data) || c === null) {
-        unified.issues.push({ id: r.id, reason: "Uscita con data o importo non valido" });
+  for (const kind of ["expenses", "refunds", "transfers"]) {
+    for (const row of prepared[kind]) {
+      if (!validDate(row.data) || receiptCents(row) === null) continue;
+      if (!inPeriod(row.data)) continue;
+      if (kind === "expenses" && row.tipo === "Generale") continue;
+      if (kind === "expenses" && row.tipo !== "Per Corso") {
+        unified.issues.push({ id: row.id, reason: "Tipo spesa da classificare" });
         continue;
       }
-      if (!inPeriod(r.data)) continue;
-      if (kind === "expenses" && r.tipo !== "Per Corso") {
-        unified.issues.push({ id: r.id, reason: "Tipo spesa da classificare" });
-        continue;
-      }
-      const key2 = r.data.slice(0, 7);
+      const key2 = row.data.slice(0, 7);
       if (!monthly.has(key2)) monthly.set(key2, { month: key2, incoming: 0, outgoing: 0, net: 0 });
-      monthly.get(key2).outgoing += c;
-      const refs = kind === "expenses" ? r.corsi || (r.corso ? [r.corso] : []) : r.corso ? [r.corso] : [];
+      monthly.get(key2).outgoing += receiptCents(row);
+      const refs = kind === "expenses" ? row.corsi || (row.corso ? [row.corso] : []) : row.corso ? [row.corso] : [];
       if (!refs.length || refs.some((id) => !(state.courses || []).some((course) => course.id === id)))
-        unallocated += c;
+        unallocated += receiptCents(row);
     }
-  report.monthly = [...monthly.values()].sort((a, b) => b.month.localeCompare(a.month)).map((r) => ({ ...r, net: r.incoming - r.outgoing }));
-  report.outgoing = report.monthly.reduce((n, r) => n + r.outgoing, 0);
+  }
+  report.monthly = [...monthly.values()].sort((a, b) => b.month.localeCompare(a.month)).map((row) => ({ ...row, net: row.incoming - row.outgoing }));
+  report.outgoing = report.monthly.reduce((total, row) => total + row.outgoing, 0);
   report.net = report.incoming - report.outgoing;
   report.issues.push(...unified.issues);
-  report.pending = unified.pending.filter((p) => inPeriod(p.row.data));
-  report.duplicates = unified.duplicates;
+  report.pending = [];
+  report.duplicates = [];
   report.testPayments = unified.tests;
   report.newPayments = unified.added;
-  report.historicalIncoming = historical.incoming;
-  report.newIncoming = report.rows.filter((r) => r.origin === "Nuovo pagamento").reduce((n, r) => n + r.amount, 0);
+  report.historicalIncoming = 0;
+  report.newIncoming = report.incoming;
   report.unallocatedOutgoing = unallocated;
-  report.importedWarnings = importedReceiptWarnings(report.rows);
+  report.importedWarnings = [];
+  report.source = "Pagamenti registrati nel Gestionale Artyou";
   return report;
 }
-var paymentKinds, cashMethod, receiptCents;
-var init_imported_finance = __esm({
-  "public/imported-finance.js"() {
+var paymentKinds, receiptCents;
+var init_financial_reports = __esm({
+  "public/financial-reports.js"() {
     init_dues();
     paymentKinds = ["payments", "membershipPayments"];
-    cashMethod = (value) => ({ cash: "cash", contanti: "cash", bank_transfer: "bank", bonifico: "bank", stripe: "stripe" })[String(value || "").toLowerCase()] || String(value || "").toLowerCase();
     receiptCents = (row) => {
       const value = row?.importo;
       if (!["number", "string"].includes(typeof value) || typeof value === "string" && !value.trim())
         return null;
-      const n = Number(value), c = Math.round(n * 100);
-      return Number.isFinite(n) && Number.isSafeInteger(c) && Math.abs(n * 100 - c) < 1e-6 && c >= 0 ? c : null;
+      const n = Number(value);
+      const cents2 = Math.round(n * 100);
+      return Number.isFinite(n) && Number.isSafeInteger(cents2) && Math.abs(n * 100 - cents2) < 1e-6 && cents2 >= 0 ? cents2 : null;
     };
   }
 });
@@ -477,6 +390,7 @@ var init_access_roles = __esm({
     accessRoles = [
       "Membro",
       "Docente",
+      "Commercialista",
       "Amministratore",
       "Amministratore + Docente"
     ];
@@ -485,7 +399,7 @@ var init_access_roles = __esm({
 
 // public/money-sources.js
 function operationalPayments(state) {
-  return (state?.payments || []).filter((p) => !isReferencePayment(p));
+  return state?.payments || [];
 }
 function isActiveOutgoing(kind, r) {
   if (!r || r.annullata === true) return false;
@@ -528,53 +442,79 @@ function outgoingsReport(state, { from = "", to = "" } = {}) {
     cancelled: rows.filter((r) => !r.active).length
   };
 }
+function addShowReceipts(report, source, filter = {}) {
+  const feed = source?.showReceipts;
+  report.showReceiptsAvailable = feed?.available === true;
+  report.showReceiptsUnavailableReason = feed?.available === false ? String(feed.reason || "Fonte non disponibile") : "";
+  report.showReceiptsCount = 0;
+  report.showReceiptsDuplicates = 0;
+  if (!report.showReceiptsAvailable || !Array.isArray(feed.receipts)) return report;
+  const inPeriod = (d) => (!filter.from || d >= filter.from) && (!filter.to || d <= filter.to);
+  const existingPayments = [...source.payments || [], ...source.membershipPayments || []];
+  const existingRefs = new Set(existingPayments.map((r) => String(r.stripeID || "")).filter(Boolean));
+  const existingIds = new Set(existingPayments.map((r) => String(r.id || "")));
+  const seen2 = /* @__PURE__ */ new Set();
+  const monthly = new Map(report.monthly.map((r) => [r.month, { ...r }]));
+  let added = 0;
+  for (const receipt of feed.receipts) {
+    const id = String(receipt.id || ""), reference = String(receipt.reference || "");
+    if (!id || seen2.has(id) || existingIds.has(id) || reference && existingRefs.has(reference)) {
+      report.showReceiptsDuplicates++;
+      continue;
+    }
+    seen2.add(id);
+    if (!inPeriod(receipt.date)) continue;
+    const cents2 = Math.round(Number(receipt.amount) * 100);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(receipt.date) || !Number.isSafeInteger(cents2) || cents2 <= 0 || receipt.currency !== "EUR") continue;
+    const row = {
+      id,
+      tipo: "incasso spettacolo",
+      nome: String(receipt.event || "Spettacolo"),
+      data: receipt.date,
+      metodo: String(receipt.method || "Pagamento online"),
+      importo: cents2 / 100,
+      amount: cents2,
+      origin: "Sito Artyou · spettacoli",
+      linked: false,
+      utente: "",
+      corso: "",
+      registratoDa: "Feed aggregato sito",
+      paymentStatus: receipt.status
+    };
+    report.rows.push(row);
+    const key2 = receipt.date.slice(0, 7);
+    if (!monthly.has(key2)) monthly.set(key2, { month: key2, incoming: 0, outgoing: 0, net: 0 });
+    monthly.get(key2).incoming += cents2;
+    report.incoming += cents2;
+    report.newIncoming += cents2;
+    added++;
+  }
+  report.monthly = [...monthly.values()].sort((a, b) => b.month.localeCompare(a.month)).map((r) => ({ ...r, net: r.incoming - r.outgoing }));
+  report.net = report.incoming - report.outgoing;
+  report.showReceiptsCount = added;
+  report.rows.sort((a, b) => String(b.data).localeCompare(String(a.data)));
+  return report;
+}
 function schoolFinance(state, filter = {}) {
-  const report = importedFinance(
+  const report = financeReport(
     {
       ...state,
       ...activeOutgoings(state),
-      ledger: [],
-      financialDecisions: [],
-      payments: operationalPayments(state)
+      payments: operationalPayments(state).filter((p) => p.metodo !== "Stripe test")
     },
     filter
   );
-  report.source = "Pagamenti registrati nel gestionale";
-  return report;
-}
-function referenceFinance(state, filter = {}) {
-  const report = importedFinance({ ...state, payments: [], membershipPayments: [] }, filter);
-  report.source = "InfinityMundi · solo confronto";
-  return report;
-}
-function compareWithReference(state, filter = {}) {
-  const ours = schoolFinance(state, filter), ref2 = referenceFinance(state, filter);
-  const refByCourse = new Map(ref2.courses.map((c) => [c.id, c.incoming]));
-  const courses = ours.courses.map((c) => {
-    const course = (state.courses || []).find((x) => x.id === c.id);
-    const reference = refByCourse.get(c.id) || 0;
-    return {
-      id: c.id,
-      nome: course?.nome || c.id,
-      gestionale: c.incoming,
-      infinityMundi: reference,
-      differenza: c.incoming - reference
-    };
-  }).filter((r) => r.gestionale || r.infinityMundi);
-  return {
-    gestionale: ours.incoming,
-    infinityMundi: ref2.incoming,
-    differenza: ours.incoming - ref2.incoming,
-    courses,
-    referenceUnlinked: ref2.unlinked.length,
-    referenceUnlinkedAmount: ref2.unlinked.reduce((n, r) => n + r.amount, 0)
-  };
+  report.source = "Pagamenti registrati nel gestionale e incassi spettacoli";
+  return addShowReceipts(report, state, filter);
 }
 function outgoingProblem(state, kind, input) {
   if (!OUTGOING_KINDS.includes(kind)) return "Tipo di uscita non valido";
   if (!validDate(input?.data)) return "Data dell'uscita non valida";
   const amount = Number(input.importo);
   if (!Number.isFinite(amount) || amount <= 0) return "Importo deve essere positivo";
+  const cents2 = amount * 100;
+  if (!Number.isSafeInteger(Math.round(cents2)) || Math.abs(cents2 - Math.round(cents2)) > 1e-7)
+    return "Importo non valido: inserire un valore positivo con massimo due decimali";
   if (input.nome !== void 0 && String(input.nome).length > 200) return "Descrizione troppo lunga";
   if (input.metodo !== void 0 && !["Contanti", "Bonifico", "Carta"].includes(input.metodo))
     return "Metodo di pagamento non valido";
@@ -597,7 +537,7 @@ function outgoingProblem(state, kind, input) {
 var OUTGOING_KINDS, isRoom, FIXED_CATEGORIES, isFixed;
 var init_money_sources = __esm({
   "public/money-sources.js"() {
-    init_imported_finance();
+    init_financial_reports();
     init_dues();
     init_access_roles();
     OUTGOING_KINDS = ["expenses", "refunds", "transfers"];
@@ -608,10 +548,6 @@ var init_money_sources = __esm({
 });
 
 // public/rendiconto.js
-function switchDate(state) {
-  const d = state?.rendicontoSettings?.dataPassaggio;
-  return typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : DEFAULT_SWITCH_DATE;
-}
 function isoDate(value) {
   const s = String(value ?? "").trim().toLowerCase();
   let m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
@@ -643,16 +579,7 @@ function cashMovements(state) {
   const enrollments = new Map((state?.enrollments || []).map((e) => [e.id, e]));
   const memberships = new Map((state?.memberships || []).map((m) => [m.id, m]));
   const name = (id) => users.get(id)?.nome || "";
-  const rows = [], warnings = [], excluded2 = [];
-  const cutoff = switchDate(state);
-  const beforeSwitch = (p, key2, description) => {
-    const d = isoDate(p.data);
-    if (d && d <= cutoff) {
-      excluded2.push({ key: key2, data: d, amount: cents(p.importo), description });
-      return true;
-    }
-    return false;
-  };
+  const rows = [], warnings = [];
   const push = (row) => {
     if (row.amount === null || year(row.data) === null) {
       warnings.push({
@@ -678,7 +605,6 @@ function cashMovements(state) {
     if (p.metodo === "Stripe test") continue;
     const e = enrollments.get(p.iscrizione);
     const course = courses.get(e?.corso);
-    if (beforeSwitch(p, "payments:" + p.id, "Quota corso" + (course ? " · " + course.nome : ""))) continue;
     push({
       key: "payments:" + p.id,
       source: "payments",
@@ -697,7 +623,6 @@ function cashMovements(state) {
   for (const p of state?.membershipPayments || []) {
     if (p.metodo === "Stripe test") continue;
     const m = memberships.get(p.tessera ?? p.membership);
-    if (beforeSwitch(p, "membershipPayments:" + p.id, "Quota associativa")) continue;
     push({
       key: "membershipPayments:" + p.id,
       source: "membershipPayments",
@@ -711,43 +636,6 @@ function cashMovements(state) {
       description: "Quota associativa" + (m?.numero ? " · tessera " + m.numero : ""),
       who: name(m?.utente),
       registeredBy: name(p.registratoDa) || p.registratoDa || ""
-    });
-  }
-  const ids = /* @__PURE__ */ new Set(), stripeIds = /* @__PURE__ */ new Set();
-  for (const r of state?.ledger || []) {
-    const ledgerDate = isoDate(r?.data);
-    if (!r || !ledgerDate || ledgerDate > cutoff) continue;
-    if (String(r.metodo || "") === "Stripe test") continue;
-    if (ids.has(r.id) || r.stripeID && stripeIds.has(r.stripeID)) continue;
-    ids.add(r.id);
-    if (r.stripeID) stripeIds.add(r.stripeID);
-    const type = String(r.tipo || "").toLowerCase();
-    const voce = /tesseramento/.test(type) ? FIXED_SOURCES.membershipPayments : /corso/.test(type) ? FIXED_SOURCES.payments : null;
-    const course = courses.get(r.corso);
-    const description = voce ? (voce === FIXED_SOURCES.payments ? "Quota corso" : "Quota associativa") + (course ? " · " + course.nome : r.nome && voce === FIXED_SOURCES.payments ? " · " + r.nome : "") : (r.tipo || "Movimento") + (r.nome ? " · " + r.nome : "");
-    if (!voce) {
-      warnings.push({
-        key: "ledger:" + r.id,
-        data: isoDate(r.data) || r.data,
-        reason: "Movimento InfinityMundi di tipo «" + (r.tipo || "?") + "» da classificare: non conteggiato",
-        description: description + " · " + r.data
-      });
-      continue;
-    }
-    if (cents(r.importo) === null) continue;
-    push({
-      key: "ledger:" + r.id,
-      source: "ledger",
-      sourceId: r.id,
-      data: isoDate(r.data) || r.data,
-      direction: "in",
-      voce,
-      amount: cents(r.importo),
-      account: accountFor(r.metodo),
-      method: r.metodo || "",
-      description,
-      who: r.nomeUtente || name(r.utente) || r.emailUtente || "",
-      registeredBy: r.registratoDa || ""
     });
   }
   const map = categoryMap(state);
@@ -807,7 +695,7 @@ function cashMovements(state) {
     });
   }
   rows.sort((a, b) => String(a.data).localeCompare(String(b.data)) || a.key.localeCompare(b.key));
-  return { rows, warnings, excluded: excluded2, cutoff };
+  return { rows, warnings };
 }
 function openingBalances(state, targetYear, movements = cashMovements(state).rows) {
   const saldi = state?.rendicontoSettings?.saldi || {};
@@ -882,15 +770,13 @@ function yearReport(state, targetYear, movements) {
   };
 }
 function rendiconto(state, targetYear) {
-  const { rows, warnings, excluded: excluded2, cutoff } = cashMovements(state);
+  const { rows, warnings } = cashMovements(state);
   const y = Number(targetYear);
   const inYears = (d) => [y, y - 1].includes(year(d));
   return {
     current: yearReport(state, y, rows),
     previous: yearReport(state, y - 1, rows),
     warnings: warnings.filter((w) => year(w.data) === null || inYears(w.data)),
-    switchDate: cutoff,
-    excludedBeforeSwitch: excluded2.filter((e) => inYears(e.data)),
     rappresentante: state?.rendicontoSettings?.rappresentante || "",
     categoryMap: categoryMap(state)
   };
@@ -924,8 +810,6 @@ function settingsProblem(input) {
   if (!input || typeof input !== "object") return "Impostazioni non valide";
   if (input.rappresentante !== void 0 && String(input.rappresentante).length > 120)
     return "Nome del rappresentante troppo lungo";
-  if (input.dataPassaggio !== void 0 && !/^\d{4}-\d{2}-\d{2}$/.test(String(input.dataPassaggio)))
-    return "Data di passaggio non valida";
   for (const [y, s] of Object.entries(input.saldi || {})) {
     if (!/^\d{4}$/.test(y)) return "Anno dei saldi non valido";
     for (const k of ["cassa", "banca", "prestitiSoci"]) {
@@ -990,8 +874,6 @@ function applyRendicontoAction(state, actor, input, newId) {
     Object.assign(next.categorie, input.settings.categorie || {});
     if (input.settings.rappresentante !== void 0)
       next.rappresentante = String(input.settings.rappresentante).trim();
-    if (input.settings.dataPassaggio !== void 0) next.dataPassaggio = input.settings.dataPassaggio;
-    else if (current.dataPassaggio) next.dataPassaggio = current.dataPassaggio;
     state.rendicontoSettings = next;
     state.audit.push({
       data: (/* @__PURE__ */ new Date()).toISOString(),
@@ -1018,24 +900,13 @@ function blockValue(row, yearReport2) {
   return null;
 }
 function sourceSummary(state) {
-  const { rows, warnings, excluded: excluded2, cutoff } = cashMovements(state);
+  const { rows, warnings } = cashMovements(state);
   const counted = (src) => rows.filter((r) => r.source === src).length;
-  const ledger = state?.ledger || [];
-  const ledgerYears = {};
-  let ledgerBadDate = 0;
-  for (const r of ledger) {
-    const d = isoDate(r?.data);
-    if (!d) ledgerBadDate++;
-    else ledgerYears[d.slice(0, 4)] = (ledgerYears[d.slice(0, 4)] || 0) + 1;
-  }
   const payments = state?.payments || [];
   return {
-    cutoff,
-    ledger: { total: ledger.length, counted: counted("ledger"), years: ledgerYears, badDate: ledgerBadDate },
     payments: {
       total: payments.length,
-      counted: counted("payments"),
-      reference: (state?.referencePayments || []).length
+      counted: counted("payments")
     },
     membershipPayments: {
       total: (state?.membershipPayments || []).length,
@@ -1047,11 +918,10 @@ function sourceSummary(state) {
       counted: counted("transfers") + counted("refunds")
     },
     otherMovements: { total: (state?.otherMovements || []).length, counted: counted("otherMovements") },
-    excluded: excluded2.length,
     warnings: warnings.length
   };
 }
-var VOCI, VOCE_LABEL, VOCI_MANUALI, MOVEMENT_TYPES, ACCOUNTS, MOVEMENT_METHODS, DEFAULT_CATEGORY_MAP, UNCATEGORIZED, FIXED_SOURCES, DEFAULT_SWITCH_DATE, cents, MONTHS, year, FIELDS, SHEET_BLOCKS, SUMMARY_ROWS;
+var VOCI, VOCE_LABEL, VOCI_MANUALI, MOVEMENT_TYPES, ACCOUNTS, MOVEMENT_METHODS, DEFAULT_CATEGORY_MAP, UNCATEGORIZED, FIXED_SOURCES, cents, MONTHS, year, FIELDS, SHEET_BLOCKS, SUMMARY_ROWS;
 var init_rendiconto = __esm({
   "public/rendiconto.js"() {
     init_money_sources();
@@ -1127,7 +997,6 @@ var init_rendiconto = __esm({
       transfers: "U.A2.2",
       refunds: "U.A4.2"
     };
-    DEFAULT_SWITCH_DATE = "2026-10-12";
     cents = (v) => {
       if (v === null || v === void 0 || v === "") return null;
       let n = v;
@@ -1374,7 +1243,7 @@ function registerPlan(state, actor, input) {
   const e = state.enrollments.find((e2) => e2.id === input.iscrizione);
   if (!e) reject(404, "Iscrizione assente");
   const report = installmentSchedule(
-    { ...state, importMetadata: void 0 },
+    state,
     { ...e, sospesa: false, scadenze: input.scadenze }
   );
   if (input.scadenze === void 0 || !report.available)
@@ -1540,7 +1409,7 @@ function operationalReport(state, actor, input = {}, todayDate = (/* @__PURE__ *
     const lessonIds = new Set(lessons.map((l) => l.id));
     let invalidPayments = 0;
     const payments = state.payments.filter((p) => {
-      if (!ids.has(p.iscrizione) || isReferencePayment(p)) return false;
+      if (!ids.has(p.iscrizione)) return false;
       if (!validDate(p.data) || euroCents(p.importo) === null) {
         invalidPayments++;
         return false;
@@ -1609,7 +1478,6 @@ function operationalReport(state, actor, input = {}, todayDate = (/* @__PURE__ *
     inizio: start,
     fine: end,
     asOf: todayDate,
-    partial: Boolean(state.importMetadata && state.importMetadata.iscrizioniComplete !== true),
     courses,
     totals: {
       courses: courses.length,
@@ -1686,89 +1554,13 @@ function reportCSV(report, kind = "courses") {
     c.invalidAttendance
   ]);
   const metadata = ["Dati fino al", "Copertura archivio"];
-  const coverage = report.partial ? "Parziale: importazione da riconciliare" : "Dati registrati: completezza presenze da verificare";
+  const coverage = "Dati registrati nel Gestionale Artyou; verificare la completezza delle presenze";
   return "\uFEFF" + [[...metadata, ...headers], ...rows.map((row) => [report.asOf, coverage, ...row])].map((row) => row.map(cell).join(";")).join("\r\n") + "\r\n";
 }
 var init_reports = __esm({
   "public/reports.js"() {
     init_actions();
     init_dues();
-  }
-});
-
-// public/mirror-comparison.js
-function mirrorComparison(state) {
-  const exports = state.sourceExports || {}, list = Object.entries(exports).filter(([, rows]) => Array.isArray(rows));
-  const latest = (pattern) => list.filter(([name]) => pattern.test(name)).sort(([a], [b]) => b.localeCompare(a))[0];
-  const userExport = exports[state.importMetadata?.exportUtenti] ? [state.importMetadata.exportUtenti, exports[state.importMetadata.exportUtenti]] : latest(/^utenti/);
-  const courseExport = latest(/^corsi/), cardExport = latest(/^tesserati/);
-  const users = state.users || [], courses = state.courses || [], enrollments = state.enrollments || [];
-  const row = (label2, source, copied, note) => ({
-    label: label2,
-    source,
-    copied,
-    difference: source === null ? null : copied - source,
-    note
-  });
-  const occupancy = courses.filter((c) => Number.isInteger(c.postiOccupatiFonte));
-  const comparedIds = new Set(occupancy.map((c) => c.id));
-  const comparisons = [
-    row(
-      "Utenti",
-      userExport ? new Set(
-        userExport[1].filter((r) => !excluded(r.Email)).map((r) => r.ID || String(r.Email).toLowerCase())
-      ).size : null,
-      users.length,
-      userExport ? "CSV " + userExport[0] + " · account escluso omesso" : "CSV utenti non disponibile"
-    ),
-    row(
-      "Corsi",
-      courseExport ? courseExport[1].length : null,
-      courses.length,
-      courseExport ? "Ultimo CSV archiviato: " + courseExport[0] + "; può precedere importazioni successive" : "CSV corsi non disponibile"
-    ),
-    row(
-      "Tesserati",
-      cardExport ? cardExport[1].length : null,
-      (state.memberships || []).length,
-      cardExport ? "CSV " + cardExport[0] : "CSV tesserati non disponibile"
-    ),
-    row(
-      "Iscrizioni nei corsi confrontabili",
-      occupancy.length ? occupancy.reduce((n, c) => n + c.postiOccupatiFonte, 0) : null,
-      enrollments.filter((e) => comparedIds.has(e.corso) && !e.sospesa).length,
-      "Posti occupati dichiarati dalla fonte; iscrizioni ricostruite da pagamenti non certificano la classe completa"
-    ),
-    row(
-      "Pagamenti collegati alle iscrizioni",
-      null,
-      (state.payments || []).length,
-      "Un pagamento collegato e un movimento finanziario sono entità diverse; serve l’export dello stesso tipo per confrontarli"
-    ),
-    row(
-      "Movimenti economici archiviati",
-      null,
-      (state.ledger || []).length,
-      "Archivio cumulativo importato; non equivale al numero dei pagamenti dei corsi"
-    )
-  ];
-  return {
-    comparisons,
-    courseCoverage: occupancy.map((c) => ({
-      id: c.id,
-      nome: c.nome,
-      sede: c.sede || "",
-      source: c.postiOccupatiFonte,
-      copied: enrollments.filter((e) => e.corso === c.id && !e.sospesa).length
-    })),
-    lastUsersUpdate: state.importMetadata?.ultimoAggiornamentoUtenti || null,
-    completeCertified: false
-  };
-}
-var excluded;
-var init_mirror_comparison = __esm({
-  "public/mirror-comparison.js"() {
-    excluded = (email) => String(email || "").trim().toLowerCase() === "giggioz@gmail.com";
   }
 });
 
@@ -1787,9 +1579,7 @@ function archiveQuality(state, actor) {
     "payments",
     "membershipPayments",
     "documents",
-    "documentRequirements",
-    "ledger",
-    "teacherReports"
+    "documentRequirements"
   ];
   let total = 0;
   const add = (level, kind, row, code, title, detail2) => {
@@ -1875,26 +1665,6 @@ function archiveQuality(state, actor) {
           "Non correggere automaticamente: verificare la fonte."
         );
     duplicates(kind, (r) => r?.id, "duplicate-id", "ID duplicato");
-  }
-  if (state.importMetadata) {
-    if (state.importMetadata.iscrizioniComplete !== true)
-      add(
-        "Bloccante",
-        "enrollments",
-        null,
-        "partial-enrollments",
-        "Iscrizioni originali da riconciliare",
-        "Le nuove iscrizioni e i saldi restano limitati. Questo controllo non certifica l’importazione e non cambia il blocco."
-      );
-    if (state.importMetadata.presenzeComplete !== true)
-      add(
-        "Da verificare",
-        "attendance",
-        null,
-        "partial-attendance",
-        "Presenze originali non certificate complete",
-        "Un registro vuoto o parziale non equivale ad assenze."
-      );
   }
   for (const row of state.users || []) {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(row.email || "")))
@@ -1993,15 +1763,6 @@ function archiveQuality(state, actor) {
         "overcapacity",
         "Iscrizioni oltre la capienza",
         "Non eliminare iscrizioni: verificare capienza e sospensioni originali."
-      );
-    if (Number.isInteger(row.postiOccupatiFonte) && active !== row.postiOccupatiFonte)
-      add(
-        "Da verificare",
-        "courses",
-        row,
-        "mirror-occupancy",
-        "Iscritti diversi da InfinityMundi",
-        active + " iscritti ricostruiti nel mirror, " + row.postiOccupatiFonte + " dichiarati dalla fonte."
       );
   }
   duplicates(
@@ -2103,32 +1864,8 @@ function archiveQuality(state, actor) {
         "La tessera storica non viene trasformata in incasso presunto."
       );
   const normalize = (value) => String(value || "").trim().toLowerCase();
-  for (const row of state.ledger || []) {
-    if (/riconciliare|ambigu/i.test(row.collegamentoCorso || ""))
-      add(
-        "Da verificare",
-        "ledger",
-        row,
-        "ledger-course",
-        "Movimento con corso ambiguo",
-        "Confrontare sede e identificativo originali; nessun pagamento viene generato da questa segnalazione."
-      );
-    else if (row.corso && !exists("courses", row.corso)) {
-      const matches = (state.courses || []).filter((c) => normalize(c.nome) === normalize(row.corso));
-      if (matches.length !== 1)
-        add(
-          "Da verificare",
-          "ledger",
-          row,
-          "ledger-course",
-          "Collegamento corso del movimento da verificare",
-          matches.length > 1 ? "Più corsi condividono il nome: serve la sede originale." : "Il corso originale non è identificato in modo univoco."
-        );
-    }
-  }
   return {
     generatedAt: (/* @__PURE__ */ new Date()).toISOString(),
-    comparison: mirrorComparison(state),
     counts,
     total,
     truncated: total > issues.length,
@@ -2159,7 +1896,6 @@ var init_quality = __esm({
     init_access_roles();
     init_actions();
     init_dues();
-    init_mirror_comparison();
   }
 });
 
@@ -2175,7 +1911,7 @@ function offlineFinance(state, actor, filter = {}) {
   const { from = "", to = "" } = filter;
   if (from && !validDate(from) || to && !validDate(to) || from && to && from > to)
     throw Error("Intervallo non valido");
-  const rows = [], pending = [], linked = /* @__PURE__ */ new Set();
+  const rows = [];
   const add = (collection, row, category, direction) => {
     if (!validDate(row.data)) throw Error("Data del movimento da verificare: " + row.id);
     const amount = financialAmount(row.importo);
@@ -2211,29 +1947,6 @@ function offlineFinance(state, actor, filter = {}) {
   for (const p of out.expenses) add("expenses", p, "Spese", "Uscita");
   for (const p of out.refunds) add("refunds", p, "Rimborsi docenti", "Uscita");
   for (const p of out.transfers) add("transfers", p, "Compensi docenti", "Uscita");
-  for (const row of state.ledger || []) {
-    const decision = (state.ledgerDecisions || []).find((d) => d.id === row.id);
-    if (!decision) {
-      pending.push(row);
-      continue;
-    }
-    if (decision.mode === "linked") {
-      const key2 = decision.collection + ":" + decision.target;
-      if (linked.has(key2)) throw Error("Lo stesso pagamento è collegato a più movimenti");
-      linked.add(key2);
-      const target = state[decision.collection]?.find((p) => p.id === decision.target);
-      if (!target || Math.round(Number(target.importo) * 100) !== Math.round(Number(row.importo) * 100))
-        throw Error("Collegamento storico non riconciliato");
-      continue;
-    }
-    if (decision.mode === "included")
-      add(
-        "ledger",
-        { ...row, importo: Math.abs(Number(row.importo)) },
-        "Storico riconciliato",
-        Number(row.importo) > 0 ? "Entrata" : "Uscita"
-      );
-  }
   rows.sort((a, b) => b.data.localeCompare(a.data) || a.id.localeCompare(b.id));
   const incoming = rows.filter((r) => r.direction === "Entrata").reduce((n, r) => n + r.amount, 0), outgoing = rows.filter((r) => r.direction === "Uscita").reduce((n, r) => n + r.amount, 0);
   const courses = state.courses.map((c) => {
@@ -2250,34 +1963,10 @@ function offlineFinance(state, actor, filter = {}) {
     }
     return { id: c.id, nome: c.nome, incoming: income, outgoing: expense, net: income - expense };
   });
-  return { rows, pending, incoming, outgoing, net: incoming - outgoing, courses, from, to };
+  return { rows, pending: [], incoming, outgoing, net: incoming - outgoing, courses, from, to };
 }
 function offlineFinanceAction(state, actor, body) {
   allowed(actor, ["Amministratore"]);
-  if (body.action === "reconcile") {
-    const row2 = state.ledger.find((r) => r.id === body.id);
-    if (!row2) throw Error("Movimento storico assente");
-    if (!["linked", "excluded", "included"].includes(body.mode)) throw Error("Scelta non valida");
-    const decision = { id: row2.id, mode: body.mode };
-    if (body.mode === "linked") {
-      if (!["payments", "membershipPayments"].includes(body.collection))
-        throw Error("Collezione pagamento non valida");
-      const target = state[body.collection]?.find((p) => p.id === body.target);
-      if (!target || financialAmount(target.importo) !== financialAmount(row2.importo))
-        throw Error("Importi differenti: collegamento non consentito");
-      if ((state.ledgerDecisions || []).some(
-        (d) => d.id !== row2.id && d.mode === "linked" && d.collection === body.collection && d.target === body.target
-      ))
-        throw Error("Pagamento già collegato a un movimento storico");
-      Object.assign(decision, { collection: body.collection, target: body.target });
-    }
-    if (body.mode === "included") financialAmount(Math.abs(Number(row2.importo)));
-    if (body.mode === "included" && !validDate(row2.data)) throw Error("Data storica da verificare");
-    state.ledgerDecisions ??= [];
-    state.ledgerDecisions = state.ledgerDecisions.filter((d) => d.id !== row2.id);
-    state.ledgerDecisions.push(decision);
-    return decision;
-  }
   if (body.action !== "add" || !["expenses", "refunds", "transfers"].includes(body.kind))
     throw Error("Operazione contabile non valida");
   const amount = financialAmount(body.importo);
@@ -2322,6 +2011,14 @@ var init_offline_finance = __esm({
   }
 });
 
+// public/portal-origin.js
+var PORTAL_ORIGIN;
+var init_portal_origin = __esm({
+  "public/portal-origin.js"() {
+    PORTAL_ORIGIN = "https://gestionaleartyou.vercel.app";
+  }
+});
+
 // public/consultation.js
 function consultationRequestAllowed(method, path) {
   const verb = String(method).toUpperCase();
@@ -2330,11 +2027,12 @@ function consultationRequestAllowed(method, path) {
     return verb === "GET" && path === "/api/auth/get-session" || verb === "POST" && permittedPosts.has(path);
   return ["GET", "HEAD", "OPTIONS"].includes(verb) || verb === "POST" && permittedPosts.has(path);
 }
-var serverBeta, browserBeta, consultationMessage, permittedPosts;
+var serverWritable, browserBeta, consultationMessage, permittedPosts;
 var init_consultation = __esm({
   "public/consultation.js"() {
-    serverBeta = typeof process !== "undefined" && process?.env?.ARTYOU_ENV === "beta";
-    browserBeta = typeof window !== "undefined" && (/beta-operativa/.test(window.location.hostname) || /^gestionaleartyou-beta(?:-|\.)/.test(window.location.hostname));
+    init_portal_origin();
+    serverWritable = typeof process !== "undefined" && ["beta", "production"].includes(process?.env?.ARTYOU_ENV);
+    browserBeta = typeof window !== "undefined" && (window.location.origin === PORTAL_ORIGIN || /beta-operativa/.test(window.location.hostname) || /^gestionaleartyou-beta(?:-|\\.)/.test(window.location.hostname));
     consultationMessage = "Modalità consultazione: i dati si aggiornano tramite importazione. Modifiche, pagamenti e invio email sono disattivati.";
     permittedPosts = /* @__PURE__ */ new Set([
       "/api/access-role",
@@ -2553,7 +2251,7 @@ function memberCourseCategory(course) {
 function memberCatalog(state, { category = "all", query = "" } = {}) {
   const term = query.trim().toLocaleLowerCase("it-IT");
   return state.courses.filter(
-    (c) => c.stato === "Pubblicato" && !c.cestinato && (category === "all" || memberCourseCategory(c) === category) && [c.nome, c.sede, c.docenteNome, c.docenteFonte, c.giorni].join(" ").toLocaleLowerCase("it-IT").includes(term)
+    (c) => c.stato === "Pubblicato" && !c.cestinato && (category === "all" || memberCourseCategory(c) === category) && [c.nome, c.sede, c.docenteNome, c.giorni].join(" ").toLocaleLowerCase("it-IT").includes(term)
   );
 }
 function memberEnrollments(state, actorId, { hideEnded = false, date } = {}) {
@@ -2589,7 +2287,7 @@ function memberPaymentRows(state, actorId) {
 }
 function renderMemberPage(snapshot, section, ctx) {
   if (snapshot.actor.ruolo !== "Membro") return false;
-  const { view, toolbar, el: el2, button: button2, goTo: goTo2, money: money2, courseAction, editProfile, loadShowBookings } = ctx, state = snapshot.state, actor = snapshot.actor, date = (/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" }), me = state.users.find((u) => u.id === actor.id);
+  const { view, toolbar, el: el2, button: button2, goTo: goTo2, money: money2, api: api2, courseAction, editProfile, loadShowBookings } = ctx, state = snapshot.state, actor = snapshot.actor, date = (/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" }), me = state.users.find((u) => u.id === actor.id);
   const own = memberEnrollments(state, actor.id, { date }), cardValid = state.memberships.find(
     (m) => m.utente === actor.id && membershipSummary(state, m, date).valid
   );
@@ -2621,7 +2319,7 @@ function renderMemberPage(snapshot, section, ctx) {
     dl.className = "member-info";
     for (const [label2, value] of [
       ["Sede", course.sede],
-      ["Docente", course.docenteNome || course.docenteFonte || "Da assegnare"],
+      ["Docente", course.docenteNome || "Da assegnare"],
       ["Giorni e orario", [course.giorni, course.orario].filter(Boolean).join(" · ")],
       ["Periodo", [course.inizio, course.fine].filter(Boolean).join(" → ")]
     ])
@@ -2646,18 +2344,10 @@ function renderMemberPage(snapshot, section, ctx) {
   };
   if (!["overview", "courses", "enrollments", "profile", "trials", "payments"].includes(section))
     return false;
-  if (section === "payments" && !snapshot.capabilities?.consultation) return false;
   view.classList.add("member-page");
   if (snapshot.capabilities?.consultation) {
-    const coverage = state.sourceCoverage;
-    const note = el2(
-      "p",
-      coverage?.updatedAt ? "Dati dell’ultimo import: " + new Date(coverage.updatedAt).toLocaleString("it-IT", { timeZone: "Europe/Rome" }) + "." : "Copia consultabile dei dati importati.",
-      view
-    );
+    const note = el2("p", "Accesso in sola consultazione: le modifiche sono temporaneamente disattivate.", view);
     note.className = "muted";
-    if (coverage?.enrollmentsComplete === false)
-      note.textContent += " Iscrizioni e presenze possono essere incomplete: nessun saldo viene ricostruito senza verifica.";
   }
   if (section === "overview") {
     const hero = el2("article", void 0, view);
@@ -2761,7 +2451,7 @@ function renderMemberPage(snapshot, section, ctx) {
         el2("h2", c.nome, box);
         const available = memberAvailability(c);
         badge2(
-          available ? available.remaining + " posti disponibili · " + (available.source === "Export InfinityMundi" ? "ultimo export" : "archivio verificato") : "Disponibilità da verificare",
+          available ? available.remaining + " posti disponibili" : "Disponibilità da verificare",
           box,
           available?.remaining > 0 ? "green" : ""
         );
@@ -2937,6 +2627,58 @@ function renderMemberPage(snapshot, section, ctx) {
       if (/test|demo/i.test(p.metodo || "")) badge2("Pagamento di prova", box);
       if (p.data > date) badge2("Data futura", box);
     }
+    el2("h2", "Le mie ricevute", view);
+    const receipts = (state.receipts || []).slice().sort((a, b) => String(b.paymentDate || "").localeCompare(String(a.paymentDate || "")));
+    const receiptList = el2("div", void 0, view);
+    receiptList.className = "member-payment-grid";
+    if (!receipts.length) empty(
+      "Nessuna ricevuta disponibile",
+      "Le ricevute dei pagamenti registrati compariranno qui dopo la conferma.",
+      receiptList
+    );
+    for (const receipt of receipts) {
+      const card = el2("article", void 0, receiptList);
+      card.className = "member-panel member-receipt";
+      el2("h3", receipt.courseName || "Pagamento", card);
+      const dl = el2("dl", void 0, card);
+      dl.className = "member-info";
+      info(dl, "Numero ricevuta", receipt.number);
+      info(dl, "Data pagamento", receipt.paymentDate);
+      info(dl, "Importo", money2(receipt.amountCents));
+      const statusLabel = receipt.emailStatus === "sent" ? "Email inviata" : receipt.emailStatus === "failed" ? "Invio email non riuscito" : "Email in attesa";
+      const emailBadge = badge2(statusLabel, card, receipt.emailStatus === "sent" ? "green" : "");
+      const actions = el2("div", void 0, card);
+      actions.className = "actions";
+      const download2 = button2("Scarica PDF", async () => {
+        const response = await fetch("/api/my-receipts/" + encodeURIComponent(receipt.id) + ".pdf");
+        if (!response.ok) throw Error("Download ricevuta non riuscito");
+        const blob = await response.blob();
+        const url = URL.createObjectURL(blob);
+        const link = el2("a");
+        link.href = url;
+        link.download = receipt.number + ".pdf";
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1e3);
+      }, actions);
+      download2.className = "comm-btn-secondary";
+      if (!receipt.emailAvailable) {
+        el2("p", "Email non disponibile: aggiorna l’indirizzo nell’anagrafica per ricevere la ricevuta.", card);
+      }
+      if (receipt.emailStatus !== "sent" && receipt.emailAvailable && !snapshot.capabilities?.consultation) {
+        const retry = button2("Invia / riprova email", async () => {
+          const result = await api2("my-receipts/" + encodeURIComponent(receipt.id) + "/send", {});
+          if (!result.ok) throw Error("Invio non completato: " + result.status);
+          await api2("state").then((latest) => {
+            const current = latest.state.receipts?.find((r) => r.id === receipt.id);
+            if (current) receipt.emailStatus = current.emailStatus;
+          });
+          emailBadge.textContent = "Email inviata";
+          emailBadge.className = "member-badge green";
+          retry.remove();
+        }, actions);
+        retry.className = "comm-btn-primary";
+      }
+    }
     el2("h2", "Rate e saldi dei miei corsi", view);
     if (!own.length) el2("p", "Nessuna iscrizione personale importata.", view);
     for (const { enrollment: e, course: c } of own) {
@@ -2963,13 +2705,8 @@ function renderMemberPage(snapshot, section, ctx) {
   if (section === "trials") {
     empty(
       "Lezioni di Prova",
-      "Le lezioni di prova gratuite non richiedono tessera associativa. Il calendario delle prove non è incluso negli export importati: consulta le disponibilità sulla piattaforma originale."
+      "Le lezioni di prova gratuite non richiedono tessera associativa. Per conoscere le prossime disponibilità, contatta direttamente l’associazione Artyou."
     );
-    const link = el2("a", "Consulta le lezioni di prova su InfinityMundi", view);
-    link.href = "https://artyou.infinitymundi.it/trial-lessons";
-    link.target = "_blank";
-    link.rel = "noopener noreferrer";
-    link.className = "member-original-link";
     return true;
   }
   return false;
@@ -6041,63 +5778,6 @@ async function renderOfflineFinance() {
     "Le spese generali restano nel saldo complessivo. Rimborsi e compensi incidono sul corso solo quando lo scegli esplicitamente.",
     view
   );
-  el("h2", "Riconciliazione dello storico", view);
-  el(
-    "p",
-    report.pending.length + " movimenti ancora da verificare, esclusi dai totali. Collegare un movimento al pagamento corrispondente evita di contarlo due volte.",
-    view
-  );
-  for (const row of ui.snapshot.state.ledger || []) {
-    const card = el("article", void 0, view), decision = (ui.snapshot.state.ledgerDecisions || []).find((d) => d.id === row.id);
-    el("h3", row.data + " · " + money(Math.round(Number(row.importo) * 100)), card);
-    el(
-      "p",
-      "Stato: " + (decision?.mode === "linked" ? "Collegato a pagamento" : decision?.mode === "included" ? "Incluso nello storico" : decision?.mode === "excluded" ? "Escluso" : "Da verificare"),
-      card
-    );
-    const mode = el("select", void 0, card);
-    mode.setAttribute("aria-label", "Trattamento movimento " + row.id);
-    for (const [value, label2] of [
-      ["linked", "Collega a pagamento già registrato"],
-      ["excluded", "Escludi dal riepilogo"],
-      ["included", "Includi come movimento aggiuntivo"]
-    ]) {
-      const o = el("option", label2, mode);
-      o.value = value;
-    }
-    mode.value = decision?.mode || "linked";
-    const target = el("select", void 0, card);
-    target.setAttribute("aria-label", "Pagamento corrispondente " + row.id);
-    for (const collection of ["payments", "membershipPayments"])
-      for (const p of ui.snapshot.state[collection] || []) {
-        const o = el(
-          "option",
-          p.data + " · " + money(Math.round(p.importo * 100)) + " · " + p.metodo + " · " + p.id,
-          target
-        );
-        o.value = collection + ":" + p.id;
-      }
-    if (decision?.target) target.value = decision.collection + ":" + decision.target;
-    const update = () => {
-      target.hidden = mode.value !== "linked";
-    };
-    mode.onchange = update;
-    update();
-    button(
-      "Salva riconciliazione",
-      () => {
-        const [collection, ...id] = target.value.split(":");
-        return write("offline-finance-action", {
-          action: "reconcile",
-          id: row.id,
-          mode: mode.value,
-          collection,
-          target: id.join(":")
-        });
-      },
-      card
-    );
-  }
 }
 function offlineExpenseEditor(kind) {
   $("detail-title").textContent = kind === "expenses" ? "Spesa" : kind === "refunds" ? "Rimborso docente" : "Compenso docente";
@@ -6278,19 +5958,15 @@ function financeStat(parent, label2, value, tone, icon2) {
   el("span", label2, text2);
   el("strong", value, text2);
 }
-function renderImportedFinance(ledgerOnly = false) {
+function renderImportedFinance() {
   const root = el("div", void 0, $("view"));
   root.className = "finance-page";
   const top = el("div", void 0, root);
   top.className = "finance-heading";
   financeIcon("balance", top);
   const title = el("div", void 0, top);
-  el("h2", ledgerOnly ? "Movimenti InfinityMundi" : "Finanze della scuola", title);
-  el(
-    "p",
-    ledgerOnly ? "Solo confronto: questi movimenti non entrano nelle entrate del gestionale." : "Incassi registrati nel gestionale, bilanci e confronto con InfinityMundi.",
-    title
-  );
+  el("h2", "Finanze della scuola", title);
+  el("p", "Incassi e uscite registrati direttamente nel Gestionale Artyou.", title);
   const filters = el("div", void 0, root);
   filters.className = "finance-toolbar";
   const from = formInput(filters, "Dal", "date", ui.importedFrom), to = formInput(filters, "Al", "date", ui.importedTo);
@@ -6312,11 +5988,11 @@ function renderImportedFinance(ledgerOnly = false) {
     },
     filters
   ).className = "finance-reset";
-  if (!ledgerOnly) button("Registra un'uscita", () => goTo("outgoings"), filters).className = "finance-out-link";
+  button("Registra un'uscita", () => goTo("outgoings"), filters).className = "finance-out-link";
   let report;
   try {
     const period = { from: ui.importedFrom, to: ui.importedTo };
-    report = ledgerOnly ? referenceFinance(ui.snapshot.state, period) : schoolFinance(ui.snapshot.state, period);
+    report = schoolFinance(ui.snapshot.state, period);
   } catch (error) {
     el("p", error.message, root).setAttribute("role", "alert");
     return;
@@ -6329,18 +6005,16 @@ function renderImportedFinance(ledgerOnly = false) {
   financeStat(stats, "Movimenti nel periodo", String(report.rows.length), "purple", "card");
   const source = el(
     "p",
-    ledgerOnly ? "Fonte: copia dei movimenti InfinityMundi. Serve solo a verificare che il gestionale funzioni: nessun importo viene sommato alle entrate della scuola." : "Fonte: pagamenti registrati nel gestionale (quote corsi e tessere). I movimenti InfinityMundi non sono sommati: li trovi nel confronto in fondo alla pagina.",
+    "Fonte: pagamenti e movimenti registrati direttamente nel Gestionale Artyou.",
     root
   );
   source.className = "finance-source";
+  if (report.showReceiptsAvailable === false)
+    el("p", "Incassi spettacoli non aggiornati: " + (report.showReceiptsUnavailableReason || "fonte non disponibile") + ". Gli altri totali restano consultabili.", root).className = "finance-warning";
+  else if (report.showReceiptsCount)
+    el("p", report.showReceiptsCount + " incassi spettacoli aggregati inclusi nel totale; " + (report.showReceiptsDuplicates || 0) + " duplicati esclusi.", root).className = "finance-caption";
   if (report.testPayments)
     el("p", report.testPayments + " pagamenti Stripe test esclusi dalla contabilità reale.", root).className = "finance-caption";
-  if (report.pending.length)
-    el(
-      "p",
-      report.pending.length + " nuovi pagamenti potrebbero essere già nello storico: esclusi dai totali fino alla verifica.",
-      root
-    ).className = "finance-warning";
   if (report.unallocatedOutgoing)
     el(
       "p",
@@ -6356,7 +6030,7 @@ function renderImportedFinance(ledgerOnly = false) {
     el("h3", name, header);
     return box;
   };
-  if (!ledgerOnly) {
+  {
     const monthly = section("Bilancio mensile", "calendar", "blue");
     el(
       "p",
@@ -6426,30 +6100,7 @@ function renderImportedFinance(ledgerOnly = false) {
       report.issues.length + " movimenti esclusi per dati invalidi, duplicati o tipo da classificare.",
       root
     ).className = "notice";
-  if (report.importedWarnings.length) {
-    const warnings = section("Incassi importati da verificare", "search", "orange");
-    el(
-      "p",
-      report.importedWarnings.length + " gruppi con dati coincidenti · " + money(report.importedWarnings.reduce((sum, g) => sum + g.additionalAmount, 0)) + " nelle righe aggiuntive. Tutte le righe restano incluse nei totali: verificare le ricevute originali prima di considerarle duplicazioni.",
-      warnings
-    ).className = "finance-warning";
-    for (const group of report.importedWarnings) {
-      const first = group.rows[0], box = el("div", void 0, warnings);
-      box.className = "finance-reconcile-row";
-      el(
-        "span",
-        first.data + " · " + (first.nomeUtente || ref("users", first.utente)) + " · " + first.nome + " · " + money(first.amount) + " · " + group.rows.length + " righe coincidenti",
-        box
-      );
-      for (const row of group.rows)
-        button(
-          "Dettaglio " + row.id,
-          () => detail((ui.snapshot.state.ledger || []).find((r) => r.id === row.id) || row),
-          box
-        ).className = "finance-detail-button";
-    }
-  }
-  const movements = section(ledgerOnly ? "Movimenti InfinityMundi" : "Incassi registrati", "card", "green");
+  const movements = section("Incassi registrati", "card", "green");
   const toolbar = el("div", void 0, movements);
   toolbar.className = "finance-movement-toolbar";
   const searchBox = el("div", void 0, toolbar);
@@ -6498,8 +6149,8 @@ function renderImportedFinance(ledgerOnly = false) {
   const exportBtn = button(
     "Esporta CSV",
     () => downloadText(
-      importedFinanceCSV({ ...report, rows: filtered() }),
-      ledgerOnly ? "infinitymundi-movimenti-confronto.csv" : "artyou-incassi.csv",
+      financeReportCSV({ ...report, rows: filtered() }),
+      "artyou-incassi.csv",
       "text/csv;charset=utf-8"
     ),
     toolbar
@@ -6567,8 +6218,8 @@ function renderImportedFinance(ledgerOnly = false) {
       button(
         "Dettaglio",
         () => detail(
-          (ui.snapshot.state[r.collection || "ledger"] || []).find(
-            (row) => row.id === (r.originalId || r.id)
+          (ui.snapshot.state[r.collection] || []).find(
+            (row) => row.id === r.originalId
           ) || r
         ),
         cells[8]
@@ -6591,145 +6242,11 @@ function renderImportedFinance(ledgerOnly = false) {
     choices
   ).className = "finance-reset";
   draw();
-  if (!ledgerOnly) {
-    renderReferenceComparison(root, section);
-    return;
-  }
-  const reconcile = section("Associazione dei movimenti InfinityMundi ai corsi", "course", "purple");
-  el(
-    "p",
-    "Serve solo a rendere confrontabili i totali per corso. I collegamenti si salvano con una nota di verifica e non modificano incassi, iscrizioni o rate del gestionale.",
-    reconcile
-  ).className = "finance-caption";
-  if (!report.unlinked.length && !report.pending.length)
-    el("p", "Nessun movimento da riconciliare nel periodo.", reconcile);
-  for (const row of report.unlinked) {
-    const box = el("div", void 0, reconcile);
-    box.className = "finance-reconcile-row";
-    el(
-      "span",
-      row.data + " · " + row.nome + " · " + (row.nomeUtente || ref("users", row.utente)) + " · " + money(row.amount),
-      box
-    );
-    button("Associa corso", () => financeReconciliationDialog("course", row), box).className = "finance-detail-button";
-  }
-  for (const pending of report.pending) {
-    const box = el("div", void 0, reconcile);
-    box.className = "finance-reconcile-row";
-    el(
-      "span",
-      pending.row.data + " · " + pending.row.nomeUtente + " · " + money(Math.round(pending.row.importo * 100)) + " · Possibile duplicato",
-      box
-    );
-    button("Verifica pagamento", () => financeReconciliationDialog("payment", pending), box).className = "finance-detail-button";
-  }
-}
-function renderReferenceComparison(root, section) {
-  let cmp;
-  try {
-    cmp = compareWithReference(ui.snapshot.state, { from: ui.importedFrom, to: ui.importedTo });
-  } catch {
-    return;
-  }
-  const box = section("Confronto con InfinityMundi", "search", "orange");
-  el(
-    "p",
-    "Solo verifica: i due sistemi lavorano in parallelo e InfinityMundi non viene mai modificato. Una differenza indica un pagamento da controllare, non un errore da correggere in automatico.",
-    box
-  ).className = "finance-caption";
-  const stats = el("div", void 0, box);
-  stats.className = "finance-stats";
-  financeStat(stats, "Gestionale", money(cmp.gestionale), "green", "income");
-  financeStat(stats, "InfinityMundi", money(cmp.infinityMundi), "purple", "income");
-  financeStat(stats, "Differenza", money(cmp.differenza), cmp.differenza ? "red" : "blue", "balance");
-  if (cmp.referenceUnlinked)
-    el(
-      "p",
-      cmp.referenceUnlinked + " movimenti InfinityMundi (" + money(cmp.referenceUnlinkedAmount) + ") non sono associati a un corso: compaiono solo nel totale InfinityMundi.",
-      box
-    ).className = "finance-warning";
-  const rows = cmp.courses.filter((r) => r.differenza);
-  if (!rows.length) {
-    el("p", "Nessuna differenza per corso nel periodo.", box).className = "finance-caption";
-    return;
-  }
-  const wrap = el("div", void 0, box);
-  wrap.className = "table finance-months";
-  const t = el("table", void 0, wrap), head = el("tr", void 0, t);
-  for (const label2 of ["Corso", "Gestionale", "InfinityMundi", "Differenza"]) el("th", label2, head);
-  for (const r of rows) {
-    const tr = el("tr", void 0, t);
-    el("td", r.nome, tr);
-    for (const v of [r.gestionale, r.infinityMundi, r.differenza])
-      el("td", money(v), tr).className = "finance-money";
-  }
-}
-function financeReconciliationDialog(kind, row) {
-  $("detail-title").textContent = kind === "course" ? "Verifica il corso del movimento" : "Verifica il collegamento del pagamento";
-  const body = $("detail-body");
-  body.replaceChildren();
-  const form = el("form", void 0, body);
-  el(
-    "p",
-    "Salva soltanto dopo aver verificato la registrazione originale. La nota verrà conservata nel registro modifiche.",
-    form
-  ).className = "finance-warning";
-  const selector = el(
-    "select",
-    void 0,
-    el("label", kind === "course" ? "Corso verificato" : "Trattamento pagamento", form)
-  );
-  selector.required = true;
-  el("option", "Seleziona…", selector).value = "";
-  if (kind === "course")
-    for (const c of ui.snapshot.state.courses) el("option", c.nome + " · " + c.sede, selector).value = c.id;
-  else {
-    for (const id of row.candidates) {
-      const receipt = ui.snapshot.state.ledger.find((r) => r.id === id);
-      el(
-        "option",
-        "Già nello storico · " + receipt.data + " · " + receipt.nome + " · " + id,
-        selector
-      ).value = id;
-    }
-    el("option", "Incasso aggiuntivo verificato, distinto dallo storico", selector).value = "additional";
-  }
-  const note = el("textarea", void 0, el("label", "Nota e fonte della verifica", form));
-  note.required = true;
-  note.minLength = 8;
-  note.maxLength = 1e3;
-  note.placeholder = "Es. verificato sul registro del corso, data e riferimento…";
-  const error = el("p", void 0, form);
-  error.setAttribute("role", "alert");
-  const save = el("button", "Salva riconciliazione", form);
-  save.type = "submit";
-  form.onsubmit = async (event) => {
-    event.preventDefault();
-    save.disabled = true;
-    try {
-      await write(
-        "finance-action",
-        kind === "course" ? { action: "course", id: row.id, courseId: selector.value, note: note.value } : {
-          action: "payment",
-          id: row.key,
-          mode: selector.value === "additional" ? "additional" : "linked",
-          ledgerId: selector.value === "additional" ? void 0 : selector.value,
-          note: note.value
-        }
-      );
-      $("detail").close();
-    } catch (e) {
-      error.textContent = e.message;
-    } finally {
-      save.disabled = false;
-    }
-  };
-  $("detail").showModal();
 }
 var init_finance = __esm({
   "public/ui/finance.js"() {
     init_access_roles();
-    init_imported_finance();
+    init_financial_reports();
     init_money_sources();
     init_offline_finance();
     init_state();
@@ -7080,7 +6597,9 @@ function renderMemberships() {
       el("h2", c.nome, root);
       el("p", c.inizio + " – " + c.fine + " · " + c.importo + " €", root);
       const request = button("Richiedi tessera", () => write("membership", { campagna: c.id }), root);
-      request.disabled = ui.snapshot.state.memberships.some((m) => m.campagna === c.id) || date < c.inizio || date > c.fine || c.importo == null;
+      request.disabled = ui.snapshot.state.memberships.some(
+        (m) => m.utente === ui.snapshot.actor.id && m.campagna === c.id
+      ) || date < c.inizio || date > c.fine || c.importo == null;
     }
   applySearch();
 }
@@ -7488,45 +7007,6 @@ async function renderQuality() {
   );
   const result = await api("quality");
   if (ui.section !== "quality" || ui.snapshot.actor.ruolo !== "Amministratore") return;
-  if (result.comparison) {
-    const card = el("article", void 0, view);
-    card.className = "mirror-comparison";
-    el("h2", "Confronto fonte e copia", card);
-    el(
-      "p",
-      "Confrontiamo gli export archiviati, non i dati live di InfinityMundi. “Non disponibile” indica una fonte assente o non confrontabile.",
-      card
-    );
-    const wrap = el("div", void 0, card);
-    wrap.className = "table";
-    const table2 = el("table", void 0, wrap), head = el("tr", void 0, el("thead", void 0, table2));
-    for (const label2 of ["Dato", "Fonte", "Copia", "Differenza", "Come leggerlo"]) el("th", label2, head);
-    const body = el("tbody", void 0, table2);
-    for (const row of result.comparison.comparisons) {
-      const tr = el("tr", void 0, body);
-      for (const value of [
-        row.label,
-        row.source ?? "Non disponibile",
-        row.copied,
-        row.difference === null ? "—" : row.difference > 0 ? "+" + row.difference : row.difference,
-        row.note
-      ])
-        el("td", String(value), tr);
-      tr.className = row.difference === null ? "comparison-unknown" : row.difference === 0 ? "comparison-match" : "comparison-review";
-    }
-    const coverage = el("details", void 0, card);
-    el("summary", "Confronto degli iscritti per sede e corso", coverage);
-    for (const row of result.comparison.courseCoverage) {
-      const line = el(
-        "p",
-        row.nome + " · " + row.sede + " — Fonte: " + row.source + " · Copia: " + row.copied,
-        coverage
-      );
-      line.className = row.source === row.copied ? "comparison-match" : "comparison-review";
-    }
-    if (!result.comparison.courseCoverage.length)
-      el("p", "Il numero di iscritti dichiarato dalla fonte non è disponibile.", coverage);
-  }
   const stats = el("div", void 0, view);
   stats.className = "stats";
   for (const [name, value] of [
@@ -7691,16 +7171,6 @@ function renderReports() {
       report = result;
       content.replaceChildren();
       coursesCSV.disabled = studentsCSV.disabled = false;
-      if (report.partial) {
-        const warning = el("div", void 0, content);
-        warning.className = "report-warning";
-        el("strong", "Dati parziali", warning);
-        el(
-          "p",
-          "Iscrizioni e presenze originali non sono ancora complete. Gli zeri indicano i dati presenti nella copia, non certificano assenza di attività o pagamenti su InfinityMundi.",
-          warning
-        );
-      }
       el("p", "Dati fino al " + report.asOf + " · Lezioni future e annullate escluse.", content).className = "report-period";
       const stats = el("div", void 0, content);
       stats.className = "report-summary";
@@ -7852,781 +7322,6 @@ var init_reports2 = __esm({
     init_courses();
     init_nav();
     init_render();
-  }
-});
-
-// public/ui/sync.js
-function parseMirrorCsv(text2) {
-  const rows = [];
-  let row = [], cell = "", quoted = false;
-  for (let i = 0; i < text2.length; i++) {
-    const ch = text2[i];
-    if (ch === '"') {
-      if (quoted && text2[i + 1] === '"') {
-        cell += '"';
-        i++;
-      } else quoted = !quoted;
-    } else if (ch === "," && !quoted) {
-      row.push(cell);
-      cell = "";
-    } else if ((ch === "\n" || ch === "\r") && !quoted) {
-      if (ch === "\r" && text2[i + 1] === "\n") i++;
-      row.push(cell);
-      cell = "";
-      if (row.some((v) => v !== "")) rows.push(row);
-      row = [];
-    } else cell += ch;
-  }
-  if (cell !== "" || row.length) {
-    row.push(cell);
-    if (row.some((v) => v !== "")) rows.push(row);
-  }
-  if (!rows.length) return [];
-  const headers = rows.shift().map((v, i) => i === 0 ? v.replace(/^\uFEFF/, "").trim() : v.trim());
-  return rows.map((cols) => Object.fromEntries(headers.map((h, i) => [h, String(cols[i] ?? "").trim()])));
-}
-function openRosterReconciliation(course) {
-  const dialog = $("detail");
-  dialog.replaceChildren();
-  el("h2", "Completa iscritti · " + course.nome, dialog);
-  el(
-    "p",
-    [
-      course.docente ? ref("users", course.docente) : course.docenteFonte || "Docente da verificare",
-      course.sede,
-      course.giorni,
-      course.orario
-    ].filter(Boolean).join(" · "),
-    dialog
-  );
-  const current = (ui.snapshot.state.enrollments || []).filter(
-    (e) => e.corso === course.id && !e.sospesa
-  ).length, expected = Number.isInteger(course.postiOccupatiFonte) ? course.postiOccupatiFonte : null;
-  if (expected !== null)
-    el(
-      "p",
-      "Attualmente " + current + " iscritti ricostruiti su " + expected + " dichiarati da InfinityMundi.",
-      dialog
-    ).className = "notice";
-  const label2 = el("label", void 0, dialog);
-  el("strong", "Nominativi mancanti", label2);
-  el(
-    "span",
-    "Inserisci una persona per riga. Se il nome esiste già, verrà collegato senza duplicarlo.",
-    label2
-  );
-  const area = el("textarea", void 0, label2);
-  area.rows = 9;
-  area.placeholder = "Mario Rossi\nGiulia Bianchi\n...";
-  area.className = "roster-textarea";
-  const hint = el(
-    "small",
-    "I nuovi nominativi restano dati mirror in sola lettura. Email e piano economico restano da verificare finché non arrivano dalla fonte.",
-    dialog
-  );
-  const actions = el("div", void 0, dialog);
-  actions.className = "dialog-actions";
-  button("Annulla", () => dialog.close(), actions);
-  const save = button(
-    "Aggiungi al corso",
-    async () => {
-      const names2 = area.value.split(/\r?\n/).map((v) => v.trim()).filter(Boolean);
-      if (!names2.length) {
-        hint.textContent = "Inserisci almeno un nominativo.";
-        return;
-      }
-      const r = await api("mirror-roster", { courseId: course.id, names: names2, revision: ui.snapshot.revision });
-      dialog.close();
-      $("status").textContent = "Aggiunti " + r.result.linked + " iscritti al mirror" + (r.result.duplicates.length ? " · " + r.result.duplicates.length + " già presenti" : "") + ".";
-      await load();
-      ui.section = "reconcile";
-      location.hash = "reconcile";
-      render();
-    },
-    actions
-  );
-  save.className = "primary";
-  dialog.showModal();
-}
-function renderMirrorReconciliation() {
-  const view = $("view"), normText = (v) => String(v || "").trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
-  const intro = el("div", void 0, view);
-  intro.className = "reconcile-intro";
-  el("strong", "Riconciliazione mirror InfinityMundi", intro);
-  el(
-    "span",
-    "Qui compaiono solo i dati che non possono essere assegnati automaticamente. Le scelte modificano esclusivamente il mirror in sola lettura.",
-    intro
-  );
-  const ambiguous = (ui.snapshot.state.ledger || []).filter((r) => r.origin === "InfinityMundi" && !/tesseramento/i.test(String(r.tipo || "")) && !r.corso).map((r) => ({
-    row: r,
-    candidates: (ui.snapshot.state.courses || []).filter((c) => normText(c.nome) === normText(r.nome))
-  })).filter((x) => x.candidates.length > 1);
-  const stats = el("div", void 0, view);
-  stats.className = "reconcile-stats";
-  const incomplete = (ui.snapshot.state.courses || []).map((c) => ({
-    course: c,
-    actual: (ui.snapshot.state.enrollments || []).filter((e) => e.corso === c.id && !e.sospesa).length,
-    expected: Number.isInteger(c.postiOccupatiFonte) ? c.postiOccupatiFonte : null
-  })).filter((x) => x.expected !== null && x.actual !== x.expected);
-  for (const [label2, value] of [
-    ["Movimenti ambigui", ambiguous.length],
-    ["Classi non allineate", incomplete.length],
-    ["Decisioni registrate", (ui.snapshot.state.mirrorDecisions || []).length]
-  ]) {
-    const box = el("div", void 0, stats);
-    el("strong", String(value), box);
-    el("span", label2, box);
-  }
-  const h = el("h2", "Movimenti da associare", view);
-  h.className = "reconcile-heading";
-  if (!ambiguous.length)
-    el("p", "Nessun movimento economico ambiguo da associare.", view).className = "notice success";
-  for (const item of ambiguous) {
-    const card = el("article", void 0, view);
-    card.className = "reconcile-card";
-    const top = el("div", void 0, card);
-    top.className = "reconcile-card-top";
-    const who = el("div", void 0, top);
-    el("strong", item.row.nomeUtente || item.row.emailUtente || "Utente", who);
-    el(
-      "span",
-      [
-        item.row.emailUtente,
-        item.row.data,
-        item.row.importo != null ? money(Math.round(Number(item.row.importo) * 100)) : ""
-      ].filter(Boolean).join(" · "),
-      who
-    );
-    const cause = el("span", item.row.nome || "Corso non identificato", top);
-    cause.className = "reconcile-cause";
-    const choices = el("div", void 0, card);
-    choices.className = "reconcile-options";
-    let selected = item.candidates[0]?.id || "";
-    for (const c of item.candidates) {
-      const label2 = el("label", void 0, choices);
-      label2.className = "reconcile-option";
-      const radio = el("input", void 0, label2);
-      radio.type = "radio";
-      radio.name = "reconcile-" + item.row.id;
-      radio.value = c.id;
-      radio.checked = c.id === selected;
-      radio.onchange = () => selected = radio.value;
-      const body = el("span", void 0, label2);
-      el("strong", c.nome, body);
-      el(
-        "span",
-        [
-          c.docente ? ref("users", c.docente) : c.docenteFonte || "Docente da verificare",
-          c.sede,
-          c.giorni,
-          c.orario
-        ].filter(Boolean).join(" · "),
-        body
-      );
-      if (Number.isInteger(c.postiOccupatiFonte)) {
-        const actual = (ui.snapshot.state.enrollments || []).filter(
-          (e) => e.corso === c.id && !e.sospesa
-        ).length;
-        el("small", actual + " / " + c.postiOccupatiFonte + " iscritti ricostruiti", body);
-      }
-    }
-    const assign = button(
-      "Assegna classe",
-      async () => {
-        await api("mirror-reconcile", {
-          ledgerId: item.row.id,
-          courseId: selected,
-          revision: ui.snapshot.revision
-        });
-        $("status").textContent = "Associazione salvata nel mirror.";
-        await load();
-        ui.section = "reconcile";
-        location.hash = "reconcile";
-        render();
-      },
-      card
-    );
-    assign.className = "reconcile-assign";
-  }
-  el("h2", "Classi da completare", view).className = "reconcile-heading";
-  if (!incomplete.length)
-    el(
-      "p",
-      "Tutte le classi importate coincidono con i posti occupati dichiarati da InfinityMundi.",
-      view
-    ).className = "notice success";
-  const grid = el("div", void 0, view);
-  grid.className = "reconcile-course-grid";
-  for (const x of incomplete) {
-    const card = el("article", void 0, grid);
-    card.className = "reconcile-course-card";
-    const title = el("div", void 0, card);
-    el("strong", x.course.nome, title);
-    el(
-      "span",
-      [
-        x.course.docente ? ref("users", x.course.docente) : x.course.docenteFonte || "Docente da verificare",
-        x.course.sede
-      ].filter(Boolean).join(" · "),
-      title
-    );
-    const count = el("strong", x.actual + " / " + x.expected, card);
-    count.className = x.actual < x.expected ? "reconcile-count missing" : "reconcile-count excess";
-    el(
-      "small",
-      x.actual < x.expected ? "Mancano " + (x.expected - x.actual) + " iscritti" : "Ci sono " + (x.actual - x.expected) + " iscritti in più",
-      card
-    );
-    const actions = el("div", void 0, card);
-    actions.className = "reconcile-course-actions";
-    const fill = button("Completa iscritti", () => openRosterReconciliation(x.course), actions);
-    fill.className = "reconcile-fill";
-    const open = button("Apri corso", () => openAdminCourse(x.course), actions);
-    open.className = "reconcile-open";
-  }
-}
-function openSyncCourseDetail(course) {
-  const dialog = $("detail");
-  dialog.replaceChildren();
-  const state = ui.snapshot.state, enrollments = (state.enrollments || []).filter((e) => e.corso === course.id && !e.sospesa), users = new Map((state.users || []).map((u) => [u.id, u]));
-  const expected = Number.isInteger(course.postiOccupatiFonte) ? course.postiOccupatiFonte : null;
-  el("h2", course.nome, dialog);
-  el(
-    "p",
-    [
-      course.docente ? ref("users", course.docente) : course.docenteFonte || "Docente da verificare",
-      course.sede,
-      course.giorni,
-      course.orario
-    ].filter(Boolean).join(" · "),
-    dialog
-  );
-  const summary = el("div", void 0, dialog);
-  summary.className = "sync-detail-summary";
-  for (const [label2, value] of [
-    ["InfinityMundi", expected === null ? "—" : expected],
-    ["Artyou", enrollments.length],
-    ["Differenza", expected === null ? "—" : enrollments.length - expected]
-  ]) {
-    const box = el("div", void 0, summary);
-    el("span", label2, box);
-    el("strong", String(value), box);
-  }
-  el("h3", "Iscritti già ricostruiti", dialog);
-  const list = el("div", void 0, dialog);
-  list.className = "sync-roster-list";
-  for (const e of enrollments.sort(
-    (a, b) => (users.get(a.utente)?.nome || "").localeCompare(users.get(b.utente)?.nome || "")
-  )) {
-    const u = users.get(e.utente), row = el("div", void 0, list);
-    el("strong", u?.nome || e.utente, row);
-    el(
-      "span",
-      [u?.email || "Email da verificare", e.piano || "Piano da verificare", e.fonte || ""].filter(Boolean).join(" · "),
-      row
-    );
-  }
-  if (!enrollments.length) el("p", "Nessun iscritto ricostruito.", list);
-  const compatible = (state.ledger || []).filter(
-    (r) => r.origin === "InfinityMundi" && !/tesseramento/i.test(String(r.tipo || "")) && !r.corso && String(r.nome || "").trim().toLowerCase() === String(course.nome || "").trim().toLowerCase()
-  );
-  el("h3", "Movimenti non assegnati compatibili", dialog);
-  const moves = el("div", void 0, dialog);
-  moves.className = "sync-compatible-list";
-  if (!compatible.length) el("p", "Nessun movimento non assegnato con lo stesso nome corso.", moves);
-  for (const m of compatible) {
-    const row = el("div", void 0, moves);
-    const info = el("div", void 0, row);
-    el("strong", m.nomeUtente || m.emailUtente || "Utente", info);
-    el(
-      "span",
-      [
-        m.emailUtente,
-        m.data,
-        m.importo != null ? Number(m.importo).toLocaleString("it-IT", { style: "currency", currency: "EUR" }) : ""
-      ].filter(Boolean).join(" · "),
-      info
-    );
-    button(
-      "Assegna a questa classe",
-      async () => {
-        await api("mirror-reconcile", {
-          ledgerId: m.id,
-          courseId: course.id,
-          revision: ui.snapshot.revision
-        });
-        dialog.close();
-        $("status").textContent = "Movimento assegnato alla classe.";
-        await load();
-        ui.section = "sync";
-        location.hash = "sync";
-        render();
-      },
-      row
-    );
-  }
-  const actions = el("div", void 0, dialog);
-  actions.className = "dialog-actions";
-  if (expected !== null && enrollments.length < expected)
-    button(
-      "Completa classe",
-      () => {
-        dialog.close();
-        openRosterReconciliation(course);
-      },
-      actions
-    );
-  button(
-    "Apri corso",
-    () => {
-      dialog.close();
-      openAdminCourse(course);
-    },
-    actions
-  );
-  button("Chiudi", () => dialog.close(), actions);
-  dialog.showModal();
-}
-function renderSyncDashboard() {
-  const view = $("view"), state = ui.snapshot.state, runs = Array.isArray(state.syncRuns) ? state.syncRuns : [], meta = state.importMetadata || {};
-  const courses = (state.courses || []).filter(
-    (c) => String(c.fonte || "").includes("InfinityMundi") || c.sourceId
-  );
-  const activeEnrollments = state.enrollments || [];
-  const rows = courses.map((c) => {
-    const actual = activeEnrollments.filter((e) => e.corso === c.id && !e.sospesa).length, expected = Number.isInteger(c.postiOccupatiFonte) ? c.postiOccupatiFonte : null, diff = expected === null ? null : actual - expected;
-    return { c, actual, expected, diff, aligned: expected !== null && diff === 0 };
-  });
-  const ambiguousRows = (state.ledger || []).filter(
-    (r) => r.origin === "InfinityMundi" && !/tesseramento/i.test(String(r.tipo || "")) && !r.corso
-  ), ambiguous = ambiguousRows.length;
-  const head = el("section", void 0, view);
-  head.className = "sync-hero";
-  const title = el("div", void 0, head);
-  el("span", "Mirror controllato", title).className = "sync-kicker";
-  el("h2", "InfinityMundi ↔ Artyou", title);
-  el(
-    "p",
-    "Il gestionale Artyou e InfinityMundi lavorano in parallelo. InfinityMundi non viene mai modificato: la copia importata serve solo a verificare che il gestionale funzioni correttamente.",
-    title
-  );
-  const badge2 = el(
-    "span",
-    rows.length && rows.every((r) => r.aligned) && ambiguous === 0 ? "Allineato" : "Da verificare",
-    head
-  );
-  badge2.className = "sync-overall " + (rows.length && rows.every((r) => r.aligned) && ambiguous === 0 ? "ok" : "review");
-  const coverage = el("div", void 0, view);
-  coverage.className = "sync-coverage-grid";
-  for (const [label2, status, note, tone] of [
-    ["Amministratore", "Verificabile", "Corsi, utenti, finanze, riconciliazione e sincronizzazione", "ok"],
-    ["Docente", "Verificabile", "Corsi assegnati, iscritti, calendario e presenze", "ok"],
-    [
-      "Studente",
-      "Scenario completo",
-      "Corso, iscrizione, tessera, pagamento e calendario disponibili in test isolato",
-      "ok"
-    ],
-    [
-      "InfinityMundi studente attivo",
-      "Da verificare",
-      "Serve ancora un account reale con iscrizione e tessera attive per il confronto 1:1",
-      "review"
-    ]
-  ]) {
-    const card = el("article", void 0, coverage);
-    card.className = "sync-coverage-card " + tone;
-    const top = el("div", void 0, card);
-    el("strong", label2, top);
-    el("span", status, top);
-    el("p", note, card);
-  }
-  const stripeLedger = (state.ledger || []).filter(
-    (r) => r.origin === "InfinityMundi" || String(r.fonte || "").includes("InfinityMundi") || String(r.id || "").startsWith("export-finanze-")
-  );
-  const stripeLinked = stripeLedger.filter((r) => r.stripeId).length;
-  const stripeMethod = stripeLedger.filter((r) => String(r.metodo || "").toLowerCase() === "stripe").length;
-  const stripeMissingId = stripeLedger.filter(
-    (r) => String(r.metodo || "").toLowerCase() === "stripe" && !r.stripeId
-  );
-  const stripeIdOtherMethod = stripeLedger.filter(
-    (r) => r.stripeId && String(r.metodo || "").toLowerCase() !== "stripe"
-  );
-  const stripeCoverage = el("section", void 0, view);
-  stripeCoverage.className = "stripe-crossing-summary";
-  const stripeTitle = el("div", void 0, stripeCoverage);
-  el("span", "Cross-check pagamenti", stripeTitle).className = "sync-kicker";
-  el("h3", "InfinityMundi ↔ Stripe", stripeTitle);
-  el(
-    "p",
-    "Gli ID Payment Intent importati permettono una verifica diretta dell’incasso senza creare o modificare pagamenti.",
-    stripeTitle
-  );
-  const stripeStats = el("div", void 0, stripeCoverage);
-  stripeStats.className = "stripe-crossing-stats";
-  for (const [label2, value, tone, note] of [
-    [
-      "Movimenti InfinityMundi",
-      stripeLedger.length,
-      "neutral",
-      "Righe economiche disponibili per il confronto"
-    ],
-    ["Con ID Stripe", stripeLinked, "green", "Associabili direttamente a un Payment Intent"],
-    [
-      "Metodo Stripe senza ID",
-      stripeMissingId.length,
-      "orange",
-      "Richiedono confronto per email, data e importo"
-    ],
-    [
-      "ID Stripe / metodo diverso",
-      stripeIdOtherMethod.length,
-      "red",
-      "Possibile discordanza del metodo da verificare"
-    ]
-  ]) {
-    const card = el("article", void 0, stripeStats);
-    card.className = "stripe-crossing-stat " + tone;
-    el("strong", String(value), card);
-    el("span", label2, card);
-    el("small", note, card);
-  }
-  const stripeNote = el(
-    "p",
-    "La presenza dell’ID Stripe indica un collegamento forte ma non equivale da sola alla conferma dell’incasso. La conferma live verifica stato, importo e valuta sul Payment Intent originale.",
-    stripeCoverage
-  );
-  stripeNote.className = "stripe-crossing-note";
-  const stats = el("div", void 0, view);
-  stats.className = "sync-stats";
-  const aligned = rows.filter((r) => r.aligned).length;
-  for (const [label2, value, tone] of [
-    ["Corsi mirror", courses.length, "blue"],
-    ["Classi allineate", aligned, "green"],
-    ["Classi da verificare", rows.filter((r) => !r.aligned).length, "orange"],
-    ["Movimenti ambigui", ambiguous, "red"],
-    ["Decisioni memorizzate", (state.mirrorDecisions || []).length, "purple"]
-  ]) {
-    const card = el("article", void 0, stats);
-    card.className = "sync-stat " + tone;
-    el("strong", String(value), card);
-    el("span", label2, card);
-  }
-  const summary = el("article", void 0, view);
-  summary.className = "sync-summary";
-  const summaryHead = el("div", void 0, summary);
-  el("h3", "Stato della copia", summaryHead);
-  el(
-    "span",
-    meta.ultimoAggiornamento ? "Ultimo aggiornamento " + new Date(meta.ultimoAggiornamento).toLocaleString("it-IT") : "Nessuna sincronizzazione registrata",
-    summaryHead
-  );
-  const bar = el("div", void 0, summary);
-  bar.className = "sync-progress";
-  const fill = el("span", void 0, bar);
-  fill.style.width = (rows.length ? Math.round(aligned / rows.length * 100) : 0) + "%";
-  el(
-    "p",
-    (rows.length ? Math.round(aligned / rows.length * 100) : 0) + "% delle classi coincide con i posti occupati dichiarati dalla fonte.",
-    summary
-  );
-  const actions = el("div", void 0, summary);
-  actions.className = "sync-actions";
-  button("Importa nuovi export", () => goTo("data"), actions);
-  button("Risolvi anomalie", () => goTo("reconcile"), actions);
-  button("Controlli archivio", () => goTo("quality"), actions);
-  el("h2", "Allineamento per corso", view).className = "sync-section-title";
-  const controls = el("div", void 0, view);
-  controls.className = "sync-controls";
-  const onlyLabel = el("label", void 0, controls);
-  const only = el("input", void 0, onlyLabel);
-  only.type = "checkbox";
-  only.checked = true;
-  el("span", "Solo discrepanti", onlyLabel);
-  const sortLabel = el("label", void 0, controls);
-  el("span", "Ordina", sortLabel);
-  const sort = el("select", void 0, sortLabel);
-  for (const [v, l] of [
-    ["gap", "Differenza maggiore"],
-    ["name", "Nome corso"],
-    ["teacher", "Docente"]
-  ]) {
-    const o = el("option", l, sort);
-    o.value = v;
-  }
-  const search = el("input", void 0, controls);
-  search.type = "search";
-  search.placeholder = "Cerca corso, docente o sede";
-  search.setAttribute("aria-label", "Cerca nella sincronizzazione");
-  const resultCount = el("span", void 0, controls);
-  resultCount.className = "sync-result-count";
-  const wrap = el("div", void 0, view);
-  wrap.className = "table sync-course-table";
-  const t = el("table", void 0, wrap), thead = el("thead", void 0, t), hr = el("tr", void 0, thead);
-  for (const h of [
-    "Corso",
-    "Fonte ID",
-    "Docente / sede",
-    "InfinityMundi",
-    "Artyou",
-    "Scarto",
-    "Stato",
-    "Azioni"
-  ])
-    el("th", h, hr);
-  const body = el("tbody", void 0, t);
-  const draw = () => {
-    body.replaceChildren();
-    let data = rows.filter((r) => !only.checked || !r.aligned).filter(
-      (r) => [r.c.nome, r.c.sede, r.c.docente ? ref("users", r.c.docente) : r.c.docenteFonte].join(" ").toLowerCase().includes(search.value.toLowerCase())
-    );
-    if (sort.value === "gap")
-      data.sort(
-        (a, b) => Math.abs(b.diff ?? -999) - Math.abs(a.diff ?? -999) || a.c.nome.localeCompare(b.c.nome)
-      );
-    else if (sort.value === "teacher")
-      data.sort(
-        (a, b) => (a.c.docente ? ref("users", a.c.docente) : a.c.docenteFonte || "").localeCompare(
-          b.c.docente ? ref("users", b.c.docente) : b.c.docenteFonte || ""
-        )
-      );
-    else data.sort((a, b) => a.c.nome.localeCompare(b.c.nome));
-    resultCount.textContent = data.length + " corsi";
-    for (const r of data) {
-      const tr = el("tr", void 0, body);
-      tr.className = r.aligned ? "sync-row-ok" : "sync-row-review";
-      const name = el("td", void 0, tr);
-      el("strong", r.c.nome, name);
-      if (!r.aligned && r.expected !== null) {
-        const small = el(
-          "small",
-          r.diff < 0 ? "Mancano " + Math.abs(r.diff) + " iscritti" : "Ci sono " + r.diff + " iscritti in più",
-          name
-        );
-        small.className = "sync-gap-note";
-      }
-      el("td", r.c.sourceId || "—", tr);
-      el(
-        "td",
-        [r.c.docente ? ref("users", r.c.docente) : r.c.docenteFonte || "Docente da verificare", r.c.sede].filter(Boolean).join(" · "),
-        tr
-      );
-      el("td", r.expected === null ? "—" : String(r.expected), tr);
-      el("td", String(r.actual), tr);
-      const gap = el("td", r.diff === null ? "—" : (r.diff > 0 ? "+" : "") + r.diff, tr);
-      gap.className = r.diff === 0 ? "sync-gap-zero" : "sync-gap-value";
-      const status = el("td", void 0, tr);
-      const pill = el(
-        "span",
-        r.expected === null ? "Fonte incompleta" : r.aligned ? "Allineato" : r.diff < 0 ? "Mancano " + Math.abs(r.diff) : "+" + r.diff + " in più",
-        status
-      );
-      pill.className = "sync-pill " + (r.aligned ? "ok" : "review");
-      const act = el("td", void 0, tr);
-      act.className = "sync-table-actions";
-      button("Dettagli", () => openSyncCourseDetail(r.c), act);
-      if (!r.aligned && r.expected !== null && r.diff < 0)
-        button("Completa classe", () => openRosterReconciliation(r.c), act);
-    }
-    if (!data.length) {
-      const tr = el("tr", void 0, body), td = el("td", only.checked ? "Nessuna discrepanza con questi filtri." : "Nessun corso trovato.", tr);
-      td.colSpan = 8;
-      td.className = "sync-empty";
-    }
-  };
-  for (const input of [only, sort, search]) input.oninput = draw;
-  draw();
-  if (ambiguousRows.length) {
-    el("h2", "Movimenti economici ancora senza classe", view).className = "sync-section-title";
-    const amb = el("div", void 0, view);
-    amb.className = "sync-ambiguous-grid";
-    for (const m of ambiguousRows.slice(0, 20)) {
-      const card = el("article", void 0, amb);
-      const txt = el("div", void 0, card);
-      el("strong", m.nomeUtente || m.emailUtente || "Utente", txt);
-      el(
-        "span",
-        [
-          m.nome,
-          m.data,
-          m.importo != null ? Number(m.importo).toLocaleString("it-IT", { style: "currency", currency: "EUR" }) : ""
-        ].filter(Boolean).join(" · "),
-        txt
-      );
-      button("Riconcilia", () => goTo("reconcile"), card);
-    }
-    if (ambiguousRows.length > 20)
-      el(
-        "p",
-        "Altri " + (ambiguousRows.length - 20) + " movimenti disponibili nella schermata Da riconciliare.",
-        view
-      ).className = "notice";
-  }
-  el("h2", "Storico sincronizzazioni", view).className = "sync-section-title";
-  if (!runs.length) el("p", "Lo storico inizierà dal prossimo import applicato.", view).className = "notice";
-  const history2 = el("div", void 0, view);
-  history2.className = "sync-history";
-  for (const run of runs.slice(0, 12)) {
-    const card = el("article", void 0, history2);
-    card.className = "sync-run";
-    const top = el("div", void 0, card);
-    el("strong", new Date(run.createdAt).toLocaleString("it-IT"), top);
-    el("span", run.issues ? run.issues + " anomalie" : "Nessuna anomalia", top);
-    const deltas = el("div", void 0, card);
-    deltas.className = "sync-run-deltas";
-    for (const [label2, key2] of [
-      ["Corsi", "courses"],
-      ["Iscrizioni", "enrollments"],
-      ["Pagamenti", "payments"],
-      ["Movimenti", "ledger"],
-      ["Ambigui", "ambiguous"]
-    ]) {
-      const d = Number(run.delta?.[key2] || 0), item = el("span", (d > 0 ? "+" : "") + d + " " + label2, deltas);
-      item.className = d === 0 ? "neutral" : d > 0 ? "up" : "down";
-    }
-    if (run.reconciliationsReused)
-      el(
-        "small",
-        "Riusate automaticamente " + run.reconciliationsReused + " riconciliazioni già approvate.",
-        card
-      );
-  }
-}
-function renderMirrorImport() {
-  const view = $("view");
-  const card = el("article", void 0, view);
-  card.className = "mirror-import-card";
-  el("h2", "Specchio InfinityMundi", card);
-  el(
-    "p",
-    "Importa utenti, corsi e movimenti economici come dati di sola lettura. Controlla l’anteprima prima di salvare. Le autorizzazioni esistenti vengono conservate.",
-    card
-  );
-  const grid = el("div", void 0, card);
-  grid.className = "mirror-import-grid";
-  const usersBox = el("label", void 0, grid);
-  el("strong", "CSV Utenti", usersBox);
-  el("span", "Aggiorna anagrafiche e aggiunge utenti senza duplicare i collegamenti.", usersBox);
-  const usersInput = el("input", void 0, usersBox);
-  usersInput.type = "file";
-  usersInput.accept = ".csv,text/csv";
-  usersInput.setAttribute("aria-label", "CSV Utenti");
-  if (ui.snapshot.capabilities?.registryEdit !== true) {
-    usersInput.disabled = true;
-    el("span", "Riservato agli amministratori autorizzati a modificare le anagrafiche.", usersBox);
-  }
-  const courseBox = el("label", void 0, grid);
-  el("strong", "CSV Corsi", courseBox);
-  el("span", "Esporta l’elenco corsi da InfinityMundi.", courseBox);
-  const coursesInput = el("input", void 0, courseBox);
-  coursesInput.type = "file";
-  coursesInput.accept = ".csv,text/csv";
-  const financeBox = el("label", void 0, grid);
-  el("strong", "CSV Finanze", financeBox);
-  el("span", "Esporta movimenti, pagamenti e tesseramenti.", financeBox);
-  const financeInput = el("input", void 0, financeBox);
-  financeInput.type = "file";
-  financeInput.accept = ".csv,text/csv";
-  const result = el("div", void 0, card);
-  result.className = "mirror-import-result";
-  let prepared = null;
-  const readFiles = async () => {
-    for (const input of [usersInput, coursesInput, financeInput])
-      if (input.files[0]?.size > 10 * 1024 * 1024) throw Error("CSV oltre 10 MB");
-    const users = usersInput.files[0] ? parseMirrorCsv(await usersInput.files[0].text()) : [], courses = coursesInput.files[0] ? parseMirrorCsv(await coursesInput.files[0].text()) : [], finance = financeInput.files[0] ? parseMirrorCsv(await financeInput.files[0].text()) : [];
-    return { users, usersFilename: usersInput.files[0]?.name, courses, finance };
-  };
-  const preview = el("button", "Analizza importazione", card);
-  preview.type = "button";
-  preview.onclick = async () => {
-    preview.disabled = true;
-    try {
-      prepared = await readFiles();
-      const r = await api("mirror-import", { ...prepared, preview: true });
-      result.replaceChildren();
-      const stats = el("div", void 0, result);
-      stats.className = "mirror-import-stats";
-      for (const [label2, value] of [
-        ["Corsi nuovi", r.stats.coursesCreated],
-        ["Corsi aggiornati", r.stats.coursesUpdated],
-        ["Nuovi utenti", r.stats.usersCreated],
-        ["Utenti aggiornati", r.stats.usersUpdated || 0],
-        ["Utenti invariati", r.stats.usersUnchanged || 0],
-        ["Utenti esclusi", r.stats.usersExcluded || 0],
-        ["Iscrizioni ricostruite", r.stats.enrollmentsCreated],
-        ["Pagamenti collegati", r.stats.paymentsImported],
-        ["Movimenti importati", r.stats.ledgerImported],
-        ["Pagamenti ambigui", r.stats.ambiguousCoursePayments]
-      ]) {
-        const box = el("div", void 0, stats);
-        el("strong", String(value), box);
-        el("span", label2, box);
-      }
-      const delta = el("div", void 0, result);
-      delta.className = "mirror-import-delta";
-      for (const [label2, key2] of [
-        ["Corsi", "courses"],
-        ["Iscrizioni", "enrollments"],
-        ["Pagamenti", "payments"],
-        ["Movimenti", "ledger"],
-        ["Ambigui", "ambiguous"]
-      ]) {
-        const d = Number(r.delta?.[key2] || 0), box = el("span", (d > 0 ? "+" : "") + d + " " + label2, delta);
-        box.className = d === 0 ? "neutral" : d > 0 ? "up" : "down";
-      }
-      if (r.stats.reconciliationsReused)
-        el(
-          "p",
-          "Saranno riutilizzate automaticamente " + r.stats.reconciliationsReused + " riconciliazioni già approvate.",
-          result
-        ).className = "notice success";
-      if (r.issueCount) {
-        el("h3", "Da riconciliare: " + r.issueCount, result);
-        const list = el("ul", void 0, result);
-        r.issues.slice(0, 20).forEach((x) => el("li", x, list));
-      }
-      apply.hidden = false;
-      apply.disabled = false;
-    } catch (e) {
-      result.textContent = e.message;
-      prepared = null;
-    } finally {
-      preview.disabled = false;
-    }
-  };
-  const apply = el("button", "Importa specchio InfinityMundi", card);
-  apply.type = "button";
-  apply.hidden = true;
-  apply.disabled = true;
-  apply.onclick = async () => {
-    if (!prepared) return;
-    apply.disabled = true;
-    try {
-      const r = await api("mirror-import", { ...prepared, preview: false, revision: ui.snapshot.revision });
-      $("status").textContent = "Specchio aggiornato: " + (r.stats.usersUpdated || 0) + " utenti aggiornati, " + r.stats.usersCreated + " nuovi utenti, " + r.stats.enrollmentsCreated + " iscrizioni ricostruite, " + r.issueCount + " elementi da riconciliare.";
-      await load();
-    } catch (e) {
-      $("status").textContent = e.message;
-      apply.disabled = false;
-    }
-  };
-  for (const input of [usersInput, coursesInput, financeInput])
-    input.onchange = () => {
-      prepared = null;
-      apply.hidden = true;
-      apply.disabled = true;
-      result.replaceChildren();
-    };
-}
-var init_sync = __esm({
-  "public/ui/sync.js"() {
-    init_state();
-    init_core();
-    init_courses();
-    init_nav();
-    init_render();
-    init_session();
   }
 });
 
@@ -9160,7 +7855,7 @@ function renderAccountant() {
   const state = ui.snapshot.state;
   const { year: year2, years } = selectedYear();
   const report = rendiconto(state, year2);
-  const consultation = Boolean(ui.snapshot.capabilities?.consultation);
+  const readOnly = ui.snapshot.actor.ruolo === "Commercialista" || Boolean(ui.snapshot.capabilities?.consultation);
   const root = el("div", void 0, $("view"));
   root.className = "finance-page accountant-page";
   const top = el("div", void 0, root);
@@ -9187,7 +7882,7 @@ function renderAccountant() {
   button("Scarica Excel", () => downloadExcel(report, state), bar).className = "accountant-secondary";
   const add = button("Registra altro movimento", () => movementEditor(), bar);
   add.className = "accountant-secondary";
-  add.disabled = consultation;
+  add.disabled = readOnly;
   const c = report.current;
   const stats = el("div", void 0, root);
   stats.className = "finance-stats";
@@ -9222,20 +7917,15 @@ function renderAccountant() {
       el("span", text2, row);
       const b = button(label2, fn, row);
       b.className = "finance-detail-button";
-      b.disabled = consultation && label2 !== "Vedi elenco";
+      b.disabled = readOnly && label2 !== "Vedi elenco";
     }
   }
-  const source = el("p", void 0, root);
-  source.className = "accountant-source";
-  source.append(
-    "Fino al " + itDate(report.switchDate) + " fanno fede i movimenti importati da InfinityMundi; dal " + dayAfter(report.switchDate) + " quelli registrati nel gestionale. Le uscite vengono sempre dal gestionale."
+  const source = el(
+    "p",
+    "Tutti gli incassi, le uscite e gli altri movimenti sono registrati direttamente nel Gestionale Artyou.",
+    root
   );
-  if (report.excludedBeforeSwitch.length) {
-    const n = report.excludedBeforeSwitch.length;
-    source.append(
-      " " + n + (n === 1 ? " pagamento del gestionale datato" : " pagamenti del gestionale datati") + " entro il passaggio non " + (n === 1 ? "è contato" : "sono contati") + " perché già nello storico."
-    );
-  }
+  source.className = "accountant-source";
   renderSources(root, state, c);
   renderSheet(root, report);
   const movementsPanel = el("section", void 0, root);
@@ -9249,7 +7939,7 @@ function renderAccountant() {
     "Entrate e uscite che non passano da Pagamenti o Uscite: erogazioni liberali, 5 per mille, contributi, raccolte fondi, prestiti dei soci, versamenti dei contanti in banca.",
     movementsPanel
   ).className = "finance-caption";
-  renderOtherMovements(movementsPanel, year2, consultation);
+  renderOtherMovements(movementsPanel, year2, readOnly);
   const settings = el("section", void 0, root);
   settings.className = "finance-panel";
   const sh = el("div", void 0, settings);
@@ -9265,8 +7955,6 @@ function renderAccountant() {
     "Cassa " + money(o.cassa) + " · Banca " + money(o.banca) + " · Prestiti soci " + money(o.prestitiSoci) + " (" + o.source + ")",
     list
   );
-  el("dt", "Data di passaggio", list);
-  el("dd", "InfinityMundi fino al " + itDate(report.switchDate) + ", poi gestionale", list);
   el("dt", "Rappresentante legale", list);
   el("dd", report.rappresentante || "Non indicato", list);
   el("dt", "Voci delle categorie di spesa", list);
@@ -9283,7 +7971,7 @@ function renderAccountant() {
   ]) {
     const b = button(label2, fn, actions);
     b.className = "accountant-secondary";
-    b.disabled = consultation;
+    b.disabled = readOnly;
   }
 }
 function renderSources(root, state, current) {
@@ -9295,25 +7983,18 @@ function renderSources(root, state, current) {
   const t = el("table", void 0, box);
   const h = el("tr", void 0, t);
   for (const x of ["Fonte", "In archivio", "Nel rendiconto", "Note"]) el("th", x, h);
-  const years = Object.entries(sum.ledger.years).sort().map(([y, n]) => y + ": " + n).join(" · ");
   const rows = [
-    [
-      "Storico InfinityMundi (quote e tessere)",
-      sum.ledger.total,
-      sum.ledger.counted,
-      (years ? "Per anno " + years + ". " : "") + "Conta fino al " + itDate(sum.cutoff) + (sum.ledger.badDate ? ". " + sum.ledger.badDate + " con data non leggibile" : "")
-    ],
     [
       "Pagamenti corsi registrati nel gestionale",
       sum.payments.total,
       sum.payments.counted,
-      "Contano dal " + dayAfter(sum.cutoff) + (sum.payments.reference ? "; " + sum.payments.reference + " copie InfinityMundi escluse (già nello storico)" : "")
+      "Registrati direttamente in Artyou."
     ],
     [
       "Quote tessere registrate nel gestionale",
       sum.membershipPayments.total,
       sum.membershipPayments.counted,
-      "Contano dal " + dayAfter(sum.cutoff)
+      "Registrate direttamente in Artyou."
     ],
     ["Spese (pagina Uscite)", sum.expenses.total, sum.expenses.counted, "Escluse le annullate"],
     [
@@ -9331,10 +8012,10 @@ function renderSources(root, state, current) {
     el("td", String(counted), tr).className = "rc-money";
     el("td", note, tr);
   }
-  if (!sum.ledger.total && !sum.payments.total && !sum.membershipPayments.total)
+  if (!sum.payments.total && !sum.membershipPayments.total)
     el(
       "p",
-      "In questo archivio non c'è nessun incasso: né storico InfinityMundi né pagamenti registrati. Quando registrate un pagamento in Pagamenti Corsi o una tessera, compare qui da solo.",
+      "Non ci sono ancora incassi registrati. Quando registrate un pagamento in Pagamenti Corsi o una tessera, compare qui automaticamente.",
       box
     ).className = "finance-warning";
 }
@@ -9676,13 +8357,6 @@ function settingsEditor() {
   rep.required = false;
   rep.maxLength = 120;
   rep.closest("label").classList.add("wide");
-  const cutoff = formInput(
-    form,
-    "Data di passaggio (InfinityMundi fino a questa data inclusa)",
-    "date",
-    rendiconto(state, ui.accountantYear).switchDate
-  );
-  cutoff.closest("label").classList.add("wide");
   const used = new Set((state.expenses || []).map((e) => e.categoria || UNCATEGORIZED));
   const categories = [.../* @__PURE__ */ new Set([...Object.keys(DEFAULT_CATEGORY_MAP), ...used])].filter(
     (c) => c !== "Affitto sale"
@@ -9695,7 +8369,7 @@ function settingsEditor() {
     if (categorie["Costo sale"]) categorie["Affitto sale"] = categorie["Costo sale"];
     return write("rendiconto", {
       action: "settings",
-      settings: { rappresentante: rep.value, dataPassaggio: cutoff.value, categorie }
+      settings: { rappresentante: rep.value, categorie }
     });
   });
   $("detail").showModal();
@@ -9856,7 +8530,7 @@ function downloadExcel(report, state) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1e3);
 }
-var today3, euro2, SOURCE_LABEL, itDate, dayAfter, select;
+var today3, euro2, SOURCE_LABEL, select;
 var init_accountant = __esm({
   "public/ui/accountant.js"() {
     init_rendiconto();
@@ -9873,14 +8547,7 @@ var init_accountant = __esm({
       expenses: "Uscite",
       transfers: "Uscite · compensi",
       refunds: "Uscite · rimborsi",
-      otherMovements: "Altri movimenti",
-      ledger: "Storico InfinityMundi"
-    };
-    itDate = (d) => (/* @__PURE__ */ new Date(d + "T12:00:00")).toLocaleDateString("it-IT");
-    dayAfter = (d) => {
-      const x = /* @__PURE__ */ new Date(d + "T12:00:00");
-      x.setDate(x.getDate() + 1);
-      return x.toLocaleDateString("it-IT");
+      otherMovements: "Altri movimenti"
     };
     select = (form, label2, options2, value) => {
       const s = el("select", void 0, el("label", label2, form));
@@ -10049,8 +8716,7 @@ var init_live = __esm({
       expenses: "Spesa",
       transfers: "Compenso",
       refunds: "Rimborso",
-      otherMovements: "Altro movimento",
-      ledger: "InfinityMundi"
+      otherMovements: "Altro movimento"
     };
     dayOf = (iso) => new Date(iso).toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
     timeOf = (iso) => new Date(iso).toLocaleTimeString("it-IT", { timeZone: "Europe/Rome", hour: "2-digit", minute: "2-digit" });
@@ -10171,6 +8837,7 @@ function renderContent() {
       button,
       goTo,
       money,
+      api,
       courseAction: memberCourseAction,
       editProfile: (me, parent) => detailProfile(me, parent),
       loadShowBookings: () => api("my-show-bookings")
@@ -10181,16 +8848,8 @@ function renderContent() {
     renderBetaLab();
     return;
   }
-  if (ui.section === "sync") {
-    renderSyncDashboard();
-    return;
-  }
   if (ui.section === "quality") {
     renderQuality().catch((e) => $("status").textContent = e.message);
-    return;
-  }
-  if (ui.section === "reconcile") {
-    renderMirrorReconciliation();
     return;
   }
   if (ui.section === "reports") {
@@ -10280,11 +8939,9 @@ function renderContent() {
       renderOfflineStorage();
       return;
     }
-    renderMirrorImport();
-    el("hr", void 0, $("view")).className = "mirror-import-separator";
     el(
       "p",
-      "Backup completo JSON: prima dell’importazione vedrai le quantità e potrai salvare una copia dell’archivio attuale.",
+      "Backup e ripristino dell’archivio Artyou. Importa esclusivamente backup generati da questa piattaforma.",
       $("view")
     );
     const file = el("input", void 0, $("view"));
@@ -10366,15 +9023,11 @@ function renderContent() {
     renderGuide();
     return;
   }
-  if (ui.section === "ledger" && ui.snapshot.actor.ruolo === "Amministratore" && !ui.snapshot.demo) {
-    renderImportedFinance(true);
-    return;
-  }
   if (ui.section === "outgoings" && ui.snapshot.actor.ruolo === "Amministratore") {
     renderOutgoings();
     return;
   }
-  if (ui.section === "accountant" && ui.snapshot.actor.ruolo === "Amministratore") {
+  if (ui.section === "accountant" && ["Amministratore", "Commercialista"].includes(ui.snapshot.actor.ruolo)) {
     renderAccountant();
     return;
   }
@@ -10692,7 +9345,6 @@ var init_content = __esm({
     init_operations();
     init_render();
     init_reports2();
-    init_sync();
     init_outgoings();
     init_accountant();
     init_live();
@@ -10756,6 +9408,10 @@ var init_render = __esm({
 // public/ui/session.js
 async function load() {
   ui.snapshot = await api("state");
+  if (ui.snapshot.actor.id === "bootstrap") {
+    await api("bootstrap-profile", { revision: ui.snapshot.revision });
+    ui.snapshot = await api("state");
+  }
   lastLoad = Date.now();
   if (ui.activeRole && ui.snapshot.actor.ruolo !== ui.activeRole) {
     ui.snapshot = void 0;
@@ -10812,7 +9468,7 @@ var init_session = __esm({
 // public/ui/nav.js
 function renderNav() {
   $("nav").replaceChildren();
-  const role2 = ui.snapshot.actor.ruolo, allowed2 = role2 === "Amministratore" ? Object.keys(names) : role2 === "Docente" ? [
+  const role2 = ui.snapshot.actor.ruolo, allowed2 = role2 === "Commercialista" ? ["accountant"] : role2 === "Amministratore" ? Object.keys(names) : role2 === "Docente" ? [
     "overview",
     "courses",
     "enrollments",
@@ -10839,7 +9495,7 @@ function renderNav() {
     "trials",
     "guide"
   ];
-  if (!allowed2.includes(ui.section)) ui.section = "overview";
+  if (!allowed2.includes(ui.section)) ui.section = role2 === "Commercialista" ? "accountant" : "overview";
   const primary = role2 === "Docente" ? ["overview", "courses", "lessons", "attendance", "payments", "profile"] : role2 === "Membro" ? ["overview", "courses", "enrollments", "lessons", "memberships", "profile"] : allowed2;
   for (const kind of allowed2) {
     const memberNames = {
@@ -11011,7 +9667,6 @@ function renderAdminShell() {
       ["finance", "Gestione Finanziaria", null, "forest"],
       ["communications", "Comunicazioni", null, "red"],
       ["reports", "Reportistica", null, "olive"],
-      ["sync", "Sincronizzazione", null, "forest"],
       ["operations", "Avanzate", null, "orange"],
       ["outgoings", "Uscite", null, "red"],
       ["accountant", "Commercialista", null, "olive"],
@@ -11110,6 +9765,27 @@ function adminUsersTable(rows) {
     const docs = button("⌕", () => goTo("documents"), actions);
     docs.setAttribute("aria-label", "Apri gestione documenti");
     docs.title = "Documenti";
+    if (row.ruolo === "Commercialista" && String(row.email || "").trim().toLowerCase() === "chianeseagn@yahoo.it") {
+      const access = ui.snapshot.state.commercialistaAuthorization || {};
+      const authorized = access.authorized === true;
+      const authorization = button(
+        authorized ? "✓" : "!",
+        async () => {
+          if (authorized) return;
+          if (!access.registered) throw new Error("Registrazione della commercialista non trovata.");
+          if (!confirm("Autorizzare l'accesso di sola lettura per chianeseagn@yahoo.it?")) return;
+          await write("authorize-commercialista", { email: row.email });
+        },
+        actions
+      );
+      authorization.className = "commercialista-authorization-button " + (authorized ? "is-authorized" : "is-pending");
+      authorization.title = authorized ? "Accesso autorizzato" : access.registered ? "Non autorizzato — clicca per autorizzare" : "Registrazione non trovata";
+      authorization.setAttribute(
+        "aria-label",
+        authorized ? "Accesso Commercialista autorizzato" : "Autorizza accesso Commercialista"
+      );
+      authorization.disabled = authorized || !access.registered;
+    }
   }
   if (!rows.length) el("p", "Nessun utente trovato.", wrap);
 }
@@ -11135,9 +9811,7 @@ var init_nav = __esm({
       payments: "Pagamenti",
       dues: "Scadenziario e saldi",
       documents: "Documenti",
-      ledger: "Movimenti InfinityMundi",
       reports: "Report operativi",
-      teacherReports: "Report docenti importati",
       finance: "Finanza",
       outgoings: "Uscite",
       accountant: "Commercialista",
@@ -11145,10 +9819,8 @@ var init_nav = __esm({
       communications: "Comunicazioni",
       operations: "Servizi e ripristino",
       beta: "Collaudo Beta",
-      sync: "Confronto InfinityMundi",
       quality: "Controlli archivio",
-      reconcile: "Da riconciliare",
-      data: "Importazione e backup",
+      data: "Backup e ripristino",
       cardCheck: "Verifica tessera",
       guide: "Tutorial",
       profile: "Il mio profilo",
@@ -11173,11 +9845,12 @@ var init_nav = __esm({
 });
 
 // public/ui/editor.js
-function editor(kind, row) {
+function editor(kind, row = {}) {
   $("detail-body").replaceChildren();
   $("detail-title").textContent = (row.id ? "Modifica" : "Aggiungi") + " · " + names[kind];
   const form = el("form", void 0, $("detail-body"));
   const values = {};
+  const controlTypes = {};
   const error = el("p");
   error.setAttribute("role", "alert");
   for (const key2 of editable[kind]) {
@@ -11186,11 +9859,9 @@ function editor(kind, row) {
     if (key2 === "stato")
       opts = kind === "courses" ? ["Bozza", "Pubblicato", "Chiuso"] : kind === "campaigns" ? ["Bozza", "Pubblicata", "Chiusa"] : ["In attesa", "Attiva", "Sospesa"];
     const related = relationKinds[key2] ? referenceOptions(ui.snapshot.state, key2) : null;
-    const input = el(
-      opts || related ? "select" : key2 === "descrizione" ? "textarea" : "input",
-      void 0,
-      label2
-    );
+    const tag = opts || related ? "select" : key2 === "descrizione" ? "textarea" : "input";
+    const input = el(tag, void 0, label2);
+    let controlType = tag === "input" ? "text" : tag;
     if (opts || related) {
       const entries = related || opts.map((value) => ({ value, label: value || "Non specificato" }));
       if (related) {
@@ -11201,15 +9872,16 @@ function editor(kind, row) {
         const o = el("option", entry.label, input);
         o.value = entry.value;
       }
-    } else {
-      input.type = ["tessera", "sospesa"].includes(key2) ? "checkbox" : ["posti", "mensile", "treRate", "annuale", "importo"].includes(key2) ? "number" : ["inizio", "fine", "data"].includes(key2) ? "date" : key2 === "orario" ? "time" : key2 === "email" ? "email" : key2 === "telefono" ? "tel" : "text";
-      if (input.type === "number") {
+    } else if (tag === "input") {
+      controlType = ["tessera", "sospesa"].includes(key2) ? "checkbox" : ["posti", "mensile", "treRate", "annuale", "importo"].includes(key2) ? "number" : ["inizio", "fine", "data"].includes(key2) ? "date" : key2 === "orario" ? "time" : key2 === "email" ? "email" : key2 === "telefono" ? "tel" : "text";
+      input.type = controlType;
+      if (controlType === "number") {
         input.min = "0";
         input.step = key2 === "posti" ? "1" : "0.01";
       }
     }
     input.value = row[key2] ?? (key2 === "ruolo" ? "Membro" : key2 === "valuta" ? "EUR" : "");
-    if (input.type === "checkbox") input.checked = Boolean(row[key2]);
+    if (controlType === "checkbox") input.checked = Boolean(row[key2]);
     input.required = ![
       "docente",
       "anno",
@@ -11225,6 +9897,7 @@ function editor(kind, row) {
       "giorni"
     ].includes(key2);
     values[key2] = input;
+    controlTypes[key2] = controlType;
   }
   form.append(error);
   const save = el("button", "Salva", form);
@@ -11234,7 +9907,7 @@ function editor(kind, row) {
     save.disabled = true;
     const record = { ...row };
     for (const [key2, input] of Object.entries(values))
-      record[key2] = input.type === "checkbox" ? input.checked : input.type === "number" ? input.value === "" ? null : Number(input.value) : input.value;
+      record[key2] = controlTypes[key2] === "checkbox" ? input.checked : controlTypes[key2] === "number" ? input.value === "" ? null : Number(input.value) : input.value;
     try {
       await write("records/" + kind, { record });
       $("detail").close();
@@ -11613,8 +10286,6 @@ function renderAdminCoursePage(course) {
   const title = el("div", void 0, head);
   el("h2", course.nome, title);
   el("small", course.docente ? ref("users", course.docente) : "Da assegnare", head).className = "ifm-teacher-name";
-  const mirror = el("span", "InfinityMundi · sola lettura", head);
-  mirror.className = "mirror-readonly-badge";
   const info = el("article", void 0, view);
   info.className = "ifm-panel info";
   info.dataset.courseSection = "info";
@@ -11694,7 +10365,7 @@ function renderAdminCoursePage(course) {
   const visualTitle = el("div", void 0, visual);
   visualTitle.className = "ifm-panel-title";
   el("strong", "Visuale Pagamenti", visualTitle);
-  el("span", "Dati importati · non modificabili", visualTitle).className = "mirror-data-note";
+  el("span", "Riepilogo quote", visualTitle).className = "course-note";
   if (enrollments.length) {
     const wrap2 = el("div", void 0, visual);
     wrap2.className = "ifm-scroll-table";
@@ -11733,7 +10404,7 @@ function renderAdminCoursePage(course) {
   managementTitle.className = "ifm-panel-title";
   el("strong", "Gestione Pagamenti", managementTitle);
   if (ui.snapshot.capabilities?.consultation)
-    el("span", "Modalità consultazione · pagamenti disattivati", managementTitle).className = "mirror-data-note";
+    el("span", "Modalità consultazione · pagamenti disattivati", managementTitle).className = "course-note";
   const wrap = el("div", void 0, management);
   wrap.className = "ifm-scroll-table";
   const t = el("table", void 0, wrap);
@@ -11851,13 +10522,16 @@ function adminCoursesTable(rows) {
     );
     courseActionButton("trash", "Cestina corso", () => courseTrash(row), actions);
   }
-  if (!rows.length) el("p", "Nessun corso disponibile.", wrap);
+  if (!rows.length) {
+    const empty = el("p", "Nessun corso disponibile.", wrap);
+    empty.style.paddingLeft = "8px";
+  }
 }
 function memberCourseAction(course, parent) {
   if (ui.snapshot.capabilities?.consultation) {
     const note = el(
       "p",
-      ui.snapshot.state.enrollments.some((e) => e.corso === course.id && e.utente === ui.snapshot.actor.id) ? "Già iscritto · consulta le tue iscrizioni" : "Iscrizioni gestite su InfinityMundi · copia in sola consultazione",
+      ui.snapshot.state.enrollments.some((e) => e.corso === course.id && e.utente === ui.snapshot.actor.id) ? "Già iscritto · consulta le tue iscrizioni" : "Iscrizioni non disponibili in modalità consultazione",
       parent
     );
     note.className = "course-status";
@@ -12327,14 +11001,18 @@ var init_core = __esm({
 // public/app.js
 var app_exports = {};
 function syncPasswordConfirmation() {
+  const accountantSignup = ui.signup && ui.activeRole === "Commercialista";
+  const studentSignup = ui.signup && !bootstrapOnly && !accountantSignup;
+  registrationReady = accountantSignup ? accountantRegistrationAvailable : studentRegistrationReady;
+  $("register").hidden = !ui.signup && !(publicRegistrationAvailable || ui.activeRole === "Commercialista" && accountantRegistrationAvailable);
   document.querySelectorAll("#registration-fields input, #registration-fields select").forEach((field) => {
-    field.disabled = !ui.signup;
-    field.required = ui.signup && field.dataset.required === "true";
+    field.disabled = !studentSignup;
+    field.required = studentSignup && field.dataset.required === "true";
   });
-  $("registration-fields").hidden = !ui.signup;
+  $("registration-fields").hidden = !studentSignup;
   const emailLabel = $("auth-form").elements.email.closest("label");
   const passwordLabel = $("auth-form").elements.password.closest("label");
-  if (ui.signup) {
+  if (studentSignup) {
     const grid = document.querySelector(".registration-grid");
     grid.children[1].after(emailLabel);
     grid.after(passwordLabel);
@@ -12345,9 +11023,9 @@ function syncPasswordConfirmation() {
     passwordLabel.after(passwordConfirmLabel);
   }
   const photoField = $("auth-form").elements.photo;
-  photoField.disabled = !ui.signup || !photoReleaseReady;
+  photoField.disabled = !studentSignup || !photoReleaseReady;
   if (!photoReleaseReady) photoField.checked = false;
-  $("auth-form").querySelector('button[type="submit"]').disabled = ui.signup && !registrationReady;
+  $("auth-form").querySelector('button[type="submit"]').disabled = ui.signup && !registrationReady && !accountantSignup;
   $("auth-form").elements.email.disabled = false;
   $("auth-form").elements.email.required = !resetToken;
   $("auth-form").elements.password.disabled = false;
@@ -12382,7 +11060,7 @@ function showAuthNextStep(label2) {
   }
   link.textContent = label2;
 }
-var requestedArea, areaRoles, passwordConfirmLabel, passwordConfirmInput, registrationReady, photoReleaseReady, activationBox, consultationNotice, consultationObserver;
+var requestedArea, areaRoles, passwordConfirmLabel, passwordConfirmInput, registrationReady, photoReleaseReady, bootstrapOnly, publicRegistrationAvailable, accountantRegistrationAvailable, studentRegistrationReady, activationBox, consultationNotice, consultationObserver;
 var init_app = __esm({
   "public/app.js"() {
     init_consultation();
@@ -12392,7 +11070,7 @@ var init_app = __esm({
     init_render();
     init_session();
     requestedArea = new URLSearchParams(location.search).get("area");
-    areaRoles = { amministratore: "Amministratore", docenti: "Docente", allievi: "Membro" };
+    areaRoles = { amministratore: "Amministratore", commercialista: "Commercialista", docenti: "Docente", allievi: "Membro" };
     if (areaRoles[requestedArea]) ui.activeRole = areaRoles[requestedArea];
     $("access-area").value = requestedArea in areaRoles ? requestedArea : "";
     $("access-area").onchange = () => {
@@ -12402,6 +11080,7 @@ var init_app = __esm({
         return;
       }
       ui.activeRole = areaRoles[area] || "";
+      syncPasswordConfirmation();
       const url = new URL(location.href);
       if (area) url.searchParams.set("area", area);
       else url.searchParams.delete("area");
@@ -12419,6 +11098,10 @@ var init_app = __esm({
     $("auth-form").elements.password.closest("label").after(passwordConfirmLabel);
     registrationReady = false;
     photoReleaseReady = false;
+    bootstrapOnly = false;
+    publicRegistrationAvailable = false;
+    accountantRegistrationAvailable = false;
+    studentRegistrationReady = false;
     syncPasswordConfirmation();
     activationBox = $("activation-box");
     if (activationBox) {
@@ -12452,7 +11135,7 @@ var init_app = __esm({
     $("auth-form").onsubmit = async (e) => {
       e.preventDefault();
       const f = new FormData(e.currentTarget);
-      if (!ui.signup && !resetToken && !ui.activeRole) {
+      if (!resetToken && !ui.activeRole) {
         authFeedback("Scegli l'area di accesso.", "error");
         $("access-area").focus();
         return;
@@ -12496,6 +11179,18 @@ var init_app = __esm({
           callbackURL: location.origin
         });
         if (ui.signup) {
+          if (bootstrapOnly) {
+            ui.signup = false;
+            syncPasswordConfirmation();
+            $("auth-form").querySelector("button").textContent = "Accedi";
+            $("register").textContent = "Registrati";
+            $("auth-form").elements.password.value = "";
+            authFeedback(
+              "Account amministratore creato e verificato. Accedi con le credenziali appena impostate.",
+              "success"
+            );
+            return;
+          }
           if (ui.betaEnvironment && !ui.emailDelivery) {
             ui.signup = false;
             syncPasswordConfirmation();
@@ -12546,15 +11241,21 @@ var init_app = __esm({
       }
     };
     api("access-settings").then((settings) => {
-      registrationReady = Boolean(settings.regulationsURL && settings.photoReleaseURL);
+      publicRegistrationAvailable = settings.registrationEnabled === true || settings.bootstrapEnabled === true;
+      accountantRegistrationAvailable = settings.accountantRegistrationEnabled === true;
+      const signupAvailable = publicRegistrationAvailable || accountantRegistrationAvailable;
+      bootstrapOnly = settings.bootstrapEnabled === true && settings.registrationEnabled !== true;
+      studentRegistrationReady = publicRegistrationAvailable && (bootstrapOnly || Boolean(settings.regulationsURL && settings.photoReleaseURL));
+      registrationReady = ui.activeRole === "Commercialista" ? accountantRegistrationAvailable : studentRegistrationReady;
       photoReleaseReady = Boolean(settings.photoReleaseURL);
+      if (!signupAvailable && ui.signup) ui.signup = false;
       for (const [id, url] of [["regulations-link", settings.regulationsURL], ["photo-release-link", settings.photoReleaseURL]]) {
         if (url) {
           $(id).href = url;
           $(id).removeAttribute("aria-disabled");
         }
       }
-      $("registration-readiness").hidden = registrationReady;
+      $("registration-readiness").hidden = registrationReady || !publicRegistrationAvailable || ui.activeRole === "Commercialista";
       $("registration-readiness").textContent = !settings.regulationsURL ? "Scheda in preparazione: il regolamento deve essere collegato dall’amministrazione prima di inviare la registrazione." : "Scheda in preparazione: la liberatoria foto obbligatoria deve essere collegata dall’amministrazione prima di inviare la registrazione.";
       syncPasswordConfirmation();
       ui.emailDelivery = settings.emailEnabled === true;
@@ -12562,7 +11263,11 @@ var init_app = __esm({
       $("consultation-notice").hidden = settings.consultation !== true;
       $("reset").disabled = !ui.emailDelivery;
       $("register").disabled = false;
-      if (ui.betaEnvironment && ui.emailDelivery) {
+      $("register").hidden = !ui.signup && !(publicRegistrationAvailable || ui.activeRole === "Commercialista" && accountantRegistrationAvailable);
+      if (bootstrapOnly) {
+        $("auth-notice").textContent = "Primo accesso amministratore: usa l'indirizzo configurato. Le registrazioni studenti restano chiuse.";
+        $("register").title = "Primo accesso amministratore";
+      } else if (ui.betaEnvironment && ui.emailDelivery) {
         $("auth-notice").textContent = "Crea il tuo account: riceverai un’email con il link per attivarlo. Pagamenti reali disattivati.";
         $("register").title = "Crea account";
       } else if (ui.betaEnvironment) {
@@ -12823,12 +11528,6 @@ var ReplicaModel = /* @__PURE__ */ (() => {
         throw Error("Corsi spesa non validi");
     for (const r of next.courses)
       if (!Number.isInteger(r.posti) || r.posti < 1) throw Error("Capienza non valida");
-    for (const k of ["ledger", "teacherReports"]) {
-      if (raw[k] !== void 0 && !Array.isArray(raw[k])) throw Error("Collezione non valida: " + k);
-      next[k] = JSON.parse(JSON.stringify(raw[k] || []));
-    }
-    for (const k of ["sourceExports", "importMetadata"])
-      if (raw[k]) next[k] = JSON.parse(JSON.stringify(raw[k]));
     return next;
   }
   return { prepareImport, seed, cents: cents2, uid, save, balance, courseBalance, schedule, paymentReport, archive };
@@ -13013,39 +11712,6 @@ function demoSeed() {
         note: ""
       }
     ],
-    ledger: [
-      {
-        id: "mov1",
-        data: date,
-        utente: "m1",
-        corso: "c1",
-        importo: 35,
-        metodo: "Contanti",
-        tipo: "Quota corso · Demo"
-      },
-      {
-        id: "mov2",
-        data: date,
-        utente: "m2",
-        corso: "c1",
-        importo: 75,
-        metodo: "Bonifico",
-        tipo: "Quota corso · Demo"
-      },
-      {
-        id: "mov3",
-        data: date,
-        utente: "m3",
-        corso: "c3",
-        importo: 90,
-        metodo: "Contanti",
-        tipo: "Quota corso · Demo"
-      }
-    ],
-    teacherReports: [
-      { id: "report1", docente: "t1", corso: "c1", iscritti: 2, incassi: 110 },
-      { id: "report2", docente: "t2", corso: "c3", iscritti: 1, incassi: 90 }
-    ],
     outbox: [
       {
         id: "mail1",
@@ -13099,12 +11765,6 @@ function demoSeed() {
     quota: 30
   });
   sample.membershipPayments = [];
-  sample.ledgerDecisions = sample.ledger.map((row, i) => ({
-    id: row.id,
-    mode: "linked",
-    collection: "payments",
-    target: sample.payments[i].id
-  }));
   for (const e of sample.enrollments)
     e.scadenze = installmentSchedule(sample, e).rows.map((r) => ({ data: r.data, importo: r.amount / 100 }));
   return sample;
@@ -13261,7 +11921,7 @@ function createDemoEngine(initial = demoSeed(), initialRevision = 1) {
       allowed(actor, ["Amministratore"]);
       const saved2 = body.backup?.format === "artyou-demo-session" && backups.get(body.backup.id);
       if (!saved2 || body.token !== body.backup.id) throw Error("Verifica il backup di prova");
-      for (const k of ["payments", "membershipPayments", "expenses", "refunds", "transfers", "ledger"])
+      for (const k of ["payments", "membershipPayments", "expenses", "refunds", "transfers"])
         if (JSON.stringify(state[k] || []) !== JSON.stringify(saved2[k] || []))
           throw Error("Movimenti cambiati: ripristino bloccato");
       const checkpoint = demo_model_default.uid(), prior = structuredClone(state);
