@@ -67,6 +67,10 @@ test("first legacy movement and payment IDs are preserved while an identical sec
   const imported = mirrorImport(base, [course], [row]);
   const legacyLedgerId = imported.state.ledger[0].id;
   const legacyPaymentId = imported.state.payments[0].id;
+  delete imported.state.ledger[0].sourceBatchId;
+  delete imported.state.ledger[0].sourceRowIndex;
+  delete imported.state.payments[0].sourceBatchId;
+  delete imported.state.payments[0].sourceRowIndex;
   const both = mirrorImport(imported.state, [course], [row, row]);
   assert(both.state.ledger.some((r) => r.id === legacyLedgerId));
   assert(both.state.payments.some((p) => p.id === legacyPaymentId));
