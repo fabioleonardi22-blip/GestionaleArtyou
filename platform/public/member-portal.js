@@ -24,7 +24,7 @@ export function memberCatalog(state, { category = "all", query = "" } = {}) {
       c.stato === "Pubblicato" &&
       !c.cestinato &&
       (category === "all" || memberCourseCategory(c) === category) &&
-      [c.nome, c.sede, c.docenteNome, c.docenteFonte, c.giorni]
+      [c.nome, c.sede, c.docenteNome, c.giorni]
         .join(" ")
         .toLocaleLowerCase("it-IT")
         .includes(term),
@@ -117,7 +117,7 @@ export function renderMemberPage(snapshot, section, ctx) {
     dl.className = "member-info";
     for (const [label, value] of [
       ["Sede", course.sede],
-      ["Docente", course.docenteNome || course.docenteFonte || "Da assegnare"],
+      ["Docente", course.docenteNome || "Da assegnare"],
       ["Giorni e orario", [course.giorni, course.orario].filter(Boolean).join(" · ")],
       ["Periodo", [course.inizio, course.fine].filter(Boolean).join(" → ")],
     ])
@@ -262,9 +262,7 @@ export function renderMemberPage(snapshot, section, ctx) {
         const available = memberAvailability(c);
         badge(
           available
-            ? available.remaining +
-                " posti disponibili · " +
-                "nel gestionale"
+            ? available.remaining + " posti disponibili"
             : "Disponibilità da verificare",
           box,
           available?.remaining > 0 ? "green" : "",
