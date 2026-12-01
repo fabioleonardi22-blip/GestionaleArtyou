@@ -15,7 +15,6 @@ import {
   checkNewPassword,
   replaceCredentials,
 } from "./lib/activation-codes.js";
-import { financeAction } from "./lib/finance.js";
 import { rendicontoAction } from "./lib/rendiconto-actions.js";
 import { toNodeHandler, fromNodeHeaders } from "better-auth/node";
 import { auth, emailEnabled } from "./lib/auth.js";
@@ -1535,7 +1534,6 @@ app.post("/api/membership-checkout", async (req, res, next) => {
   }
 });
 for (const [path, fn] of [
-  ["finance-action", financeAction],
   ["enroll", enroll],
   ["attendance", attendance],
   ["payment", cashPayment],
