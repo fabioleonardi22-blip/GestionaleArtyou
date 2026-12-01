@@ -42,4 +42,11 @@ try {
 } catch (error) {
   console.error("Correzione dati non applicata:", error?.code || error?.message);
 }
+// Account Docente di collaudo: solo con BETA_TEACHER_TEST_ENABLED=true e ARTYOU_ENV=beta (vedi lib/beta-teacher-test-account.js).
+try {
+  const { provisionTeacherTestAccount } = await import("./lib/beta-teacher-test-account.js");
+  await provisionTeacherTestAccount();
+} catch (error) {
+  console.error("Account docente di collaudo non creato:", error?.code || error?.message);
+}
 await db().end();
