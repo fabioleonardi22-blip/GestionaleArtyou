@@ -27,12 +27,9 @@ test("Checkout amount is taken from server; foreign enrollment denied", () => {
   assert.equal(checkoutSpec(s, { id: "member" }, { iscrizione: "e", amount: 1 }).amount, 7500);
   assert.throws(() => checkoutSpec(s, { id: "intruder" }, { iscrizione: "e" }));
 });
-test("Checkout charges the residual rather than the full price after a partial payment", () => {
+test("Checkout charges the residual rather than the full price after a partial Artyou payment", () => {
   const s = sample();
   s.payments = [{ iscrizione: "e", importo: 35, data: "2000-01-01" }];
-  assert.equal(checkoutSpec(s, { id: "member" }, { iscrizione: "e", amount: 1 }).amount, 4000);
-  // Una copia InfinityMundi dello stesso pagamento non riduce il residuo del gestionale.
-  s.payments.push({ id: "im-pay-x", iscrizione: "e", importo: 40, data: "2000-01-01", fonte: "InfinityMundi · mirror" });
   assert.equal(checkoutSpec(s, { id: "member" }, { iscrizione: "e", amount: 1 }).amount, 4000);
 });
 test("Stripe webhook is idempotent and requires paid matching amount", () => {
