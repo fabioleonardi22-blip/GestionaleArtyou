@@ -6,7 +6,7 @@ const ReplicaModel = (() => {
     lessons: [], attendance: [], payments: [], receipts: [], receiptSequence: 0,
     expenses: [], refunds: [], transfers: [], drafts: [], archives: [], audit: [],
     outbox: [], webhookEvents: [], documents: [], documentRequirements: [],
-    membershipPayments: [], financialDecisions: [], otherMovements: [],
+    membershipPayments: [], otherMovements: [],
   });
   const cents = (n) => Math.round(Number(n) * 100);
   const uid = () => crypto.randomUUID();
