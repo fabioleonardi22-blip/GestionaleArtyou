@@ -1,3 +1,4 @@
+import {createHash} from "node:crypto";
 import {rolesFor} from "../public/access-roles.js";
 const months = {
   gen: 1,
@@ -22,6 +23,7 @@ const norm = (v) =>
     .replace(/[^a-z0-9]+/g, " ")
     .trim();
 const personKey = (v) => norm(v).split(" ").filter(Boolean).sort().join(" ");
+const strongStable = (prefix, value) => prefix + createHash("sha256").update(String(value)).digest("hex").slice(0, 32);
 const stable = (prefix, value) => {
   let h = 2166136261;
   for (const ch of String(value)) {
@@ -238,7 +240,7 @@ export function mirrorImport(state, coursesRows = [], financeRows = [], options 
     const candidates = /tesseramento/i.test(tipo) ? [] : byName.get(norm(courseName)) || [];
     const sourceMovementId = sourceValue(row, "ID Movimento", "Movimento ID", "Payment ID", "ID Pagamento");
     const legacyLedgerId = stable("im-ledger-", tipo + "|" + courseName + "|" + data + "|" + email + "|" + amount);
-    const rowLedgerId = stable("im-ledger-row-", sourceBatchId + "|" + rowSignature + "|" + occurrence);
+    const rowLedgerId = strongStable("im-ledger-row-", sourceBatchId + "|" + rowSignature + "|" + occurrence);
     const sameBatchMovement = next.ledger.find(
       (r) =>
         r.sourceBatchId === sourceBatchId &&
@@ -254,15 +256,49 @@ export function mirrorImport(state, coursesRows = [], financeRows = [], options 
       String(legacyMovement.emailUtente || "").trim().toLowerCase() === email &&
       Number(legacyMovement.importo) === Number(amount ?? 0) &&
       String(legacyMovement.metodo || "") === method;
-    const ledgerId = stripe
+    const externalMovementId = stripe
       ? "im-ledger-" + stripe
       : sourceMovementId
         ? "im-ledger-src-" + sourceMovementId
-        : sameBatchMovement
-          ? sameBatchMovement.id
-          : occurrence === 1 && legacyMovement && !legacyMovement.sourceBatchId && legacyMatches
-            ? legacyLedgerId
-            : rowLedgerId;
+        : "";
+    const externalMovement = externalMovementId
+      ? next.ledger.find((r) => r.id === externalMovementId)
+      : null;
+    const externalIdConflict = Boolean(
+      externalMovement &&
+      externalMovement.sourceRowSignature &&
+      externalMovement.sourceRowSignature !== rowSignature,
+    );
+    if (externalIdConflict)
+      issues.push(
+        "Identificativo sorgente ripetuto con dati diversi (" +
+          (stripe ? "Stripe ID" : "ID Movimento") +
+          "): movimento conservato separatamente per verifica manuale",
+      );
+    const ledgerId = externalIdConflict
+      ? rowLedgerId
+      : externalMovementId || sameBatchMovement?.id ||
+        (occurrence === 1 && legacyMovement && !legacyMovement.sourceBatchId && legacyMatches
+          ? legacyLedgerId
+          : rowLedgerId);
+    const crossBatchMatches = next.ledger.filter(
+      (r) =>
+        r.origin === "InfinityMundi" &&
+        r.sourceRowSignature === rowSignature &&
+        r.sourceBatchId &&
+        r.sourceBatchId !== sourceBatchId &&
+        r.id !== ledgerId,
+    );
+    if (crossBatchMatches.length)
+      issues.push(
+        "Possibile movimento già presente in un altro export (" +
+          courseName +
+          ", " +
+          data +
+          ", " +
+          (amount ?? 0) +
+          " €): conservato senza accorpamento automatico",
+      );
     const remembered = next.mirrorDecisions.find((d) => d.id === "course:" + ledgerId);
     let course =
       candidates.length === 1
@@ -330,13 +366,15 @@ export function mirrorImport(state, coursesRows = [], financeRows = [], options 
     }
     const legacyPaymentId = stable("im-pay-", enrollment.id + "|" + data + "|" + amount + "|" + method);
     const legacyPayment = next.payments.find((p) => p.id === legacyPaymentId);
-    const paymentId = stripe
-      ? "im-pay-" + stripe
-      : sourceMovementId
-        ? stable("im-pay-src-", sourceMovementId)
-        : ledgerId === legacyLedgerId && legacyPayment
-          ? legacyPaymentId
-          : stable("im-pay-ledger-", ledgerId);
+    const paymentId = externalIdConflict
+      ? strongStable("im-pay-ledger-", ledgerId)
+      : stripe
+        ? "im-pay-" + stripe
+        : sourceMovementId
+          ? stable("im-pay-src-", sourceMovementId)
+          : ledgerId === legacyLedgerId && legacyPayment
+            ? legacyPaymentId
+            : strongStable("im-pay-ledger-", ledgerId);
     const payment = {
       id: paymentId,
       iscrizione: enrollment.id,
