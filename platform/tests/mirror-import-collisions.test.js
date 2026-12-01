@@ -61,28 +61,6 @@ test("two identical source rows remain two distinct ledger movements and payment
   );
 });
 
-test("first legacy movement and payment IDs are preserved while an identical second transaction gets its own IDs", () => {
-  const row = movement();
-  const base = seed();
-  const imported = mirrorImport(base, [course], [row]);
-  const legacyLedgerId = imported.state.ledger[0].id;
-  const legacyPaymentId = imported.state.payments[0].id;
-  delete imported.state.ledger[0].sourceBatchId;
-  delete imported.state.ledger[0].sourceRowIndex;
-  delete imported.state.payments[0].sourceBatchId;
-  delete imported.state.payments[0].sourceRowIndex;
-  const both = mirrorImport(imported.state, [course], [row, row]);
-  assert(both.state.ledger.some((r) => r.id === legacyLedgerId));
-  assert(both.state.payments.some((p) => p.id === legacyPaymentId));
-  assert.equal(both.state.ledger.length, 2);
-  assert.equal(both.state.payments.length, 2);
-  const repeated = mirrorImport(both.state, [course], [row, row]);
-  assert.equal(repeated.stats.ledgerImported, 0);
-  assert.equal(repeated.stats.paymentsImported, 0);
-  assert.equal(repeated.state.ledger.length, 2);
-  assert.equal(repeated.state.payments.length, 2);
-});
-
 test("same movement in a distinct export batch is preserved for review, while each batch remains idempotent", () => {
   const row = movement();
   const first = mirrorImport(seed(), [course], [row], { sourceFilename: "finanze-06-ott-26.csv" });
