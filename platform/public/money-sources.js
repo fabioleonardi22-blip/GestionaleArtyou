@@ -1,6 +1,6 @@
 // Fonti economiche autonome del Gestionale Artyou.
 // Condiviso da server e browser.
-import { importedFinance } from "./imported-finance.js";
+import { financeReport } from "./financial-reports.js";
 import { validDate } from "./dues.js";
 import { rolesFor } from "./access-roles.js";
 
