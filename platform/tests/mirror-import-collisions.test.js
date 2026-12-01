@@ -78,3 +78,19 @@ test("first legacy movement and payment IDs are preserved while an identical sec
   assert.equal(repeated.state.ledger.length, 2);
   assert.equal(repeated.state.payments.length, 2);
 });
+
+test("same movement in a distinct export batch is preserved for review, while each batch remains idempotent", () => {
+  const row = movement();
+  const first = mirrorImport(seed(), [course], [row], { sourceFilename: "finanze-06-ott-26.csv" });
+  const second = mirrorImport(first.state, [course], [row], { sourceFilename: "finanze-07-ott-26.csv" });
+  assert.equal(second.state.ledger.length, 2);
+  assert.equal(new Set(second.state.ledger.map((r) => r.id)).size, 2);
+  assert.equal(second.state.payments.length, 2);
+  assert.equal(new Set(second.state.payments.map((p) => p.id)).size, 2);
+  assert.notEqual(first.state.ledger[0].sourceBatchId, second.state.ledger[1].sourceBatchId);
+  const repeated = mirrorImport(second.state, [course], [row], { sourceFilename: "finanze-07-ott-26.csv" });
+  assert.equal(repeated.stats.ledgerImported, 0);
+  assert.equal(repeated.stats.paymentsImported, 0);
+  assert.equal(repeated.state.ledger.length, 2);
+  assert.equal(repeated.state.payments.length, 2);
+});
