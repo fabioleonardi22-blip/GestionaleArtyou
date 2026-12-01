@@ -3,296 +3,168 @@ import assert from "node:assert/strict";
 import { demoSeed } from "../public/demo-engine.js";
 import { enrollmentDues } from "../public/dues.js";
 import { visibleState } from "../lib/access.js";
-import {
-  isReferencePayment,
-  operationalState,
-  schoolFinance,
-  referenceFinance,
-  compareWithReference,
-} from "../public/money-sources.js";
+import { operationalPayments, operationalState, schoolFinance, outgoingsReport } from "../public/money-sources.js";
 
-// Scenario: il gestionale registra i suoi pagamenti; InfinityMundi ha i propri movimenti e,
-// tramite il mirror, copie dei pagamenti dentro l'archivio. Le copie non devono mai contare.
 function scenario() {
-  const s = demoSeed();
-  s.ledger = [
-    {
-      id: "im-ledger-a",
-      tipo: "rinnovo corso",
-      nome: "X",
-      data: "2026-10-10",
-      metodo: "Contanti",
-      importo: 75,
-      utente: "m2",
-      corso: "c1",
-      origin: "InfinityMundi",
-    },
-    {
-      id: "im-ledger-b",
-      tipo: "nuovo corso",
-      nome: "Y",
-      data: "2026-10-11",
-      metodo: "Bonifico",
-      importo: 500,
-      utente: "m3",
-      corso: "c3",
-      origin: "InfinityMundi",
-    },
+  const state = demoSeed();
+  state.ledger = [{ id: "historic-only", importo: 999, data: "2026-10-10" }];
+  state.payments = [
+    { id: "p1", iscrizione: "e2", importo: 75, data: "2026-10-10", metodo: "Contanti" },
+    { id: "p2", iscrizione: "e3", importo: 500, data: "2026-10-11", metodo: "Bonifico" },
   ];
-  s.payments.push(
-    {
-      id: "im-pay-1",
-      iscrizione: "e2",
-      importo: 75,
-      data: "2026-10-10",
-      metodo: "Contanti",
-      fonte: "InfinityMundi · mirror",
-      readOnly: true,
-    },
-    {
-      id: "im-pay-2",
-      iscrizione: "e3",
-      importo: 500,
-      data: "2026-10-11",
-      metodo: "Bonifico",
-      fonte: "InfinityMundi · riconciliazione manuale",
-    },
-  );
-  return s;
+  state.membershipPayments = [];
+  return state;
 }
-const sum = (s) =>
-  s.payments.filter((p) => !isReferencePayment(p)).reduce((n, p) => n + Math.round(p.importo * 100), 0);
+const sumPayments = (state) =>
+  state.payments.reduce((total, payment) => total + Math.round(payment.importo * 100), 0);
 
-test("Copie InfinityMundi riconosciute, pagamenti del gestionale no", () => {
-  assert.equal(isReferencePayment({ id: "im-pay-x" }), true);
-  assert.equal(isReferencePayment({ id: "abc", fonte: "InfinityMundi · mirror" }), true);
-  assert.equal(isReferencePayment({ id: "abc", registratoDa: "t1", metodo: "Contanti" }), false);
-});
-
-test("Le entrate della scuola sommano solo i pagamenti del gestionale", () => {
-  const s = scenario();
-  const report = schoolFinance(s);
-  assert.equal(report.incoming, sum(s));
-  assert.equal(
-    report.pending.length,
-    0,
-    "nessun pagamento resta in attesa per somiglianza con InfinityMundi",
-  );
-  assert.ok(report.rows.every((r) => r.origin === "Nuovo pagamento"));
+test("Il gestionale usa esclusivamente i pagamenti registrati nelle proprie collezioni", () => {
+  const state = scenario();
+  assert.deepEqual(operationalPayments(state), state.payments);
+  const report = schoolFinance(state);
+  assert.equal(report.incoming, sumPayments(state));
+  assert.equal(report.rows.length, 2);
+  assert.ok(report.rows.every((row) => row.origin === "Pagamento Artyou"));
+  assert.equal(report.pending.length, 0);
 });
 
 test("Totale per corso in amministrazione = pagamenti visti dal docente", () => {
-  const s = scenario();
-  const report = schoolFinance(s);
-  for (const course of s.courses) {
-    const teacher = s.users.find((u) => u.id === course.docente);
+  const state = scenario();
+  const report = schoolFinance(state);
+  for (const course of state.courses) {
+    const teacher = state.users.find((user) => user.id === course.docente);
     if (!teacher) continue;
-    const view = visibleState(operationalState(s), teacher);
-    const ids = new Set(view.enrollments.filter((e) => e.corso === course.id).map((e) => e.id));
+    const view = visibleState(operationalState(state), teacher);
+    const ids = new Set(view.enrollments.filter((enrollment) => enrollment.corso === course.id).map((e) => e.id));
     const teacherTotal = view.payments
-      .filter((p) => ids.has(p.iscrizione))
-      .reduce((n, p) => n + Math.round(p.importo * 100), 0);
-    assert.equal(report.courses.find((c) => c.id === course.id).incoming, teacherTotal, course.nome);
+      .filter((payment) => ids.has(payment.iscrizione))
+      .reduce((total, payment) => total + Math.round(payment.importo * 100), 0);
+    assert.equal(report.courses.find((row) => row.id === course.id).incoming, teacherTotal, course.nome);
   }
 });
 
-test("Allievo e docente non vedono le copie InfinityMundi", () => {
-  const s = scenario();
-  for (const actor of s.users.filter((u) => u.ruolo !== "Amministratore")) {
-    const view = visibleState(operationalState(s), actor);
-    assert.ok(
-      view.payments.every((p) => !isReferencePayment(p)),
-      actor.nome,
-    );
+test("Allievi e docenti vedono i pagamenti registrati nel gestionale", () => {
+  const state = scenario();
+  for (const actor of state.users.filter((user) => user.ruolo !== "Amministratore")) {
+    const view = visibleState(operationalState(state), actor);
+    assert.ok(view.payments.every((payment) => state.payments.some((row) => row.id === payment.id)), actor.nome);
   }
 });
 
-test("Le scadenze dell'allievo ignorano le copie InfinityMundi", () => {
-  const s = scenario();
-  const e = s.enrollments.find((e) => e.id === "e2");
-  const withCopies = enrollmentDues(s, e, "2027-12-31");
-  const without = enrollmentDues(
-    { ...s, payments: s.payments.filter((p) => !isReferencePayment(p)) },
-    e,
-    "2027-12-31",
-  );
-  assert.equal(withCopies.totalPaid, without.totalPaid);
+test("Le scadenze dell'allievo usano i pagamenti del gestionale", () => {
+  const state = scenario();
+  const enrollment = state.enrollments.find((row) => row.id === "e2");
+  const withPayments = enrollmentDues(state, enrollment, "2027-12-31");
+  const withoutPayments = enrollmentDues({ ...state, payments: [] }, enrollment, "2027-12-31");
+  assert.equal(withPayments.totalPaid - withoutPayments.totalPaid, 7500);
 });
 
-test("Un nuovo pagamento compare subito in tutte e tre le viste con lo stesso importo", () => {
-  const s = scenario();
-  const e = s.enrollments.find((e) => e.id === "e1");
-  const before = enrollmentDues(s, e, "2027-12-31").totalPaid;
-  const adminBefore = schoolFinance(s).courses.find((c) => c.id === e.corso).incoming;
-  s.payments.push({
+test("Un nuovo pagamento compare subito nelle finanze, nelle scadenze e nella vista docente", () => {
+  const state = scenario();
+  const enrollment = state.enrollments.find((row) => row.id === "e1");
+  const before = enrollmentDues(state, enrollment, "2027-12-31").totalPaid;
+  const adminBefore = schoolFinance(state).courses.find((row) => row.id === enrollment.corso).incoming;
+  state.payments.push({
     id: "new-1",
-    iscrizione: e.id,
+    iscrizione: enrollment.id,
     importo: 40,
     data: "2026-10-12",
     metodo: "Contanti",
     registratoDa: "t1",
   });
-  assert.equal(enrollmentDues(s, e, "2027-12-31").totalPaid - before, 4000, "scheda allievo");
-  assert.equal(
-    schoolFinance(s).courses.find((c) => c.id === e.corso).incoming - adminBefore,
-    4000,
-    "amministrazione",
-  );
-  const teacher = s.users.find((u) => u.id === s.courses.find((c) => c.id === e.corso).docente);
-  assert.ok(
-    visibleState(operationalState(s), teacher).payments.some((p) => p.id === "new-1"),
-    "vista docente",
-  );
+  assert.equal(enrollmentDues(state, enrollment, "2027-12-31").totalPaid - before, 4000);
+  assert.equal(schoolFinance(state).courses.find((row) => row.id === enrollment.corso).incoming - adminBefore, 4000);
+  const teacher = state.users.find((user) => user.id === state.courses.find((course) => course.id === enrollment.corso).docente);
+  assert.ok(visibleState(operationalState(state), teacher).payments.some((payment) => payment.id === "new-1"));
 });
 
-test("Il confronto con InfinityMundi mostra le differenze senza toccare i totali", () => {
-  const s = scenario();
-  const cmp = compareWithReference(s);
-  assert.equal(cmp.gestionale, schoolFinance(s).incoming);
-  assert.equal(cmp.infinityMundi, referenceFinance(s).incoming);
-  assert.equal(cmp.infinityMundi, 57500);
-  assert.equal(cmp.differenza, cmp.gestionale - cmp.infinityMundi);
-  assert.ok(cmp.courses.some((r) => r.differenza !== 0));
-});
-
-test("Uscite: annullate e versamenti del docente non entrano nei totali", async () => {
-  const { outgoingsReport } = await import("../public/money-sources.js");
-  const s = scenario();
-  s.expenses = [
+test("Uscite: annullate e versamenti del docente non entrano nei totali", () => {
+  const state = scenario();
+  state.expenses = [
     { id: "x1", tipo: "Generale", nome: "Affitto", importo: 300, data: "2026-10-05" },
     { id: "x2", tipo: "Per Corso", corsi: ["c1"], nome: "Materiali", importo: 40, data: "2026-10-06" },
-    {
-      id: "x3",
-      tipo: "Generale",
-      nome: "Doppia",
-      importo: 300,
-      data: "2026-10-05",
-      annullata: true,
-      motivoAnnullamento: "doppia",
-    },
+    { id: "x3", tipo: "Generale", nome: "Doppia", importo: 300, data: "2026-10-05", annullata: true, motivoAnnullamento: "doppia" },
   ];
-  s.transfers = [
+  state.transfers = [
     { id: "t1", docente: "t1", direzione: "Associazione → Docente", importo: 200, data: "2026-10-10" },
     { id: "t2", docente: "t1", direzione: "Docente → Associazione", importo: 110, data: "2026-10-10" },
   ];
-  s.refunds = [{ id: "r1", docente: "t1", importo: 15, data: "2026-10-11" }];
-  const r = outgoingsReport(s);
-  assert.equal(r.total, 55500);
-  assert.equal(r.general, 30000);
-  assert.equal(r.courses, 4000);
-  assert.equal(r.teachers, 21500);
-  assert.equal(r.cancelled, 1);
-  assert.equal(schoolFinance(s).outgoing, 55500, "Finanze usa gli stessi totali della pagina Uscite");
-  assert.equal(outgoingsReport(s, { from: "2026-10-10" }).total, 21500, "filtro periodo");
+  state.refunds = [{ id: "r1", docente: "t1", importo: 15, data: "2026-10-11" }];
+  const report = outgoingsReport(state);
+  assert.equal(report.total, 55500);
+  assert.equal(report.general, 30000);
+  assert.equal(report.courses, 4000);
+  assert.equal(report.teachers, 21500);
+  assert.equal(report.cancelled, 1);
+  assert.equal(schoolFinance(state).outgoing, 55500);
+  assert.equal(outgoingsReport(state, { from: "2026-10-10" }).total, 21500);
 });
 
-test("Uscite: costo sale e materiali hanno totali propri, generali o per corso", async () => {
-  const { outgoingsReport } = await import("../public/money-sources.js");
-  const s = scenario();
-  s.expenses = [
-    {
-      id: "s1",
-      tipo: "Generale",
-      categoria: "Costo sale",
-      sala: "San Giovanni",
-      importo: 400,
-      data: "2026-10-01",
-    },
+test("Uscite: costo sale e materiali hanno totali propri", () => {
+  const state = scenario();
+  state.expenses = [
+    { id: "s1", tipo: "Generale", categoria: "Costo sale", sala: "San Giovanni", importo: 400, data: "2026-10-01" },
     { id: "s2", tipo: "Per Corso", corsi: ["c1"], categoria: "Costo sale", importo: 100, data: "2026-10-02" },
-    {
-      id: "m1",
-      tipo: "Per Corso",
-      corsi: ["c1", "c3"],
-      categoria: "Materiali",
-      importo: 60,
-      data: "2026-10-03",
-    },
+    { id: "m1", tipo: "Per Corso", corsi: ["c1", "c3"], categoria: "Materiali", importo: 60, data: "2026-10-03" },
     { id: "u1", tipo: "Generale", categoria: "Utenze", importo: 80, data: "2026-10-04" },
   ];
-  const r = outgoingsReport(s);
-  assert.equal(r.rooms, 50000);
-  assert.equal(r.materials, 6000);
-  assert.equal(r.otherGeneral, 8000);
-  assert.equal(r.otherCourses, 0);
-  assert.equal(r.total, 64000);
-  assert.equal(
-    r.rooms + r.materials + r.show + r.shirts + r.insurance + r.otherGeneral + r.otherCourses + r.teachers,
-    r.total,
-  );
-  assert.equal(schoolFinance(s).outgoing, 64000);
+  const report = outgoingsReport(state);
+  assert.equal(report.rooms, 50000);
+  assert.equal(report.materials, 6000);
+  assert.equal(report.otherGeneral, 8000);
+  assert.equal(report.otherCourses, 0);
+  assert.equal(report.total, 64000);
+  assert.equal(report.rooms + report.materials + report.show + report.shirts + report.insurance + report.otherGeneral + report.otherCourses + report.teachers, report.total);
+  assert.equal(schoolFinance(state).outgoing, 64000);
 });
 
-test("Uscite: magliette, assicurazioni e materiali spettacolo hanno totali propri", async () => {
-  const { outgoingsReport } = await import("../public/money-sources.js");
-  const s = scenario();
-  s.expenses = [
+test("Uscite: magliette, assicurazioni e materiali spettacolo hanno totali propri", () => {
+  const state = scenario();
+  state.expenses = [
     { id: "a", tipo: "Generale", categoria: "Magliette", importo: 150, data: "2026-10-01" },
     { id: "b", tipo: "Generale", categoria: "Assicurazioni", importo: 300, data: "2026-10-01" },
-    {
-      id: "c",
-      tipo: "Per Corso",
-      corsi: ["c1"],
-      categoria: "Materiali spettacolo",
-      importo: 90,
-      data: "2026-10-01",
-    },
+    { id: "c", tipo: "Per Corso", corsi: ["c1"], categoria: "Materiali spettacolo", importo: 90, data: "2026-10-01" },
     { id: "d", tipo: "Generale", categoria: "Altro", importo: 10, data: "2026-10-01" },
   ];
-  const r = outgoingsReport(s);
-  assert.equal(r.shirts, 15000);
-  assert.equal(r.insurance, 30000);
-  assert.equal(r.show, 9000);
-  assert.equal(r.otherGeneral + r.otherCourses, 1000);
-  assert.equal(r.total, 55000);
+  const report = outgoingsReport(state);
+  assert.equal(report.shirts, 15000);
+  assert.equal(report.insurance, 30000);
+  assert.equal(report.show, 9000);
+  assert.equal(report.otherGeneral + report.otherCourses, 1000);
+  assert.equal(report.total, 55000);
 });
 
-
-test("Il confronto InfinityMundi esclude uscite annullate e trasferimenti in entrata all'associazione", () => {
-  const s = scenario();
-  s.expenses = [
-    { id: "x1", tipo: "Generale", nome: "Affitto", importo: 300, data: "2026-10-05" },
-    { id: "x2", tipo: "Per Corso", corsi: ["c1"], nome: "Materiali", importo: 40, data: "2026-10-06" },
-    { id: "x3", tipo: "Generale", nome: "Annullata", importo: 300, data: "2026-10-05", annullata: true, motivoAnnullamento: "doppia" },
-  ];
-  s.transfers = [
-    { id: "t1", docente: "t1", direzione: "Associazione → Docente", importo: 200, data: "2026-10-10" },
-    { id: "t2", docente: "t1", direzione: "Docente → Associazione", importo: 110, data: "2026-10-10" },
-  ];
-  s.refunds = [{ id: "r1", docente: "t1", importo: 15, data: "2026-10-11" }];
-  assert.equal(referenceFinance(s).outgoing, 55500);
-});
-
-test("Stripe test payments are excluded consistently from school finance and teacher state", () => {
-  const s = scenario();
-  s.payments.push({ id: "stripe-test-course", iscrizione: "e1", importo: 75, data: "2026-10-12", metodo: "Stripe test" });
-  const report = schoolFinance(s);
-  assert.equal(report.rows.some((r) => r.originalId === "stripe-test-course"), false);
-  assert.equal(operationalState(s).payments.some((p) => p.id === "stripe-test-course"), true);
-  assert.equal(enrollmentDues(s, s.enrollments.find((e) => e.id === "e1"), "2027-12-31").totalPaid,
-    enrollmentDues({ ...s, payments: s.payments.filter((p) => p.id !== "stripe-test-course") }, s.enrollments.find((e) => e.id === "e1"), "2027-12-31").totalPaid + 7500);
-});
-
-
-test("Incassi spettacoli aggregati entrano una volta sola e restano separati da InfinityMundi", () => {
-  const s = scenario();
-  s.showReceipts = {
+test("Incassi spettacoli aggregati entrano una volta sola e sono deduplicati con i pagamenti Artyou", () => {
+  const state = scenario();
+  state.payments.push({
+    id: "existing-show",
+    iscrizione: "e2",
+    importo: 20,
+    data: "2026-10-14",
+    metodo: "stripe",
+    stripeID: "already-recorded",
+  });
+  state.showReceipts = {
     available: true,
     receipts: [
-      { id: "show-booking:one", event: "Spettacolo A", date: "2026-10-12", amount: 30, currency: "EUR", method: "Carta (Stripe)", provider: "stripe", reference: "pi-show-1", status: "verified" },
-      { id: "show-booking:one", event: "Duplicato", date: "2026-10-12", amount: 30, currency: "EUR", method: "Carta (Stripe)", provider: "stripe", reference: "pi-show-1", status: "verified" },
-      { id: "show-booking:two", event: "Spettacolo B", date: "2026-10-13", amount: 15, currency: "EUR", method: "Contanti", provider: "cash", status: "manual_confirmed" },
-      { id: "show-booking:three", event: "Già nello storico", date: "2026-10-14", amount: 20, currency: "EUR", method: "Carta", provider: "stripe", reference: "already-in-ledger", status: "verified" }
-    ]
+      { id: "show-one", event: "Spettacolo A", date: "2026-10-12", amount: 30, currency: "EUR", method: "Carta (Stripe)", reference: "pi-show-1", status: "verified" },
+      { id: "show-one", event: "Duplicato", date: "2026-10-12", amount: 30, currency: "EUR", method: "Carta (Stripe)", reference: "pi-show-1", status: "verified" },
+      { id: "show-two", event: "Spettacolo B", date: "2026-10-13", amount: 15, currency: "EUR", method: "Contanti", status: "manual_confirmed" },
+      { id: "show-three", event: "Già registrato", date: "2026-10-14", amount: 20, currency: "EUR", reference: "already-recorded", status: "verified" },
+    ],
   };
-  s.ledger.push({ id: "old-show", tipo: "altro", nome: "Vecchio spettacolo", data: "2026-10-14", importo: 20, stripeID: "already-in-ledger" });
-  const report = schoolFinance(s);
+  const report = schoolFinance(state);
   assert.equal(report.showReceiptsCount, 2);
   assert.equal(report.showReceiptsDuplicates, 2);
-  assert.equal(report.rows.filter((r) => r.origin === "Sito Artyou · spettacoli").length, 2);
-  assert.equal(report.incoming, importedFinanceExpected(s) + 4500);
-  assert.equal(referenceFinance(s).incoming, 57500);
-  assert.equal(schoolFinance(s, { from: "2026-10-13" }).showReceiptsCount, 1);
+  assert.equal(report.rows.filter((row) => row.origin === "Sito Artyou · spettacoli").length, 2);
+  assert.equal(report.incoming, sumPayments(state) + 4500);
+  assert.equal(schoolFinance(state, { from: "2026-10-13" }).showReceiptsCount, 1);
 });
-function importedFinanceExpected(state) {
-  return schoolFinance({ ...state, showReceipts: { available: false, receipts: [] } }).incoming;
-}
+
+test("I pagamenti Stripe test sono esclusi dalle finanze reali", () => {
+  const state = scenario();
+  state.payments.push({ id: "test-payment", iscrizione: "e1", importo: 75, data: "2026-10-12", metodo: "Stripe test" });
+  const report = schoolFinance(state);
+  assert.equal(report.rows.some((row) => row.originalId === "test-payment"), false);
+  assert.equal(operationalState(state).payments.some((payment) => payment.id === "test-payment"), true);
+});
