@@ -128,7 +128,6 @@ export function visibleState(state, actor) {
   const studentIds = new Set(enrollments.map((e) => e.utente));
   studentIds.add(actor.id);
   return {
-    sourceCoverage: { enrollmentsComplete: true, attendanceComplete: true },
     membershipPayments: (state.membershipPayments || []).filter((p) =>
       state.memberships.some(
         (m) => m.id === p.tessera && m.utente === actor.id,
