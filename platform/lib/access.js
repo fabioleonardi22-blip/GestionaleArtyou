@@ -102,7 +102,6 @@ export function visibleState(state, actor) {
         ...c,
         docenteNome:
           state.users.find((u) => u.id === c.docente)?.nome ||
-          c.docenteFonte ||
           "",
       };
       projected.disponibilita = {
