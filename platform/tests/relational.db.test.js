@@ -68,7 +68,7 @@ function bigState(scale = 1) {
     attendance,
     payments,
     audit,
-    importMetadata: { iscrizioniComplete: false, data: "2026-10-06" },
+    rendicontoSettings: { rappresentante: false, data: "2026-10-06" },
   });
   return state;
 }
@@ -201,7 +201,7 @@ test("Reorders, deletions, duplicate ids and root values stay identical", { skip
     s.courses.reverse();
     s.lessons.splice(10, 5);
     s.drafts.push({ id: "d1" }, { id: "d1" });
-    s.importMetadata.iscrizioniComplete = true;
+    s.rendicontoSettings.rappresentante = true;
     s.nuovaChiave = { prova: true };
   });
   await assertAligned("dopo riordino e cancellazioni");
@@ -423,12 +423,12 @@ test(
       (e) => e.status === 409,
     );
     await store.rebuildRelationalCopy();
-    // Valori generali (importMetadata) modificati da altri: conflitto.
+    // Valori generali (rendicontoSettings) modificati da altri: conflitto.
     const seen2 = (await jsonState()).revision;
     await store.mutate(
       seen2,
       (s) => {
-        s.importMetadata.nota = "A";
+        s.rendicontoSettings.nota = "A";
       },
       { perRecord: true },
     );
@@ -436,7 +436,7 @@ test(
       store.mutate(
         seen2,
         (s) => {
-          s.importMetadata.nota = "B";
+          s.rendicontoSettings.nota = "B";
         },
         { perRecord: true },
       ),
