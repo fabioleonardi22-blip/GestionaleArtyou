@@ -31,7 +31,7 @@ const covered = (r) =>
     .map((m) => coverageCell(r, m).tone)
     .filter((t) => t === "paid").length;
 
-test("coverage follows the installment plan like the InfinityMundi grid", () => {
+test("coverage follows the installment plan like the Artyou payment grid", () => {
   assert.equal(covered(report("Mensile", 75)), 1);
   assert.equal(covered(report("Annuale (1 rata)", 570)), 9);
   assert.equal(covered(report("Annuale (3 rate)", 195)), 3);
