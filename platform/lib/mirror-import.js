@@ -195,6 +195,8 @@ export function mirrorImport(state, coursesRows = [], financeRows = [], options 
     sourceFilename || "unnamed-source",
   );
   const sourceRowOccurrences = new Map();
+  const claimedLegacyLedgerIds = new Set();
+  const claimedLegacyPaymentIds = new Set();
   for (const [sourceRowIndex, row] of financeRows.entries()) {
     if (
       String(row["Email Utente"] || "")
@@ -248,14 +250,22 @@ export function mirrorImport(state, coursesRows = [], financeRows = [], options 
         Number(r.sourceRowOccurrence) === occurrence,
     );
     const legacyMovement = next.ledger.find((r) => r.id === legacyLedgerId);
-    const legacyMatches =
-      legacyMovement &&
-      String(legacyMovement.tipo || "") === tipo &&
-      String(legacyMovement.nome || "") === courseName &&
-      String(legacyMovement.data || "") === data &&
-      String(legacyMovement.emailUtente || "").trim().toLowerCase() === email &&
-      Number(legacyMovement.importo) === Number(amount ?? 0) &&
-      String(legacyMovement.metodo || "") === method;
+    const movementMatchesSourceRow = (candidate) =>
+      String(candidate.tipo || "") === tipo &&
+      String(candidate.nome || "") === courseName &&
+      String(candidate.data || "") === data &&
+      String(candidate.emailUtente || "").trim().toLowerCase() === email &&
+      Number(candidate.importo) === Number(amount ?? 0) &&
+      String(candidate.metodo || "") === method;
+    const legacyMatches = legacyMovement && movementMatchesSourceRow(legacyMovement);
+    const legacyExternalMovement = next.ledger.find(
+      (candidate) =>
+        !claimedLegacyLedgerIds.has(candidate.id) &&
+        (stripe
+          ? String(candidate.stripeID || candidate.stripeId || "") === stripe
+          : sourceMovementId && String(candidate.sourceMovementId || "") === sourceMovementId) &&
+        movementMatchesSourceRow(candidate),
+    );
     const externalMovementId = stripe
       ? "im-ledger-" + stripe
       : sourceMovementId
