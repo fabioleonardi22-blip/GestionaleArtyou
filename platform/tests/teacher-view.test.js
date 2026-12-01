@@ -41,3 +41,37 @@ test("payment matrix preserves cross-year months and installment status", () => 
   assert.equal(paymentCell(r, "2027-01").tone, "late");
   assert.deepEqual(paymentMonths({ inizio: "2026-02-30", fine: "2027-01-01" }), []);
 });
+
+
+test("manual cash report aggregates all assigned courses by payment month and excludes other sources", async () => {
+  const { teacherManualCashReport } = await import("../public/teacher-view.js");
+  const report = teacherManualCashReport(
+    {
+      courses: [{ id: "course-a" }, { id: "course-b" }],
+      enrollments: [
+        { id: "ea", corso: "course-a" },
+        { id: "eb", corso: "course-b" },
+        { id: "outside-enrollment", corso: "other-course" },
+      ],
+      payments: [
+        { id: "1", iscrizione: "ea", importo: 50, data: "2026-10-04", metodo: "Contanti", registratoDa: "teacher-1" },
+        { id: "2", iscrizione: "eb", importo: 25.5, data: "2026-10-28", metodo: "Contanti", registratoDa: "teacher-1" },
+        { id: "3", iscrizione: "eb", importo: 40, data: "2026-11-02", metodo: "Contanti", registratoDa: "teacher-1" },
+        { id: "4", iscrizione: "ea", importo: 99, data: "2026-10-05", metodo: "Stripe", registratoDa: "teacher-1" },
+        { id: "5", iscrizione: "ea", importo: 10, data: "2026-10-06", metodo: "Bonifico", registratoDa: "teacher-1" },
+        { id: "6", iscrizione: "ea", importo: 80, data: "2026-10-07", metodo: "Contanti", registratoDa: "another-teacher" },
+        { id: "7", iscrizione: "outside-enrollment", importo: 90, data: "2026-10-08", metodo: "Contanti", registratoDa: "teacher-1" },
+        { id: "8", iscrizione: "ea", importo: 5, data: "2026-10-09", metodo: "Contanti", registratoDa: "teacher-1", testOnly: true },
+      ],
+    },
+    "teacher-1",
+  );
+  assert.deepEqual(report, {
+    total: 11550,
+    count: 3,
+    months: [
+      { month: "2026-10", amount: 7550, count: 2, courses: 2 },
+      { month: "2026-11", amount: 4000, count: 1, courses: 1 },
+    ],
+  });
+});
