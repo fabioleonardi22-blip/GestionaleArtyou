@@ -89,16 +89,12 @@ export const COLLECTION_NAMES = [
   "drafts",
   "archives",
   "audit",
-  "ledger",
-  "teacherReports",
   "outbox",
   "webhookEvents",
   "documents",
   "documentRequirements",
   "membershipPayments",
   "financialDecisions",
-  "mirrorDecisions",
-  "syncRuns",
   "otherMovements",
 ];
 export const emptyState = () => ({ ...Object.fromEntries(COLLECTION_NAMES.map((k) => [k, []])), receipts: [], receiptSequence: 0 });
@@ -366,11 +362,6 @@ export function importState(raw) {
   state.receiptSequence = Number.isSafeInteger(raw.receiptSequence) && raw.receiptSequence >= 0
     ? raw.receiptSequence : state.receipts.length;
   state.financialDecisions = validateFinancialDecisions(raw.financialDecisions, state);
-  for (const kind of ["mirrorDecisions", "syncRuns"]) {
-    if (raw[kind] !== undefined && !Array.isArray(raw[kind]))
-      throw new HttpError(400, "Formato sincronizzazione non valido");
-    state[kind] = structuredClone(raw[kind] || []);
-  }
   Object.assign(state, validateRendicontoData(raw));
   state.outbox = [];
   state.webhookEvents = [];
