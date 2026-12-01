@@ -1,5 +1,14 @@
 import { OperationError } from "./actions.js";
 import { validDate, euroCents, isReferencePayment } from "./dues.js";
+// Ripartizione degli incassi per metodo: ogni pagamento valido ricade in una sola classe.
+// "Stripe test" è collaudo e resta escluso dagli incassi (vedi testReceived).
+export function paymentMethodClass(metodo) {
+  const m = String(metodo || "").trim();
+  if (/^stripe[\s_-]*test$/i.test(m)) return "test";
+  if (/^(stripe|paypal)\b/i.test(m)) return "electronic";
+  if (/^(cash|contant)/i.test(m)) return "cash";
+  return "other";
+}
 export function operationalReport(
   state,
   actor,
@@ -18,6 +27,18 @@ export function operationalReport(
   if (input.corso && !allowedCourses.some((c) => c.id === input.corso))
     throw new OperationError(403, "Corso non accessibile");
   const inPeriod = (date) => validDate(date) && date >= start && date <= end && date <= todayDate;
+  const byMethod = (list) => {
+    const sums = { electronic: 0, cash: 0, other: 0 };
+    for (const p of list) {
+      const kind = paymentMethodClass(p.metodo);
+      if (kind !== "test") sums[kind] += euroCents(p.importo);
+    }
+    return {
+      electronicReceived: sums.electronic,
+      cashReceived: sums.cash,
+      otherReceived: sums.other,
+    };
+  };
   const courses = allowedCourses
     .filter((c) => !input.corso || c.id === input.corso)
     .map((course) => {
@@ -86,6 +107,7 @@ export function operationalReport(
           received: payments
             .filter((p) => p.iscrizione === e.id && p.metodo !== "Stripe test")
             .reduce((n, p) => n + euroCents(p.importo), 0),
+          ...byMethod(payments.filter((p) => p.iscrizione === e.id)),
           testReceived: payments
             .filter((p) => p.iscrizione === e.id && p.metodo === "Stripe test")
             .reduce((n, p) => n + euroCents(p.importo), 0),
@@ -99,6 +121,9 @@ export function operationalReport(
         currentEnrollments: enrollments.filter((e) => !e.sospesa).length,
         lessons: lessons.length,
         received: students.reduce((n, s) => n + s.received, 0),
+        electronicReceived: students.reduce((n, s) => n + s.electronicReceived, 0),
+        cashReceived: students.reduce((n, s) => n + s.cashReceived, 0),
+        otherReceived: students.reduce((n, s) => n + s.otherReceived, 0),
         testReceived: students.reduce((n, s) => n + s.testReceived, 0),
         present: students.reduce((n, s) => n + s.present, 0),
         absent: students.reduce((n, s) => n + s.absent, 0),
@@ -119,6 +144,9 @@ export function operationalReport(
       courses: courses.length,
       lessons: courses.reduce((n, c) => n + c.lessons, 0),
       received: courses.reduce((n, c) => n + c.received, 0),
+      electronicReceived: courses.reduce((n, c) => n + c.electronicReceived, 0),
+      cashReceived: courses.reduce((n, c) => n + c.cashReceived, 0),
+      otherReceived: courses.reduce((n, c) => n + c.otherReceived, 0),
       testReceived: courses.reduce((n, c) => n + c.testReceived, 0),
       invalidPayments: courses.reduce((n, c) => n + c.invalidPayments, 0),
       invalidAttendance: courses.reduce((n, c) => n + c.invalidAttendance, 0),
@@ -161,6 +189,9 @@ export function reportCSV(report, kind = "courses") {
           "Assenze registrate",
           "Non compilate o da verificare",
           "Incassi corsi EUR",
+          "Pagamenti elettronici Stripe+PayPal EUR",
+          "Pagamenti contanti EUR",
+          "Altri metodi non classificati EUR",
           "Pagamenti Stripe test EUR",
           "Pagamenti da verificare",
           "Presenze da verificare",
@@ -196,6 +227,9 @@ export function reportCSV(report, kind = "courses") {
           c.absent,
           c.unmarked,
           (c.received / 100).toFixed(2),
+          (c.electronicReceived / 100).toFixed(2),
+          (c.cashReceived / 100).toFixed(2),
+          (c.otherReceived / 100).toFixed(2),
           (c.testReceived / 100).toFixed(2),
           c.invalidPayments,
           c.invalidAttendance,

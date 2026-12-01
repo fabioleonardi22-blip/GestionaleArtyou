@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { operationalReport, reportCSV } from "../public/reports.js";
+import { operationalReport, reportCSV, paymentMethodClass } from "../public/reports.js";
 import { demoSeed, createDemoEngine, today } from "../public/demo-engine.js";
 const data = () => {
   const s = demoSeed();
@@ -119,4 +119,97 @@ test("Preview reports reflect new payments without mutating revisions", () => {
   e.perform("payment", { revision: 1, iscrizione: "e1", metodo: "Contanti", importo: 40 }, "Docente");
   assert.equal(e.perform("reports", input, "Docente").totals.received, 15000);
   assert.throws(() => e.perform("reports", input, "Membro"));
+});
+const mixed = () => {
+  const s = data();
+  s.payments = [
+    { id: "m1", iscrizione: "e1", data: "2026-10-01", importo: 35, metodo: "Contanti" },
+    { id: "m2", iscrizione: "e1", data: "2026-10-01", importo: 20, metodo: "Stripe" },
+    { id: "m3", iscrizione: "e1", data: "2026-10-02", importo: 10.5, metodo: "PayPal" },
+    { id: "m4", iscrizione: "e1", data: "2026-10-02", importo: 50, metodo: "Bonifico" },
+    { id: "m5", iscrizione: "e1", data: "2026-10-02", importo: 5, metodo: "Carta" },
+    { id: "m6", iscrizione: "e1", data: "2026-10-02", importo: 7, metodo: "Importato" },
+    { id: "m7", iscrizione: "e1", data: "2026-10-02", importo: 40, metodo: "Stripe test" },
+    {
+      id: "m8",
+      iscrizione: "e1",
+      data: "2026-10-02",
+      importo: 99,
+      metodo: "Contanti",
+      fonte: "InfinityMundi · mirror",
+    },
+    { id: "m9", iscrizione: "e1", data: "2099-10-02", importo: 99, metodo: "PayPal" },
+    {
+      id: "m10",
+      iscrizione: "e1",
+      data: "2026-10-02",
+      importo: 99,
+      metodo: "PayPal",
+      importoNonValido: true,
+    },
+  ];
+  s.payments[9].importo = "abc";
+  return s;
+};
+test("Payment split: Stripe+PayPal vs cash vs other methods, exact partition without double counting", () => {
+  const s = mixed(),
+    r = operationalReport(s, s.users[0], range, "2026-10-06"),
+    c = r.courses.find((c) => c.id === "c1");
+  assert.equal(c.electronicReceived, 3050);
+  assert.equal(c.cashReceived, 3500);
+  assert.equal(c.otherReceived, 6200);
+  assert.equal(c.received, c.electronicReceived + c.cashReceived + c.otherReceived);
+  assert.equal(c.received, 12750);
+  assert.equal(c.testReceived, 4000);
+  assert.equal(c.invalidPayments, 1);
+  assert.equal(
+    r.totals.received,
+    r.totals.electronicReceived + r.totals.cashReceived + r.totals.otherReceived,
+  );
+  const st = c.students.find((e) => e.id === "e1");
+  assert.equal(st.electronicReceived + st.cashReceived + st.otherReceived, st.received);
+});
+test("Payment split follows the same date and course filters as the card", () => {
+  const s = mixed(),
+    day = operationalReport(s, s.users[0], { inizio: "2026-10-02", fine: "2026-10-02" }, "2026-10-06");
+  assert.equal(day.totals.cashReceived, 0);
+  assert.equal(day.totals.electronicReceived, 1050);
+  const other = operationalReport(s, s.users[0], { ...range, corso: "c2" }, "2026-10-06");
+  assert.equal(other.totals.received, 0);
+  assert.equal(other.totals.electronicReceived + other.totals.cashReceived + other.totals.otherReceived, 0);
+});
+test("Payment split respects teacher scope and classification of method labels", () => {
+  const s = mixed(),
+    t = s.users.find((u) => u.id === "t1"),
+    teacher = operationalReport(s, t, range, "2026-10-06");
+  assert(!teacher.courses.some((c) => !s.courses.find((x) => x.id === c.id && x.docente === "t1")));
+  assert.equal(
+    teacher.totals.cashReceived,
+    teacher.courses.reduce((n, c) => n + c.cashReceived, 0),
+  );
+  assert.equal(paymentMethodClass("paypal"), "electronic");
+  assert.equal(paymentMethodClass("Stripe"), "electronic");
+  assert.equal(paymentMethodClass("Stripe test"), "test");
+  assert.equal(paymentMethodClass("Contanti"), "cash");
+  assert.equal(paymentMethodClass("Bonifico"), "other");
+  assert.equal(paymentMethodClass(""), "other");
+});
+test("CSV exposes the payment split columns", () => {
+  const s = mixed(),
+    csv = reportCSV(operationalReport(s, s.users[0], range, "2026-10-06"));
+  assert(csv.includes("Pagamenti elettronici Stripe+PayPal EUR"));
+  assert(csv.includes('"30.50";"35.00";"62.00"'));
+});
+test("Preview engine: cash payments land in the cash box, card payments in other methods, never in electronic", () => {
+  const e = createDemoEngine(),
+    date = today(),
+    input = { inizio: date, fine: date },
+    before = e.perform("reports", input, "Docente").totals;
+  e.perform("payment", { revision: 1, iscrizione: "e1", metodo: "Contanti", importo: 40 }, "Docente");
+  e.perform("payment", { revision: 2, iscrizione: "e1", metodo: "Carta", importo: 10 }, "Docente");
+  const after = e.perform("reports", input, "Docente").totals;
+  assert.equal(after.cashReceived - before.cashReceived, 4000);
+  assert.equal(after.otherReceived - before.otherReceived, 1000);
+  assert.equal(after.electronicReceived, before.electronicReceived);
+  assert.equal(after.received, after.cashReceived + after.electronicReceived + after.otherReceived);
 });

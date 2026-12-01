@@ -1520,6 +1520,13 @@ var init_memberships = __esm({
 });
 
 // public/reports.js
+function paymentMethodClass(metodo) {
+  const m = String(metodo || "").trim();
+  if (/^stripe[\s_-]*test$/i.test(m)) return "test";
+  if (/^(stripe|paypal)\b/i.test(m)) return "electronic";
+  if (/^(cash|contant)/i.test(m)) return "cash";
+  return "other";
+}
 function operationalReport(state, actor, input = {}, todayDate = (/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" })) {
   if (!["Amministratore", "Docente"].includes(actor.ruolo))
     throw new OperationError(403, "Report riservati a amministratore e docente");
@@ -1532,6 +1539,18 @@ function operationalReport(state, actor, input = {}, todayDate = (/* @__PURE__ *
   if (input.corso && !allowedCourses.some((c) => c.id === input.corso))
     throw new OperationError(403, "Corso non accessibile");
   const inPeriod = (date) => validDate(date) && date >= start && date <= end && date <= todayDate;
+  const byMethod = (list) => {
+    const sums = { electronic: 0, cash: 0, other: 0 };
+    for (const p of list) {
+      const kind = paymentMethodClass(p.metodo);
+      if (kind !== "test") sums[kind] += euroCents(p.importo);
+    }
+    return {
+      electronicReceived: sums.electronic,
+      cashReceived: sums.cash,
+      otherReceived: sums.other
+    };
+  };
   const courses = allowedCourses.filter((c) => !input.corso || c.id === input.corso).map((course) => {
     const enrollments = state.enrollments.filter((e) => e.corso === course.id), ids = new Set(enrollments.map((e) => e.id));
     const lessons = state.lessons.filter(
@@ -1584,6 +1603,7 @@ function operationalReport(state, actor, input = {}, todayDate = (/* @__PURE__ *
         unknownDates,
         attendancePercent: present + absent ? Math.round(100 * present / (present + absent)) : null,
         received: payments.filter((p) => p.iscrizione === e.id && p.metodo !== "Stripe test").reduce((n, p) => n + euroCents(p.importo), 0),
+        ...byMethod(payments.filter((p) => p.iscrizione === e.id)),
         testReceived: payments.filter((p) => p.iscrizione === e.id && p.metodo === "Stripe test").reduce((n, p) => n + euroCents(p.importo), 0)
       };
     });
@@ -1595,6 +1615,9 @@ function operationalReport(state, actor, input = {}, todayDate = (/* @__PURE__ *
       currentEnrollments: enrollments.filter((e) => !e.sospesa).length,
       lessons: lessons.length,
       received: students.reduce((n, s) => n + s.received, 0),
+      electronicReceived: students.reduce((n, s) => n + s.electronicReceived, 0),
+      cashReceived: students.reduce((n, s) => n + s.cashReceived, 0),
+      otherReceived: students.reduce((n, s) => n + s.otherReceived, 0),
       testReceived: students.reduce((n, s) => n + s.testReceived, 0),
       present: students.reduce((n, s) => n + s.present, 0),
       absent: students.reduce((n, s) => n + s.absent, 0),
@@ -1615,6 +1638,9 @@ function operationalReport(state, actor, input = {}, todayDate = (/* @__PURE__ *
       courses: courses.length,
       lessons: courses.reduce((n, c) => n + c.lessons, 0),
       received: courses.reduce((n, c) => n + c.received, 0),
+      electronicReceived: courses.reduce((n, c) => n + c.electronicReceived, 0),
+      cashReceived: courses.reduce((n, c) => n + c.cashReceived, 0),
+      otherReceived: courses.reduce((n, c) => n + c.otherReceived, 0),
       testReceived: courses.reduce((n, c) => n + c.testReceived, 0),
       invalidPayments: courses.reduce((n, c) => n + c.invalidPayments, 0),
       invalidAttendance: courses.reduce((n, c) => n + c.invalidAttendance, 0)
@@ -1649,6 +1675,9 @@ function reportCSV(report, kind = "courses") {
     "Assenze registrate",
     "Non compilate o da verificare",
     "Incassi corsi EUR",
+    "Pagamenti elettronici Stripe+PayPal EUR",
+    "Pagamenti contanti EUR",
+    "Altri metodi non classificati EUR",
     "Pagamenti Stripe test EUR",
     "Pagamenti da verificare",
     "Presenze da verificare"
@@ -1681,6 +1710,9 @@ function reportCSV(report, kind = "courses") {
     c.absent,
     c.unmarked,
     (c.received / 100).toFixed(2),
+    (c.electronicReceived / 100).toFixed(2),
+    (c.cashReceived / 100).toFixed(2),
+    (c.otherReceived / 100).toFixed(2),
     (c.testReceived / 100).toFixed(2),
     c.invalidPayments,
     c.invalidAttendance
@@ -8100,6 +8132,24 @@ function renderReports() {
           el("span", label2, metric);
           el("strong", String(value), metric);
         }
+        const split = el("div", void 0, card);
+        split.className = "report-metrics report-payment-split";
+        split.dataset.testid = "report-payment-split";
+        for (const [label2, value, color] of [
+          ["Pagamenti elettronici (Stripe + PayPal)", c.electronicReceived, "blue"],
+          ["Pagamenti contanti", c.cashReceived, "green"]
+        ]) {
+          const metric = el("div", void 0, split);
+          metric.className = color;
+          el("span", label2, metric);
+          el("strong", money(value), metric);
+        }
+        if (c.otherReceived)
+          el(
+            "p",
+            "Altri metodi (bonifico, carta o non classificati): " + money(c.otherReceived) + ". Non inclusi nei due box: elettronici + contanti non coincidono con gli Incassi corsi.",
+            card
+          ).className = "report-period report-other-methods";
         if (c.invalidPayments || c.invalidAttendance || c.unknownDates)
           el(
             "p",

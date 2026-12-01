@@ -319,6 +319,26 @@ function renderReports() {
           el("span", label, metric);
           el("strong", String(value), metric);
         }
+        const split = el("div", undefined, card);
+        split.className = "report-metrics report-payment-split";
+        split.dataset.testid = "report-payment-split";
+        for (const [label, value, color] of [
+          ["Pagamenti elettronici (Stripe + PayPal)", c.electronicReceived, "blue"],
+          ["Pagamenti contanti", c.cashReceived, "green"],
+        ]) {
+          const metric = el("div", undefined, split);
+          metric.className = color;
+          el("span", label, metric);
+          el("strong", money(value), metric);
+        }
+        if (c.otherReceived)
+          el(
+            "p",
+            "Altri metodi (bonifico, carta o non classificati): " +
+              money(c.otherReceived) +
+              ". Non inclusi nei due box: elettronici + contanti non coincidono con gli Incassi corsi.",
+            card,
+          ).className = "report-period report-other-methods";
         if (c.invalidPayments || c.invalidAttendance || c.unknownDates)
           el(
             "p",
