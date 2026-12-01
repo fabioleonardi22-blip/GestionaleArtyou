@@ -1,7 +1,6 @@
 import {accessRoles, rolesFor} from "./access-roles.js";
 import { OperationError } from "./actions.js";
 import { validDate, euroCents } from "./dues.js";
-import { mirrorComparison } from "./mirror-comparison.js";
 export function archiveQuality(state, actor) {
   if (actor.ruolo !== "Amministratore")
     throw new OperationError(403, "Controlli archivio riservati all’amministratore");
@@ -19,8 +18,6 @@ export function archiveQuality(state, actor) {
       "membershipPayments",
       "documents",
       "documentRequirements",
-      "ledger",
-      "teacherReports",
     ];
   let total = 0;
   const add = (level, kind, row, code, title, detail) => {
@@ -108,26 +105,6 @@ export function archiveQuality(state, actor) {
           "Non correggere automaticamente: verificare la fonte.",
         );
     duplicates(kind, (r) => r?.id, "duplicate-id", "ID duplicato");
-  }
-  if (state.importMetadata) {
-    if (state.importMetadata.iscrizioniComplete !== true)
-      add(
-        "Bloccante",
-        "enrollments",
-        null,
-        "partial-enrollments",
-        "Iscrizioni originali da riconciliare",
-        "Le nuove iscrizioni e i saldi restano limitati. Questo controllo non certifica l’importazione e non cambia il blocco.",
-      );
-    if (state.importMetadata.presenzeComplete !== true)
-      add(
-        "Da verificare",
-        "attendance",
-        null,
-        "partial-attendance",
-        "Presenze originali non certificate complete",
-        "Un registro vuoto o parziale non equivale ad assenze.",
-      );
   }
   for (const row of state.users || []) {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(row.email || "")))
@@ -230,15 +207,7 @@ export function archiveQuality(state, actor) {
         "Iscrizioni oltre la capienza",
         "Non eliminare iscrizioni: verificare capienza e sospensioni originali.",
       );
-    if (Number.isInteger(row.postiOccupatiFonte) && active !== row.postiOccupatiFonte)
-      add(
-        "Da verificare",
-        "courses",
-        row,
-        "mirror-occupancy",
-        "Iscritti diversi da InfinityMundi",
-        active + " iscritti ricostruiti nel mirror, " + row.postiOccupatiFonte + " dichiarati dalla fonte.",
-      );
+
   }
   duplicates(
     "enrollments",
@@ -356,34 +325,8 @@ export function archiveQuality(state, actor) {
     String(value || "")
       .trim()
       .toLowerCase();
-  for (const row of state.ledger || []) {
-    if (/riconciliare|ambigu/i.test(row.collegamentoCorso || ""))
-      add(
-        "Da verificare",
-        "ledger",
-        row,
-        "ledger-course",
-        "Movimento con corso ambiguo",
-        "Confrontare sede e identificativo originali; nessun pagamento viene generato da questa segnalazione.",
-      );
-    else if (row.corso && !exists("courses", row.corso)) {
-      const matches = (state.courses || []).filter((c) => normalize(c.nome) === normalize(row.corso));
-      if (matches.length !== 1)
-        add(
-          "Da verificare",
-          "ledger",
-          row,
-          "ledger-course",
-          "Collegamento corso del movimento da verificare",
-          matches.length > 1
-            ? "Più corsi condividono il nome: serve la sede originale."
-            : "Il corso originale non è identificato in modo univoco.",
-        );
-    }
-  }
   return {
     generatedAt: new Date().toISOString(),
-    comparison: mirrorComparison(state),
     counts,
     total,
     truncated: total > issues.length,
