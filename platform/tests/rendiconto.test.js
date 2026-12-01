@@ -248,7 +248,8 @@ test("rendiconto autonomo: tutti i pagamenti registrati in Artyou contano senza 
   ];
   s.rendicontoSettings = { saldi: { 2026: { cassa: 0, banca: 0, prestitiSoci: 0 } } };
   const report = rendiconto(s, 2026);
-  assert.equal(report.current.voci["E.A3.1"], 33000, "tutti i pagamenti corsi Artyou");
+  assert.equal(report.current.voci["E.A3.1"], 25000, "pagamenti corsi Artyou nel 2026");
+  assert.equal(rendiconto(s, 2025).current.voci["E.A3.1"], 8000, "pagamento corso Artyou nel 2025");
   assert.equal(report.current.voci["E.A1.1"], 3000, "tutti i pagamenti tessere Artyou");
   assert.ok(cashMovements(s).rows.every((row) => row.source !== "ledger"));
   assert.equal("switchDate" in report, false);
