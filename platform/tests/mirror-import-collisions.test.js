@@ -135,3 +135,32 @@ test("first reimport preserves historical export-finanze ledger and payment IDs"
   assert.equal(repeated.stats.ledgerImported, 0);
   assert.equal(repeated.stats.paymentsImported, 0);
 });
+
+test("first reimport preserves multiple legacy identical cash rows without merging them", () => {
+  const rows = [movement(), movement()];
+  const imported = mirrorImport(seed(), [course], rows, { sourceFilename: "finanze_06-ott-26.csv" });
+  const state = imported.state;
+  const legacyLedgerIds = ["export-finanze-20", "export-finanze-21"];
+  const legacyPaymentIds = ["beta-payment-export-finanze-20", "beta-payment-export-finanze-21"];
+  state.ledger.forEach((row, index) => {
+    row.id = legacyLedgerIds[index];
+    delete row.sourceBatchId;
+    delete row.sourceRowIndex;
+    delete row.sourceRowSignature;
+    delete row.sourceRowOccurrence;
+  });
+  state.payments.forEach((row, index) => {
+    row.id = legacyPaymentIds[index];
+    delete row.sourceBatchId;
+    delete row.sourceRowIndex;
+    delete row.sourceRowSignature;
+    delete row.sourceRowOccurrence;
+  });
+  const repeated = mirrorImport(state, [course], rows, { sourceFilename: "finanze_06-ott-26.csv" });
+  assert.equal(repeated.state.ledger.length, 2);
+  assert.equal(repeated.state.payments.length, 2);
+  assert.deepEqual(repeated.state.ledger.map((r) => r.id).sort(), legacyLedgerIds.sort());
+  assert.deepEqual(repeated.state.payments.map((r) => r.id).sort(), legacyPaymentIds.sort());
+  assert.equal(repeated.stats.ledgerImported, 0);
+  assert.equal(repeated.stats.paymentsImported, 0);
+});
