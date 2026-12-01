@@ -19,14 +19,6 @@ export function euroCents(value) {
     : null;
 }
 const unavailable = (reason) => ({ available: false, reason, rows: [] });
-// Pagamento copiato da InfinityMundi (mirror o riconciliazione manuale): resta in archivio solo
-// per confronto e non conta mai nei saldi del gestionale. Vedi money-sources.js.
-export function isReferencePayment(p) {
-  const tag = String(p?.fonte || "") + " " + String(p?.origin || "");
-  return String(p?.id || "").startsWith("im-pay-") || /infinity\s*mundi/i.test(tag);
-}
-// Le scadenze dipendono solo dai dati del gestionale: lo stato delle importazioni InfinityMundi
-// non blocca più il calcolo dei saldi.
 export function installmentSchedule(state, enrollment) {
   if (enrollment.sospesa)
     return unavailable("Iscrizione sospesa: verificare le quote prima di calcolare il saldo.");
@@ -88,9 +80,7 @@ export function enrollmentDues(state, enrollment, asOf) {
   if (!validDate(asOf)) return unavailable("Data di riferimento non valida.");
   const schedule = installmentSchedule(state, enrollment);
   if (!schedule.available) return schedule;
-  const payments = (state.payments || []).filter(
-    (p) => p.iscrizione === enrollment.id && !isReferencePayment(p),
-  );
+  const payments = (state.payments || []).filter((p) => p.iscrizione === enrollment.id);
   if (payments.some((p) => !validDate(p.data) || euroCents(p.importo) === null))
     return unavailable("Pagamenti con data o importo da verificare.");
   const totalPaid = payments.filter((p) => p.data <= asOf).reduce((n, p) => n + euroCents(p.importo), 0);
