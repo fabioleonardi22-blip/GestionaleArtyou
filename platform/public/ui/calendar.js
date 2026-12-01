@@ -193,7 +193,7 @@ function renderTeacherCourses() {
     for (const [label, value] of [
       ["Totale registrato", (cash.total / 100).toLocaleString("it-IT", { style: "currency", currency: "EUR" })],
       ["Registrazioni", cash.count],
-      ["Corsi coinvolti", new Set(cash.months.flatMap((m) => m.courses ? [m.courses] : [])).size],
+      ["Corsi gestiti", totals.courses],
     ]) {
       const item = el("article", undefined, cashStats);
       item.className = "course-kpi orange";
