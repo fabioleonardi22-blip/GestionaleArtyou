@@ -135,10 +135,6 @@ export function demoSeed() {
         note: "",
       },
     ],
-    teacherReports: [
-      { id: "report1", docente: "t1", corso: "c1", iscritti: 2, incassi: 110 },
-      { id: "report2", docente: "t2", corso: "c3", iscritti: 1, incassi: 90 },
-    ],
     outbox: [
       {
         id: "mail1",
