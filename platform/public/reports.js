@@ -105,11 +105,11 @@ export function operationalReport(
           unknownDates,
           attendancePercent: present + absent ? Math.round((100 * present) / (present + absent)) : null,
           received: payments
-            .filter((p) => p.iscrizione === e.id && p.metodo !== "Stripe test")
+            .filter((p) => p.iscrizione === e.id && paymentMethodClass(p.metodo) !== "test")
             .reduce((n, p) => n + euroCents(p.importo), 0),
           ...byMethod(payments.filter((p) => p.iscrizione === e.id)),
           testReceived: payments
-            .filter((p) => p.iscrizione === e.id && p.metodo === "Stripe test")
+            .filter((p) => p.iscrizione === e.id && paymentMethodClass(p.metodo) === "test")
             .reduce((n, p) => n + euroCents(p.importo), 0),
         };
       });
