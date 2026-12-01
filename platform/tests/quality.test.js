@@ -43,16 +43,14 @@ test("Invalid plans and inconsistent or duplicated attendance are reported", () 
   assert(r.issues.some((i) => i.title === "Registrazione di presenza incoerente"));
   assert(r.issues.some((i) => i.title === "Presenza duplicata"));
 });
-test("Imported incomplete records and ambiguous ledger courses stay unresolved", () => {
+test("Quality checks ignore obsolete import metadata and legacy ledger fields", () => {
   const s = demoSeed();
   s.importMetadata = { iscrizioniComplete: false, presenzeComplete: false };
-  s.ledger.push({ id: "ambiguous", collegamentoCorso: "Da riconciliare: nome condiviso da più corsi" });
+  s.ledger = [{ id: "legacy", collegamentoCorso: "Da riconciliare" }];
   const r = archiveQuality(s, s.users[0]);
-  assert(r.issues.some((i) => i.title === "Iscrizioni originali da riconciliare"));
-  assert(r.issues.some((i) => i.title === "Presenze originali non certificate complete"));
-  assert(r.issues.some((i) => i.title === "Movimento con corso ambiguo"));
-  assert.equal(s.importMetadata.iscrizioniComplete, false);
+  assert.equal(r.issues.some((i) => /InfinityMundi|ledger|importazione/i.test(i.title)), false);
   assert.equal(s.payments.length, 3);
+  assert.equal(s.importMetadata.iscrizioniComplete, false);
 });
 test("Malformed rows and collections are diagnosed without crashing or repairing them", () => {
   const s = demoSeed();
@@ -69,7 +67,6 @@ test("Diagnostic CSV neutralizes formulas and does not include account or attach
   const s = demoSeed();
   s.payments.push({ id: '=BAD("value")', iscrizione: "missing", importo: 1, data: "bad" });
   s.documents[0].blobPath = "PRIVATE-SECRET";
-  s.sourceExports = { token: "PRIVATE-SECRET" };
   const r = archiveQuality(s, s.users[0]),
     csv = qualityCSV(r);
   assert(csv.startsWith("\uFEFF"));
@@ -86,7 +83,6 @@ test("Large result sets preserve counts and prioritize technical blockers in bou
     numero: "",
     stato: "Attiva",
   }));
-  s.ledger.push({ id: "a", corso: "missing" });
   s.documents = "invalid";
   const r = archiveQuality(s, s.users[0]);
   assert(r.total > 1000);
