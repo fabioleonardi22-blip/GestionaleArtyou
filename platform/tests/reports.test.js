@@ -51,7 +51,7 @@ test("Absences are explicit, unmarked lessons stay distinct, future and cancelle
   assert.equal(c.students.find((e) => e.id === "e1").attendancePercent, 50);
   assert.equal(c.students.find((e) => e.id === "e2").attendancePercent, null);
 });
-test("Receipt dates and boundaries are respected, test payments and imported ledger never inflate revenue", () => {
+test("Receipt dates and boundaries are respected and test payments never inflate revenue", () => {
   const s = data(),
     r = operationalReport(s, s.users[0], range, "2026-10-06");
   assert.equal(r.totals.received, 3500);
