@@ -303,8 +303,6 @@ function renderAdminCoursePage(course) {
   el("h2", course.nome, title);
   el("small", course.docente ? ref("users", course.docente) : "Da assegnare", head).className =
     "ifm-teacher-name";
-  const mirror = el("span", "InfinityMundi · sola lettura", head);
-  mirror.className = "mirror-readonly-badge";
   const info = el("article", undefined, view);
   info.className = "ifm-panel info";
   info.dataset.courseSection = "info";
@@ -470,7 +468,7 @@ function renderAdminCoursePage(course) {
     const eye = button("◉", () => showCourseEnrollmentDetail(course, e, due || {}), act);
     eye.title = "Dettaglio iscrizione";
     eye.setAttribute("aria-label", "Dettaglio iscrizione");
-    // I pagamenti si registrano qui, nel gestionale: InfinityMundi resta solo per il confronto.
+    // I pagamenti si registrano direttamente nel gestionale.
     const consultation = Boolean(ui.snapshot.capabilities?.consultation);
     if (!paid && !consultation) {
       const euro = button("€", () => registerCoursePayment(course, e, due || {}), act);
@@ -655,7 +653,7 @@ function memberCourseAction(course, parent) {
       "p",
       ui.snapshot.state.enrollments.some((e) => e.corso === course.id && e.utente === ui.snapshot.actor.id)
         ? "Già iscritto · consulta le tue iscrizioni"
-        : "Iscrizioni gestite su InfinityMundi · copia in sola consultazione",
+        : "Iscrizioni non disponibili in modalità consultazione",
       parent,
     );
     note.className = "course-status";
