@@ -26,6 +26,7 @@ import {
   table,
   ensureBetaStorage,
   betaMode,
+  sharedBetaMode,
   checkRelationalCopy,
   rebuildRelationalCopy,
 } from "./lib/store.js";
@@ -59,6 +60,8 @@ import { membershipAction, verifyMembership } from "./public/memberships.js";
 import { operationalReport } from "./public/reports.js";
 import { archiveQuality } from "./public/quality.js";
 import { randomUUID } from "node:crypto";
+import { createDatabaseBackup, verifyDatabaseBackup } from "./lib/database-backups.js";
+import { previewCleanStart, buildCleanStartState } from "./lib/clean-start.js";
 import { enrollmentDues } from "./public/dues.js";
 import { operationalState } from "./public/money-sources.js";
 import {
@@ -1268,6 +1271,122 @@ app.get("/api/recovery-backup", async (req, res, next) => {
           ? JSON.parse(rows[0].payload)
           : rows[0].payload,
     });
+  } catch (e) {
+    next(e);
+  }
+});
+app.post("/api/database-backup", async (req, res, next) => {
+  try {
+    allowed(req.actor, ["Amministratore"]);
+    if (req.actor.testAccount === true) throw new HttpError(403, "Backup non disponibile per gli account di prova");
+    if (req.body.revision !== req.snapshot.revision)
+      throw new HttpError(409, "Aggiorna la pagina prima del backup MySQL");
+    const backup = await createDatabaseBackup(db(), req.body.passphrase, {
+      tablePrefix: sharedBetaMode() ? "beta_" : "",
+    });
+    res.json({ backup });
+  } catch (e) {
+    next(e);
+  }
+});
+app.post("/api/database-backup-verify", async (req, res, next) => {
+  try {
+    allowed(req.actor, ["Amministratore"]);
+    if (req.actor.testAccount === true) throw new HttpError(403, "Verifica non disponibile per gli account di prova");
+    if (req.body.revision !== req.snapshot.revision)
+      throw new HttpError(409, "Aggiorna la pagina prima di verificare il backup");
+    const verified = await verifyDatabaseBackup(
+      db(),
+      req.body.backup,
+      req.body.passphrase,
+      { tablePrefix: sharedBetaMode() ? "beta_" : "" },
+    );
+    const emails = String(process.env.BOOTSTRAP_ADMIN_EMAILS || process.env.BOOTSTRAP_ADMIN_EMAIL || "")
+      .split(/[;,]/)
+      .map((email) => email.trim().toLowerCase())
+      .filter(Boolean);
+    const resetPreview = previewCleanStart(req.snapshot.state, emails);
+    res.json({ ...verified, resetPreview });
+  } catch (e) {
+    next(e);
+  }
+});
+app.post("/api/clean-start", async (req, res, next) => {
+  try {
+    allowed(req.actor, ["Amministratore"]);
+    if (req.actor.testAccount === true) throw new HttpError(403, "Reset non disponibile per gli account di prova");
+    if (req.body.confirmation !== "AZZERA")
+      throw new HttpError(400, "Conferma non valida: scrivi AZZERA");
+    const emails = String(process.env.BOOTSTRAP_ADMIN_EMAILS || process.env.BOOTSTRAP_ADMIN_EMAIL || "")
+      .split(/[;,]/)
+      .map((email) => email.trim().toLowerCase())
+      .filter(Boolean);
+    if (!emails.length) throw new HttpError(503, "Configura BOOTSTRAP_ADMIN_EMAILS prima del reset");
+    const tablePrefix = sharedBetaMode() ? "beta_" : "";
+    await verifyDatabaseBackup(db(), req.body.backup, req.body.passphrase, { tablePrefix });
+    const result = await mutate(
+      req.body.revision,
+      async (state, { connection, revision }) => {
+        if (revision !== req.snapshot.revision)
+          throw new HttpError(409, "Il database è cambiato: aggiorna, crea un nuovo backup e ripeti la verifica");
+        await verifyDatabaseBackup(db(), req.body.backup, req.body.passphrase, { tablePrefix });
+        const { state: clean, report } = buildCleanStartState(state, { keepAdminEmails: emails });
+        const actorEmail = String(req.actor.email || "").trim().toLowerCase();
+        if (!emails.includes(actorEmail))
+          throw new HttpError(403, "L'account amministratore corrente non è nella lista degli account da conservare");
+        const retainedEmails = clean.users.map((user) => String(user.email || "").trim().toLowerCase()).filter(Boolean);
+        if (!retainedEmails.includes(actorEmail))
+          throw new HttpError(403, "L'account corrente non sarebbe conservato: reset annullato");
+        const authTable = table("ag_auth_user");
+        const placeholders = retainedEmails.map(() => "?").join(",");
+        const [authRows] = await connection.execute(
+          "SELECT id,email FROM " + authTable + " WHERE LOWER(email) IN (" + placeholders + ")",
+          retainedEmails,
+        );
+        const authEmails = new Set(authRows.map((row) => String(row.email || "").trim().toLowerCase()));
+        const missingAuth = retainedEmails.filter((email) => !authEmails.has(email));
+        if (missingAuth.length)
+          throw new HttpError(409, "Account amministratori mancanti nell'autenticazione: " + missingAuth.join(", "));
+        await connection.execute("DELETE FROM " + table("ag_auth_session"));
+        await connection.execute(
+          "DELETE FROM " + table("ag_auth_account") +
+            " WHERE userId NOT IN (SELECT id FROM " + authTable + " WHERE LOWER(email) IN (" + placeholders + "))",
+          retainedEmails,
+        );
+        await connection.execute(
+          "DELETE FROM " + authTable + " WHERE LOWER(email) NOT IN (" + placeholders + ")",
+          retainedEmails,
+        );
+        await connection.execute("DELETE FROM " + table("ag_auth_verification"));
+        await connection.execute("DELETE FROM " + table("ag_auth_rate_limit"));
+        await connection.execute("DELETE FROM " + table("ag_backups"));
+        for (const legacy of ["ledger", "teacherReports", "mirrorDecisions", "syncRuns", "financialDecisions"]) {
+          const legacyTable = table("ag_rec_" + legacy);
+          const [exists] = await connection.execute(
+            "SELECT COUNT(*) AS total FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=?",
+            [legacyTable],
+          );
+          if (Number(exists[0]?.total || 0) > 0) await connection.execute("DELETE FROM " + legacyTable);
+        }
+        for (const key of Object.keys(state)) delete state[key];
+        Object.assign(state, clean);
+        state.audit.push({
+          id: randomUUID(),
+          tipo: "avvio pulito Artyou",
+          data: new Date().toISOString(),
+          registratoDa: req.actor.id,
+          dettagli: {
+            contattiRimossi: report.contactsRemoved,
+            amministratoriConservati: report.adminsRetained,
+            corsiConservati: report.coursesRetained,
+            righeOperativeAzzerate: report.totalOperationalRowsRemoved,
+          },
+        });
+        return report;
+      },
+      { skipCheckpoint: true },
+    );
+    res.json({ ...result, reauthenticationRequired: true });
   } catch (e) {
     next(e);
   }
