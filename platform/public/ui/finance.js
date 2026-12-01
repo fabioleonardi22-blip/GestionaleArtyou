@@ -106,72 +106,7 @@ async function renderOfflineFinance() {
     "Le spese generali restano nel saldo complessivo. Rimborsi e compensi incidono sul corso solo quando lo scegli esplicitamente.",
     view,
   );
-  el("h2", "Riconciliazione dello storico", view);
-  el(
-    "p",
-    report.pending.length +
-      " movimenti ancora da verificare, esclusi dai totali. Collegare un movimento al pagamento corrispondente evita di contarlo due volte.",
-    view,
-  );
-  for (const row of ui.snapshot.state.ledger || []) {
-    const card = el("article", undefined, view),
-      decision = (ui.snapshot.state.ledgerDecisions || []).find((d) => d.id === row.id);
-    el("h3", row.data + " · " + money(Math.round(Number(row.importo) * 100)), card);
-    el(
-      "p",
-      "Stato: " +
-        (decision?.mode === "linked"
-          ? "Collegato a pagamento"
-          : decision?.mode === "included"
-            ? "Incluso nello storico"
-            : decision?.mode === "excluded"
-              ? "Escluso"
-              : "Da verificare"),
-      card,
-    );
-    const mode = el("select", undefined, card);
-    mode.setAttribute("aria-label", "Trattamento movimento " + row.id);
-    for (const [value, label] of [
-      ["linked", "Collega a pagamento già registrato"],
-      ["excluded", "Escludi dal riepilogo"],
-      ["included", "Includi come movimento aggiuntivo"],
-    ]) {
-      const o = el("option", label, mode);
-      o.value = value;
-    }
-    mode.value = decision?.mode || "linked";
-    const target = el("select", undefined, card);
-    target.setAttribute("aria-label", "Pagamento corrispondente " + row.id);
-    for (const collection of ["payments", "membershipPayments"])
-      for (const p of ui.snapshot.state[collection] || []) {
-        const o = el(
-          "option",
-          p.data + " · " + money(Math.round(p.importo * 100)) + " · " + p.metodo + " · " + p.id,
-          target,
-        );
-        o.value = collection + ":" + p.id;
-      }
-    if (decision?.target) target.value = decision.collection + ":" + decision.target;
-    const update = () => {
-      target.hidden = mode.value !== "linked";
-    };
-    mode.onchange = update;
-    update();
-    button(
-      "Salva riconciliazione",
-      () => {
-        const [collection, ...id] = target.value.split(":");
-        return write("offline-finance-action", {
-          action: "reconcile",
-          id: row.id,
-          mode: mode.value,
-          collection,
-          target: id.join(":"),
-        });
-      },
-      card,
-    );
-  }
+
 }
 
 function offlineExpenseEditor(kind) {
