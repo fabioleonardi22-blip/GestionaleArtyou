@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { allowed, fail } from "./access.js";
-import { financialReceipts } from "../public/imported-finance.js";
+import { financialReceipts } from "../public/financial-reports.js";
 export function financeAction(state, actor, input) {
   allowed(actor, ["Amministratore"]);
   const note = String(input.note || "").trim();
