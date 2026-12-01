@@ -8142,9 +8142,9 @@ function renderOtherMovements(panel, year2, consultation) {
     return;
   }
   const wrap = el("div", void 0, panel);
-  wrap.className = "table finance-ledger-wrap";
+  wrap.className = "table finance-receipts-wrap";
   const t = el("table", void 0, wrap);
-  t.className = "finance-ledger";
+  t.className = "finance-receipts";
   const titles = ["Data", "Tipo", "Voce", "Descrizione", "Conto", "Importo", "Azioni"];
   const h = el("tr", void 0, t);
   for (const x of titles) el("th", x, h);
