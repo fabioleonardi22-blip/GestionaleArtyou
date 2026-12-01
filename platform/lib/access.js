@@ -105,29 +105,14 @@ export function visibleState(state, actor) {
           c.docenteFonte ||
           "",
       };
-      if (
-        c.readOnly &&
-        Number.isInteger(c.postiRimanentiFonte) &&
-        c.postiRimanentiFonte >= 0
-      )
-        projected.disponibilita = {
-          rimanenti: c.postiRimanentiFonte,
-          fonte: "Export InfinityMundi",
-        };
-      else if (
-        !state.importMetadata ||
-        state.importMetadata.iscrizioniComplete === true
-      )
-        projected.disponibilita = {
-          rimanenti: Math.max(
-            0,
-            Number(c.posti) -
-              state.enrollments.filter((e) => e.corso === c.id && !e.sospesa)
-                .length,
-          ),
-          fonte: "Archivio verificato",
-        };
-      else projected.disponibilita = null;
+      projected.disponibilita = {
+        rimanenti: Math.max(
+          0,
+          Number(c.posti) -
+            state.enrollments.filter((e) => e.corso === c.id && !e.sospesa).length,
+        ),
+        fonte: "Gestionale Artyou",
+      };
       return projected;
     });
   const courseIds = new Set(courses.map((c) => c.id));
@@ -143,13 +128,7 @@ export function visibleState(state, actor) {
   const studentIds = new Set(enrollments.map((e) => e.utente));
   studentIds.add(actor.id);
   return {
-    sourceCoverage: {
-      updatedAt: state.importMetadata?.ultimoAggiornamento || null,
-      enrollmentsComplete:
-        !state.importMetadata ||
-        state.importMetadata.iscrizioniComplete === true,
-      attendanceComplete: state.importMetadata?.presenzeComplete === true,
-    },
+    sourceCoverage: { enrollmentsComplete: true, attendanceComplete: true },
     membershipPayments: (state.membershipPayments || []).filter((p) =>
       state.memberships.some(
         (m) => m.id === p.tessera && m.utente === actor.id,
