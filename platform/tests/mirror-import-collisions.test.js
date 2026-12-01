@@ -109,3 +109,29 @@ test("reused external movement IDs with conflicting row data are preserved separ
   assert.equal(new Set(second.state.payments.map((p) => p.id)).size, 2);
   assert.ok(second.issues.some((issue) => issue.includes("Identificativo sorgente ripetuto con dati diversi")));
 });
+
+test("first reimport preserves historical export-finanze ledger and payment IDs", () => {
+  const row = { ...movement(), "Stripe ID": "pi_legacy_123" };
+  const imported = mirrorImport(seed(), [course], [row], { sourceFilename: "finanze_06-ott-26.csv" });
+  const state = imported.state;
+  const ledger = state.ledger[0];
+  const payment = state.payments[0];
+  ledger.id = "export-finanze-0";
+  delete ledger.sourceBatchId;
+  delete ledger.sourceRowIndex;
+  delete ledger.sourceRowSignature;
+  delete ledger.sourceRowOccurrence;
+  payment.id = "beta-payment-export-finanze-0";
+  payment.sourceMovementId = "export-finanze-0";
+  delete payment.sourceBatchId;
+  delete payment.sourceRowIndex;
+  delete payment.sourceRowSignature;
+  delete payment.sourceRowOccurrence;
+  const repeated = mirrorImport(state, [course], [row], { sourceFilename: "finanze_06-ott-26.csv" });
+  assert.equal(repeated.state.ledger.length, 1);
+  assert.equal(repeated.state.payments.length, 1);
+  assert.equal(repeated.state.ledger[0].id, "export-finanze-0");
+  assert.equal(repeated.state.payments[0].id, "beta-payment-export-finanze-0");
+  assert.equal(repeated.stats.ledgerImported, 0);
+  assert.equal(repeated.stats.paymentsImported, 0);
+});
