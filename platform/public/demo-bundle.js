@@ -3346,6 +3346,72 @@ function paymentMethodLabel(method) {
   if (/^paypal/i.test(value)) return "PayPal";
   return value ? value.charAt(0).toUpperCase() + value.slice(1) : "Da verificare";
 }
+function manualCashRows(state, teacherId) {
+  const courses = new Map((state?.courses || []).map((course) => [course.id, course]));
+  const enrollmentCourse = new Map(
+    (state?.enrollments || []).filter((enrollment) => courses.has(enrollment.corso)).map((enrollment) => [enrollment.id, enrollment.corso])
+  );
+  const seen2 = /* @__PURE__ */ new Set();
+  const rows = [];
+  for (const payment of state?.payments || []) {
+    if (!teacherId || payment.registratoDa !== teacherId || !/^contanti$/i.test(String(payment.metodo || "").trim()) || isReferencePayment(payment) || payment.testOnly === true || payment.annullata === true || /\b(test|collaudo|sandbox)\b/i.test([payment.fonte, payment.origin, payment.note].join(" ")) || !validDate(payment.data) || payment.id && seen2.has(payment.id))
+      continue;
+    const courseId = enrollmentCourse.get(payment.iscrizione);
+    const amount = Math.round(Number(payment.importo) * 100);
+    if (!courseId || !Number.isSafeInteger(amount) || amount <= 0) continue;
+    if (payment.id) seen2.add(payment.id);
+    rows.push({ month: payment.data.slice(0, 7), courseId, course: courses.get(courseId).nome || courseId, amount });
+  }
+  return rows;
+}
+function monthlyCash(rows) {
+  const byMonth = /* @__PURE__ */ new Map();
+  for (const { month, courseId, amount } of rows) {
+    const row = byMonth.get(month) || { month, amount: 0, count: 0, courses: /* @__PURE__ */ new Set() };
+    row.amount += amount;
+    row.count += 1;
+    row.courses.add(courseId);
+    byMonth.set(month, row);
+  }
+  const months = [...byMonth.values()].sort((a, b) => a.month.localeCompare(b.month)).map(({ courses, ...row }) => ({ ...row, courses: courses.size }));
+  return {
+    total: months.reduce((sum, row) => sum + row.amount, 0),
+    count: months.reduce((sum, row) => sum + row.count, 0),
+    months
+  };
+}
+function teacherManualCashReport(state, teacherId) {
+  return monthlyCash(manualCashRows(state, teacherId));
+}
+function teacherManualCashByCourse(state, teacherId) {
+  const byCourse = /* @__PURE__ */ new Map();
+  for (const { courseId, course, amount } of manualCashRows(state, teacherId)) {
+    const row = byCourse.get(courseId) || { id: courseId, course, amount: 0, count: 0 };
+    row.amount += amount;
+    row.count += 1;
+    byCourse.set(courseId, row);
+  }
+  return [...byCourse.values()].sort((a, b) => b.amount - a.amount);
+}
+function teacherManualCashDemo() {
+  const rows = [
+    ["2026-10", "demo-a", "Corso DEMO A", 7500],
+    ["2026-10", "demo-a", "Corso DEMO A", 7500],
+    ["2026-10", "demo-b", "Corso DEMO B", 6e3],
+    ["2026-11", "demo-a", "Corso DEMO A", 7500],
+    ["2026-11", "demo-b", "Corso DEMO B", 6e3],
+    ["2026-11", "demo-c", "Corso DEMO C", 5e3],
+    ["2026-11", "demo-c", "Corso DEMO C", 5e3]
+  ].map(([month, courseId, course, amount]) => ({ month, courseId, course, amount }));
+  const byCourse = /* @__PURE__ */ new Map();
+  for (const r of rows) {
+    const c = byCourse.get(r.courseId) || { id: r.courseId, course: r.course, amount: 0, count: 0 };
+    c.amount += r.amount;
+    c.count += 1;
+    byCourse.set(r.courseId, c);
+  }
+  return { ...monthlyCash(rows), byCourse: [...byCourse.values()].sort((a, b) => b.amount - a.amount) };
+}
 var init_teacher_view = __esm({
   "public/teacher-view.js"() {
     init_dues();
@@ -3551,18 +3617,18 @@ var init_dues2 = __esm({
 
 // public/ui/course-payments.js
 function icon(name, parent) {
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  const svg2 = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   for (const [k, v] of Object.entries({
     viewBox: "0 0 24 24",
     "aria-hidden": "true",
     focusable: "false"
   }))
-    svg.setAttribute(k, v);
-  svg.classList.add("pay-action-icon", "pay-action-icon-" + name);
-  const path = document.createElementNS(svg.namespaceURI, "path");
+    svg2.setAttribute(k, v);
+  svg2.classList.add("pay-action-icon", "pay-action-icon-" + name);
+  const path = document.createElementNS(svg2.namespaceURI, "path");
   path.setAttribute("d", icons[name]);
-  svg.append(path);
-  parent.replaceChildren(svg);
+  svg2.append(path);
+  parent.replaceChildren(svg2);
 }
 function badge(text2, tone, parent) {
   const b = el("span", text2, parent);
@@ -3976,6 +4042,44 @@ function renderTeacherCourses() {
       const card = el("article", void 0, stats);
       el("strong", String(value), card);
       el("span", label2, card);
+    }
+    const cash = teacherManualCashReport(ui.snapshot.state, ui.snapshot.actor.id);
+    const cashPanel = el("article", void 0, view);
+    cashPanel.className = "course-payments-panel pay-panel teacher-cash-summary";
+    const cashHeading = el("div", void 0, cashPanel);
+    cashHeading.className = "course-section-heading";
+    el("h3", "Incassi manuali in contanti", cashHeading);
+    el("p", "Totale dei contanti registrati direttamente da te su tutti i corsi assegnati", cashPanel);
+    const cashStats = el("div", void 0, cashPanel);
+    cashStats.className = "course-kpi-grid";
+    for (const [label2, value] of [
+      ["Totale registrato", (cash.total / 100).toLocaleString("it-IT", { style: "currency", currency: "EUR" })],
+      ["Registrazioni", cash.count],
+      ["Corsi gestiti", totals.courses]
+    ]) {
+      const item = el("article", void 0, cashStats);
+      item.className = "course-kpi orange";
+      el("span", label2, item);
+      el("strong", String(value), item);
+    }
+    if (cash.months.length) {
+      const cashWrap = el("div", void 0, cashPanel);
+      cashWrap.className = "pay-manage-wrap";
+      const cashTable = el("table", void 0, cashWrap);
+      cashTable.className = "pay-manage";
+      const cashHead = el("tr", void 0, el("thead", void 0, cashTable));
+      for (const label2 of ["Mese", "Registrazioni", "Corsi", "Contanti inseriti"])
+        el("th", label2, cashHead).scope = "col";
+      const cashBody = el("tbody", void 0, cashTable);
+      for (const month of cash.months) {
+        const row = el("tr", void 0, cashBody);
+        el("th", monthLabel2(month.month), row).scope = "row";
+        el("td", String(month.count), row);
+        el("td", String(month.courses), row);
+        el("td", (month.amount / 100).toLocaleString("it-IT", { style: "currency", currency: "EUR" }), row);
+      }
+    } else {
+      el("p", "Non risultano ancora registrazioni manuali in contanti sui tuoi corsi.", cashPanel);
     }
     button("Calendario corsi", () => goTo("lessons"), view);
     el(
@@ -6444,19 +6548,19 @@ function financeIcon(kind, parent) {
     calendar: "M4 5h16v16H4zM8 3v4m8-4v4M4 11h16",
     card: "M3 5h18v14H3zM3 9h18M7 15h4"
   };
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("viewBox", "0 0 24 24");
-  svg.setAttribute("fill", "none");
-  svg.setAttribute("stroke", "currentColor");
-  svg.setAttribute("stroke-width", "1.8");
-  svg.setAttribute("stroke-linecap", "round");
-  svg.setAttribute("stroke-linejoin", "round");
-  svg.setAttribute("aria-hidden", "true");
-  const path = document.createElementNS(svg.namespaceURI, "path");
+  const svg2 = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg2.setAttribute("viewBox", "0 0 24 24");
+  svg2.setAttribute("fill", "none");
+  svg2.setAttribute("stroke", "currentColor");
+  svg2.setAttribute("stroke-width", "1.8");
+  svg2.setAttribute("stroke-linecap", "round");
+  svg2.setAttribute("stroke-linejoin", "round");
+  svg2.setAttribute("aria-hidden", "true");
+  const path = document.createElementNS(svg2.namespaceURI, "path");
   path.setAttribute("d", paths[kind] || paths.balance);
-  svg.append(path);
-  parent.append(svg);
-  return svg;
+  svg2.append(path);
+  parent.append(svg2);
+  return svg2;
 }
 function financeStat(parent, label2, value, tone, icon2) {
   const box = el("div", void 0, parent);
@@ -10286,6 +10390,135 @@ var init_live = __esm({
   }
 });
 
+// public/ui/teacher-cash-report.js
+function svg(tag, attrs, parent) {
+  const node = document.createElementNS(SVG, tag);
+  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+  parent?.append(node);
+  return node;
+}
+function donut(parent, slices, total) {
+  const chart = svg("svg", { viewBox: "0 0 120 120", role: "img", class: "tcr-donut" }, parent);
+  chart.setAttribute("aria-label", "Incassi per corso: " + slices.map((s) => s.course + " " + euro3(s.amount)).join(", "));
+  const r = 44, c = 2 * Math.PI * r;
+  svg("circle", { cx: 60, cy: 60, r, fill: "none", stroke: "#edf1f4", "stroke-width": 18 }, chart);
+  let offset = 0;
+  slices.forEach((s, i) => {
+    const len = s.amount / total * c;
+    svg(
+      "circle",
+      {
+        cx: 60,
+        cy: 60,
+        r,
+        fill: "none",
+        stroke: COLORS[i % COLORS.length],
+        "stroke-width": 18,
+        "stroke-dasharray": len + " " + (c - len),
+        "stroke-dashoffset": -offset,
+        transform: "rotate(-90 60 60)"
+      },
+      chart
+    );
+    offset += len;
+  });
+  const label2 = svg("text", { x: 60, y: 64, "text-anchor": "middle", class: "tcr-donut-total" }, chart);
+  label2.textContent = euro3(total);
+}
+function renderTeacherCashReport(parent = $("view")) {
+  const { state, actor } = ui.snapshot;
+  let report = { ...teacherManualCashReport(state, actor.id), byCourse: teacherManualCashByCourse(state, actor.id) };
+  report.demo = report.count === 0;
+  if (report.demo) report = { ...teacherManualCashDemo(), demo: true };
+  report.months = [...report.months].reverse();
+  const box = el("section", void 0, parent);
+  box.className = "tcr-box";
+  box.setAttribute("aria-labelledby", "tcr-title");
+  const head = el("div", void 0, box);
+  head.className = "tcr-head";
+  const titles = el("div", void 0, head);
+  const h = el("h2", "Incassi manuali in contanti", titles);
+  h.id = "tcr-title";
+  el(
+    "p",
+    "Solo i pagamenti in contanti che hai registrato tu nei tuoi corsi. Stripe, PayPal, bonifici e altri docenti sono esclusi.",
+    titles
+  );
+  if (report.demo) {
+    const demo = el("span", "DEMO · valori ipotetici", head);
+    demo.className = "tcr-demo-badge";
+    const note = el(
+      "p",
+      "Non hai ancora registrato incassi in contanti: questi valori sono un esempio e non vengono salvati.",
+      box
+    );
+    note.className = "tcr-demo-note";
+    note.setAttribute("role", "note");
+  }
+  const stats = el("div", void 0, box);
+  stats.className = "tcr-stats";
+  const courseCount = report.byCourse.length;
+  for (const [label2, value, tone] of [
+    ["Totale incassato", euro3(report.total), "blue"],
+    ["Registrazioni", String(report.count), "green"],
+    ["Corsi coinvolti", String(courseCount), "sand"]
+  ]) {
+    const card = el("article", void 0, stats);
+    card.className = "tcr-stat " + tone;
+    el("span", label2, card);
+    el("strong", value, card);
+  }
+  const body = el("div", void 0, box);
+  body.className = "tcr-body";
+  const details = el("div", void 0, body);
+  details.className = "tcr-details";
+  el("h3", "Dettagli mensili", details);
+  const wrap = el("div", void 0, details);
+  wrap.className = "table tcr-table-wrap";
+  wrap.tabIndex = 0;
+  wrap.setAttribute("role", "region");
+  wrap.setAttribute("aria-label", "Dettagli mensili incassi in contanti (scorrevole)");
+  const table2 = el("table", void 0, wrap);
+  table2.className = "tcr-table";
+  const tr = el("tr", void 0, el("thead", void 0, table2));
+  for (const t of ["Mese", "Registrazioni", "Corsi", "Importo"]) el("th", t, tr).scope = "col";
+  const tbody = el("tbody", void 0, table2);
+  for (const m of report.months) {
+    const row = el("tr", void 0, tbody);
+    for (const [i, v] of [monthLabel2(m.month), String(m.count), String(m.courses), euro3(m.amount)].entries()) {
+      const td = el("td", v, row);
+      td.dataset.label = ["Mese", "Registrazioni", "Corsi", "Importo"][i];
+      if (i === 3) td.className = "tcr-amount";
+    }
+  }
+  const side = el("div", void 0, body);
+  side.className = "tcr-side";
+  el("h3", "Incassi per corso", side);
+  donut(side, report.byCourse, report.total);
+  const legend = el("ul", void 0, side);
+  legend.className = "tcr-legend";
+  report.byCourse.forEach((c, i) => {
+    const li = el("li", void 0, legend);
+    const dot = el("i", void 0, li);
+    dot.style.background = COLORS[i % COLORS.length];
+    dot.setAttribute("aria-hidden", "true");
+    el("span", c.course, li);
+    el("strong", euro3(c.amount) + " · " + Math.round(c.amount / report.total * 100) + "%", li);
+  });
+  return box;
+}
+var euro3, COLORS, SVG;
+var init_teacher_cash_report = __esm({
+  "public/ui/teacher-cash-report.js"() {
+    init_state();
+    init_core();
+    init_teacher_view();
+    euro3 = (cents2) => (cents2 / 100).toLocaleString("it-IT", { style: "currency", currency: "EUR" });
+    COLORS = ["#0a62c2", "#0faf62", "#f09000", "#9b1237", "#6b7f95", "#8a5cc2"];
+    SVG = "http://www.w3.org/2000/svg";
+  }
+});
+
 // public/ui/class-filters.js
 function applyClassFilters(view, section, rows, redraw) {
   const active = ui.listCategory[section] || "";
@@ -10752,6 +10985,7 @@ function renderContent() {
         button("Crea prima l'accesso studente test", () => goTo("operations"), testPanel).className = "btn-secondary";
       }
     }
+    if (ui.snapshot.actor.ruolo === "Docente") renderTeacherCashReport();
     if (ui.snapshot.state.payments.length) {
       el("h2", "Storico pagamenti", $("view"));
       table(ui.snapshot.state.payments);
@@ -10944,6 +11178,7 @@ var init_content = __esm({
     init_outgoings();
     init_accountant();
     init_live();
+    init_teacher_cash_report();
     init_class_filters();
   }
 });
@@ -11130,13 +11365,13 @@ function renderNav() {
   }
 }
 function adminIcon(kind, parent) {
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("viewBox", "0 0 24 24");
-  svg.setAttribute("aria-hidden", "true");
-  const path = document.createElementNS(svg.namespaceURI, "path");
+  const svg2 = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg2.setAttribute("viewBox", "0 0 24 24");
+  svg2.setAttribute("aria-hidden", "true");
+  const path = document.createElementNS(svg2.namespaceURI, "path");
   path.setAttribute("d", adminIcons[kind] || adminIcons.operations);
-  svg.append(path);
-  parent.append(svg);
+  svg2.append(path);
+  parent.append(svg2);
 }
 function goTo(kind) {
   ui.section = kind;
@@ -12013,14 +12248,14 @@ function renderAdminCoursePage(course) {
     eye.setAttribute("aria-label", "Dettaglio iscrizione");
     const consultation = Boolean(ui.snapshot.capabilities?.consultation);
     if (!paid && !consultation) {
-      const euro3 = button("€", () => registerCoursePayment(course, e, due || {}), act);
-      euro3.title = "Registra pagamento";
-      euro3.setAttribute("aria-label", "Registra pagamento di " + ref("users", e.utente));
-      euro3.className = "ifm-euro-action";
+      const euro4 = button("€", () => registerCoursePayment(course, e, due || {}), act);
+      euro4.title = "Registra pagamento";
+      euro4.setAttribute("aria-label", "Registra pagamento di " + ref("users", e.utente));
+      euro4.className = "ifm-euro-action";
     } else {
-      const euro3 = el("span", "€", act);
-      euro3.className = "ifm-euro-action disabled";
-      euro3.title = paid ? "Quote saldate" : "Modalità consultazione: pagamenti disattivati";
+      const euro4 = el("span", "€", act);
+      euro4.className = "ifm-euro-action disabled";
+      euro4.title = paid ? "Quote saldate" : "Modalità consultazione: pagamenti disattivati";
     }
   }
 }
@@ -12030,7 +12265,7 @@ function courseActionButton(kind, label2, fn, parent) {
   action.className = "course-action course-action-" + kind;
   action.setAttribute("aria-label", label2);
   action.title = label2 + (action.disabled ? " · " + consultationMessage : "");
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  const svg2 = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   for (const [name, value] of Object.entries({
     viewBox: "0 0 24 24",
     fill: "none",
@@ -12041,11 +12276,11 @@ function courseActionButton(kind, label2, fn, parent) {
     "aria-hidden": "true",
     focusable: "false"
   }))
-    svg.setAttribute(name, value);
-  const path = document.createElementNS(svg.namespaceURI, "path");
+    svg2.setAttribute(name, value);
+  const path = document.createElementNS(svg2.namespaceURI, "path");
   path.setAttribute("d", courseActionPaths[kind]);
-  svg.append(path);
-  action.append(svg);
+  svg2.append(path);
+  action.append(svg2);
   return action;
 }
 function adminCoursesTable(rows) {
@@ -12159,13 +12394,13 @@ var init_courses = __esm({
 
 // public/ui/payments.js
 function paymentIcon(name, parent) {
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  for (const [key2, value] of Object.entries({ viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "1.8", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true", focusable: "false" })) svg.setAttribute(key2, value);
-  svg.classList.add("payment-icon");
-  const path = document.createElementNS(svg.namespaceURI, "path");
+  const svg2 = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  for (const [key2, value] of Object.entries({ viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "1.8", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true", focusable: "false" })) svg2.setAttribute(key2, value);
+  svg2.classList.add("payment-icon");
+  const path = document.createElementNS(svg2.namespaceURI, "path");
   path.setAttribute("d", paymentIcons[name]);
-  svg.append(path);
-  parent.prepend(svg);
+  svg2.append(path);
+  parent.prepend(svg2);
 }
 function paymentOverview() {
   const state = ui.snapshot.state;

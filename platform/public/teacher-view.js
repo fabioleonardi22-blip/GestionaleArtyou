@@ -1,4 +1,4 @@
-import { validDate } from "./dues.js";
+import { isReferencePayment, validDate } from "./dues.js";
 // Uses already scoped state and the same installment report as administration.
 export function teacherSummary(state) {
   const courses = state.courses || [],
@@ -89,26 +89,44 @@ export function paymentCell(report, month) {
 }
 
 
-// Riepilogo dei soli contanti registrati manualmente dal docente, aggregati su tutti i suoi corsi.
-export function teacherManualCashReport(state, teacherId) {
-  const courseIds = new Set((state?.courses || []).map((course) => course.id));
+// Movimenti dei soli contanti registrati manualmente dal docente, su tutti i suoi corsi.
+// Esclusi: altri metodi (Stripe, PayPal, bonifico, carta), altri docenti, copie InfinityMundi,
+// movimenti annullati e di collaudo. Funzione di sola lettura: non scrive nulla.
+function manualCashRows(state, teacherId) {
+  const courses = new Map((state?.courses || []).map((course) => [course.id, course]));
   const enrollmentCourse = new Map(
     (state?.enrollments || [])
-      .filter((enrollment) => courseIds.has(enrollment.corso))
+      .filter((enrollment) => courses.has(enrollment.corso))
       .map((enrollment) => [enrollment.id, enrollment.corso]),
   );
-  const byMonth = new Map();
+  const seen = new Set();
+  const rows = [];
   for (const payment of state?.payments || []) {
     if (
+      !teacherId ||
       payment.registratoDa !== teacherId ||
       !/^contanti$/i.test(String(payment.metodo || "").trim()) ||
+      isReferencePayment(payment) ||
       payment.testOnly === true ||
-      !/^\\d{4}-\\d{2}-\\d{2}$/.test(payment.data || "")
-    ) continue;
+      payment.annullata === true ||
+      /\b(test|collaudo|sandbox)\b/i.test([payment.fonte, payment.origin, payment.note].join(" ")) ||
+      !validDate(payment.data) ||
+      (payment.id && seen.has(payment.id))
+    )
+      continue;
     const courseId = enrollmentCourse.get(payment.iscrizione);
     const amount = Math.round(Number(payment.importo) * 100);
     if (!courseId || !Number.isSafeInteger(amount) || amount <= 0) continue;
-    const month = payment.data.slice(0, 7);
+    if (payment.id) seen.add(payment.id);
+    rows.push({ month: payment.data.slice(0, 7), courseId, course: courses.get(courseId).nome || courseId, amount });
+  }
+  return rows;
+}
+
+// Riepilogo mensile (dal più vecchio al più recente), importi in centesimi.
+function monthlyCash(rows) {
+  const byMonth = new Map();
+  for (const { month, courseId, amount } of rows) {
     const row = byMonth.get(month) || { month, amount: 0, count: 0, courses: new Set() };
     row.amount += amount;
     row.count += 1;
@@ -123,4 +141,42 @@ export function teacherManualCashReport(state, teacherId) {
     count: months.reduce((sum, row) => sum + row.count, 0),
     months,
   };
+}
+
+export function teacherManualCashReport(state, teacherId) {
+  return monthlyCash(manualCashRows(state, teacherId));
+}
+
+// Contanti per corso, dal maggiore al minore: alimenta il grafico ad anello.
+export function teacherManualCashByCourse(state, teacherId) {
+  const byCourse = new Map();
+  for (const { courseId, course, amount } of manualCashRows(state, teacherId)) {
+    const row = byCourse.get(courseId) || { id: courseId, course, amount: 0, count: 0 };
+    row.amount += amount;
+    row.count += 1;
+    byCourse.set(courseId, row);
+  }
+  return [...byCourse.values()].sort((a, b) => b.amount - a.amount);
+}
+
+// Valori ipotetici (DEMO), usati dalla grafica solo se non esiste alcun movimento reale.
+// Mai scritti nei dati e mai conteggiati come incassi.
+export function teacherManualCashDemo() {
+  const rows = [
+    ["2026-10", "demo-a", "Corso DEMO A", 7500],
+    ["2026-10", "demo-a", "Corso DEMO A", 7500],
+    ["2026-10", "demo-b", "Corso DEMO B", 6000],
+    ["2026-11", "demo-a", "Corso DEMO A", 7500],
+    ["2026-11", "demo-b", "Corso DEMO B", 6000],
+    ["2026-11", "demo-c", "Corso DEMO C", 5000],
+    ["2026-11", "demo-c", "Corso DEMO C", 5000],
+  ].map(([month, courseId, course, amount]) => ({ month, courseId, course, amount }));
+  const byCourse = new Map();
+  for (const r of rows) {
+    const c = byCourse.get(r.courseId) || { id: r.courseId, course: r.course, amount: 0, count: 0 };
+    c.amount += r.amount;
+    c.count += 1;
+    byCourse.set(r.courseId, c);
+  }
+  return { ...monthlyCash(rows), byCourse: [...byCourse.values()].sort((a, b) => b.amount - a.amount) };
 }

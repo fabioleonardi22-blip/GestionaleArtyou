@@ -25,6 +25,7 @@ import { renderMirrorImport, renderMirrorReconciliation, renderSyncDashboard } f
 import { renderOutgoings } from "./outgoings.js";
 import { renderAccountant } from "./accountant.js";
 import { renderLive } from "./live.js";
+import { renderTeacherCashReport } from "./teacher-cash-report.js";
 import { applyClassFilters } from "./class-filters.js";
 
 function renderContent() {
@@ -453,6 +454,7 @@ function renderContent() {
         button("Crea prima l'accesso studente test", () => goTo("operations"), testPanel).className = "btn-secondary";
       }
     }
+    if (ui.snapshot.actor.ruolo === "Docente") renderTeacherCashReport();
     if (ui.snapshot.state.payments.length) {
       el("h2", "Storico pagamenti", $("view"));
       table(ui.snapshot.state.payments);

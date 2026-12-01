@@ -75,3 +75,45 @@ test("manual cash report aggregates all assigned courses by payment month and ex
     ],
   });
 });
+
+test("manual cash report skips imported, cancelled, duplicate and test records and feeds the per-course chart", async () => {
+  const { teacherManualCashReport, teacherManualCashByCourse, teacherManualCashDemo } = await import(
+    "../public/teacher-view.js"
+  );
+  const pay = (o) => ({ iscrizione: "ea", importo: 10, data: "2026-10-04", metodo: "Contanti", registratoDa: "t", ...o });
+  const state = {
+    courses: [
+      { id: "a", nome: "Teatro" },
+      { id: "b", nome: "Danza" },
+    ],
+    enrollments: [
+      { id: "ea", corso: "a" },
+      { id: "eb", corso: "b" },
+    ],
+    payments: [
+      pay({ id: "1", importo: 30 }),
+      pay({ id: "2", iscrizione: "eb", importo: 70 }),
+      pay({ id: "dup", importo: 5 }),
+      pay({ id: "dup", importo: 5 }),
+      pay({ id: "im-pay-9" }),
+      pay({ id: "x", annullata: true }),
+      pay({ id: "y", note: "Collaudo beta" }),
+      pay({ id: "z", metodo: "PayPal" }),
+      pay({ id: "w", data: "04/10/2026" }),
+    ],
+  };
+  const before = JSON.stringify(state);
+  assert.deepEqual(teacherManualCashReport(state, "t"), {
+    total: 10500,
+    count: 3,
+    months: [{ month: "2026-10", amount: 10500, count: 3, courses: 2 }],
+  });
+  assert.deepEqual(
+    teacherManualCashByCourse(state, "t").map((c) => [c.course, c.amount]),
+    [["Danza", 7000], ["Teatro", 3500]],
+  );
+  assert.equal(JSON.stringify(state), before);
+  assert.deepEqual(teacherManualCashReport(state, "nobody"), { total: 0, count: 0, months: [] });
+  const demo = teacherManualCashDemo();
+  assert.ok(demo.total > 0 && demo.byCourse.every((c) => /DEMO/.test(c.course)));
+});
