@@ -140,7 +140,6 @@ export const COLLECTIONS = [
   "documents",
   "documentRequirements",
   "membershipPayments",
-  "financialDecisions",
   "otherMovements",
 ];
 
