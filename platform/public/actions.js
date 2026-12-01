@@ -174,7 +174,7 @@ export function registerPlan(state, actor, input) {
   const e = state.enrollments.find((e) => e.id === input.iscrizione);
   if (!e) reject(404, "Iscrizione assente");
   const report = installmentSchedule(
-    { ...state, importMetadata: undefined },
+    state,
     { ...e, sospesa: false, scadenze: input.scadenze },
   );
   if (input.scadenze === undefined || !report.available)
