@@ -1,19 +1,11 @@
-// Separazione tra i soldi del gestionale e i dati di InfinityMundi.
-//
-// Il gestionale Artyou e InfinityMundi lavorano in parallelo. InfinityMundi serve solo come termine
-// di confronto: le sue copie (movimenti importati e pagamenti ricostruiti dal mirror) restano
-// nell'archivio ma non entrano mai in entrate, totali per corso, scadenze, vista docente o scheda
-// allievo. Contano solo i pagamenti registrati nel gestionale.
-//
+// Fonti economiche autonome del Gestionale Artyou.
 // Condiviso da server e browser.
 import { importedFinance } from "./imported-finance.js";
-import { isReferencePayment, validDate } from "./dues.js";
+import { validDate } from "./dues.js";
 import { rolesFor } from "./access-roles.js";
 
-export { isReferencePayment };
-
 export function operationalPayments(state) {
-  return (state?.payments || []).filter((p) => !isReferencePayment(p));
+  return state?.payments || [];
 }
 
 // Stato con i soli pagamenti del gestionale: base per scadenze, vista docente e scheda allievo.
@@ -90,8 +82,9 @@ function addShowReceipts(report, source, filter = {}) {
   report.showReceiptsDuplicates = 0;
   if (!report.showReceiptsAvailable || !Array.isArray(feed.receipts)) return report;
   const inPeriod = (d) => (!filter.from || d >= filter.from) && (!filter.to || d <= filter.to);
-  const existingRefs = new Set((source.ledger || []).map((r) => String(r.stripeID || "")).filter(Boolean));
-  const existingIds = new Set((source.ledger || []).map((r) => String(r.id || "")));
+  const existingPayments = [...(source.payments || []), ...(source.membershipPayments || [])];
+  const existingRefs = new Set(existingPayments.map((r) => String(r.stripeID || "")).filter(Boolean));
+  const existingIds = new Set(existingPayments.map((r) => String(r.id || "")));
   const seen = new Set();
   const monthly = new Map(report.monthly.map((r) => [r.month, { ...r }]));
   let added = 0;
@@ -128,60 +121,18 @@ function addShowReceipts(report, source, filter = {}) {
 }
 
 // Entrate della scuola: pagamenti registrati nel gestionale e incassi verificati degli spettacoli.
-// I movimenti InfinityMundi non vengono sommati né usati per deduplicare.
 // Le uscite annullate non entrano nel bilancio.
 export function schoolFinance(state, filter = {}) {
   const report = importedFinance(
     {
       ...state,
       ...activeOutgoings(state),
-      ledger: [],
-      financialDecisions: [],
       payments: operationalPayments(state).filter((p) => p.metodo !== "Stripe test"),
     },
     filter,
   );
   report.source = "Pagamenti registrati nel gestionale e incassi spettacoli";
   return addShowReceipts(report, state, filter);
-}
-
-// Movimenti InfinityMundi da soli, per consultazione e confronto.
-export function referenceFinance(state, filter = {}) {
-  const report = importedFinance(
-    { ...state, ...activeOutgoings(state), payments: [], membershipPayments: [] },
-    filter,
-  );
-  report.source = "InfinityMundi · solo confronto";
-  return report;
-}
-
-// Confronto per corso tra gestionale e InfinityMundi. Serve a verificare che il gestionale funzioni:
-// non corregge e non somma nulla.
-export function compareWithReference(state, filter = {}) {
-  const ours = schoolFinance(state, filter),
-    ref = referenceFinance(state, filter);
-  const refByCourse = new Map(ref.courses.map((c) => [c.id, c.incoming]));
-  const courses = ours.courses
-    .map((c) => {
-      const course = (state.courses || []).find((x) => x.id === c.id);
-      const reference = refByCourse.get(c.id) || 0;
-      return {
-        id: c.id,
-        nome: course?.nome || c.id,
-        gestionale: c.incoming,
-        infinityMundi: reference,
-        differenza: c.incoming - reference,
-      };
-    })
-    .filter((r) => r.gestionale || r.infinityMundi);
-  return {
-    gestionale: ours.incoming,
-    infinityMundi: ref.incoming,
-    differenza: ours.incoming - ref.incoming,
-    courses,
-    referenceUnlinked: ref.unlinked.length,
-    referenceUnlinkedAmount: ref.unlinked.reduce((n, r) => n + r.amount, 0),
-  };
 }
 
 // Controlli di un'uscita prima del salvataggio, uguali per server e preview.
