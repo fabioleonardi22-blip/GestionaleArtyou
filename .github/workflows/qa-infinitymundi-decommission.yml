@@ -11,6 +11,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: infinitymundi-decommission-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   tests:
     if: github.actor != 'github-actions[bot]'
@@ -34,6 +38,8 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin "$GITHUB_REF_NAME"
+          git rebase "origin/$GITHUB_REF_NAME"
           git add platform/public/demo-bundle.js platform/public/demo.html
           if ! git diff --cached --quiet; then
             git commit -m "Update generated standalone preview"
