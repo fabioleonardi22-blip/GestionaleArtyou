@@ -200,9 +200,7 @@ export function reportCSV(report, kind = "courses") {
           c.invalidAttendance,
         ]);
   const metadata = ["Dati fino al", "Copertura archivio"];
-  const coverage = report.partial
-    ? "Parziale: importazione da riconciliare"
-    : "Dati registrati: completezza presenze da verificare";
+  const coverage = "Dati registrati nel Gestionale Artyou; verificare la completezza delle presenze";
   return (
     "\uFEFF" +
     [[...metadata, ...headers], ...rows.map((row) => [report.asOf, coverage, ...row])]
