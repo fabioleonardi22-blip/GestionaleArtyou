@@ -220,6 +220,16 @@ export function mirrorImport(state, coursesRows = [], financeRows = [], options 
       data = dateIT(row.Data),
       stripe = String(row["Stripe ID"] || "").trim(),
       method = String(row.Metodo || "").trim();
+    if (amount === 0)
+      issues.push(
+        "Movimento con importo zero (" +
+          tipo +
+          " · " +
+          courseName +
+          " · " +
+          data +
+          "): conservato nel mirror ma da verificare manualmente",
+      );
     const sourceUserId = sourceValue(row, "ID Utente", "Utente ID", "User ID", "user_id");
     let user = email ? usersByEmail.get(email) : null;
     if (email && !user) {
