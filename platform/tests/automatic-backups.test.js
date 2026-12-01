@@ -4,7 +4,7 @@ import { automaticCheckpoint, automaticBackupsEnabled } from "../lib/automatic-b
 import { decryptBackup } from "../lib/operations.js";
 test("Automatic checkpoint is encrypted, precedes mutation, skips recent backups and propagates database failure", async () => {
   process.env.BACKUP_ENCRYPTION_KEY = "ab".repeat(32);
-  const state = { users: [{ id: "a" }], payments: [{ id: "p", importo: 10 }], financialDecisions: [] };
+  const state = { users: [{ id: "a" }], payments: [{ id: "p", importo: 10 }] };
   const calls = [];
   const connection = {
     execute: async (sql, args) => {
