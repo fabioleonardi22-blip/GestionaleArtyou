@@ -63,7 +63,7 @@ test("Clean-start preview counts removals and retained structures without mutati
   assert.equal(report.coursesRetained, 1);
   assert.equal(report.lessonsRetained, 1);
   assert.equal(report.collections.payments, 1);
-  assert.equal(report.totalOperationalRowsRemoved, 16);
+  assert.equal(report.totalOperationalRowsRemoved, 13);
   assert.deepEqual(state, before);
 });
 
@@ -79,6 +79,9 @@ test("Clean-start keeps only authorized admins and course configuration, clears 
   assert.deepEqual(clean.lessons, state.lessons);
   assert.deepEqual(clean.campaigns, state.campaigns);
   assert.deepEqual(clean.documentRequirements, state.documentRequirements);
+  assert.deepEqual(clean.documents, state.documents, "documenti conservati per audit");
+  assert.deepEqual(clean.archives, state.archives, "archivi conservati per audit");
+  assert.deepEqual(clean.audit, state.audit, "audit storico conservato");
   for (const [collection, count] of Object.entries(report.collections)) {
     assert.equal(clean[collection].length, 0, collection);
     assert.ok(count >= 0);
@@ -88,6 +91,9 @@ test("Clean-start keeps only authorized admins and course configuration, clears 
     assert.equal(key in clean, false, key);
   assert.equal(state.users.length, 5, "the input state is not mutated");
   assert.equal(state.payments.length, 1, "the input payments are not mutated");
+  assert.equal(clean.documents.length, 1);
+  assert.equal(clean.archives.length, 1);
+  assert.equal(clean.audit.length, 1);
 });
 
 test("Clean-start refuses an empty allowlist or missing authorized administrator", () => {
