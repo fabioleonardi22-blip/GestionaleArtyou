@@ -608,7 +608,6 @@ app.get("/api/state", async (req, res) => {
         ? studentTestScenario(req.snapshot.state, req.actor.id)
         : req.snapshot.state,
     // Docente, allievo e scadenze leggono solo i pagamenti registrati nel gestionale:
-    // le copie InfinityMundi restano nell'archivio per il confronto in Finanze.
     operational = operationalState(source),
     visible = visibleState(operational, req.actor);
   visible.receipts = (source.receipts || [])
