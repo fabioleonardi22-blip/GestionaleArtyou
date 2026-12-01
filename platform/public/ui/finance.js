@@ -430,13 +430,6 @@ function renderImportedFinance() {
   if (report.testPayments)
     el("p", report.testPayments + " pagamenti Stripe test esclusi dalla contabilità reale.", root).className =
       "finance-caption";
-  if (report.pending.length)
-    el(
-      "p",
-      report.pending.length +
-        " nuovi pagamenti potrebbero essere già nello storico: esclusi dai totali fino alla verifica.",
-      root,
-    ).className = "finance-warning";
   if (report.unallocatedOutgoing)
     el(
       "p",
@@ -529,42 +522,6 @@ function renderImportedFinance() {
       report.issues.length + " movimenti esclusi per dati invalidi, duplicati o tipo da classificare.",
       root,
     ).className = "notice";
-  if (false && report.importedWarnings.length) {
-    const warnings = section("Incassi importati da verificare", "search", "orange");
-    el(
-      "p",
-      report.importedWarnings.length +
-        " gruppi con dati coincidenti · " +
-        money(report.importedWarnings.reduce((sum, g) => sum + g.additionalAmount, 0)) +
-        " nelle righe aggiuntive. Tutte le righe restano incluse nei totali: verificare le ricevute originali prima di considerarle duplicazioni.",
-      warnings,
-    ).className = "finance-warning";
-    for (const group of report.importedWarnings) {
-      const first = group.rows[0],
-        box = el("div", undefined, warnings);
-      box.className = "finance-reconcile-row";
-      el(
-        "span",
-        first.data +
-          " · " +
-          (first.nomeUtente || ref("users", first.utente)) +
-          " · " +
-          first.nome +
-          " · " +
-          money(first.amount) +
-          " · " +
-          group.rows.length +
-          " righe coincidenti",
-        box,
-      );
-      for (const row of group.rows)
-        button(
-          "Dettaglio " + row.id,
-          () => detail((ui.snapshot.state.ledger || []).find((r) => r.id === row.id) || row),
-          box,
-        ).className = "finance-detail-button";
-    }
-  }
   const movements = section("Incassi registrati", "card", "green");
   const toolbar = el("div", undefined, movements);
   toolbar.className = "finance-movement-toolbar";
