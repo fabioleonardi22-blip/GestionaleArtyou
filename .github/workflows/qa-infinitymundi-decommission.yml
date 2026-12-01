@@ -7,9 +7,12 @@ on:
     paths:
       - "platform/**"
       - ".github/workflows/qa-infinitymundi-decommission.yml"
+    paths-ignore:
+      - "platform/public/demo-bundle.js"
+      - "platform/public/demo.html"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   tests:
@@ -25,5 +28,16 @@ jobs:
           cache: npm
           cache-dependency-path: platform/package-lock.json
       - run: npm ci
+      - run: npm run build:preview
       - run: npm test
       - run: npm run check
+      - name: Commit generated preview
+        working-directory: .
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add platform/public/demo-bundle.js platform/public/demo.html
+          if ! git diff --cached --quiet; then
+            git commit -m "Update generated standalone preview"
+            git push
+          fi
