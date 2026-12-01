@@ -1,5 +1,5 @@
 // Calendario, corsi del docente, serie di lezioni e dettaglio lezione.
-import { teacherSummary } from "../teacher-view.js";
+import { teacherManualCashReport, teacherSummary, monthLabel } from "../teacher-view.js";
 import { formatValue, calendarFile } from "../fields.js";
 import { ui } from "./state.js";
 import { $, button, downloadText, el, formInput, ref, write } from "./core.js";
@@ -180,6 +180,44 @@ function renderTeacherCourses() {
       const card = el("article", undefined, stats);
       el("strong", String(value), card);
       el("span", label, card);
+    }
+    const cash = teacherManualCashReport(ui.snapshot.state, ui.snapshot.actor.id);
+    const cashPanel = el("article", undefined, view);
+    cashPanel.className = "course-payments-panel pay-panel teacher-cash-summary";
+    const cashHeading = el("div", undefined, cashPanel);
+    cashHeading.className = "course-section-heading";
+    el("h3", "Incassi manuali in contanti", cashHeading);
+    el("p", "Totale dei contanti registrati direttamente da te su tutti i corsi assegnati", cashPanel);
+    const cashStats = el("div", undefined, cashPanel);
+    cashStats.className = "course-kpi-grid";
+    for (const [label, value] of [
+      ["Totale registrato", (cash.total / 100).toLocaleString("it-IT", { style: "currency", currency: "EUR" })],
+      ["Registrazioni", cash.count],
+      ["Corsi coinvolti", new Set(cash.months.flatMap((m) => m.courses ? [m.courses] : [])).size],
+    ]) {
+      const item = el("article", undefined, cashStats);
+      item.className = "course-kpi orange";
+      el("span", label, item);
+      el("strong", String(value), item);
+    }
+    if (cash.months.length) {
+      const cashWrap = el("div", undefined, cashPanel);
+      cashWrap.className = "pay-manage-wrap";
+      const cashTable = el("table", undefined, cashWrap);
+      cashTable.className = "pay-manage";
+      const cashHead = el("tr", undefined, el("thead", undefined, cashTable));
+      for (const label of ["Mese", "Registrazioni", "Corsi", "Contanti inseriti"])
+        el("th", label, cashHead).scope = "col";
+      const cashBody = el("tbody", undefined, cashTable);
+      for (const month of cash.months) {
+        const row = el("tr", undefined, cashBody);
+        el("th", monthLabel(month.month), row).scope = "row";
+        el("td", String(month.count), row);
+        el("td", String(month.courses), row);
+        el("td", (month.amount / 100).toLocaleString("it-IT", { style: "currency", currency: "EUR" }), row);
+      }
+    } else {
+      el("p", "Non risultano ancora registrazioni manuali in contanti sui tuoi corsi.", cashPanel);
     }
     button("Calendario corsi", () => goTo("lessons"), view);
     el(
