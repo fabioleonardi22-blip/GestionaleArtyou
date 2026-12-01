@@ -68,9 +68,8 @@ test("CSRF requests denied", () =>
   assert.throws(() =>
     checkOrigin({ method: "POST", headers: { origin: "https://evil.test" } }, "https://app.test"),
   ));
-test("InfinityMundi import state does not block enrollments in the gestionale", () => {
+test("New Artyou enrollments use current course data without import flags", () => {
   const s = state();
-  s.importMetadata = { iscrizioniComplete: false };
   // Supera il vecchio blocco e arriva ai controlli normali (l'allievo del fixture è già iscritto).
   assert.throws(() => enroll(s, s.users[2], { corso: "c", piano: "Mensile" }), /già presente/);
 });
@@ -227,7 +226,7 @@ test("Uscite: data, metodo e motivo di annullamento sono controllati dal server"
   assert.ok(saved.id);
 });
 
-test("Cash payments reject zero, non-finite and sub-cent amounts without changing the ledger", () => {
+test("Cash payments reject zero, non-finite and sub-cent amounts without changing payments", () => {
   const s = state();
   const teacher = s.users.find((u) => u.id === "t");
   for (const importo of [0, -1, NaN, Infinity, "abc", 1.001, 0.009]) {
