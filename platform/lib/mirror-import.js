@@ -187,11 +187,10 @@ export function mirrorImport(state, coursesRows = [], financeRows = [], options 
     return m;
   };
   const byName = coursesByName();
+  const sourceFilename = String(options.sourceFilename || "").trim();
   const sourceBatchId = options.sourceBatchId || stable(
     "im-batch-",
-    String(options.sourceFilename || "") + "|" + JSON.stringify(financeRows.map((row) =>
-      Object.keys(row || {}).sort().map((key) => [key, String(row[key] ?? "").trim()]),
-    )),
+    sourceFilename || "unnamed-source",
   );
   const sourceRowOccurrences = new Map();
   for (const [sourceRowIndex, row] of financeRows.entries()) {
@@ -239,9 +238,12 @@ export function mirrorImport(state, coursesRows = [], financeRows = [], options 
     const candidates = /tesseramento/i.test(tipo) ? [] : byName.get(norm(courseName)) || [];
     const sourceMovementId = sourceValue(row, "ID Movimento", "Movimento ID", "Payment ID", "ID Pagamento");
     const legacyLedgerId = stable("im-ledger-", tipo + "|" + courseName + "|" + data + "|" + email + "|" + amount);
-    const rowLedgerId = stable("im-ledger-row-", sourceBatchId + "|" + sourceRowIndex);
+    const rowLedgerId = stable("im-ledger-row-", sourceBatchId + "|" + rowSignature + "|" + occurrence);
     const sameBatchMovement = next.ledger.find(
-      (r) => r.sourceBatchId === sourceBatchId && Number(r.sourceRowIndex) === sourceRowIndex,
+      (r) =>
+        r.sourceBatchId === sourceBatchId &&
+        r.sourceRowSignature === rowSignature &&
+        Number(r.sourceRowOccurrence) === occurrence,
     );
     const legacyMovement = next.ledger.find((r) => r.id === legacyLedgerId);
     const legacyMatches =
@@ -274,6 +276,8 @@ export function mirrorImport(state, coursesRows = [], financeRows = [], options 
       sourceMovementId,
       sourceBatchId,
       sourceRowIndex,
+      sourceRowSignature: rowSignature,
+      sourceRowOccurrence: occurrence,
       tipo,
       nome: courseName,
       data,
@@ -342,6 +346,8 @@ export function mirrorImport(state, coursesRows = [], financeRows = [], options 
       stripeID: stripe,
       sourceBatchId,
       sourceRowIndex,
+      sourceRowSignature: rowSignature,
+      sourceRowOccurrence: occurrence,
       fonte: "InfinityMundi · mirror",
       readOnly: true,
     };
