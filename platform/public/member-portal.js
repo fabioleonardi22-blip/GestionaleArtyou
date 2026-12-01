@@ -151,20 +151,8 @@ export function renderMemberPage(snapshot, section, ctx) {
     return false;
   view.classList.add("member-page");
   if (snapshot.capabilities?.consultation) {
-    const coverage = state.sourceCoverage;
-    const note = el(
-      "p",
-      coverage?.updatedAt
-        ? "Dati dell’ultimo import: " +
-            new Date(coverage.updatedAt).toLocaleString("it-IT", { timeZone: "Europe/Rome" }) +
-            "."
-        : "Copia consultabile dei dati importati.",
-      view,
-    );
+    const note = el("p", "Accesso in sola consultazione: le modifiche sono temporaneamente disattivate.", view);
     note.className = "muted";
-    if (coverage?.enrollmentsComplete === false)
-      note.textContent +=
-        " Iscrizioni e presenze possono essere incomplete: nessun saldo viene ricostruito senza verifica.";
   }
   if (section === "overview") {
     const hero = el("article", undefined, view);
@@ -276,7 +264,7 @@ export function renderMemberPage(snapshot, section, ctx) {
           available
             ? available.remaining +
                 " posti disponibili · " +
-                (available.source === "Export InfinityMundi" ? "ultimo export" : "archivio verificato")
+                "nel gestionale"
             : "Disponibilità da verificare",
           box,
           available?.remaining > 0 ? "green" : "",
@@ -544,13 +532,8 @@ export function renderMemberPage(snapshot, section, ctx) {
   if (section === "trials") {
     empty(
       "Lezioni di Prova",
-      "Le lezioni di prova gratuite non richiedono tessera associativa. Il calendario delle prove non è incluso negli export importati: consulta le disponibilità sulla piattaforma originale.",
+      "Le lezioni di prova gratuite non richiedono tessera associativa. Per conoscere le prossime disponibilità, contatta direttamente l’associazione Artyou.",
     );
-    const link = el("a", "Consulta le lezioni di prova su InfinityMundi", view);
-    link.href = "https://artyou.infinitymundi.it/trial-lessons";
-    link.target = "_blank";
-    link.rel = "noopener noreferrer";
-    link.className = "member-original-link";
     return true;
   }
   return false;
