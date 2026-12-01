@@ -7,15 +7,13 @@ on:
     paths:
       - "platform/**"
       - ".github/workflows/qa-infinitymundi-decommission.yml"
-    paths-ignore:
-      - "platform/public/demo-bundle.js"
-      - "platform/public/demo.html"
 
 permissions:
   contents: write
 
 jobs:
   tests:
+    if: github.actor != 'github-actions[bot]'
     runs-on: ubuntu-latest
     defaults:
       run:
