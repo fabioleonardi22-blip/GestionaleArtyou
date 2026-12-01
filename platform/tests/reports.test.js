@@ -169,6 +169,20 @@ test("Payment split: Stripe+PayPal vs cash vs other methods, exact partition wit
   const st = c.students.find((e) => e.id === "e1");
   assert.equal(st.electronicReceived + st.cashReceived + st.otherReceived, st.received);
 });
+test("Stripe test labels are classified case-insensitively and excluded from real revenue", () => {
+  const s = data();
+  s.payments = [
+    { id: "test1", iscrizione: "e1", data: "2026-10-01", importo: 10, metodo: "Stripe test" },
+    { id: "test2", iscrizione: "e1", data: "2026-10-01", importo: 20, metodo: "stripe test" },
+    { id: "test3", iscrizione: "e1", data: "2026-10-01", importo: 30, metodo: "STRIPE_TEST" },
+    { id: "live", iscrizione: "e1", data: "2026-10-01", importo: 40, metodo: "Stripe" },
+  ];
+  const c = operationalReport(s, s.users[0], range, "2026-10-06").courses.find((x) => x.id === "c1");
+  assert.equal(c.received, 4000);
+  assert.equal(c.testReceived, 6000);
+  assert.equal(c.electronicReceived, 4000);
+  assert.equal(c.received, c.electronicReceived + c.cashReceived + c.otherReceived);
+});
 test("Payment split follows the same date and course filters as the card", () => {
   const s = mixed(),
     day = operationalReport(s, s.users[0], { inizio: "2026-10-02", fine: "2026-10-02" }, "2026-10-06");
