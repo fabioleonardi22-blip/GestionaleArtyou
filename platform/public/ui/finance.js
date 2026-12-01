@@ -306,7 +306,7 @@ function financeStat(parent, label, value, tone, icon) {
   el("strong", value, text);
 }
 
-function renderImportedFinance() {
+function renderFinance() {
   const root = el("div", undefined, $("view"));
   root.className = "finance-page";
   const top = el("div", undefined, root);
@@ -644,5 +644,5 @@ export {
   renderOfflinePayments,
   financeIcon,
   financeStat,
-  renderImportedFinance,
+  renderFinance,
 };
