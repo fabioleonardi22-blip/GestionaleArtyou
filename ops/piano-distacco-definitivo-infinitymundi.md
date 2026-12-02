@@ -1,6 +1,7 @@
 # Piano di distacco definitivo da InfinityMundi
 
 Data verifica: 2026-12-02  
+Ultimo commit QA con CI verde: `63f794968e9815ec8e4ec2f2248b7abed957822b`  
 Ramo di lavoro: `qa/infinitymundi-import-simulation`
 
 ## Obiettivo vincolante
@@ -67,9 +68,9 @@ Runbook operativo: `platform/docs/clean-start-runbook.md`.
 - Nessun reset è stato eseguito.
 
 ### Verifiche automatizzate
-- Ultima suite completa sul commit QA `53b680886020cf7b267218cc31dc1235f04307f2`: 283 test totali, 246 superati, 0 falliti, 37 saltati.
-- Run suite/build/check e MySQL: https://github.com/fabioleonardi22-blip/GestionaleArtyou/actions/runs/46783206175
-- Il job MySQL 8.4.13 per backup cifrato, rifiuto MyISAM, verifica dell'impronta dopo restore, archivio relazionale e promemoria è superato: 38 test d'integrazione, 38 superati, 0 fallimenti, 0 saltati (1 backup/restore, 10 relazionali, 27 promemoria).
+- Ultima suite completa con CI verde sul commit QA `63f794968e9815ec8e4ec2f2248b7abed957822b`: 294 test totali, 257 superati, 0 falliti, 37 saltati; build preview, check e audit dipendenze superati.
+- Run suite/build/check, browser desktop/mobile e MySQL: https://github.com/fabioleonardi22-blip/GestionaleArtyou/actions/runs/46812551025
+- Il job MySQL 8.4.13 per backup cifrato, rifiuto MyISAM, verifica dell'impronta dopo restore, restore compatibile con vecchi backup senza resuscitare sessioni, archivio relazionale e promemoria è superato: 38 test d'integrazione, 38 superati, 0 fallimenti, 0 saltati (1 backup/restore, 10 relazionali, 27 promemoria). Browser Chromium: 51 sezioni desktop e 51 mobile, zero errori JavaScript.
 - Il token dell'archivio privato Blob è stato provato in una sandbox temporanea: upload privato, rilettura e cancellazione riusciti; la sandbox è stata eliminata.
 
 ## Gate prima del reset reale
