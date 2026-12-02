@@ -34,6 +34,7 @@ test("active UI API calls map to registered server endpoints", () => {
     if (path.startsWith("auth/")) return !routes.has("/api/auth/*splat");
     const endpoint = "/api/" + path;
     if (routes.has(endpoint)) return false;
+    if ([...routes].some((route) => route.includes("/:") && new RegExp("^" + route.replace(/:[^/]+/g, "[^/]+") + "$").test(endpoint))) return false;
     if (path.endsWith("/") && [...routes].some((route) => route.startsWith(endpoint))) return false;
     return true;
   });
