@@ -2040,14 +2040,12 @@ var init_consultation = __esm({
       "/api/auth/sign-up/email",
       "/api/register",
       "/api/auth/sign-out",
-      "/api/import",
-      "/api/mirror-import",
-      "/api/mirror-reconcile",
-      "/api/mirror-roster",
       "/api/student-test-access",
       "/api/activate-access",
       "/api/redeem-activation",
       "/api/backup",
+      "/api/database-backup",
+      "/api/database-backup-verify",
       "/api/restore-preview",
       "/api/card-check",
       "/api/reports",
@@ -6912,6 +6910,116 @@ async function renderOperations() {
     "Scarica una copia cifrata dell’archivio gestionale. Password e contenuto degli allegati non vengono inclusi.",
     backupText
   );
+  const fullDb = el("div", void 0, backupSection);
+  fullDb.className = "operations-full-db-backup";
+  el("h4", "Backup completo MySQL", fullDb);
+  el(
+    "p",
+    "Questa copia cifrata include le tabelle MySQL, gli account di accesso e i metadati. Non include i file allegati conservati su storage esterno. La passphrase non viene salvata: conservala separatamente.",
+    fullDb
+  );
+  const passphrase = el("input", void 0, fullDb);
+  passphrase.type = "password";
+  passphrase.autocomplete = "new-password";
+  passphrase.minLength = 16;
+  passphrase.placeholder = "Passphrase di almeno 16 caratteri";
+  passphrase.className = "operations-backup-passphrase";
+  const downloadDb = button(
+    "Scarica backup completo cifrato",
+    async () => {
+      const secret = passphrase.value;
+      if (secret.length < 16) throw Error("Scegli una passphrase di almeno 16 caratteri");
+      const result2 = await api("database-backup", {
+        revision: ui.snapshot.revision,
+        passphrase: secret
+      });
+      download(result2.backup, "artyou-mysql-backup.json");
+      dbReport.textContent = "Backup completo scaricato. Conserva il file e la passphrase in luoghi separati.";
+    },
+    fullDb
+  );
+  downloadDb.className = "btn-primary";
+  const verifyLabel = el("label", void 0, fullDb);
+  el("span", "Seleziona il backup scaricato per verificarlo", verifyLabel);
+  const verifyFile = el("input", void 0, verifyLabel);
+  verifyFile.type = "file";
+  verifyFile.accept = ".json,application/json";
+  const dbReport = el("pre", void 0, fullDb);
+  dbReport.className = "operations-backup-report";
+  let verifiedEnvelope;
+  let verified = false;
+  const canReset = !ui.snapshot.capabilities?.consultation;
+  const resetConfirmation = el("input", void 0, fullDb);
+  resetConfirmation.type = "text";
+  resetConfirmation.autocomplete = "off";
+  resetConfirmation.placeholder = "Scrivi AZZERA per confermare";
+  resetConfirmation.className = "operations-backup-confirmation";
+  const cleanButton = button(
+    "Azzera contatti e transazioni",
+    async () => {
+      if (!verified || !verifiedEnvelope || resetConfirmation.value !== "AZZERA")
+        throw Error("Verifica il backup e scrivi AZZERA");
+      if (!confirm(
+        "Confermi l’azzeramento? Verranno rimossi i contatti non amministrativi e i dati operativi e finanziari. Corsi, lezioni, documenti, archivi e audit saranno conservati."
+      ))
+        return;
+      cleanButton.disabled = true;
+      try {
+        const result2 = await api("clean-start", {
+          revision: ui.snapshot.revision,
+          backup: verifiedEnvelope,
+          passphrase: passphrase.value,
+          confirmation: "AZZERA"
+        });
+        dbReport.textContent = "Reset completato. Amministratori conservati: " + result2.result.adminsRetained + ". Corsi conservati: " + result2.result.coursesRetained + ". Righe operative azzerate: " + result2.result.totalOperationalRowsRemoved + ". Effettua nuovamente l’accesso.";
+        setTimeout(() => window.location.reload(), 1800);
+      } catch (error) {
+        cleanButton.disabled = false;
+        throw error;
+      }
+    },
+    fullDb
+  );
+  cleanButton.className = "btn-danger";
+  cleanButton.disabled = true;
+  const verifyDb = button(
+    "Verifica che il backup sia completo e aggiornato",
+    async () => {
+      verified = false;
+      verifiedEnvelope = void 0;
+      cleanButton.disabled = true;
+      const selected = verifyFile.files?.[0];
+      if (!selected) throw Error("Seleziona il file del backup");
+      if (selected.size > 140 * 1024 * 1024) throw Error("Backup oltre 140 MB");
+      if (passphrase.value.length < 16) throw Error("Inserisci la passphrase usata per cifrare il backup");
+      const envelope2 = JSON.parse(await selected.text());
+      const result2 = await api("database-backup-verify", {
+        revision: ui.snapshot.revision,
+        backup: envelope2,
+        passphrase: passphrase.value
+      });
+      verifiedEnvelope = envelope2;
+      verified = true;
+      dbReport.textContent = "Backup verificato ✓\nDatabase: " + result2.databaseName + "\nRevisione: " + result2.revision + "\nTabelle: " + result2.tableCount + "\nRighe: " + result2.totalRows + "\nContatti da rimuovere: " + result2.resetPreview.contactsRemoved + "\nAmministratori da conservare: " + result2.resetPreview.adminsRetained + "\nCorsi da conservare: " + result2.resetPreview.coursesRetained + "\nRighe operative da azzerare: " + result2.resetPreview.totalOperationalRowsRemoved + "\n\nOra puoi scrivere AZZERA e avviare il reset.";
+      cleanButton.disabled = !canReset || resetConfirmation.value !== "AZZERA";
+    },
+    fullDb
+  );
+  verifyDb.className = "btn-secondary";
+  passphrase.oninput = () => {
+    verified = false;
+    verifiedEnvelope = void 0;
+    cleanButton.disabled = true;
+  };
+  verifyFile.onchange = () => {
+    verified = false;
+    verifiedEnvelope = void 0;
+    cleanButton.disabled = true;
+    dbReport.textContent = "";
+  };
+  resetConfirmation.oninput = () => {
+    cleanButton.disabled = !canReset || !verified || resetConfirmation.value !== "AZZERA";
+  };
   const backupActions = el("div", void 0, backupSection);
   backupActions.className = "operations-actions";
   const backup = button(
@@ -10964,11 +11072,11 @@ function downloadText(content, name, type) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1e3);
 }
-function download(data) {
+function download(data, name = "artyou-backup.json") {
   const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
   const a = el("a");
   a.href = url;
-  a.download = "artyou-backup.json";
+  a.download = name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1e3);
 }
