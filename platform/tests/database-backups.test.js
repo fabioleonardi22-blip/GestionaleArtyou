@@ -71,7 +71,7 @@ test(
     );
     await assert.rejects(
       createDatabaseBackup(source, "Artyou-backup-test-passphrase-2026"),
-      /tutte le tabelle devono usare InnoDB/,
+      /tutte le tabelle incluse devono usare InnoDB/,
       "a non-transactional table must never be silently included in a consistent snapshot",
     );
     await source.query("DROP TABLE ag_legacy_nontransactional");
