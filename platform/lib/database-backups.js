@@ -102,17 +102,18 @@ export async function collectDatabaseSnapshot(pool, { tablePrefix = "" } = {}) {
     const [foundTables] = await connection.query(
       "SELECT TABLE_NAME AS name, ENGINE AS engine FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE' ORDER BY TABLE_NAME",
     );
-    const unsupportedEngines = foundTables
+    const selectedTables = foundTables.filter(
+      (row) => !prefix || row.name.startsWith(prefix),
+    );
+    const unsupportedEngines = selectedTables
       .filter((row) => String(row.engine || "").toUpperCase() !== "INNODB")
       .map((row) => row.name + " (" + String(row.engine || "engine sconosciuto") + ")");
     if (unsupportedEngines.length)
       throw new Error(
-        "Backup coerente non sicuro: tutte le tabelle devono usare InnoDB. Tabelle non compatibili: " +
+        "Backup coerente non sicuro: tutte le tabelle incluse devono usare InnoDB. Tabelle non compatibili: " +
           unsupportedEngines.join(", "),
       );
-    const names = foundTables
-      .map((row) => row.name)
-      .filter((name) => !prefix || name.startsWith(prefix));
+    const names = selectedTables.map((row) => row.name);
     const stateTable = prefix + "ag_state";
     if (!names.includes(stateTable)) throw new Error("Tabella archivio applicativo non trovata: " + stateTable);
     if (!names.length) throw new Error("Nessuna tabella applicativa trovata");
