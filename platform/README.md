@@ -119,3 +119,12 @@ L’area Membro integra home personale, menu Corsi (prove/catalogo/iscrizioni), 
 In produzione resta attiva la consultazione: nessuna iscrizione, pagamento, modifica profilo o email operativa. Data di importazione e incompletezza sono indicate; saldi non verificabili restano non calcolabili. Le prove non fanno parte degli export disponibili e sono collegate alla pagina originale, senza inventare un calendario. L’account osservato nell’originale non aveva iscrizioni né tessera attiva: i percorsi pieni sono verificati con fixture autorizzate e con la demo, non certificati come identici a schermate originali non osservate. Password e sessioni originali non vengono copiate. Il login del portale resta indipendente.
 
 Il calendario socio dispone di filtro per corso, ritorno al mese corrente e download ICS del filtro selezionato. I pagamenti personali in consultazione distinguono quote corsi e tesseramento, segnalano dati futuri/di prova e mostrano solo piani disponibili. I filtri anno accettano anche diciture testuali importate.
+
+## Primo amministratore Beta/QA (una tantum, senza aprire la registrazione)
+
+`lib/beta-first-admin.js`, eseguito da `migrate.js` all'avvio, è spento di default. Variabili:
+`BETA_FIRST_ADMIN_MODE` (`dry-run` o `create`), `BETA_FIRST_ADMIN_EMAIL` (deve essere `fabioleonardi22@gmail.com` ed essere tra gli amministratori bootstrap),
+`BETA_FIRST_ADMIN_DB_HOST` e `BETA_FIRST_ADMIN_DB_NAME` (devono coincidere con `DATABASE_URL`, host `*.railway.internal`),
+per `create` anche `BETA_FIRST_ADMIN_CONFIRM=CREATE_FIRST_QA_ADMIN` e `BETA_FIRST_ADMIN_PASSWORD` (minimo 12 caratteri, mai loggata).
+Con `ARTYOU_ENV` diverso da `beta`, `BETA_SHARED_DB`, `BOOTSTRAP_SIGNUP_OPEN=true`, email attive o Stripe live non fa nulla. È idempotente e non crea nulla se esiste già l'account o un altro amministratore.
+Il `dry-run` stampa solo conteggi. Dopo la creazione rimuovere le variabili `BETA_FIRST_ADMIN_*`.
