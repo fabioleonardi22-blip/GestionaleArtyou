@@ -26,6 +26,7 @@ export function recordRegistration(state, account, input) {
   if (!user) {
     user = {id:randomUUID(),nome:input.firstName+" "+input.lastName,email,ruolo:"Membro",
       telefono:input.phone,telefonoSecondario:input.secondaryPhone,taglia:input.size,anno:input.year,
+      corsoRichiesto:input.courseId,
       consensi:{regolamento:true,privacy:true,liberatoriaFoto:input.photo,versione:input.consentVersion,data:input.submittedAt}};
     state.users.push(user);
   }
