@@ -48,6 +48,14 @@ function decode(value) {
 
 const stableStringify = (value) => JSON.stringify(encode(value));
 const sha256 = (value) => createHash("sha256").update(value).digest("hex");
+export const normalizeCreateSql = (sql) => {
+  const defaultCharset = /DEFAULT CHARSET=([a-z0-9_]+)/i.exec(String(sql || ""))?.[1];
+  if (!defaultCharset) return String(sql || "");
+  return String(sql).replace(
+    new RegExp(" CHARACTER SET " + defaultCharset + "(?= COLLATE )", "gi"),
+    "",
+  );
+};
 const digestForTables = (tables, prefix = "") => {
   const volatile = new Set([
     prefix + "ag_auth_session",
@@ -58,7 +66,7 @@ const digestForTables = (tables, prefix = "") => {
     stableStringify(
       tables.map(({ name, createSql, insertColumns, columnTypes, rows }) => ({
         name,
-        createSql,
+        createSql: normalizeCreateSql(createSql),
         insertColumns,
         columnTypes,
         rows: volatile.has(name) ? [] : rows,
