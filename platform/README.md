@@ -124,7 +124,7 @@ Il calendario socio dispone di filtro per corso, ritorno al mese corrente e down
 
 `lib/beta-first-admin.js`, eseguito da `migrate.js` all'avvio, è spento di default. Variabili:
 `BETA_FIRST_ADMIN_MODE` (`dry-run` o `create`), `BETA_FIRST_ADMIN_EMAIL` (deve essere `fabioleonardi22@gmail.com` ed essere tra gli amministratori bootstrap),
-`BETA_FIRST_ADMIN_DB_HOST` e `BETA_FIRST_ADMIN_DB_NAME` (devono coincidere con `DATABASE_URL`, host `*.railway.internal`),
+`BETA_FIRST_ADMIN_DB_HOST` e `BETA_FIRST_ADMIN_DB_NAME` (devono coincidere con `DATABASE_URL`, host `*.railway.internal`, e con `SELECT DATABASE()` sulla connessione reale; `RAILWAY_ENVIRONMENT_ID` deve essere quello di QA),
 per `create` anche `BETA_FIRST_ADMIN_CONFIRM=CREATE_FIRST_QA_ADMIN` e `BETA_FIRST_ADMIN_PASSWORD` (minimo 12 caratteri, mai loggata).
 Con `ARTYOU_ENV` diverso da `beta`, `BETA_SHARED_DB`, `BOOTSTRAP_SIGNUP_OPEN=true`, email attive o Stripe live non fa nulla. È idempotente e non crea nulla se esiste già l'account o un altro amministratore.
 Il `dry-run` stampa solo conteggi. Dopo la creazione rimuovere le variabili `BETA_FIRST_ADMIN_*`.
