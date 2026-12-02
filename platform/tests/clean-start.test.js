@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { buildCleanStartState, previewCleanStart } from "../lib/clean-start.js";
 
 const source = () => ({
@@ -112,4 +113,24 @@ test("Clean-start refuses an empty allowlist or missing authorized administrator
     }),
     /Amministratori autorizzati non presenti/,
   );
+});
+
+
+test("backup verification and clean-start always require a private Blob copy", () => {
+  const server = readFileSync(new URL("../server.js", import.meta.url), "utf8");
+  const vault = readFileSync(new URL("../lib/database-backup-vault.js", import.meta.url), "utf8");
+  const routeBlock = (path) => {
+    const marker = 'app.post("' + path + '"';
+    const start = server.indexOf(marker);
+    assert.notEqual(start, -1, path + " route must exist");
+    const end = server.indexOf("\\napp.", start + marker.length);
+    return server.slice(start, end < 0 ? server.length : end);
+  };
+  for (const path of ["/api/database-backup-verify", "/api/clean-start"]) {
+    const route = routeBlock(path);
+    assert.match(route, /req\\.body\\.externalCopyPathname/, path + " must require an external copy path");
+    assert.match(route, /await verifyPrivateDatabaseBackup\\(/, path + " must verify the private copy");
+    assert.doesNotMatch(route, /if \\(process\\.env\\.BLOB_READ_WRITE_TOKEN\\)/, path + " must not bypass Blob verification when the token is absent");
+  }
+  assert.match(vault, /if \\(!token\\) throw new HttpError\\(503/, "missing Blob credentials must fail closed");
 });
