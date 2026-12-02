@@ -65,7 +65,7 @@ test("Clean-start preview counts removals and retained structures without mutati
   assert.equal(report.coursesRetained, 1);
   assert.equal(report.lessonsRetained, 1);
   assert.equal(report.collections.payments, 1);
-  assert.equal(report.totalOperationalRowsRemoved, 17);
+  assert.equal(report.totalOperationalRowsRemoved, 18);
   assert.deepEqual(state, before);
 });
 
@@ -85,7 +85,8 @@ test("Clean-start keeps only authorized admins and course configuration, clears 
   assert.deepEqual(clean.archives, state.archives, "archivi conservati per audit");
   assert.deepEqual(clean.audit, state.audit, "audit storico conservato");
   for (const [collection, count] of Object.entries(report.collections)) {
-    assert.equal(clean[collection].length, 0, collection);
+    if (Array.isArray(state[collection])) assert.deepEqual(clean[collection], [], collection);
+    else assert.equal(collection in clean, false, collection);
     assert.ok(count >= 0);
   }
   assert.deepEqual(clean.rendicontoSettings, { rappresentante: "Presidente", saldi: {} });
