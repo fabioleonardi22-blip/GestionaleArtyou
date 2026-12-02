@@ -53,6 +53,9 @@ export async function createEncryptedAttachmentBackup({ list, get, put, sourceTo
   if (!sourceToken || !destinationToken || sourceToken === destinationToken) {
     throw new Error("Servono token distinti per archivio origine e archivio QA");
   }
+  if (!sourceStoreId || !destinationStoreId || sourceStoreId === destinationStoreId) {
+    throw new Error("Servono ID verificati e distinti per gli store Blob origine e QA");
+  }
   if (env.ARTYOU_ENV !== "beta" || env.ATTACHMENT_BACKUP_CONFIRM !== "COPY_DOCUMENTS_TO_QA_STORE") {
     throw new Error("Copia allegati consentita soltanto da procedura QA confermata esplicitamente");
   }
