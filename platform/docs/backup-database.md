@@ -61,6 +61,23 @@ npm run restore:database:qa
 
 Il ripristino crea tabelle e viste nel database vuoto e verifica i conteggi delle righe. Non cancella né sovrascrive un database già popolato. In caso di errore durante la creazione, il database QA può rimanere parzialmente popolato: va ricreato vuoto prima di ripetere il test.
 
+## Backup separato degli allegati (implementazione QA)
+
+Il modulo `lib/attachment-backup.js` aggiunge una procedura separata per gli oggetti sotto `artyou/documents/`:
+
+- elenca gli oggetti privati con paginazione;
+- verifica il percorso e la dimensione di ogni PDF/PNG/JPEG;
+- cifra ogni file con AES-256-GCM usando il percorso originale come AAD;
+- calcola SHA-256 e registra percorso originale, percorso cifrato, dimensione e hash in un manifest anch'esso cifrato;
+- scrive gli oggetti cifrati e il manifest in uno store Blob QA distinto;
+- il ripristino QA verifica autenticità, dimensione e SHA-256 prima di scrivere il file nel percorso originale dello store QA.
+
+I test automatici usano uno storage simulato e verificano cifratura, manifest, ripristino e rifiuto di token uguali o modalità non-QA. Questo **non equivale** a un collaudo con due store Vercel reali.
+
+Per eseguire un collaudo reale occorrono due token privati distinti: `BLOB_SOURCE_READ_TOKEN` con sola lettura dello store origine e `BLOB_QA_READ_WRITE_TOKEN` per lo store QA. Impostare `ARTYOU_ENV=beta`, `ATTACHMENT_BACKUP_CONFIRM=COPY_DOCUMENTS_TO_QA_STORE`, e `BACKUP_ENCRYPTION_KEY`. Prima di eseguire il test bisogna verificare che lo store sorgente contenga esclusivamente documenti QA: **non usare token dello store Production e non copiare documenti Production durante il collaudo**. Il modulo non crea store, non cambia permessi e non avvia copie automaticamente.
+
+Il ripristino QA richiede `ATTACHMENT_RESTORE_CONFIRM=RESTORE_DOCUMENTS_TO_QA_STORE` e deve scrivere esclusivamente nello store QA. Il manifest risultante va associato al backup MySQL della stessa sessione di test; un backup database e un manifest allegati presi in momenti diversi non costituiscono un punto di ripristino coerente.
+
 ## Prima di pianificare i backup
 
 1. Verificare che il Blob store sia effettivamente privato e che il token consenta upload e download.
