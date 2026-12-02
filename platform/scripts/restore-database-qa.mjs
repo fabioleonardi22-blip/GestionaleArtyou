@@ -12,6 +12,7 @@ const required = [
   "BACKUP_ENCRYPTION_KEY",
   "BACKUP_BLOB_PATH",
   "PRODUCTION_DATABASE_HOST",
+  "PRODUCTION_DATABASE_NAME",
   "BACKUP_RESTORE_DATABASE_NAME",
 ];
 for (const name of required) {
