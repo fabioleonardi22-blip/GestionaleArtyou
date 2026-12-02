@@ -9,7 +9,7 @@ test("operational reset keeps administrators and course setup but clears contact
       { id: "student-1", email: "student@example.com", ruolo: "Membro" },
       { id: "teacher-1", email: "teacher@example.com", ruolo: "Docente" },
     ],
-    courses: [{ id: "course-1" }],
+    courses: [{ id: "course-1", docente: "teacher-1", docenteFonte: "Docente importato", sourceId: "legacy-1", fonte: "InfinityMundi", postiOccupatiFonte: 12 }],
     campaigns: [{ id: "campaign-1" }],
     lessons: [{ id: "lesson-1" }],
     audit: [{ id: "audit-1" }],
@@ -46,7 +46,7 @@ test("operational reset keeps administrators and course setup but clears contact
     "webhookEvents", "membershipPayments", "financialDecisions", "mirrorDecisions",
     "syncRuns", "otherMovements", "checkouts",
   ]) assert.deepEqual(plan.state[key], [], key);
-  assert.deepEqual(plan.state.courses, state.courses);
+  assert.deepEqual(plan.state.courses, [{ id: "course-1", docente: null }]);
   assert.deepEqual(plan.state.campaigns, state.campaigns);
   assert.deepEqual(plan.state.lessons, state.lessons);
   assert.deepEqual(plan.state.audit, state.audit);
@@ -66,6 +66,8 @@ test("operational reset preserves bootstrap admins and blocks while private docu
   };
   const plan = planOperationalReset(state, { BOOTSTRAP_ADMIN_EMAILS: "fabio@example.com;giulia@example.com" });
   assert.deepEqual(plan.state.users.map((u) => u.id), ["admin"]);
+  assert.equal(plan.state.users[0].ruolo, "Amministratore");
+  assert.ok(plan.adminEmails.includes("admin@example.com"));
   assert.equal(plan.blockers.length, 1);
   assert.match(plan.blockers[0], /documenti privati/);
   assert.equal(plan.state.documents.length, 1, "documents are not silently discarded");
