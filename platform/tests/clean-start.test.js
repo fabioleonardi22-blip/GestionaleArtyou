@@ -59,6 +59,7 @@ test("Clean-start preview counts removals and retained structures without mutati
   const report = previewCleanStart(state, allow);
   assert.equal(report.usersBefore, 5);
   assert.equal(report.adminsRetained, 2);
+  assert.deepEqual(report.adminsRetainedEmails, ["admin1@example.test", "admin2@example.test"]);
   assert.equal(report.contactsRemoved, 3);
   assert.equal(report.coursesRetained, 1);
   assert.equal(report.lessonsRetained, 1);
