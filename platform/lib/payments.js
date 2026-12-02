@@ -99,6 +99,32 @@ export function recordPayPalCapture(state, actor, order) {
   return true;
 }
 
+export function recordPayPalWebhookEvent(state, event, order) {
+  state.webhookEvents ??= [];
+  if (!event?.id || typeof event.id !== "string") fail(400, "Evento PayPal non valido");
+  if (state.webhookEvents.includes(event.id)) return false;
+  if (event.event_type !== "PAYMENT.CAPTURE.COMPLETED") {
+    state.webhookEvents.push(event.id);
+    return false;
+  }
+  const orderId = event.resource?.supplementary_data?.related_ids?.order_id;
+  if (!orderId || order?.id !== orderId) fail(409, "Ordine PayPal webhook non riconciliato");
+  const pending = state.checkouts?.find(
+    (checkout) => checkout.paypalOrderId === orderId && checkout.provider === "PayPal",
+  );
+  if (!pending) {
+    state.webhookEvents.push(event.id);
+    return false;
+  }
+  const enrollment = state.enrollments.find(
+    (item) => item.id === pending.enrollment && !item.sospesa,
+  );
+  if (!enrollment) fail(409, "Iscrizione PayPal non disponibile");
+  const recorded = recordPayPalCapture(state, { id: enrollment.utente }, order);
+  state.webhookEvents.push(event.id);
+  return recorded;
+}
+
 export function stripe() {
   if (!process.env.STRIPE_SECRET_KEY?.startsWith("sk_test_")) fail(503, "Stripe test non configurato");
   return new Stripe(process.env.STRIPE_SECRET_KEY);
