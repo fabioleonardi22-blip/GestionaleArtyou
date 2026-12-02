@@ -131,6 +131,28 @@ test("10,00 EUR in contanti: registratoDa, iscrizione e corso collegati, solo KP
   assert.equal(enrollmentDues(state, state.enrollments[0], TODAY).totalPaid, 1900);
 });
 
+test("un pagamento del docente viene attribuito al mese selezionato e non alla rata precedente", () => {
+  const state = fresh();
+  const current = new Date(TODAY + "T12:00:00Z");
+  const previous = new Date(Date.UTC(current.getUTCFullYear(), current.getUTCMonth() - 1, 1, 12))
+    .toISOString().slice(0, 10);
+  state.enrollments[0].inizio = previous;
+  state.enrollments[0].scadenze = [
+    { data: previous, importo: 10 },
+    { data: TODAY, importo: 10 },
+  ];
+  const saved = cashPayment(state, t1, {
+    iscrizione: "e1",
+    importo: 10,
+    metodo: "Contanti",
+    scadenza: TODAY,
+  });
+  assert.equal(saved.scadenza, TODAY);
+  const due = enrollmentDues(state, state.enrollments[0], TODAY);
+  assert.equal(due.rows[0].remaining, 1000);
+  assert.equal(due.rows[1].remaining, 0);
+});
+
 test("ripetere lo stesso invio o ricaricare la pagina non duplica il movimento", () => {
   const state = fresh();
   const input = { iscrizione: "e1", importo: 10, metodo: "Contanti", requestId: "req-0001-abcd" };
