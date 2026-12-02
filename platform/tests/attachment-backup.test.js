@@ -26,7 +26,7 @@ test("attachment backup encrypts files, writes manifest and restores only after 
     (path.startsWith("artyou/attachment-backups/") ? archive : restored).set(path, data);
     return { pathname: path };
   };
-  const result = await createEncryptedAttachmentBackup({ list, get, put, sourceToken: "source-private-token", destinationToken: "qa-private-token", env });
+  const result = await createEncryptedAttachmentBackup({ list, get, put, sourceToken: "source-private-token", destinationToken: "qa-private-token", sourceStoreId: "store-source", destinationStoreId: "store-qa", env });
   assert.equal(result.files, 1);
   assert.equal(archive.has(result.manifestPath), true);
   assert.equal(archive.has("artyou/attachment-backups/" + sha256 + ".json.enc"), true);
@@ -40,6 +40,6 @@ test("attachment backup encrypts files, writes manifest and restores only after 
 });
 
 test("attachment backup refuses shared tokens and non-QA mode", async () => {
-  await assert.rejects(() => createEncryptedAttachmentBackup({ list: async()=>({blobs:[]}), get: async()=>null, put: async()=>{}, sourceToken:"same", destinationToken:"same", env }), /token distinti/);
-  await assert.rejects(() => createEncryptedAttachmentBackup({ list: async()=>({blobs:[]}), get: async()=>null, put: async()=>{}, sourceToken:"a", destinationToken:"b", env:{...env, ARTYOU_ENV:"production"} }), /QA/);
+  await assert.rejects(() => createEncryptedAttachmentBackup({ list: async()=>({blobs:[]}), get: async()=>null, put: async()=>{}, sourceToken:"same", destinationToken:"same", sourceStoreId:"store-a", destinationStoreId:"store-b", env }), /token distinti/);
+  await assert.rejects(() => createEncryptedAttachmentBackup({ list: async()=>({blobs:[]}), get: async()=>null, put: async()=>{}, sourceToken:"a", destinationToken:"b", sourceStoreId:"store-a", destinationStoreId:"store-b", env:{...env, ARTYOU_ENV:"production"} }), /QA/);
 });
