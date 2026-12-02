@@ -19,6 +19,7 @@ const editable = {
     "mensile",
     "treRate",
     "annuale",
+    "speciale",
     "giorni",
     "stato",
     "docente",
@@ -64,7 +65,7 @@ function editor(kind, row = {}) {
     } else if (tag === "input") {
       controlType = ["tessera", "sospesa"].includes(key)
         ? "checkbox"
-        : ["posti", "mensile", "treRate", "annuale", "importo"].includes(key)
+        : ["posti", "mensile", "treRate", "annuale", "speciale", "importo"].includes(key)
           ? "number"
           : ["inizio", "fine", "data"].includes(key)
             ? "date"
@@ -94,6 +95,7 @@ function editor(kind, row = {}) {
       "mensile",
       "treRate",
       "annuale",
+      "speciale",
       "orario",
       "giorni",
     ].includes(key);
