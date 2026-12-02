@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "test": "node --test tests/*.test.js",
-    "check": "node --check server.js && node --check migrate.js && node --check public/app.js && node --check lib/full-database-backup.js && node --check lib/attachment-backup.js && node --check scripts/backup-database.mjs && node --check scripts/restore-database-qa.mjs && node --check scripts/backup-attachments-qa.mjs && node --check scripts/restore-attachments-qa.mjs && node scripts/build-preview.mjs --check",
+    "check": "node --check server.js && node --check migrate.js && node --check public/app.js && node --check lib/full-database-backup.js && node --check lib/mysql-connection.js && node --check lib/attachment-backup.js && node --check scripts/backup-database.mjs && node --check scripts/restore-database-qa.mjs && node --check scripts/backup-attachments-qa.mjs && node --check scripts/restore-attachments-qa.mjs && node scripts/build-preview.mjs --check",
     "start": "node server.js",
     "migrate": "node migrate.js",
     "test:db": "node --test --test-concurrency=1 tests/relational.db.test.js",
