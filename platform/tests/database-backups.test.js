@@ -7,6 +7,7 @@ import {
   decryptDatabaseBackup,
   restoreDatabaseBackup,
   verifyDatabaseBackup,
+  collectDatabaseSnapshot,
 } from "../lib/database-backups.js";
 
 const connectionString = process.env.TEST_DATABASE_URL;
@@ -92,6 +93,14 @@ test(
     const restored = await restoreDatabaseBackup(target, envelope, passphrase);
     assert.equal(restored.ok, true);
     assert.equal(restored.tableCount, 4);
+    const targetSnapshot = await collectDatabaseSnapshot(target);
+    assert.equal(targetSnapshot.meta.tableCount, snapshot.meta.tableCount);
+    assert.equal(targetSnapshot.meta.totalRows, snapshot.meta.totalRows);
+    assert.equal(
+      targetSnapshot.meta.contentDigest,
+      snapshot.meta.contentDigest,
+      "the restored database must match the encrypted snapshot across all tables and rows",
+    );
     const [[state]] = await target.query("SELECT revision,payload FROM ag_state WHERE id=1");
     assert.equal(Number(state.revision), 7);
     assert.deepEqual(typeof state.payload === "string" ? JSON.parse(state.payload) : state.payload, { users: [{ id: "admin" }], payments: [] });
