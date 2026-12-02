@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import mysql from "mysql2/promise";
+import { mysqlConnectionConfig } from "../lib/mysql-connection.js";
 import { put } from "@vercel/blob";
 import {
   captureDatabaseSnapshot,
@@ -11,14 +12,7 @@ for (const name of required) {
   if (!process.env[name]) throw new Error("Variabile richiesta assente: " + name);
 }
 
-const connection = await mysql.createConnection({
-  uri: process.env.DATABASE_URL,
-  dateStrings: true,
-  supportBigNumbers: true,
-  bigNumberStrings: true,
-  timezone: "Z",
-  ssl: process.env.MYSQL_SSL === "true" ? { rejectUnauthorized: true } : undefined,
-});
+const connection = await mysql.createConnection(mysqlConnectionConfig(process.env.DATABASE_URL));
 
 let locked = false;
 try {
