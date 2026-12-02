@@ -35,6 +35,7 @@ import {
   table,
   ensureBetaStorage,
   betaMode,
+  sharedBetaMode,
   checkRelationalCopy,
   rebuildRelationalCopy,
 } from "./lib/store.js";
@@ -102,6 +103,8 @@ import {
 } from "./lib/mirror-import.js";
 import { mergeMirrorUsers } from "./lib/mirror-users.js";
 import { saveExternalBackup } from "./lib/backup-vault.js";
+import { createDatabaseBackup, verifyDatabaseBackup } from "./lib/database-backups.js";
+import { previewCleanStart, buildCleanStartState } from "./lib/clean-start.js";
 import { verifyExternalBackup } from "./lib/backup-vault.js";
 import { planOperationalReset, assertResetHasNoDocumentBlockers, deleteNonAdminAuthAccounts } from "./lib/reset-plan.js";
 import { legacyMirrorEnabled, requireLegacyMirrorEnabled } from "./lib/legacy-mirror-access.js";
@@ -382,6 +385,8 @@ app.post(
     }
   },
 );
+app.use("/api/database-backup-verify", express.raw({ type: "application/json", limit: "140mb" }));
+app.use("/api/clean-start", express.raw({ type: "application/json", limit: "140mb" }));
 app.use(express.json({ limit: "25mb" }));
 // Riscatto del codice di attivazione: senza sessione, perché l'account non è ancora verificato.
 const redeemAttempts = new Map();
@@ -1042,6 +1047,154 @@ app.post("/api/backup", (req, res, next) => {
     next(e);
   }
 });
+function parseLargeBackupRequest(req) {
+  if (Buffer.isBuffer(req.body)) {
+    try {
+      req.body = JSON.parse(req.body.toString("utf8"));
+    } catch {
+      throw new HttpError(400, "File backup non valido");
+    }
+  }
+  if (!req.body || typeof req.body !== "object")
+    throw new HttpError(400, "Richiesta backup non valida");
+}
+
+app.post("/api/database-backup", async (req, res, next) => {
+  try {
+    allowed(req.actor, ["Amministratore"]);
+    if (req.actor.testAccount === true)
+      throw new HttpError(403, "Backup non disponibile per gli account di prova");
+    if (req.body.revision !== req.snapshot.revision)
+      throw new HttpError(409, "Aggiorna la pagina prima del backup MySQL");
+    const backup = await createDatabaseBackup(db(), req.body.passphrase, {
+      tablePrefix: sharedBetaMode() ? "beta_" : "",
+    });
+    res.json({ backup });
+  } catch (e) {
+    next(e);
+  }
+});
+
+app.post("/api/database-backup-verify", async (req, res, next) => {
+  try {
+    parseLargeBackupRequest(req);
+    allowed(req.actor, ["Amministratore"]);
+    if (req.actor.testAccount === true)
+      throw new HttpError(403, "Verifica non disponibile per gli account di prova");
+    if (req.body.revision !== req.snapshot.revision)
+      throw new HttpError(409, "Aggiorna la pagina prima di verificare il backup");
+    const verified = await verifyDatabaseBackup(
+      db(),
+      req.body.backup,
+      req.body.passphrase,
+      { tablePrefix: sharedBetaMode() ? "beta_" : "" },
+    );
+    const emails = String(process.env.BOOTSTRAP_ADMIN_EMAILS || process.env.BOOTSTRAP_ADMIN_EMAIL || "")
+      .split(/[;,]/)
+      .map((email) => email.trim().toLowerCase())
+      .filter(Boolean);
+    const keepAdminEmails = emails.length ? emails : undefined;
+    const resetPreview = previewCleanStart(req.snapshot.state, keepAdminEmails);
+    res.json({ ...verified, resetPreview });
+  } catch (e) {
+    next(e);
+  }
+});
+
+app.post("/api/clean-start", async (req, res, next) => {
+  try {
+    parseLargeBackupRequest(req);
+    allowed(req.actor, ["Amministratore"]);
+    if (consultationMode)
+      throw new HttpError(403, "Azzeramento disattivato in modalità consultazione");
+    if (req.actor.testAccount === true)
+      throw new HttpError(403, "Reset non disponibile per gli account di prova");
+    if (req.body.confirmation !== "AZZERA")
+      throw new HttpError(400, "Conferma non valida: scrivi AZZERA");
+    const emails = String(process.env.BOOTSTRAP_ADMIN_EMAILS || process.env.BOOTSTRAP_ADMIN_EMAIL || "")
+      .split(/[;,]/)
+      .map((email) => email.trim().toLowerCase())
+      .filter(Boolean);
+    const keepAdminEmails = emails.length ? emails : undefined;
+    const tablePrefix = sharedBetaMode() ? "beta_" : "";
+    await verifyDatabaseBackup(db(), req.body.backup, req.body.passphrase, { tablePrefix });
+    const result = await mutate(
+      req.body.revision,
+      async (state, { connection, revision }) => {
+        if (revision !== req.snapshot.revision)
+          throw new HttpError(409, "Il database è cambiato: aggiorna, crea un nuovo backup e ripeti la verifica");
+        await verifyDatabaseBackup(db(), req.body.backup, req.body.passphrase, { tablePrefix });
+        const { state: clean, report } = buildCleanStartState(state, { keepAdminEmails });
+        const actorEmail = String(req.actor.email || req.session?.user?.email || "").trim().toLowerCase();
+        const retainedEmails = clean.users.map((user) => String(user.email || "").trim().toLowerCase()).filter(Boolean);
+        if (!retainedEmails.includes(actorEmail))
+          throw new HttpError(403, "L'account corrente non sarebbe conservato: reset annullato");
+        const authTable = table("ag_auth_user");
+        const placeholders = retainedEmails.map(() => "?").join(",");
+        const [authRows] = await connection.execute(
+          "SELECT id,email FROM " + authTable + " WHERE LOWER(email) IN (" + placeholders + ")",
+          retainedEmails,
+        );
+        const authEmails = new Set(authRows.map((row) => String(row.email || "").trim().toLowerCase()));
+        const missingAuth = retainedEmails.filter((email) => !authEmails.has(email));
+        if (missingAuth.length)
+          throw new HttpError(409, "Account amministratori mancanti nell'autenticazione: " + missingAuth.join(", "));
+        await connection.execute("DELETE FROM " + table("ag_auth_session"));
+        await connection.execute(
+          "DELETE FROM " + table("ag_auth_account") +
+            " WHERE userId NOT IN (SELECT id FROM " + authTable + " WHERE LOWER(email) IN (" + placeholders + "))",
+          retainedEmails,
+        );
+        await connection.execute(
+          "DELETE FROM " + authTable + " WHERE email IS NULL OR LOWER(email) NOT IN (" + placeholders + ")",
+          retainedEmails,
+        );
+        await connection.execute("DELETE FROM " + table("ag_auth_verification"));
+        await connection.execute("DELETE FROM " + table("ag_auth_rate_limit"));
+        await connection.execute("DELETE FROM " + table("ag_backups"));
+        for (const legacy of ["ledger", "teacherReports", "mirrorDecisions", "syncRuns", "financialDecisions"]) {
+          const legacyTable = table("ag_rec_" + legacy);
+          const [exists] = await connection.execute(
+            "SELECT COUNT(*) AS total FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=?",
+            [legacyTable],
+          );
+          if (Number(exists[0]?.total || 0) > 0) await connection.execute("DELETE FROM " + legacyTable);
+        }
+        const metaTable = table("ag_rec_meta");
+        const [metaExists] = await connection.execute(
+          "SELECT COUNT(*) AS total FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=?",
+          [metaTable],
+        );
+        if (Number(metaExists[0]?.total || 0) > 0)
+          await connection.execute(
+            "DELETE FROM " + metaTable +
+              " WHERE collection IN ('ledger','teacherReports','mirrorDecisions','syncRuns','financialDecisions')",
+          );
+        for (const key of Object.keys(state)) delete state[key];
+        Object.assign(state, clean);
+        state.audit ??= [];
+        state.audit.push({
+          id: randomUUID(),
+          tipo: "avvio pulito Artyou",
+          data: new Date().toISOString(),
+          registratoDa: req.actor.id,
+          dettagli: {
+            contattiRimossi: report.contactsRemoved,
+            amministratoriConservati: report.adminsRetained,
+            corsiConservati: report.coursesRetained,
+            righeOperativeAzzerate: report.totalOperationalRowsRemoved,
+          },
+        });
+        return report;
+      },
+      { skipCheckpoint: true },
+    );
+    res.json({ ...result, reauthenticationRequired: true });
+  } catch (e) {
+    next(e);
+  }
+});
+
 app.post("/api/backup-vault", async (req, res, next) => {
   try {
     allowed(req.actor, ["Amministratore"]);
