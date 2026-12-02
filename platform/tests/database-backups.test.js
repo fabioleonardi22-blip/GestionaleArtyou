@@ -99,7 +99,12 @@ test(
       if (!restoredTable) return [sourceTable.name + ": missing"];
       return ["createSql", "insertColumns", "columnTypes", "rows"].filter(
         (field) => JSON.stringify(sourceTable[field]) !== JSON.stringify(restoredTable[field]),
-      ).map((field) => sourceTable.name + ": " + field);
+      ).map((field) => ({
+        table: sourceTable.name,
+        field,
+        source: sourceTable[field],
+        restored: restoredTable[field],
+      }));
     });
     assert.deepEqual(differences, [], "restored tables must match backup");
     assert.equal(targetSnapshot.meta.tableCount, snapshot.meta.tableCount);
