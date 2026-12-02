@@ -326,6 +326,25 @@ app.get("/api/access-settings", (_req, res) =>
     photoReleaseURL: registrationPhotoURL(),
   }),
 );
+// Elenco pubblico minimale: soltanto corsi pubblicati e nel periodo di iscrizione.
+app.get("/api/registration-courses", async (_req, res, next) => {
+  try {
+    const { state } = await readState();
+    const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
+    const courses = (state.courses || [])
+      .filter((course) =>
+        course.stato === "Pubblicato" &&
+        course.cestinato !== true &&
+        course.inizio <= today &&
+        course.fine >= today
+      )
+      .sort((a, b) => String(a.nome || "").localeCompare(String(b.nome || ""), "it"))
+      .map(({ id, nome, sede, anno, inizio, fine }) => ({ id, nome, sede, anno, inizio, fine }));
+    res.json({ courses });
+  } catch (error) {
+    next(error);
+  }
+});
 // IP reale del client per il rate limit di Better Auth: l'ultimo valore di X-Forwarded-For
 // è quello aggiunto dal proxy di Railway; quelli precedenti possono essere inventati dal client.
 app.use((req, _res, next) => {
@@ -489,6 +508,19 @@ app.post("/api/register", async (req, res, next) => {
     if (!registrationPhotoURL()) throw new HttpError(503, "Registrazione in preparazione: la liberatoria foto deve essere collegata dall’amministrazione");
     try { registration = registrationInput(req.body); }
     catch (error) { throw new HttpError(400, error.message); }
+    const selectedCourseId = String(req.body.courseId || "").trim();
+    if (!selectedCourseId) throw new HttpError(400, "Seleziona il corso");
+    const { state: registrationState } = await readState();
+    const selectedCourse = (registrationState.courses || []).find(
+      (course) => course.id === selectedCourseId &&
+        course.stato === "Pubblicato" &&
+        course.cestinato !== true
+    );
+    const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
+    if (!selectedCourse || selectedCourse.inizio > today || selectedCourse.fine < today)
+      throw new HttpError(400, "Il corso selezionato non è disponibile");
+    registration.courseId = selectedCourse.id;
+    registration.courseName = selectedCourse.nome;
     const passwordError = checkNewPassword(req.body.password, req.body.passwordConfirm);
     if (passwordError) throw new HttpError(400, passwordError);
     const body = {name:registration.firstName+" "+registration.lastName,
