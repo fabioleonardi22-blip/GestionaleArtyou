@@ -61,15 +61,22 @@ export function stripe() {
 export function checkoutSpec(state, actor, input) {
   const e = state.enrollments.find((e) => e.id === input.iscrizione && e.utente === actor.id && !e.sospesa);
   if (!e) fail(403, "Iscrizione non accessibile");
-  const c = state.courses.find((c) => c.id === e.corso),
-    report = enrollmentDues(state, e, new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" }));
-  if (!c || !report.available || report.source !== "Registrato" || !report.next || report.next.remaining <= 0)
-    fail(400, "Piano da verificare o nessuna rata residua");
+  const c = state.courses.find((c) => c.id === e.corso);
+  const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
+  const report = enrollmentDues(state, e, today);
+  const installment = input.scadenza
+    ? report.rows?.find((row) => row.data === input.scadenza && row.remaining > 0)
+    : report.next;
+  if (!c || !report.available || !installment || installment.remaining <= 0)
+    fail(400, "Quota da verificare o nessuna rata residua");
+  if (installment.data.slice(0, 7) !== today.slice(0, 7))
+    fail(400, "Puoi pagare online soltanto la quota del mese in corso");
   return {
     enrollment: e,
     course: c,
-    amount: report.next.remaining,
-    pending: state.checkouts?.find((x) => x.enrollment === e.id && !x.paid && !x.closed),
+    installment,
+    amount: installment.remaining,
+    pending: state.checkouts?.find((x) => x.enrollment === e.id && x.scadenza === installment.data && !x.paid && !x.closed),
   };
 }
 export function reserveEnrollmentCheckout(state, actor, input) {
@@ -81,6 +88,7 @@ export function reserveEnrollmentCheckout(state, actor, input) {
   const reservation = {
     id: randomUUID(),
     enrollment: spec.enrollment.id,
+    scadenza: spec.installment.data,
     amount: spec.amount,
     paid: false,
     creating: true,
@@ -88,7 +96,7 @@ export function reserveEnrollmentCheckout(state, actor, input) {
   };
   state.checkouts ??= [];
   state.checkouts.push(reservation);
-  return { reservation, name: "Corso · " + spec.course.nome };
+  return { reservation, name: "Corso · " + spec.course.nome + " · " + spec.installment.data };
 }
 export function finishEnrollmentCheckout(state, id, session) {
   return finishMembershipCheckout(state, id, session);
@@ -156,6 +164,7 @@ export function recordStripeEvent(state, event) {
     metodo: "Stripe test",
     stripeID: session.payment_intent,
     stripeSession: session.id,
+    ...(pending.scadenza ? { scadenza: pending.scadenza } : {}),
     ...(pending.testOnly === true
       ? { testOnly: true, fonte: "Collaudo Stripe Sandbox" }
       : {}),
