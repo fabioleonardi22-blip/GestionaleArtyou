@@ -5,7 +5,7 @@ import { $, el, write } from "./core.js";
 import { names } from "./nav.js";
 
 const editable = {
-  users: ["nome", "email", "ruolo", "anno", "telefono", "taglia"],
+  users: ["nome", "email", "ruolo", "anno", "corsoRichiesto", "telefono", "taglia"],
   courses: [
     "nome",
     "sede",
