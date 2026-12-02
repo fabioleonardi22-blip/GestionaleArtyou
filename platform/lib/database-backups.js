@@ -67,6 +67,8 @@ const digestForTables = (tables, prefix = "") => {
   );
 };
 
+export const databaseSnapshotDigest = (tables, prefix = "") => digestForTables(tables, prefix);
+
 const keyFor = (passphrase, salt) =>
   scryptSync(requirePassphrase(passphrase), salt, KDF.keyLength, {
     N: KDF.N,
