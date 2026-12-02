@@ -306,6 +306,7 @@ test("teacher records attendance for an assigned student and the student sees th
         mensile: 80,
         treRate: 210,
         annuale: 600,
+        speciale: 125,
         giorni: "Mar",
         stato: "Pubblicato",
         docente: teacher.id,
