@@ -286,6 +286,50 @@ test("teacher records attendance for an assigned student and the student sees th
   });
   expect(course.status(), await course.text()).toBe(200);
 
+  const course2Id = "e2e-attendance-course-secondary-" + suffix;
+  const afterFirstCourse = await page.request.get(new URL("/api/state", baseURL).toString());
+  const firstCourseState = await afterFirstCourse.json();
+  const secondCourse = await page.request.post(new URL("/api/records/courses", baseURL).toString(), {
+    data: {
+      revision: firstCourseState.revision,
+      record: {
+        id: course2Id,
+        nome: "Corso destinazione E2E",
+        sede: "Ambiente isolato",
+        anno: "1",
+        posti: 10,
+        tessera: false,
+        descrizione: "Secondo corso per testare la riassegnazione amministrativa",
+        inizio: today,
+        fine: end,
+        orario: "19:00",
+        mensile: 80,
+        treRate: 210,
+        annuale: 600,
+        giorni: "Mar",
+        stato: "Pubblicato",
+        docente: teacher.id,
+        testOnly: true,
+        fonte: "E2E course assignment fixture",
+      },
+    },
+    headers: { Origin: new URL(baseURL).origin },
+  });
+  expect(secondCourse.status(), await secondCourse.text()).toBe(200);
+
+  const courseChoices = await page.request.get(new URL("/api/registration-courses", baseURL).toString());
+  expect(courseChoices.status()).toBe(200);
+  expect((await courseChoices.json()).courses.map((item) => item.id)).toEqual(
+    expect.arrayContaining([courseId, course2Id]),
+  );
+
+  // La UI pubblica presenta entrambi i corsi nel menu, ma il test non apre la registrazione reale.
+  await signOut(page);
+  await page.locator("#register").click();
+  await expect(page.locator("#registration-course option[value=\"" + courseId + "\"]")).toHaveCount(1);
+  await expect(page.locator("#registration-course option[value=\"" + course2Id + "\"]")).toHaveCount(1);
+  await signIn(page, "amministratore", adminEmail, adminPassword);
+
   const afterCourse = await page.request.get(new URL("/api/state", baseURL).toString());
   const courseState = await afterCourse.json();
   const enrollment = await page.request.post(new URL("/api/records/enrollments", baseURL).toString(), {
@@ -307,18 +351,32 @@ test("teacher records attendance for an assigned student and the student sees th
   });
   expect(enrollment.status(), await enrollment.text()).toBe(200);
 
+  // L'amministratore può cambiare la destinazione dello studente prima dell'avvio delle lezioni.
+  const afterEnrollment = await page.request.get(new URL("/api/state", baseURL).toString());
+  const enrollmentState = await afterEnrollment.json();
+  const enrollmentRecord = enrollmentState.state.enrollments.find((item) => item.id === enrollmentId);
+  expect(enrollmentRecord).toBeTruthy();
+  const reassigned = await page.request.post(new URL("/api/records/enrollments", baseURL).toString(), {
+    data: {
+      revision: enrollmentState.revision,
+      record: { ...enrollmentRecord, corso: course2Id },
+    },
+    headers: { Origin: new URL(baseURL).origin },
+  });
+  expect(reassigned.status(), await reassigned.text()).toBe(200);
+
   await signOut(page);
   await signIn(page, "docenti", teacherEmail, teacherPassword);
   const teacherStateResponse = await page.request.get(new URL("/api/state", baseURL).toString());
   expect(teacherStateResponse.status()).toBe(200);
   const teacherState = await teacherStateResponse.json();
-  expect(teacherState.state.courses.some((item) => item.id === courseId)).toBe(true);
+  expect(teacherState.state.courses.some((item) => item.id === course2Id)).toBe(true);
   expect(teacherState.state.enrollments.some((item) => item.id === enrollmentId)).toBe(true);
 
   const lesson = await page.request.post(new URL("/api/records/lessons", baseURL).toString(), {
     data: {
       revision: teacherState.revision,
-      record: { id: lessonId, corso: courseId, data: today, stato: "Confermata", testOnly: true },
+      record: { id: lessonId, corso: course2Id, data: today, stato: "Confermata", testOnly: true },
     },
     headers: { Origin: new URL(baseURL).origin },
   });
@@ -332,10 +390,29 @@ test("teacher records attendance for an assigned student and the student sees th
   });
   expect(marked.status(), await marked.text()).toBe(200);
 
+  const afterAttendance = await page.request.get(new URL("/api/state", baseURL).toString());
+  const attendanceState = await afterAttendance.json();
+  expect(attendanceState.state.attendance).toContainEqual(
+    expect.objectContaining({ lezione: lessonId, iscrizione: enrollmentId, presente: true }),
+  );
+
+  const payment = await page.request.post(new URL("/api/payment", baseURL).toString(), {
+    data: {
+      revision: attendanceState.revision,
+      iscrizione: enrollmentId,
+      importo: 80,
+      metodo: "Contanti",
+      note: "Pagamento registrato dal docente nel test E2E",
+      requestId: "e2e-payment-" + suffix,
+    },
+    headers: { Origin: new URL(baseURL).origin },
+  });
+  expect(payment.status(), await payment.text()).toBe(200);
+
   const persisted = await page.request.get(new URL("/api/state", baseURL).toString());
   const persistedState = await persisted.json();
-  expect(persistedState.state.attendance).toContainEqual(
-    expect.objectContaining({ lezione: lessonId, iscrizione: enrollmentId, presente: true }),
+  expect(persistedState.state.payments).toContainEqual(
+    expect.objectContaining({ iscrizione: enrollmentId, importo: 80, metodo: "Contanti" }),
   );
 
   await signOut(page);
@@ -343,9 +420,13 @@ test("teacher records attendance for an assigned student and the student sees th
   const studentView = await page.request.get(new URL("/api/state", baseURL).toString());
   expect(studentView.status()).toBe(200);
   const visible = await studentView.json();
+  expect(visible.state.courses.some((item) => item.id === course2Id)).toBe(true);
   expect(visible.state.lessons.some((item) => item.id === lessonId)).toBe(true);
   expect(visible.state.attendance).toContainEqual(
     expect.objectContaining({ lezione: lessonId, iscrizione: enrollmentId, presente: true }),
+  );
+  expect(visible.state.payments).toContainEqual(
+    expect.objectContaining({ iscrizione: enrollmentId, importo: 80, metodo: "Contanti" }),
   );
 
   await signOut(page);
