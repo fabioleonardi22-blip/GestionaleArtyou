@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { visibleState } from "../lib/access.js";
 import { visibleState as demoVisibleState } from "../public/demo-access.js";
 import {
@@ -133,4 +134,10 @@ test("Personal payment history contains own course and card receipts, never anot
   assert.equal(rows[0].kind, "Corso");
   assert.equal(rows[1].kind, "Tessera");
   assert.equal(rows[1].title, "Campagna annuale");
+});
+
+test("Trial lessons no longer link to the retired InfinityMundi platform", async () => {
+  const source = await readFile(new URL("../public/member-portal.js", import.meta.url), "utf8");
+  assert.doesNotMatch(source, /infinitymundi\\.it/i);
+  assert.match(source, /contatta direttamente l’associazione Artyou/);
 });
