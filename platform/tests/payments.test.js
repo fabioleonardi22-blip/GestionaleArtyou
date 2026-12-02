@@ -7,6 +7,7 @@ import {
   recordStripeEvent,
   finishPayPalOrder,
   recordPayPalCapture,
+  recordPayPalWebhookEvent,
 } from "../lib/payments.js";
 const sample = () => ({
   courses: [{ id: "c", nome: "Corso", mensile: 75 }],
@@ -316,3 +317,60 @@ test("PayPal capture rejects a mismatched amount", () => {
   }), /Pagamento PayPal non riconciliato/);
   assert.equal(s.payments.length, 0);
 });
+
+test("PayPal completed webhook records the authoritative order once", () => {
+  const s = sample();
+  const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
+  s.enrollments[0].scadenze = [{ data: today, importo: 75 }];
+  const reserved = reserveEnrollmentCheckout(s, { id: "member" }, {
+    iscrizione: "e", scadenza: today, provider: "PayPal",
+  });
+  const orderId = "PAYPAL-WEBHOOK-ORDER-123";
+  finishPayPalOrder(s, reserved.reservation.id, {
+    id: orderId,
+    links: [{ rel: "approve", href: "https://paypal.example/approve" }],
+  });
+  const order = {
+    id: orderId,
+    status: "COMPLETED",
+    purchase_units: [{
+      custom_id: reserved.reservation.id,
+      payments: { captures: [{
+        id: "PAYPAL-WEBHOOK-CAPTURE-123",
+        status: "COMPLETED",
+        amount: { currency_code: "EUR", value: "75.00" },
+      }] },
+    }],
+  };
+  const event = {
+    id: "WH-evt-123",
+    event_type: "PAYMENT.CAPTURE.COMPLETED",
+    resource: { supplementary_data: { related_ids: { order_id: orderId } } },
+  };
+  assert.equal(recordPayPalWebhookEvent(s, event, order), true);
+  assert.equal(recordPayPalWebhookEvent(s, event, order), false);
+  assert.equal(s.payments.length, 1);
+  assert.equal(s.payments[0].metodo, "PayPal");
+  assert.equal(s.webhookEvents.filter((id) => id === event.id).length, 1);
+});
+
+test("PayPal webhook rejects an order mismatch without recording a payment", () => {
+  const s = sample();
+  const event = {
+    id: "WH-evt-mismatch",
+    event_type: "PAYMENT.CAPTURE.COMPLETED",
+    resource: { supplementary_data: { related_ids: { order_id: "PAYPAL-OTHER-ORDER" } } },
+  };
+  assert.throws(() => recordPayPalWebhookEvent(s, event, { id: "PAYPAL-DIFFERENT-ORDER" }));
+  assert.equal(s.payments.length, 0);
+  assert.equal(s.webhookEvents?.includes(event.id) || false, false);
+});
+
+test("Unrelated verified PayPal webhook events are idempotently acknowledged", () => {
+  const s = sample();
+  const event = { id: "WH-evt-other", event_type: "CHECKOUT.ORDER.APPROVED", resource: {} };
+  assert.equal(recordPayPalWebhookEvent(s, event, null), false);
+  assert.equal(recordPayPalWebhookEvent(s, event, null), false);
+  assert.deepEqual(s.webhookEvents, [event.id]);
+});
+
