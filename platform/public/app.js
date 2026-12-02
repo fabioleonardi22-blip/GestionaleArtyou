@@ -260,6 +260,7 @@ api("access-settings")
       : "Scheda in preparazione: la liberatoria foto obbligatoria deve essere collegata dall’amministrazione prima di inviare la registrazione.";
     syncPasswordConfirmation();
     ui.emailDelivery = settings.emailEnabled === true;
+    ui.paypalEnabled = settings.paypalEnabled === true;
     ui.betaEnvironment = settings.beta === true;
     $("consultation-notice").hidden = settings.consultation !== true;
     $("reset").disabled = !ui.emailDelivery;
@@ -327,7 +328,27 @@ if (resetToken) {
   $("auth-form").querySelector("button").textContent = "Salva nuova password";
   $("register").hidden = true;
   $("reset").hidden = true;
-} else load().catch((e) => ($("auth-status").textContent = e.message));
+} else load().then(async () => {
+  const params = new URLSearchParams(location.search);
+  const paypalOrder = params.get("paypal") === "approved" ? params.get("token") : "";
+  if (paypalOrder && ui.snapshot?.actor?.ruolo === "Membro") {
+    try {
+      await api("paypal/capture", { orderId: paypalOrder, revision: ui.snapshot.revision });
+      params.delete("paypal");
+      params.delete("token");
+      history.replaceState(null, "", location.pathname + (params.size ? "?" + params : "") + "#payments");
+      await refresh();
+      $("status").textContent = "Pagamento PayPal confermato e registrato.";
+    } catch (error) {
+      $("status").textContent = "Verifica del pagamento PayPal in corso: " + error.message;
+    }
+  } else if (params.get("paypal") === "cancelled") {
+    params.delete("paypal");
+    params.delete("token");
+    history.replaceState(null, "", location.pathname + (params.size ? "?" + params : "") + "#payments");
+    $("status").textContent = "Pagamento PayPal annullato: nessun movimento registrato.";
+  }
+}).catch((e) => ($("auth-status").textContent = e.message));
 startAutoRefresh();
 
 const consultationNotice = el("aside", consultationMessage);
