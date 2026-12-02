@@ -1317,7 +1317,8 @@ app.post("/api/database-backup-verify", async (req, res, next) => {
       .split(/[;,]/)
       .map((email) => email.trim().toLowerCase())
       .filter(Boolean);
-    const resetPreview = previewCleanStart(req.snapshot.state, emails);
+    const keepAdminEmails = emails.length ? emails : undefined;
+    const resetPreview = previewCleanStart(req.snapshot.state, keepAdminEmails);
     res.json({ ...verified, resetPreview });
   } catch (e) {
     next(e);
@@ -1343,10 +1344,8 @@ app.post("/api/clean-start", async (req, res, next) => {
         if (revision !== req.snapshot.revision)
           throw new HttpError(409, "Il database è cambiato: aggiorna, crea un nuovo backup e ripeti la verifica");
         await verifyDatabaseBackup(db(), req.body.backup, req.body.passphrase, { tablePrefix });
-        const { state: clean, report } = buildCleanStartState(state, { keepAdminEmails: emails });
+        const { state: clean, report } = buildCleanStartState(state, { keepAdminEmails });
         const actorEmail = String(req.actor.email || "").trim().toLowerCase();
-        if (!emails.includes(actorEmail))
-          throw new HttpError(403, "L'account amministratore corrente non è nella lista degli account da conservare");
         const retainedEmails = clean.users.map((user) => String(user.email || "").trim().toLowerCase()).filter(Boolean);
         if (!retainedEmails.includes(actorEmail))
           throw new HttpError(403, "L'account corrente non sarebbe conservato: reset annullato");
