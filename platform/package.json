@@ -11,7 +11,9 @@
     "test:db": "node --test --test-concurrency=1 tests/relational.db.test.js",
     "build:preview": "node scripts/build-preview.mjs",
     "format": "prettier --write \"**/*.{js,mjs,cjs}\"",
-    "test:e2e": "node tests/e2e/demo-snapshot.cjs"
+    "test:e2e": "node tests/e2e/demo-snapshot.cjs",
+    "backup:database": "node scripts/backup-database.mjs",
+    "restore:database:qa": "node scripts/restore-database-qa.mjs"
   },
   "dependencies": {
     "@vercel/blob": "2.3.0",
