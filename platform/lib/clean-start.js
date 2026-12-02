@@ -4,6 +4,7 @@ const RESET_COLLECTIONS = [
   "enrollments",
   "attendance",
   "payments",
+  "receipts",
   "expenses",
   "refunds",
   "transfers",
@@ -80,6 +81,7 @@ export function buildCleanStartState(state, { keepAdminEmails } = {}) {
     return clean;
   });
   for (const name of RESET_COLLECTIONS) next[name] = [];
+  next.receiptSequence = 0;
   next.rendicontoSettings = {
     ...(next.rendicontoSettings || {}),
     saldi: {},
