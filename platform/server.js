@@ -1610,7 +1610,7 @@ app.post("/api/membership-checkout", async (req, res, next) => {
         reserveMembershipCheckout(
           state,
           actorFor(state, req.session),
-          req.body,
+          { ...req.body, provider: "stripe" },
         ),
       );
     if (claimed.result.reused)
@@ -1747,7 +1747,7 @@ app.post("/api/checkout", async (req, res, next) => {
         reserveEnrollmentCheckout(
           state,
           actorFor(state, req.session),
-          req.body,
+          { ...req.body, provider: "stripe" },
         ),
       );
     if (claimed.result.reused)
