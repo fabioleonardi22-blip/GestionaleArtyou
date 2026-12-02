@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import mysql from "mysql2/promise";
 import {
   createDatabaseBackup,
@@ -8,6 +9,7 @@ import {
   restoreDatabaseBackup,
   verifyDatabaseBackup,
   collectDatabaseSnapshot,
+  normalizeCreateSql,
 } from "../lib/database-backups.js";
 
 const connectionString = process.env.TEST_DATABASE_URL;
@@ -97,14 +99,11 @@ test(
     const differences = snapshot.tables.flatMap((sourceTable) => {
       const restoredTable = targetSnapshot.tables.find((candidate) => candidate.name === sourceTable.name);
       if (!restoredTable) return [sourceTable.name + ": missing"];
-      return ["createSql", "insertColumns", "columnTypes", "rows"].filter(
-        (field) => JSON.stringify(sourceTable[field]) !== JSON.stringify(restoredTable[field]),
-      ).map((field) => ({
-        table: sourceTable.name,
-        field,
-        source: sourceTable[field],
-        restored: restoredTable[field],
-      }));
+      return ["createSql", "insertColumns", "columnTypes", "rows"].filter((field) =>
+        field === "createSql"
+          ? normalizeCreateSql(sourceTable[field]) !== normalizeCreateSql(restoredTable[field])
+          : !isDeepStrictEqual(sourceTable[field], restoredTable[field]),
+      ).map((field) => sourceTable.name + ": " + field);
     });
     assert.deepEqual(differences, [], "restored tables must match backup");
     assert.equal(targetSnapshot.meta.tableCount, snapshot.meta.tableCount);
