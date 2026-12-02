@@ -118,7 +118,7 @@ jobs:
       EMAIL_DELIVERY_ENABLED: 'false'
       PORT: '3000'
       E2E_ADMIN_EMAIL: e2e-admin@artyou.test
-      E2E_TEACHER_EMAIL: docente.test@artyouroma.it
+      E2E_TEACHER_EMAIL: docente-test-a1b2c3d4e5@example.com
       PLAYWRIGHT_BASE_URL: http://127.0.0.1:3000
     defaults:
       run:
