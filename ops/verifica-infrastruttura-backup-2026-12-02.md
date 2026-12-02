@@ -91,3 +91,48 @@ Il test CI del vault usa storage simulato; la documentazione operativa registra 
 - Backup Blob Production: non generato/verificato in questa verifica.
 - Blob live e allowlist runtime: non certificati.
 - Main e database operativo: non modificati.
+
+
+## Aggiornamento prove successive — commit 4178be7
+
+Dopo il rapporto iniziale sono stati aggiunti sei test di regressione ai webhook Stripe in `platform/tests/payments.test.js`, senza cambiare il codice applicativo:
+- webhook non ancora pagato: non consuma l'evento e accetta successivamente la conferma;
+- checkout scaduto: chiusura idempotente e nuova prenotazione possibile;
+- valuta o importo errati: rifiuto senza registrare il pagamento;
+- recupero tramite metadata ambiguo: nessuna associazione arbitraria;
+- iscrizione sospesa o saldo esaurito: checkout negato;
+- evento sconosciuto o metadata non coerenti: nessuna mutazione.
+
+Run CI conseguente: [46846649640](https://github.com/fabioleonardi22-blip/GestionaleArtyou/actions/runs/46846649640), commit di codice `4178be7fe33964fd8125dbb831ba83c9079497c7`, conclusione SUCCESS su tutti e quattro i job.
+
+| Controllo | Esito |
+|---|---:|
+| Suite Node | 304 totali: 267 pass, 0 fail, 37 skip |
+| Build preview e check | SUCCESS |
+| Audit dipendenze completo e produzione | 0 vulnerabilità |
+| MySQL backup integration | 1/1 pass |
+| MySQL relazionale | 10/10 pass |
+| Promemoria pagamenti su MySQL | 27/27 pass |
+| Browser demo desktop | 50 sezioni, 0 eccezioni JS |
+| Browser demo mobile | 50 sezioni, 0 eccezioni JS |
+| E2E autenticato | 3/3 pass: amministratore, docente, allievo |
+
+Gli E2E autenticati usano MySQL 8.4 temporaneo nel runner CI. Il test admin verifica anche che la registrazione pubblica resti bloccata e il self-test sintetico copra campagna, tessera, corso, iscrizione, lezione, presenza, pagamento manuale e isolamento dati. Il test docente verifica corsi assegnati e divieti admin. Il test allievo verifica isolamento e pulizia dell'account temporaneo. Non è un test su account o database reali.
+
+Artefatti CI:
+- `artyou-demo-browser-snapshots`, ID `15586702334`
+- `artyou-authenticated-e2e-report`, ID `15585464346`
+
+## Gap funzionale rilevato: PayPal
+
+La ricerca del codice sul branch QA e l'ispezione di `platform/server.js`, `platform/public/app.js` e `platform/package.json` non hanno trovato implementazioni PayPal: nessun checkout, webhook, gestione ordine/cattura o dipendenza SDK PayPal. I flussi di pagamento attualmente presenti e testati sono quelli Stripe e i pagamenti manuali.
+
+Quindi **PayPal non è attivo né collaudabile in questo branch**. Non ho aggiunto integrazioni finte o chiamate a un account PayPal. Prima del rilascio va implementato un flusso PayPal completo con creazione ordine server-side, verifica server-side della cattura, webhook firmati/idempotenti, riconciliazione importo-valuta-iscrizione e test sandbox con credenziali isolate. Questo è lavoro applicativo ancora aperto, non un test fallito.
+
+## Stato branch aggiornato
+
+- Commit applicativo con test aggiuntivi: `4178be7fe33964fd8125dbb831ba83c9079497c7`.
+- Run CI: `46846649640`, tutti i job SUCCESS.
+- Main osservato invariato: `e3e23bb969efae54dc645f875fedfdb4cfc496e5`.
+- Confronto aggiornato: QA 632 commit avanti e 13 indietro rispetto a Main; branch ancora divergenti e non protette.
+- Nessun deploy, merge, accesso al database operativo o modifica ai dati reali.
