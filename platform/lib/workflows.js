@@ -27,7 +27,7 @@ export function enqueue(state, user, type, text) {
 }
 export function enroll(state, actor, input) {
   const course = state.courses.find((c) => c.id === input.corso);
-  if (!course || course.stato !== "Pubblicato")
+  if (!course || course.stato !== "Pubblicato" || course.readOnly === true)
     fail(400, "Corso non disponibile");
   // Le iscrizioni del gestionale non dipendono dallo stato delle importazioni InfinityMundi.
   const date = new Date().toLocaleDateString("sv-SE", {
@@ -290,6 +290,10 @@ export function saveRecord(state, actor, kind, input) {
       fail(400, "Periodo o importo campagna non validi");
   }
   if (kind === "enrollments") {
+    const existingEnrollment = state.enrollments.find((enrollment) => enrollment.id === input.id);
+    const selectedCourse = state.courses.find((course) => course.id === input.corso);
+    if (selectedCourse?.readOnly === true && existingEnrollment?.corso !== selectedCourse.id)
+      fail(400, "Il corso storico non può ricevere nuove iscrizioni");
     if (
       !["Mensile", "Annuale (3 rate)", "Annuale (1 rata)"].includes(input.piano)
     )
