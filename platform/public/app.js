@@ -30,7 +30,7 @@ passwordConfirmInput.autocomplete = "new-password";
 passwordConfirmInput.minLength = 12;
 passwordConfirmLabel.append(passwordConfirmInput);
 $("auth-form").elements.password.closest("label").after(passwordConfirmLabel);
-let registrationReady = false, photoReleaseReady = false;
+let registrationReady = false, photoReleaseReady = false, registrationCoursesReady = false;
 function syncPasswordConfirmation() {
   document.querySelectorAll("#registration-fields input, #registration-fields select").forEach(field => {
     field.disabled = !ui.signup;
@@ -52,7 +52,7 @@ function syncPasswordConfirmation() {
   const photoField = $("auth-form").elements.photo;
   photoField.disabled = !ui.signup || !photoReleaseReady;
   if (!photoReleaseReady) photoField.checked = false;
-  $("auth-form").querySelector('button[type="submit"]').disabled = ui.signup && !registrationReady;
+  $("auth-form").querySelector('button[type="submit"]').disabled = ui.signup && (!registrationReady || !registrationCoursesReady || !$("registration-course").value);
   $("auth-form").elements.email.disabled = false;
   $("auth-form").elements.email.required = !resetToken;
   $("auth-form").elements.password.disabled = false;
@@ -154,7 +154,7 @@ $("auth-form").onsubmit = async (e) => {
       password: f.get("password"),
       ...(ui.signup ? {
         firstName:f.get("firstName"),lastName:f.get("lastName"),phone:f.get("phone"),
-        secondaryPhone:f.get("secondaryPhone"),size:f.get("size"),year:f.get("year"),
+        secondaryPhone:f.get("secondaryPhone"),size:f.get("size"),year:f.get("year"),courseId:f.get("courseId"),
         passwordConfirm:f.get("passwordConfirm"),regulations:f.has("regulations"),
         privacy:f.has("privacy"),photo:f.has("photo")
       } : {}),
@@ -220,6 +220,29 @@ $("reset").onclick = async () => {
     $("auth-status").textContent = e.message;
   }
 };
+
+api("registration-courses")
+  .then(({ courses }) => {
+    const select = $("registration-course");
+    select.replaceChildren(new Option("Scegli il tuo corso", ""));
+    for (const course of courses || []) {
+      const details = [course.nome, course.sede].filter(Boolean).join(" · ");
+      select.add(new Option(details, course.id));
+    }
+    registrationCoursesReady = true;
+    select.disabled = !ui.signup || !(courses || []).length;
+    select.required = ui.signup;
+    select.addEventListener("change", syncPasswordConfirmation);
+    if (!(courses || []).length) {
+      $("registration-readiness").hidden = false;
+      $("registration-readiness").textContent = "Al momento non ci sono corsi aperti alle iscrizioni. Contatta l’associazione.";
+    }
+    syncPasswordConfirmation();
+  })
+  .catch(() => {
+    $("registration-readiness").hidden = false;
+    $("registration-readiness").textContent = "Non è stato possibile caricare i corsi disponibili. Riprova più tardi.";
+  });
 
 api("access-settings")
   .then((settings) => {
