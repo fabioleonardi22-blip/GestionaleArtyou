@@ -68,8 +68,9 @@ Runbook operativo: `platform/docs/clean-start-runbook.md`.
 
 ### Verifiche automatizzate
 - Ultima suite completa: 282 test totali, 245 superati, 0 falliti, 37 saltati.
-- Run suite: https://github.com/fabioleonardi22-blip/GestionaleArtyou/actions/runs/46778961017
-- Il job separato MySQL 8.4 per export, cifratura, verifica e ripristino è in esecuzione in questo run; non va dichiarato superato finché non termina con esito positivo.
+- Run suite: https://github.com/fabioleonardi22-blip/GestionaleArtyou/actions/runs/46780024836
+- Il job separato MySQL 8.4 per export, cifratura, verifica e ripristino è superato: 1 test d'integrazione, 0 fallimenti.
+- Il token dell'archivio privato Blob è stato provato in una sandbox temporanea: upload privato, rilettura e cancellazione riusciti; la sandbox è stata eliminata.
 
 ## Gate prima del reset reale
 
@@ -84,7 +85,7 @@ Runbook operativo: `platform/docs/clean-start-runbook.md`.
 ## Stato
 
 - Simulazione importazione: superata.
-- Backup completo MySQL e clean-start: implementati nel ramo QA; test applicativi superati, integrazione MySQL in verifica.
+- Backup completo MySQL e clean-start: implementati nel ramo QA; suite applicativa e integrazione MySQL 8.4 superate; archivio Blob privato verificato.
 - Backup Production effettivo: NON ANCORA GENERATO.
 - Reset contatti e transazioni: NON ESEGUITO.
 - Rimozione fisica del codice legacy dal runtime: NON ANCORA ESEGUITA; al momento è disattivato da flag.
