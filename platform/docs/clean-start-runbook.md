@@ -11,11 +11,11 @@ La simulazione dei 188 movimenti è un test una tantum. Non sono previste sincro
 La pagina **Avanzate → Backup completo MySQL**:
 
 1. Chiede una passphrase di almeno 16 caratteri, non memorizzata dal Gestionale.
-2. Crea uno snapshot coerente di tutte le tabelle MySQL dell'ambiente attivo: schema, righe, stato applicativo, autenticazione, sessioni, configurazioni e copia relazionale.
+2. Crea uno snapshot coerente dello schema e dei dati persistenti delle tabelle MySQL dell'ambiente attivo: stato applicativo, utenti/account di autenticazione, configurazioni e copia relazionale. Le tabelle Better Auth per sessioni, verifiche email e rate limit sono conservate come schema, ma le rispettive righe effimere non vengono esportate.
 3. Comprimi lo snapshot e lo cifra con AES-256-GCM; la chiave è derivata dalla passphrase con scrypt.
 4. Scarica il file `artyou-mysql-backup.json`.
 5. Quando è configurato l'archivio privato esterno, salva anche la stessa busta cifrata in Vercel Blob privato, nel prefisso `artyou/mysql-backups/`, e la rilegge subito per verificare integrità e decifrabilità.
-6. La verifica del file confronta database, prefisso tabelle, revisione e impronta delle tabelle con il database corrente. Le righe di sessione, verifica email e rate limit sono incluse nel file ma escluse dall'impronta perché possono cambiare durante il login.
+6. La verifica del file confronta database, prefisso tabelle, revisione e impronta dei dati persistenti con il database corrente. Le tabelle di sessione, verifica email e rate limit sono ricreate vuote anche quando si ripristina un vecchio backup V1 che conteneva quelle righe: così un token revocato non può essere resuscitato da una copia precedente. Dopo il ripristino gli amministratori devono effettuare nuovamente il login.
 
 Il backup non include il contenuto binario degli allegati conservati su storage esterno. Il clean-start conserva i documenti e gli archivi esistenti: non elimina i file degli allegati.
 
@@ -50,13 +50,13 @@ Lo script `platform/scripts/restore-database-backup.mjs` ripristina soltanto su 
 - la passphrase del backup;
 - `RESTORE_CONFIRM=RESTORE_TO_EMPTY_DATABASE`.
 
-La suite integra un MySQL 8.4 temporaneo, crea un database sorgente, cifra e verifica il backup, ripristina in un secondo database vuoto e confronta l'impronta dell'intero snapshot ripristinato.
+La suite integra un MySQL 8.4 temporaneo, crea un database sorgente, cifra e verifica il backup, ripristina in un secondo database vuoto, confronta l'impronta dei dati persistenti e verifica che le tabelle di autenticazione effimera siano vuote. Include anche la compatibilità con vecchi backup V1 che contenevano sessioni.
 
 ## Stato e limiti di rilascio
 
 - Le modifiche sono nel ramo QA `qa/infinitymundi-import-simulation`, non in Main.
 - Il fixture dei 188 movimenti è anonimizzato; nessun import reale è stato eseguito.
-- Il codice del backup e del clean-start è testato in CI: 283 test totali, 246 superati, 0 falliti, 37 saltati. Il job MySQL 8.4.13 ha superato 38 test d'integrazione (1 backup/restore, 10 relazionali, 27 promemoria), con 0 fallimenti e 0 saltati. Run: https://github.com/fabioleonardi22-blip/GestionaleArtyou/actions/runs/46783206175.
+- Il codice del backup e del clean-start è testato in CI: 292 test totali, 255 superati, 0 falliti, 37 saltati. Il job MySQL 8.4.13 ha superato 38 test d'integrazione (1 backup/restore, 10 relazionali, 27 promemoria), con 0 fallimenti e 0 saltati. Browser Chromium: 51 sezioni in desktop e 51 in mobile, zero errori JavaScript. Run verificata prima dell'ultima correzione di sicurezza: https://github.com/fabioleonardi22-blip/GestionaleArtyou/actions/runs/46809644928.
 - L'archivio Blob privato è stato predisposto in regione UE. Il token è stato configurato su Railway con deploy sospeso: il servizio non lo userà finché il codice QA non sarà rilasciato.
 - Il flag `LEGACY_MIRROR_IMPORT_ENABLED` è ignorato dal codice QA: nessuna variabile può riattivare le route legacy. Production e Beta restano non distribuite e non verificate da questo collaudo.
 - Nessun reset è stato eseguito e nessun dato operativo del database Production è stato modificato.
