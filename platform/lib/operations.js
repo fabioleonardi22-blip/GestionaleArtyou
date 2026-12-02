@@ -67,6 +67,13 @@ export function readiness(env = process.env) {
       "Prima della prima modifica di ogni ora, nella stessa transazione MySQL. Richiede una chiave backup; non include password o file allegati.",
     ],
     [
+      "Backup esterno privato",
+      Boolean(env.BLOB_READ_WRITE_TOKEN && /^[a-f\\d]{64}$/i.test(env.BACKUP_ENCRYPTION_KEY || "")),
+      env.BLOB_READ_WRITE_TOKEN
+        ? "Copia cifrata su archivio privato esterno al database; verifica di lettura dopo il salvataggio."
+        : "Archivio privato esterno non configurato.",
+    ],
+    [
       "Backup cifrati",
       /^[a-f\d]{64}$/i.test(env.BACKUP_ENCRYPTION_KEY || ""),
       /^[a-f\d]{64}$/i.test(env.BACKUP_ENCRYPTION_KEY || "")
