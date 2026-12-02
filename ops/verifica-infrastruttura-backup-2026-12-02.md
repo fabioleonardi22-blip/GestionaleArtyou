@@ -1,0 +1,93 @@
+# Verifica infrastruttura e gate backup — 2026-12-02
+
+## Perimetro
+
+- Repository: `fabioleonardi22-blip/GestionaleArtyou`
+- Branch ispezionato: `qa/infinitymundi-import-simulation`
+- HEAD verificato: `1a5821d9a31614dde20d56fe33f950c3b4e3eec6`
+- Main osservato: `e3e23bb969efae54dc645f875fedfdb4cfc496e5`
+- Nessun deploy, accesso SQL, lettura di valori segreti, reset, importazione o cancellazione è stato eseguito.
+
+## Repository e CI
+
+La branch QA è 630 commit avanti e 13 indietro rispetto a Main (confronto GitHub: stato `diverged`). Entrambe le branch risultano non protette (`protected=false`). Non effettuare merge o riallineamenti automatici.
+
+Run QA finale verificata: [46816256431](https://github.com/fabioleonardi22-blip/GestionaleArtyou/actions/runs/46816256431).
+
+| Job | Risultato |
+|---|---|
+| tests | SUCCESS |
+| database-backup-integration | SUCCESS |
+| browser-demo | SUCCESS |
+| authenticated-e2e | SUCCESS |
+
+Conteggi estratti dai log:
+- Suite Node: 298 totali, 261 passati, 0 falliti, 37 saltati.
+- Build preview e `npm run check`: superati.
+- Audit dipendenze completo e produzione: 0 vulnerabilità.
+- MySQL 8.4.13: 38/38 (1 backup/restore, 10 relazionali, 27 promemoria).
+- Browser demo Chromium: 50 sezioni desktop e 50 mobile; 26 amministratore, 12 docente, 12 allievo per viewport; 0 eccezioni JavaScript.
+- E2E autenticato su MySQL temporaneo CI: 3/3 scenari (amministratore, docente, allievo).
+
+Nota log E2E: prima del completamento di `npm run migrate`, Better Auth stampa `Database schema mismatch` e l'elenco delle tabelle mancanti. La migrazione crea le tabelle, l'applicazione diventa healthy e tutti e tre gli scenari passano. È un messaggio non bloccante del bootstrap su database vuoto, ma va mantenuto visibile e valutato; non sopprimerlo senza correggere la sequenza di inizializzazione.
+
+Il test backup/restore su MySQL usa database sorgente e destinazione temporanei, li elimina al termine del job CI e verifica:
+- rifiuto di una tabella MyISAM;
+- cifratura AES-256-GCM e derivazione scrypt;
+- passphrase errata rifiutata;
+- sessioni, verifiche e rate-limit non esportati;
+- compatibilità con envelope V1 senza resuscitare credenziali effimere;
+- restore solo su database vuoto;
+- confronto di schema, conteggio tabelle/righe e contentDigest SHA-256 dopo restore.
+
+## Inventario Railway — sola lettura dei metadati
+
+### Production
+
+- Progetto: `GestionaleArtyou-Production`, ambiente `production`.
+- Servizio applicativo `gestionale`: repository GitHub, branch `main`, root `/platform`; ultimo deployment riportato SUCCESS del 2026-11-27.
+- Servizio database `MySQL`: immagine `mysql:8`; volume persistente `mysql-volume`, 5 GB, regione `sfo`.
+- Il comando di avvio MySQL include `--disable-log-bin`: non si deve presumere disponibilità di point-in-time recovery basata su binlog.
+- Inventario Railway dei backup del volume: **0 backup**.
+- Pianificazioni Railway del volume: **0 schedule**.
+- I nomi delle variabili applicative includono `BLOB_READ_WRITE_TOKEN`, `BACKUP_ENCRYPTION_KEY`, `BOOTSTRAP_ADMIN_EMAIL` e `BOOTSTRAP_ADMIN_EMAILS`. I valori non sono stati letti. La presenza dei nomi non dimostra che il processo attualmente in esecuzione abbia caricato i valori: non è stato eseguito alcun deploy o restart.
+- Nessun backup completo Production è stato generato o verificato in questa verifica.
+
+### Ambiente Railway Test
+
+Il progetto `GestionaleArtyou-Test` contiene un'applicazione `gestionale-clean` collegata al branch `integration/fresh-install-main-2026-11-25` e due servizi database distinti (`mysql-test` con immagine MySQL 8.4 e `MySQL` con immagine MySQL 8). Contiene inoltre `gestionale-test` collegata a `beta-operativa`.
+
+- `gestionale-clean` non risulta collegata al branch QA; i nomi delle variabili non includono `BLOB_READ_WRITE_TOKEN` né `BACKUP_ENCRYPTION_KEY`.
+- `gestionale-test` è sul branch `beta-operativa`; i nomi delle variabili includono `BACKUP_ENCRYPTION_KEY` ma non `BLOB_READ_WRITE_TOKEN`.
+- Non sono stati letti i valori di `DATABASE_URL`; pertanto non si assume quale database ciascuna app utilizzi e non si dichiara che una di esse sia un target QA isolato.
+- Inventario backup Railway: 0 backup e 0 schedule per entrambi i volumi DB del progetto Test.
+
+Non sono state eseguite query, migrazioni o chiamate applicative verso questi database.
+
+## Backup indipendente: conclusione tecnica
+
+Il codice QA implementa il backup MySQL cifrato e il salvataggio su Vercel Blob privato con rilettura e verifica dell'envelope. Il clean-start fallisce chiuso se la copia esterna privata non è disponibile/verificabile.
+
+Il checkpoint automatico in `ag_backups` è invece memorizzato **nello stesso database** e non costituisce una copia indipendente.
+
+Il test CI del vault usa storage simulato; la documentazione operativa registra una precedente prova su sandbox Blob usa-e-getta. In questa verifica non è stato possibile ottenere un inventario corrente del Blob store né effettuare una rilettura live autorizzata. Non sono stati letti token o segreti.
+
+**Gate ancora bloccato:** nessun backup Production indipendente effettivo è stato generato, scaricato, rilettura o ripristinato. La prova richiede una sessione amministrativa autorizzata, passphrase fornita dall'operatore e uso del database operativo; per le istruzioni attuali non è stata tentata.
+
+## Prossimi passi ammessi e non distruttivi
+
+1. Predisporre un ambiente Railway QA dedicato con database vuoto e collegamento esplicito verificabile, senza riutilizzare i servizi `gestionale-clean` o `gestionale-test` finché non è accertata la destinazione di `DATABASE_URL`.
+2. Collegare il ramo QA soltanto a tale ambiente isolato e configurare un Blob privato di test, senza copiare segreti Production.
+3. Eseguire backup, upload privato, rilettura e restore end-to-end su quel database isolato.
+4. Verificare in ambiente isolato allowlist e login dei due amministratori di test.
+5. Conservare Main e Production invariati. Il backup Production effettivo e ogni clean-start restano gate separati e richiedono un'autorizzazione specifica.
+
+## Stato finale
+
+- CI QA: verde su tutti e quattro i job.
+- Integrazione MySQL 8.4: verde.
+- Backup/restore: verificato soltanto su MySQL temporaneo CI.
+- Railway volume backup Production: assente.
+- Backup Blob Production: non generato/verificato in questa verifica.
+- Blob live e allowlist runtime: non certificati.
+- Main e database operativo: non modificati.
