@@ -231,3 +231,13 @@ Restano aperti i gate già descritti: backup indipendente Production non disponi
 - Ambiente Railway collegato al branch QA: non trovato.
 - Preview Vercel del branch QA: non trovato.
 - Main e deploy Production: invariati.
+
+
+### Verifica Vercel Blob e stato runtime — approfondimento
+- Store Vercel Blob `artyou-private-backups`: esiste, stato billing `active`, accesso `private`, regione `fra1`, quota non superata.
+- Lo store è collegato al progetto Vercel `gestionaleartyou`; la variabile `BLOB_READ_WRITE_TOKEN` è associata agli ambienti Production, Preview e Development. Non è stato richiesto né letto il valore in chiaro.
+- Metadati dello store al momento del controllo: 0 oggetti, dimensione 0; token non segnalato come scaduto.
+- Questo dimostra che la risorsa privata e il collegamento al progetto esistono, ma non dimostra che il codice applicativo abbia caricato la variabile nel runtime, né che un backup sia stato caricato, riletto e ripristinato. Il gate end-to-end resta aperto.
+- Stato runtime Railway: tutti i servizi Production (app e MySQL) sono Online, 1/1 replica, zero warning/critical e zero fallimenti recenti nel periodo controllato. Anche i quattro servizi del progetto Test sono Online, 1/1 replica, zero warning/critical e zero fallimenti recenti.
+- L'applicazione `gestionale-test` espone i nomi delle variabili Stripe ma non `BLOB_READ_WRITE_TOKEN`; `gestionale-clean` non espone né `BLOB_READ_WRITE_TOKEN` né `BACKUP_ENCRYPTION_KEY`. I valori non sono stati letti.
+- Nessun test upload/download è stato lanciato sullo store condiviso e nessun dato è stato scritto.
