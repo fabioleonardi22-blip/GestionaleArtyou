@@ -10,7 +10,7 @@ import {
   redeemActivationCode,
 } from "./activation-codes.js";
 
-export const TEACHER_TEST_EMAIL = "docente.test@artyouroma.it";
+export const TEACHER_TEST_EMAIL = "docente-test-a1b2c3d4e5@example.com";
 export const TEACHER_TEST_USER_ID = "teacher-test-account";
 export const TEACHER_TEST_COURSES = [
   { id: "teacher-test-course-a", nome: "TEST · Corso dimostrativo Docente A" },
