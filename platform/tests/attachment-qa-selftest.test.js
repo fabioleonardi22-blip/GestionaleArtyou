@@ -123,3 +123,19 @@ test("selftest cleans up and reports upload-phase errors", async () => {
   assert.equal(b.stores.DST.size, 0);
   assert.equal(r.checks.destinationEmptyAfter, true);
 });
+
+test("selftest never writes or deletes with the source token, even if it is read-write", async () => {
+  const b = backend();
+  const calls = [];
+  const spyPut = async (p, body, o) => {
+    calls.push(["put", o.token]);
+    return b.put(p, body, o);
+  };
+  const spyDel = async (p, o) => {
+    calls.push(["del", o.token]);
+    return b.del(p, o);
+  };
+  const r = await runAttachmentQaSelftest({ ...b, put: spyPut, del: spyDel, env });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.ok(calls.length > 0 && calls.every(([, token]) => token === "DST"));
+});

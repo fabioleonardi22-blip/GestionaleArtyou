@@ -61,7 +61,7 @@ export async function runAttachmentQaSelftest({ list, get, put, del, env = proce
   }
 }
 
-async function execute({ list, get, put, del, env }, report) {
+async function execute({ list, get, put: rawPut, del: rawDel, env }, report) {
   if (!selftestRequested(env)) return { ...report, skipped: "disattivato" };
   if (env.ARTYOU_ENV !== "beta") return { ...report, refused: "ARTYOU_ENV non è beta" };
   const missing = REQUIRED.filter((n) => !env[n]);
@@ -82,6 +82,17 @@ async function execute({ list, get, put, del, env }, report) {
   };
   if (!idMatches(src, env.BLOB_SOURCE_STORE_ID) || !idMatches(dst, env.BLOB_QA_STORE_ID))
     return { ...report, refused: "ID store non coerente con il token" };
+  // Difesa in profondità: il token origine può essere read-write, quindi put/del lo rifiutano a runtime.
+  const put = (path, body, options = {}) => {
+    if (options.token !== dst)
+      throw new Error("Scrittura rifiutata: ammessa solo sullo store QA di destinazione");
+    return rawPut(path, body, options);
+  };
+  const del = (paths, options = {}) => {
+    if (options.token !== dst)
+      throw new Error("Cancellazione rifiutata: ammessa solo sullo store QA di destinazione");
+    return rawDel(paths, options);
+  };
   if (!/^[a-f\d]{64}$/i.test(env.BACKUP_ENCRYPTION_KEY))
     return {
       ...report,
