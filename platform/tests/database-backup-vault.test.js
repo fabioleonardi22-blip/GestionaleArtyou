@@ -101,3 +101,17 @@ test("private MySQL backup vault fails closed for altered or mismatched envelope
     (error) => error.status === 400,
   );
 });
+
+
+test("private MySQL backup verification fails closed when Blob credentials are missing", async () => {
+  await assert.rejects(
+    () => verifyPrivateDatabaseBackup(
+      "artyou/mysql-backups/test.json",
+      makeEnvelope(),
+      passphrase,
+      {},
+      { async get() { throw new Error("storage must not be called without a token"); } },
+    ),
+    (error) => error.status === 503 && /non configurato/i.test(error.message),
+  );
+});
