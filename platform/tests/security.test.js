@@ -242,7 +242,7 @@ test("Cash payments reject zero, non-finite and sub-cent amounts without changin
 test("Cash payments preserve exact cents and accept valid decimal amounts", () => {
   const s = state();
   const teacher = s.users.find((u) => u.id === "t");
-  const row = cashPayment(s, teacher, { iscrizione: "e", metodo: "Bonifico", importo: "12.34" });
+  const row = cashPayment(s, teacher, { iscrizione: "e", metodo: "Contanti", importo: "12.34" });
   assert.equal(row.importo, 12.34);
   assert.equal(s.payments.length, 1);
 });
