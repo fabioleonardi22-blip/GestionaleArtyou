@@ -5,6 +5,7 @@ const adminEmail = process.env.E2E_ADMIN_EMAIL;
 const adminPassword = process.env.E2E_ADMIN_PASSWORD;
 const teacherEmail = process.env.E2E_TEACHER_EMAIL;
 const teacherPassword = process.env.E2E_TEACHER_PASSWORD;
+let e2eClientIpSequence = 10;
 
 if (!baseURL || !adminEmail || !adminPassword || !teacherEmail || !teacherPassword) {
   throw new Error("PLAYWRIGHT_BASE_URL and isolated E2E administrator/teacher credentials are required");
@@ -25,13 +26,9 @@ const registrationPayload = (email, password) => ({
 });
 
 const signIn = async (page, area, email, password) => {
-  // Ogni ruolo rappresenta un client distinto: separa gli IP sintetici di test
-  // così il rate limit reale resta attivo senza bloccare il flusso E2E multi-ruolo.
-  const testClientIp = {
-    amministratore: "198.51.100.11",
-    docenti: "198.51.100.12",
-    allievi: "198.51.100.13",
-  }[area];
+  // Ogni login usa un IP documentale distinto: il rate limit reale resta attivo,
+  // ma gli accessi ripetuti dello stesso ruolo non esauriscono il budget tra test.
+  const testClientIp = "198.51.100." + (++e2eClientIpSequence);
   if (testClientIp) await page.setExtraHTTPHeaders({ "X-Forwarded-For": testClientIp });
   await page.goto(baseURL + "/?area=" + area, { waitUntil: "domcontentloaded" });
   await page.locator("#access-area").selectOption(area);
