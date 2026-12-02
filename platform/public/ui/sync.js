@@ -744,6 +744,17 @@ function renderSyncDashboard() {
 
 function renderMirrorImport() {
   const view = $("view");
+  if (ui.snapshot.capabilities?.legacyMirrorEnabled !== true) {
+    const notice = el("section", undefined, view);
+    notice.className = "operations-empty";
+    el("h2", "Importazione InfinityMundi disattivata", notice);
+    el(
+      "p",
+      "Il Gestionale Artyou non dipende più da InfinityMundi. L'importazione storica è stata chiusa; per il lavoro quotidiano usa anagrafiche, corsi e movimenti nativi di Artyou.",
+      notice,
+    );
+    return;
+  }
   const card = el("article", undefined, view);
   card.className = "mirror-import-card";
   el("h2", "Specchio InfinityMundi", card);
