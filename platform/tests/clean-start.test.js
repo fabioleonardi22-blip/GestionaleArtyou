@@ -123,14 +123,14 @@ test("backup verification and clean-start always require a private Blob copy", (
     const marker = 'app.post("' + path + '"';
     const start = server.indexOf(marker);
     assert.notEqual(start, -1, path + " route must exist");
-    const end = server.indexOf("\\napp.", start + marker.length);
+    const end = server.indexOf(String.fromCharCode(10) + "app.", start + marker.length);
     return server.slice(start, end < 0 ? server.length : end);
   };
   for (const path of ["/api/database-backup-verify", "/api/clean-start"]) {
     const route = routeBlock(path);
-    assert.match(route, /req\\.body\\.externalCopyPathname/, path + " must require an external copy path");
-    assert.match(route, /await verifyPrivateDatabaseBackup\\(/, path + " must verify the private copy");
-    assert.doesNotMatch(route, /if \\(process\\.env\\.BLOB_READ_WRITE_TOKEN\\)/, path + " must not bypass Blob verification when the token is absent");
+    assert.ok(route.includes("req.body.externalCopyPathname"), path + " must require an external copy path");
+    assert.ok(route.includes("await verifyPrivateDatabaseBackup("), path + " must verify the private copy");
+    assert.ok(!route.includes("if (process.env.BLOB_READ_WRITE_TOKEN)"), path + " must not bypass Blob verification when the token is absent");
   }
-  assert.match(vault, /if \\(!token\\) throw new HttpError\\(503/, "missing Blob credentials must fail closed");
+  assert.ok(vault.includes("if (!token) throw new HttpError(503"), "missing Blob credentials must fail closed");
 });
