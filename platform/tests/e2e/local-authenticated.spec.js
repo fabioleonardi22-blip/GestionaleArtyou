@@ -34,7 +34,7 @@ const signIn = async (page, area, email, password) => {
     await expect(page.locator("#workspace")).toBeVisible({ timeout: 15000 });
   } catch (error) {
     const message = await page.locator("#auth-form").innerText().catch(() => "form non disponibile");
-    throw new Error("Login failed for " + email + " in area " + area + ": " + message + "\\n" + error.message);
+    throw new Error("Login failed for " + email + " in area " + area + ": " + message + " | " + error.message);
   }
 };
 
