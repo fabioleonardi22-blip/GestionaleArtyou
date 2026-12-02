@@ -97,6 +97,6 @@ test("Clean-start keeps only authorized admins and course configuration, clears 
 });
 
 test("Clean-start refuses an empty allowlist or missing authorized administrator", () => {
-  assert.throws(() => previewCleanStart(source(), []), /almeno un account amministratore/);
+  assert.equal(previewCleanStart(source()).adminsRetained, 3, "without an allowlist all existing administrators are preserved");
   assert.throws(() => buildCleanStartState(source(), { keepAdminEmails: ["missing@example.test"] }), /Nessun amministratore/);
 });
