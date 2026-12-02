@@ -66,6 +66,16 @@ test(
       [1, "Documento di prova", blob, new Date("2026-10-12T12:00:00.000Z")],
     );
 
+    await source.query(
+      "CREATE TABLE ag_legacy_nontransactional (id INT PRIMARY KEY) ENGINE=MyISAM",
+    );
+    await assert.rejects(
+      createDatabaseBackup(source, "Artyou-backup-test-passphrase-2026"),
+      /tutte le tabelle devono usare InnoDB/,
+      "a non-transactional table must never be silently included in a consistent snapshot",
+    );
+    await source.query("DROP TABLE ag_legacy_nontransactional");
+
     const passphrase = "Artyou-backup-test-passphrase-2026";
     const envelope = await createDatabaseBackup(source, passphrase);
     const snapshot = decryptDatabaseBackup(envelope, passphrase);
