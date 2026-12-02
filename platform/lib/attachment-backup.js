@@ -49,7 +49,7 @@ function safeDocumentPath(pathname) {
     /^artyou\\/documents\\/[a-f0-9-]{36}\\.(?:pdf|png|jpg)$/.test(pathname);
 }
 
-export async function createEncryptedAttachmentBackup({ list, get, put, sourceToken, destinationToken, env = process.env }) {
+export async function createEncryptedAttachmentBackup({ list, get, put, sourceToken, destinationToken, sourceStoreId, destinationStoreId, env = process.env }) {
   if (!sourceToken || !destinationToken || sourceToken === destinationToken) {
     throw new Error("Servono token distinti per archivio origine e archivio QA");
   }
