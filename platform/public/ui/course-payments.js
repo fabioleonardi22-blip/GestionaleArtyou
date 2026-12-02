@@ -165,27 +165,12 @@ export function showPaymentForm(enrollment) {
   amount.inputMode = "decimal";
   if (report.available && report.next?.remaining) amount.value = (report.next.remaining / 100).toFixed(2);
 
-  const cashLabel = el("label", undefined, form);
-  cashLabel.className = "pay-form-check";
-  const cash = el("input", undefined, cashLabel);
-  cash.type = "checkbox";
-  cash.checked = true;
-  cashLabel.append("Pagamento in contanti");
-
-  const methodLabel = el("label", "Altro metodo", form);
-  methodLabel.className = "pay-form-method";
-  const method = el("select", undefined, methodLabel);
-  for (const [value, text] of [
-    ["Bonifico", "Bonifico"],
-    ["Carta", "Carta (POS)"],
-  ])
-    el("option", text, method).value = value;
-  const syncMethod = () => {
-    methodLabel.hidden = cash.checked;
-    method.disabled = cash.checked;
-  };
-  cash.onchange = syncMethod;
-  syncMethod();
+  const methodNotice = el(
+    "p",
+    "Il Docente può registrare manualmente soltanto pagamenti in contanti. Bonifici, carta e PayPal non sono registrabili da questa schermata.",
+    form,
+  );
+  methodNotice.className = "pay-form-method";
 
   const noteLabel = el("label", "Note", form);
   const note = el("textarea", undefined, noteLabel);
@@ -219,7 +204,7 @@ export function showPaymentForm(enrollment) {
       await write("payment", {
         iscrizione: enrollment.id,
         importo: value,
-        metodo: cash.checked ? "Contanti" : method.value,
+        metodo: "Contanti",
         note: note.value.trim(),
       });
       $("detail").close();
