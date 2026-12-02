@@ -54,6 +54,7 @@ export function referenceOptions(state, key) {
   const kind = relationKinds[key];
   return (state[kind] || [])
     .filter((r) => key !== "docente" || rolesFor(r).includes("Docente"))
+    .filter((r) => key !== "corsoRichiesto" || r.readOnly !== true)
     .map((r) => ({
       value: r.id,
       label:
