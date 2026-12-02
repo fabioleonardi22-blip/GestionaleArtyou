@@ -131,6 +131,9 @@ test("backup verification and clean-start always require a private Blob copy", (
     assert.ok(route.includes("req.body.externalCopyPathname"), path + " must require an external copy path");
     assert.ok(route.includes("await verifyPrivateDatabaseBackup("), path + " must verify the private copy");
     assert.ok(!route.includes("if (process.env.BLOB_READ_WRITE_TOKEN)"), path + " must not bypass Blob verification when the token is absent");
+    assert.ok(route.includes("BOOTSTRAP_ADMIN_EMAILS"), path + " must read the configured administrator allowlist");
+    assert.ok(route.includes("Allowlist amministratori non configurata"), path + " must fail closed when the allowlist is empty");
+    assert.ok(route.includes("new HttpError(503"), path + " must report missing allowlist as service unavailable");
   }
   assert.ok(vault.includes("if (!token) throw new HttpError(503"), "missing Blob credentials must fail closed");
 });
