@@ -261,6 +261,7 @@ api("access-settings")
     syncPasswordConfirmation();
     ui.emailDelivery = settings.emailEnabled === true;
     ui.paypalEnabled = settings.paypalEnabled === true;
+    if (ui.snapshot) render();
     ui.betaEnvironment = settings.beta === true;
     $("consultation-notice").hidden = settings.consultation !== true;
     $("reset").disabled = !ui.emailDelivery;
