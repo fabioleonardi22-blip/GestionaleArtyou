@@ -5,6 +5,9 @@ import {
   reserveEnrollmentCheckout,
   finishEnrollmentCheckout,
   recordStripeEvent,
+  stripeConfiguration,
+  reserveMembershipCheckout,
+  recordPayPalCapture,
 } from "../lib/payments.js";
 import { createPaymentReceipt, paymentReceiptPdf, receiptEmail } from "../lib/payment-receipts.js";
 const sample = () => ({
@@ -311,4 +314,68 @@ test("Receipt numbering recovers the sequence from imported receipts when the co
   const state = { receipts: [{ id: "old", paymentId: "old-payment", number: "ART-2026-00042" }] };
   const receipt = createPaymentReceipt(state, { id: "new-payment", importo: 10, data: "2026-11-25", metodo: "Stripe" }, { id: "member", email: "member@example.test", nome: "Mario" }, { nome: "Corso" });
   assert.equal(receipt.number, "ART-2026-00043");
+});
+
+test("Stripe keeps legacy test webhook configuration while requiring explicit live mode", () => {
+  const legacy = stripeConfiguration({
+    STRIPE_SECRET_KEY: "sk_test_legacy",
+    STRIPE_WEBHOOK_SECRET: "whsec_legacy",
+  });
+  assert.equal(legacy.mode, "test");
+  assert.equal(legacy.webhookSecret, "whsec_legacy");
+  assert.equal(stripeConfiguration({
+    STRIPE_MODE: "live",
+    STRIPE_SECRET_KEY: "sk_test_wrong",
+    STRIPE_WEBHOOK_SECRET_LIVE: "whsec_live",
+  }), null);
+  assert.equal(stripeConfiguration({
+    STRIPE_MODE: "live",
+    STRIPE_SECRET_KEY: "sk_live_key",
+    STRIPE_WEBHOOK_SECRET_LIVE: "whsec_live",
+  }).mode, "live");
+});
+
+test("Stripe and PayPal reservations never reuse each other's checkout", () => {
+  const state = sample();
+  state.checkouts = [];
+  const actor = { id: "member" };
+  const stripeClaim = reserveEnrollmentCheckout(state, actor, { iscrizione: "e" });
+  const paypalClaim = reserveEnrollmentCheckout(state, actor, { iscrizione: "e", provider: "paypal" });
+  assert.equal(stripeClaim.reservation.provider, "stripe");
+  assert.equal(paypalClaim.reservation.provider, "paypal");
+  assert.notEqual(stripeClaim.reservation.id, paypalClaim.reservation.id);
+  finishEnrollmentCheckout(state, stripeClaim.reservation.id, { id: "cs_test", url: "https://stripe.test/checkout" });
+  paypalClaim.reservation.paypalApprovalUrl = "https://paypal.test/approve";
+  const reused = reserveEnrollmentCheckout(state, actor, { iscrizione: "e", provider: "paypal" });
+  assert.equal(reused.reused, true);
+  assert.equal(reused.url, "https://paypal.test/approve");
+});
+
+test("Verified PayPal capture records one enrollment payment and receipt", () => {
+  const state = sample();
+  state.users = [{ id: "member", nome: "Mario", cognome: "Rossi", email: "mario@example.test" }];
+  state.checkouts = [{ id: "checkout-paypal", enrollment: "e", provider: "paypal", amount: 7500, paypalOrderId: "ORDER-1", paid: false }];
+  const capture = { orderId: "ORDER-1", status: "COMPLETED", captureId: "CAPTURE-1", amountCents: 7500 };
+  assert.equal(recordPayPalCapture(state, "checkout-paypal", capture), true);
+  assert.equal(state.payments.length, 1);
+  assert.equal(state.payments[0].metodo, "PayPal");
+  assert.equal(state.payments[0].paypalCaptureId, "CAPTURE-1");
+  assert.equal(state.receipts.length, 1);
+  assert.equal(recordPayPalCapture(state, "checkout-paypal", capture), false);
+  assert.equal(state.payments.length, 1);
+});
+
+test("PayPal capture rejects mismatched order, amount and provider", () => {
+  const state = sample();
+  state.checkouts = [{ id: "checkout-paypal", enrollment: "e", provider: "paypal", amount: 7500, paypalOrderId: "ORDER-1", paid: false }];
+  assert.throws(() => recordPayPalCapture(state, "checkout-paypal", {
+    orderId: "OTHER-ORDER", status: "COMPLETED", captureId: "CAPTURE-X", amountCents: 7500,
+  }), /non riconciliato/);
+  assert.throws(() => recordPayPalCapture(state, "checkout-paypal", {
+    orderId: "ORDER-1", status: "COMPLETED", captureId: "CAPTURE-X", amountCents: 100,
+  }), /non riconciliato/);
+  state.checkouts[0].provider = "stripe";
+  assert.equal(recordPayPalCapture(state, "checkout-paypal", {
+    orderId: "ORDER-1", status: "COMPLETED", captureId: "CAPTURE-X", amountCents: 7500,
+  }), false);
 });
