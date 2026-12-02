@@ -40,7 +40,9 @@ export function enroll(state, actor, input) {
         ? course.treRate
         : input.piano === "Annuale (1 rata)"
           ? course.annuale
-          : null;
+          : input.piano === "Prezzo speciale"
+            ? course.speciale
+            : null;
   if (amount == null || amount <= 0) fail(400, "Piano non disponibile");
   const proposed = {
       utente: actor.id,
