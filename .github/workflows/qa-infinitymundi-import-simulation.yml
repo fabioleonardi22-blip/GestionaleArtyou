@@ -66,11 +66,25 @@ jobs:
           done
           cat /tmp/artyou-demo-http.log
           exit 1
-      - name: Exercise all demo roles and sections in Chromium
+      - name: Exercise all demo roles and sections in desktop Chromium
         run: node tests/e2e/demo-snapshot.cjs http://127.0.0.1:8811/demo.html /tmp/artyou-demo-snapshot.json
+      - name: Exercise all demo roles and sections in mobile Chromium
+        env:
+          ARTYOU_TEST_VIEWPORT: mobile
+        run: node tests/e2e/demo-snapshot.cjs http://127.0.0.1:8811/demo.html /tmp/artyou-demo-snapshot-mobile.json
       - name: Stop isolated demo server
         if: always()
         run: if [ -f /tmp/artyou-demo-http.pid ]; then kill "$(cat /tmp/artyou-demo-http.pid)" || true; fi
+      - name: Preserve browser snapshots for review
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: artyou-demo-browser-snapshots
+          path: |
+            /tmp/artyou-demo-snapshot.json
+            /tmp/artyou-demo-snapshot-mobile.json
+          if-no-files-found: warn
+          retention-days: 7
 
   database-backup-integration:
     runs-on: ubuntu-latest
