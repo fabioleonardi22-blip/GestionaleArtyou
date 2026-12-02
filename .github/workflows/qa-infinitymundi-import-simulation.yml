@@ -29,6 +29,19 @@ jobs:
           cache: npm
           cache-dependency-path: platform/package-lock.json
       - run: npm ci
+      - name: Report dependency advisories
+        run: |
+          npm audit --json > /tmp/npm-audit-all.json || true
+          npm audit --omit=dev --json > /tmp/npm-audit-production.json || true
+          node --input-type=commonjs -e '
+            const fs = require("node:fs");
+            for (const [label, path] of [["all", "/tmp/npm-audit-all.json"], ["production", "/tmp/npm-audit-production.json"]]) {
+              const audit = JSON.parse(fs.readFileSync(path, "utf8"));
+              console.log(label + " dependency advisories:", JSON.stringify(audit.metadata?.vulnerabilities || {}));
+              for (const [name, item] of Object.entries(audit.vulnerabilities || {}))
+                console.log(label + ":", name, "severity=" + item.severity, "direct=" + item.isDirect, "fixAvailable=" + JSON.stringify(item.fixAvailable));
+            }
+          '
       - name: Rebuild generated demo preview
         run: npm run build:preview
       - run: npm test
