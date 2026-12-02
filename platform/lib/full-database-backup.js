@@ -171,6 +171,13 @@ function reviveBinary(value) {
   return value;
 }
 
+function mysqlValue(value) {
+  const restored = reviveBinary(value);
+  return restored && typeof restored === "object" && !Buffer.isBuffer(restored)
+    ? JSON.stringify(restored)
+    : restored;
+}
+
 export async function restoreSnapshotToEmptyDatabase(connection, snapshot) {
   if (snapshot?.format !== FULL_BACKUP_FORMAT || !Array.isArray(snapshot.objects)) {
     throw new Error("Snapshot MySQL non valido");
@@ -202,7 +209,7 @@ export async function restoreSnapshotToEmptyDatabase(connection, snapshot) {
         const tuple = "(" + columns.map(() => "?").join(",") + ")";
         const sql = "INSERT INTO " + identifier(item.name) + " (" + columnSql + ") VALUES " +
           chunk.map(() => tuple).join(",");
-        const values = chunk.flatMap((row) => columns.map((column) => reviveBinary(row[column])));
+        const values = chunk.flatMap((row) => columns.map((column) => mysqlValue(row[column])));
         await connection.query(sql, values);
       }
     }
