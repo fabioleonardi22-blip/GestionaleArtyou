@@ -46,7 +46,7 @@ async function streamBuffer(stream, maxBytes) {
 
 function safeDocumentPath(pathname) {
   return typeof pathname === "string" &&
-    /^artyou\\/documents\\/[a-f0-9-]{36}\\.(?:pdf|png|jpg)$/.test(pathname);
+    /^artyou\/documents\/[a-f0-9-]{36}\.(?:pdf|png|jpg)$/.test(pathname);
 }
 
 export async function createEncryptedAttachmentBackup({ list, get, put, sourceToken, destinationToken, sourceStoreId, destinationStoreId, env = process.env }) {
@@ -102,7 +102,7 @@ export async function restoreEncryptedAttachmentsToQa({ get, put, destinationTok
   if (manifest?.format !== ATTACHMENT_BACKUP_FORMAT || !Array.isArray(manifest.files)) throw new Error("Manifest allegati non valido");
   let restored = 0;
   for (const item of manifest.files) {
-    if (!safeDocumentPath(item.sourcePath) || !/^artyou\\/attachment-backups\\/[a-f0-9]{64}\\.json\\.enc$/.test(item.destinationPath)) {
+    if (!safeDocumentPath(item.sourcePath) || !/^artyou\/attachment-backups\/[a-f0-9]{64}\.json\.enc$/.test(item.destinationPath)) {
       throw new Error("Voce manifest non valida");
     }
     const blob = await get(item.destinationPath, { access: "private", token: destinationToken });
