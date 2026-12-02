@@ -101,6 +101,7 @@ import {
   reconcileMirrorRoster,
 } from "./lib/mirror-import.js";
 import { mergeMirrorUsers } from "./lib/mirror-users.js";
+import { saveExternalBackup } from "./lib/backup-vault.js";
 import { legacyMirrorEnabled, requireLegacyMirrorEnabled } from "./lib/legacy-mirror-access.js";
 import { canEditRegistry, checkRegistryUnchangedOrEditor } from "./lib/registry-editors.js";
 function studentTestScenario(state, userId) {
@@ -1034,6 +1035,24 @@ app.post("/api/backup", (req, res, next) => {
       throw new HttpError(409, "Aggiorna la pagina prima del backup");
     res.json({
       backup: encryptBackup(req.snapshot.state, req.snapshot.revision),
+    });
+  } catch (e) {
+    next(e);
+  }
+});
+app.post("/api/backup-vault", async (req, res, next) => {
+  try {
+    allowed(req.actor, ["Amministratore"]);
+    if (req.body.revision !== req.snapshot.revision)
+      throw new HttpError(409, "Aggiorna la pagina prima del backup");
+    const result = await saveExternalBackup(req.snapshot.state, req.snapshot.revision);
+    res.json({
+      ok: true,
+      backup: result.backup,
+      pathname: result.pathname,
+      createdAt: result.createdAt,
+      revision: result.revision,
+      bytes: result.bytes,
     });
   } catch (e) {
     next(e);
