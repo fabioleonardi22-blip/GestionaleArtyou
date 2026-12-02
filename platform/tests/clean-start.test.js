@@ -105,4 +105,10 @@ test("Clean-start refuses an empty allowlist or missing authorized administrator
     () => buildCleanStartState(source(), { keepAdminEmails: ["missing@example.test"] }),
     /Nessun amministratore/,
   );
+  assert.throws(
+    () => buildCleanStartState(source(), {
+      keepAdminEmails: ["admin1@example.test", "missing@example.test"],
+    }),
+    /Amministratori autorizzati non presenti/,
+  );
 });
