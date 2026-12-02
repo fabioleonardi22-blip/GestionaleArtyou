@@ -32,6 +32,40 @@ jobs:
       - run: npm test
       - run: npm run check
 
+  browser-demo:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: platform
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: platform/package-lock.json
+      - run: npm ci
+      - name: Install ephemeral Playwright browser tooling
+        run: |
+          npm install --no-save --package-lock=false playwright
+          npx playwright install chromium
+      - name: Build and serve isolated demo preview
+        run: |
+          npm run build:preview
+          python3 -m http.server 8811 --bind 127.0.0.1 --directory public >/tmp/artyou-demo-http.log 2>&1 &
+          echo $! >/tmp/artyou-demo-http.pid
+          for i in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:8811/demo.html >/dev/null; then exit 0; fi
+            sleep 1
+          done
+          cat /tmp/artyou-demo-http.log
+          exit 1
+      - name: Exercise all demo roles and sections in Chromium
+        run: node tests/e2e/demo-snapshot.cjs http://127.0.0.1:8811/demo.html /tmp/artyou-demo-snapshot.json
+      - name: Stop isolated demo server
+        if: always()
+        run: if [ -f /tmp/artyou-demo-http.pid ]; then kill "$(cat /tmp/artyou-demo-http.pid)" || true; fi
+
   database-backup-integration:
     runs-on: ubuntu-latest
     services:
