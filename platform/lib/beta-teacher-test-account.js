@@ -20,6 +20,7 @@ export const TEACHER_TEST_COURSES = [
 export function guard(env = process.env) {
   if (env.BETA_TEACHER_TEST_ENABLED !== "true") return "disattivato";
   if (env.ARTYOU_ENV !== "beta") return "ARTYOU_ENV non è beta";
+  if (env.ARTYOU_E2E_TEST_MODE !== "true") return "non è un job E2E isolato";
   if (env.BETA_SHARED_DB === "true") return "database beta condiviso: nessuna azione";
   if (env.EMAIL_DELIVERY_ENABLED === "true") return "invio email attivo: nessuna azione";
   if (String(env.STRIPE_SECRET_KEY || "").startsWith("sk_live_"))
