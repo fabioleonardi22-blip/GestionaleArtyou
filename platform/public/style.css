@@ -2904,3 +2904,9 @@ dialog#detail.outgoing-dialog .outgoing-form-actions .outgoing-submit.danger{bac
   outline: 3px solid #f0b429;
   outline-offset: 2px;
 }
+
+.operations-full-db-backup{border-top:1px solid var(--border,#d9e0e5);margin-top:20px;padding-top:18px;display:grid;gap:10px}
+.operations-full-db-backup h4{margin:0}
+.operations-full-db-backup p{max-width:760px;color:var(--muted,#667580);font-size:13px;line-height:1.5}
+.operations-backup-passphrase,.operations-backup-confirmation,.operations-full-db-backup input[type=file]{width:min(100%,520px);padding:10px;border:1px solid var(--border,#cbd5dc);border-radius:8px;background:var(--surface,#fff);color:var(--text,#1d2933)}
+.operations-backup-report{white-space:pre-wrap;overflow-wrap:anywhere;max-width:760px;padding:12px;border-radius:8px;background:var(--surface-muted,#f4f6f7);font-size:12px;line-height:1.5;min-height:30px}
