@@ -33,6 +33,11 @@ export function previewCleanStart(state, keepAdminEmails) {
   const users = Array.isArray(state?.users) ? state.users : [];
   const admins = users.filter(isAllowed);
   if (!admins.length) throw new Error("Nessun amministratore autorizzato trovato: reset annullato");
+  const missingAdmins = [...allow].filter(
+    (email) => !admins.some((user) => emailOf(user) === email),
+  );
+  if (missingAdmins.length)
+    throw new Error("Amministratori autorizzati non presenti nell'anagrafica: " + missingAdmins.join(", "));
   if (admins.some((user) => !emailOf(user)))
     throw new Error("Ogni amministratore da conservare deve avere un indirizzo email");
   const duplicateEmails = admins.filter(
