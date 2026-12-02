@@ -51,7 +51,7 @@ test("a later registration request never changes an existing account role or ide
 
   assert.equal(user, existing);
   assert.equal(user.ruolo, "Membro");
-  assert.equal(user.corsoRichiesto, "course-a");
+  assert.equal(user.corsoRichiesto, "course-b");
   assert.equal(state.registrationRequests[0].courseId, "course-b");
   assert.equal(state.registrationRequests[0].userId, "member-1");
 });
