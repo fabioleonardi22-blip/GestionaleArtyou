@@ -9,7 +9,7 @@ on:
       - ".github/workflows/qa-infinitymundi-import-simulation.yml"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   tests:
@@ -25,4 +25,16 @@ jobs:
           cache: npm
           cache-dependency-path: platform/package-lock.json
       - run: npm ci
+      - name: Rebuild generated demo preview
+        run: npm run build:preview
+      - name: Commit generated preview if changed
+        run: |
+          if ! git -C .. diff --quiet -- platform/public/demo-bundle.js; then
+            git -C .. config user.name "github-actions[bot]"
+            git -C .. config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git -C .. add platform/public/demo-bundle.js
+            git -C .. commit -m "Regenerate demo preview bundle for QA"
+            git -C .. push
+          fi
       - run: npm test
+      - run: npm run check
