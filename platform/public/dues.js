@@ -89,10 +89,26 @@ export function enrollmentDues(state, enrollment, asOf) {
   if (payments.some((p) => !validDate(p.data) || euroCents(p.importo) === null))
     return unavailable("Pagamenti con data o importo da verificare.");
   const totalPaid = payments.filter((p) => p.data <= asOf).reduce((n, p) => n + euroCents(p.importo), 0);
-  let budget = totalPaid;
+  const directed = new Map();
+  let budget = 0;
+  for (const payment of payments.filter((p) => p.data <= asOf)) {
+    const cents = euroCents(payment.importo);
+    if (!payment.scadenza) {
+      budget += cents;
+      continue;
+    }
+    if (!validDate(payment.scadenza) || !schedule.rows.some((row) => row.data === payment.scadenza))
+      return unavailable("Pagamento collegato a una scadenza non valida.");
+    directed.set(payment.scadenza, (directed.get(payment.scadenza) || 0) + cents);
+  }
+  for (const row of schedule.rows)
+    if ((directed.get(row.data) || 0) > row.amount)
+      return unavailable("Pagamenti superiori alla quota della scadenza.");
   const rows = schedule.rows.map((r, index) => {
-    const paid = Math.min(r.amount, budget);
-    budget -= paid;
+    const allocated = directed.get(r.data) || 0;
+    const legacy = Math.min(r.amount - allocated, budget);
+    budget -= legacy;
+    const paid = allocated + legacy;
     const remaining = r.amount - paid,
       late = remaining > 0 && r.data < asOf;
     return {
