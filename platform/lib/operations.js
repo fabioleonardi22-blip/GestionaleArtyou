@@ -68,7 +68,7 @@ export function readiness(env = process.env) {
     ],
     [
       "Backup esterno privato",
-      Boolean(env.BLOB_READ_WRITE_TOKEN && /^[a-f\\d]{64}$/i.test(env.BACKUP_ENCRYPTION_KEY || "")),
+      Boolean(env.BLOB_READ_WRITE_TOKEN && /^[a-f\d]{64}$/i.test(env.BACKUP_ENCRYPTION_KEY || "")),
       env.BLOB_READ_WRITE_TOKEN
         ? "Copia cifrata su archivio privato esterno al database; verifica di lettura dopo il salvataggio."
         : "Archivio privato esterno non configurato.",
