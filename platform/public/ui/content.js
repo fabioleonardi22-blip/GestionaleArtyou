@@ -527,6 +527,22 @@ function renderContent() {
       const o = el("option", ref("users", e.utente) + " · " + ref("courses", e.corso), en);
       o.value = e.id;
     }
+    const dueMonth = el("select", undefined, form);
+    dueMonth.setAttribute("aria-label", "Quota del corso da associare al pagamento");
+    const fillDueMonths = () => {
+      dueMonth.replaceChildren();
+      const none = el("option", "Associa al saldo più vecchio (automatico)", dueMonth);
+      none.value = "";
+      const report = ui.snapshot.dues.find((item) => item.id === en.value);
+      for (const row of report?.rows || []) {
+        if (row.remaining <= 0) continue;
+        const label = new Date(row.data + "T12:00:00Z").toLocaleDateString("it-IT", { month: "long", year: "numeric", timeZone: "UTC" });
+        const option = el("option", label + " · " + money(row.remaining), dueMonth);
+        option.value = row.data;
+      }
+    };
+    en.addEventListener("change", fillDueMonths);
+    fillDueMonths();
     const amount = el("input", undefined, form);
     amount.type = "number";
     amount.step = "0.01";
@@ -541,7 +557,7 @@ function renderContent() {
     let requestId = crypto.randomUUID();
     form.onsubmit = (e) => {
       e.preventDefault();
-      write("payment", { iscrizione: en.value, importo: Number(amount.value), metodo: method.value, requestId })
+      write("payment", { iscrizione: en.value, importo: Number(amount.value), metodo: method.value, ...(dueMonth.value ? { scadenza: dueMonth.value } : {}), requestId })
         .then(() => (requestId = crypto.randomUUID()))
         .catch((e) => ($("status").textContent = e.message));
     };
