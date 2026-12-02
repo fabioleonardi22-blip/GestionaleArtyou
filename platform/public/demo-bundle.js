@@ -7785,12 +7785,15 @@ async function renderOperations() {
   const externalReady = result.services.some(
     (service) => service.nome === "Backup esterno privato" && service.configurato
   );
+  let externalBackupPathname = null;
   const externalBackup = button(
     "Crea copia esterna cifrata",
     async () => {
       externalBackup.disabled = true;
       try {
         const saved2 = await api("backup-vault", { revision: ui.snapshot.revision });
+        externalBackupPathname = saved2.pathname;
+        resetPreview.disabled = false;
         download(saved2.backup);
         $("status").textContent = "Backup cifrato verificato e salvato anche fuori dal database: " + saved2.pathname + " · " + saved2.bytes + " byte.";
       } catch (e) {
@@ -7811,6 +7814,64 @@ async function renderOperations() {
     );
     hint.className = "operations-notice";
   }
+  const resetSection = el("section", void 0, view);
+  resetSection.className = "operations-section operations-reset";
+  el("h3", "Ripartenza pulita Artyou", resetSection);
+  el(
+    "p",
+    "Dopo un backup esterno verificato, puoi azzerare i contatti non amministratori e tutti i dati operativi e finanziari importati. Restano amministratori, corsi, campagne, lezioni, requisiti documentali e registro audit. L'operazione si blocca se sono presenti documenti privati da gestire.",
+    resetSection
+  );
+  const resetReport = el("pre", void 0, resetSection);
+  const resetPreview = button(
+    "Verifica cosa verrà azzerato",
+    async () => {
+      resetPreview.disabled = true;
+      resetReport.textContent = "Verifica backup e conteggi in corso…";
+      try {
+        const plan2 = await api("reset-preview", {
+          backupPathname: externalBackupPathname,
+          revision: ui.snapshot.revision
+        });
+        resetReport.textContent = "Backup verificato: " + plan2.backup.createdAt + "\nDa rimuovere:\n" + Object.entries(plan2.counts).map(([key2, value]) => key2 + ": " + value).join("\n") + "\nDa conservare:\n" + Object.entries(plan2.preserved).map(([key2, value]) => key2 + ": " + value).join("\n") + (plan2.blockers.length ? "\nBLOCCHI:\n" + plan2.blockers.join("\n") : "\nNessun blocco rilevato.");
+        resetExecute.disabled = plan2.blockers.length > 0;
+        resetExecute.dataset.token = plan2.token;
+      } catch (e) {
+        resetReport.textContent = e.message;
+        resetExecute.disabled = true;
+      } finally {
+        resetPreview.disabled = !externalBackupPathname;
+      }
+    },
+    resetSection
+  );
+  resetPreview.className = "btn-secondary";
+  resetPreview.disabled = !externalReady || ui.snapshot.demo;
+  const resetExecute = button(
+    "Azzera contatti e transazioni",
+    async () => {
+      const phrase = "AZZERA CONTATTI E TRANSAZIONI";
+      if (!externalBackupPathname || !resetExecute.dataset.token) return;
+      if (prompt("Per confermare, digita esattamente: " + phrase) !== phrase) return;
+      resetExecute.disabled = true;
+      try {
+        const done = await api("reset-operational-data", {
+          revision: ui.snapshot.revision,
+          backupPathname: externalBackupPathname,
+          token: resetExecute.dataset.token,
+          confirmation: phrase
+        });
+        $("status").textContent = "Azzeramento completato. Rimossi " + done.counts.users + " contatti e " + done.authAccountsDeleted + " account di accesso; registro transazioni svuotato. Gli amministratori e i corsi sono stati conservati.";
+        await load();
+      } catch (e) {
+        $("status").textContent = "Azzeramento non eseguito: " + e.message;
+        resetExecute.disabled = false;
+      }
+    },
+    resetSection
+  );
+  resetExecute.className = "btn-danger";
+  resetExecute.disabled = true;
   if (!ui.snapshot.demo || ui.snapshot.state.recoveryBackup) {
     const recovery = button(
       "Scarica copia prima dell’ultimo ripristino",
