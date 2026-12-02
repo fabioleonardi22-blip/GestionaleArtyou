@@ -21,7 +21,7 @@ export const labels = {
   giorni: "Giorni",
   stato: "Stato",
   docente: "Docente",
-  importo: "Quota tessera associativa (€)",
+  importo: "Importo (€)",
   valuta: "Valuta",
   utente: "Allievo",
   campagna: "Campagna",
