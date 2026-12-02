@@ -245,7 +245,7 @@ export function saveRecord(state, actor, kind, input) {
       fail(409, "Deve restare almeno un amministratore");
     if (
       input.corsoRichiesto &&
-      !state.courses.some((course) => course.id === input.corsoRichiesto && course.cestinato !== true)
+      !state.courses.some((course) => course.id === input.corsoRichiesto && course.cestinato !== true && course.readOnly !== true)
     )
       fail(400, "Corso richiesto non valido");
     input = { ...input, email };
