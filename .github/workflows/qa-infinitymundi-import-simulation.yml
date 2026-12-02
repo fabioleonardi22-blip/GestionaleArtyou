@@ -113,3 +113,27 @@ jobs:
         working-directory: platform
       - run: node --test --test-concurrency=1 tests/payment-reminders.db.test.js
         working-directory: platform
+
+  dependency-remediation:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: platform
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: platform/package-lock.json
+      - run: npm ci
+      - name: Apply compatible security updates to the lockfile
+        run: npm audit fix --package-lock-only
+      - name: Require clean dependency audit
+        run: npm audit --audit-level=moderate
+      - name: Upload remediated lockfile for reviewed QA commit
+        uses: actions/upload-artifact@v4
+        with:
+          name: artyou-qa-remediated-package-lock
+          path: platform/package-lock.json
+          if-no-files-found: error
