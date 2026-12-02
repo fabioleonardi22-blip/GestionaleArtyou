@@ -49,10 +49,19 @@ export async function signupBlocked(email, env = process.env, loadState = readSt
     .trim()
     .toLowerCase();
   if (!normalized) return true;
-  const bootstrap = String(env.BOOTSTRAP_ADMIN_EMAIL || "")
-    .trim()
-    .toLowerCase();
-  if (bootstrap && normalized === bootstrap) return env.BOOTSTRAP_SIGNUP_OPEN !== "true";
+  const bootstrapEmails = String(env.BOOTSTRAP_ADMIN_EMAILS || env.BOOTSTRAP_ADMIN_EMAIL || "")
+    .split(",")
+    .map((value) => value.trim().toLowerCase())
+    .filter(Boolean);
+  if (bootstrapEmails.includes(normalized)) return env.BOOTSTRAP_SIGNUP_OPEN !== "true";
+  // Solo i fixture nominati del test E2E possono creare identità usa-e-getta in beta CI.
+  const isolatedFixture =
+    env.ARTYOU_ENV === "beta" &&
+    env.ARTYOU_E2E_TEST_MODE === "true" &&
+    /^(docente-test-|studente-test-)[a-f0-9]{10}@example\\.com$/.test(normalized);
+  if (isolatedFixture) return false;
+  // La registrazione ordinaria è chiusa per impostazione predefinita nelle installazioni pulite.
+  if (env.PUBLIC_REGISTRATION_ENABLED !== "true") return true;
   try {
     const { state } = await loadState();
     return (state.users || []).some(
@@ -62,7 +71,8 @@ export async function signupBlocked(email, env = process.env, loadState = readSt
           .toLowerCase() === normalized && u.ruolo === "Amministratore",
     );
   } catch {
-    return false;
+    // Fail closed: if the registry cannot be read, never create an unapproved identity.
+    return true;
   }
 }
 export function auth() {
@@ -84,7 +94,15 @@ export function auth() {
       databaseHooks: {
         user: {
           create: {
-            before: async (user) => ((await signupBlocked(user?.email)) ? false : undefined),
+            before: async (user) => {
+              if (await signupBlocked(user?.email)) return false;
+              const email = String(user?.email || "").trim().toLowerCase();
+              const bootstrapEmails = String(process.env.BOOTSTRAP_ADMIN_EMAILS || process.env.BOOTSTRAP_ADMIN_EMAIL || "")
+                .split(",").map((value) => value.trim().toLowerCase()).filter(Boolean);
+              if (bootstrapEmails.includes(email) && process.env.BOOTSTRAP_SIGNUP_OPEN === "true")
+                return { data: { ...user, emailVerified: true } };
+              return undefined;
+            },
             after: async (user) => {
               const registration = registrationContext.getStore();
               if (registration) await mutate(undefined, state => recordRegistration(state, user, registration));
