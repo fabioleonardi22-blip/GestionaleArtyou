@@ -39,6 +39,10 @@ test("real MySQL snapshot, AES-GCM round-trip and empty-database restore", { ski
       2, JSON.stringify({ label: "Second" }), null,
     ]);
     await source.query("CREATE VIEW `view_state` AS SELECT id, payload FROM `ag_state`");
+    await source.query("CREATE TABLE `z_parent` (id INT PRIMARY KEY) ENGINE=InnoDB");
+    await source.query("CREATE TABLE `a_child` (id INT PRIMARY KEY, parent_id INT NOT NULL, CONSTRAINT `fk_child_parent` FOREIGN KEY (parent_id) REFERENCES `z_parent` (id)) ENGINE=InnoDB");
+    await source.query("INSERT INTO `z_parent` (id) VALUES (7)");
+    await source.query("INSERT INTO `a_child` (id, parent_id) VALUES (9, 7)");
 
     await source.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ");
     await source.query("START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY");
@@ -49,9 +53,9 @@ test("real MySQL snapshot, AES-GCM round-trip and empty-database restore", { ski
     const decoded = decryptDatabaseSnapshot(envelope, key);
     const restored = await restoreSnapshotToEmptyDatabase(target, decoded);
 
-    assert.equal(restored.tableCount, 1);
+    assert.equal(restored.tableCount, 3);
     assert.equal(restored.viewCount, 1);
-    assert.equal(restored.rowCount, 2);
+    assert.equal(restored.rowCount, 4);
     assert.equal(snapshot.database.charset, "utf8mb4");
     const [rows] = await target.query("SELECT id, payload, binary_data, generated_value FROM `ag_state` ORDER BY id");
     assert.equal(rows[0].payload.label, "Artyou");
