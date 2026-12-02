@@ -237,14 +237,23 @@ export function assertQaRestoreTarget(env = process.env) {
     env.BACKUP_RESTORE_TARGET !== "qa-empty-database" ||
     env.BACKUP_RESTORE_CONFIRM !== "RESTORE_TO_EMPTY_QA_ONLY" ||
     !env.DATABASE_URL ||
-    !env.PRODUCTION_DATABASE_HOST
+    !env.PRODUCTION_DATABASE_HOST ||
+    !env.PRODUCTION_DATABASE_NAME ||
+    !env.BACKUP_RESTORE_DATABASE_NAME
   ) {
     throw new Error("Ripristino consentito soltanto su un database QA dedicato, vuoto e confermato esplicitamente");
   }
   const target = new URL(env.DATABASE_URL);
   const productionHost = String(env.PRODUCTION_DATABASE_HOST).toLowerCase();
-  if (!target.hostname || target.hostname.toLowerCase() === productionHost) {
-    throw new Error("Ripristino bloccato: host QA assente o coincidente con Production");
+  const database = decodeURIComponent(target.pathname.replace(/^\\//, ""));
+  if (
+    !target.hostname ||
+    target.hostname.toLowerCase() === productionHost ||
+    !database ||
+    database !== env.BACKUP_RESTORE_DATABASE_NAME ||
+    database === env.PRODUCTION_DATABASE_NAME
+  ) {
+    throw new Error("Ripristino bloccato: host o database QA non corrispondente alla destinazione autorizzata");
   }
-  return { host: target.hostname, database: decodeURIComponent(target.pathname.replace(/^\\//, "")) };
+  return { host: target.hostname, database };
 }
