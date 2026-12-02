@@ -9,80 +9,83 @@ InfinityMundi è una fonte storica, non una dipendenza operativa. La piattaforma
 
 La simulazione d'importazione è esclusivamente un test di migrazione/compatibilità. Non si pianificano sincronizzazioni ricorrenti né future importazioni operative.
 
-## Verifiche completate
+## Verifiche di importazione
 
-- Suite automatizzata sul ramo QA: 275 test totali, 239 superati, 0 falliti, 36 saltati.
-- Fixture di prova anonimizzato: 22 corsi e 188 movimenti.
+- Fixture anonimizzato: 22 corsi e 188 movimenti.
 - I 12 movimenti a importo zero sono conservati come anomalie di ledger e non producono pagamenti.
 - Il reimport dello stesso fixture è idempotente: nessun nuovo movimento o pagamento.
 - Il fixture sostituisce nominativi, email, identificativi Stripe e identificativi utente con valori sintetici; non contiene i contatti reali.
-- Nessun import reale è stato eseguito. Main e database condivisi non sono stati modificati.
+- La suite specifica d'importazione ha superato 239 test, 0 fallimenti e 36 test saltati.
+- Nessun import reale è stato eseguito.
 
-Run di riferimento: https://github.com/fabioleonardi22-blip/GestionaleArtyou/actions/runs/46768801439
+Run importazione: https://github.com/fabioleonardi22-blip/GestionaleArtyou/actions/runs/46768801439
 
-## Mappa delle dipendenze legacy da rimuovere dopo la decisione di rilascio
+## Dipendenze legacy e contenimento
 
 ### Backend
 - `platform/lib/mirror-import.js`: importazione corsi/finanze, riconciliazione movimenti e roster.
 - `platform/lib/mirror-users.js`: merge anagrafiche da CSV.
-- `platform/server.js`: import dei moduli legacy e route `/api/mirror-import`, `/api/mirror-roster`, `/api/mirror-reconcile`.
-- `platform/lib/store.js`: collezioni `mirrorDecisions` e `syncRuns`.
-- `platform/lib/relational.js`: replica relazionale delle stesse collezioni.
+- `platform/server.js`: route `/api/mirror-import`, `/api/mirror-roster`, `/api/mirror-reconcile`.
+- `platform/lib/store.js` e `platform/lib/relational.js`: collezioni e tabelle relazionali legacy.
 
 ### Frontend
-- `platform/public/ui/sync.js`: schermata specchio, dashboard di confronto, import CSV e riconciliazione.
-- `platform/public/ui/finance.js`: viste ledger importato, confronto InfinityMundi e associazione dei movimenti.
-- Le voci di navigazione e i punti di montaggio delle viste vanno individuati e rimossi insieme ai componenti, non lasciati come link morti.
+- `platform/public/ui/sync.js`: confronto, import CSV e riconciliazione.
+- `platform/public/ui/finance.js`: viste ledger importato e confronto InfinityMundi.
 
-### Test e archivio
-- I test del parser/importatore e il fixture anonimizzato vanno mantenuti solo come archivio di regressione fino al completamento della migrazione decisionale.
-- Dopo il rilascio autonomo, spostare i test e il codice strettamente necessario in una cartella di strumenti legacy non inclusa nel runtime; nessun percorso API deve esporli.
-- Conservare lo snapshot storico originale fuori dal database operativo, con accesso ristretto e retention adeguata.
+Le route legacy ora richiedono un flag esplicito, disattivato per impostazione predefinita. Quando il flag è disattivato, le voci di confronto sono nascoste e l'importazione mostra soltanto un avviso di dismissione. Su Railway sono state predisposte le variabili `LEGACY_MIRROR_IMPORT_ENABLED=false` per Production e Beta con deploy sospeso. Il codice non è ancora stato distribuito.
 
-## Perimetro del reset dati da preparare
+Dopo il reset e la verifica dell'autonomia, il codice legacy non più necessario andrà rimosso dal runtime; il fixture anonimizzato e i test di migrazione resteranno isolati come archivio QA.
 
-La pulizia non deve essere un semplice TRUNCATE indiscriminato. Va preparata come operazione transazionale, con conteggi prima/dopo e vincoli di integrità.
+## Clean-start: perimetro e protezioni
 
-- Contatti: rimuovere le anagrafiche operative non amministrative e i relativi collegamenti; conservare gli account amministratori autorizzati.
-- Dati didattici: conservare catalogo corsi, sedi, configurazioni e struttura didattica, salvo dipendenze documentate da record cancellati.
-- Dati transazionali: azzerare pagamenti, movimenti ledger, incassi, uscite, rimborsi, trasferimenti, pagamenti tessere, decisioni finanziarie, iscrizioni e tessere operative.
-- Dati personali collegati: valutare documenti, requisiti, comunicazioni in coda, webhook, sessioni e archivi. Non cancellare allegati o log senza verificare prima gli obblighi amministrativi e i riferimenti.
-- Audit: conservare un verbale tecnico del reset con data, operatore, conteggi e revisione; non conservare nei log i dati personali che si stanno eliminando.
+È stato aggiunto un flusso amministrativo con:
+- backup MySQL completo cifrato, contenente schema e righe di tutte le tabelle dell'ambiente, account di autenticazione e copia relazionale;
+- passphrase scelta dall'amministratore, non memorizzata dal Gestionale;
+- copia aggiuntiva in archivio Vercel Blob privato UE, con rilettura e verifica d'integrità;
+- verifica del backup contro database, prefisso tabelle, revisione e impronta correnti;
+- conferma esplicita `AZZERA`;
+- reset transazionale, con controllo che l'amministratore corrente sia fra gli account da conservare.
 
-## Verifica backup e ambiente
+Il reset conserva amministratori autorizzati, corsi, campagne, lezioni, requisiti documentali, documenti, archivi e audit. Rimuove contatti non amministrativi e i relativi account, revoca tutte le sessioni, azzera iscrizioni, tessere, presenze, pagamenti, uscite, rimborsi, trasferimenti, altri movimenti, code, webhook e dati legacy. Pulisce anche i riferimenti ai docenti eliminati e i metadati InfinityMundi dai corsi.
 
-### Database Production Railway
-- Progetto `GestionaleArtyou-Production`, ambiente `production`, database MySQL.
-- Nessuna pianificazione di backup volume rilevata.
-- PITR disattivato.
-- Il backup volume manuale non è disponibile con il piano corrente (rifiuto del provider).
-- Sul servizio applicativo Production non è presente la variabile `BACKUP_ENCRYPTION_KEY`; quindi i checkpoint applicativi cifrati non sono attivi.
+I documenti e gli archivi restano conservati: gli allegati sono su storage esterno e non fanno parte del dump MySQL. Il reset non li cancella.
 
-### Ambiente di test Railway
-- Progetto `GestionaleArtyou-Test`, ambiente `test`, servizio `gestionale-test` dal ramo `beta-operativa`.
-- La variabile `BACKUP_ENCRYPTION_KEY` è presente sul servizio `gestionale-test`.
-- Il database `mysql-test` contiene 15 righe in `ag_backups` e dati relazionali di test.
+Runbook operativo: `platform/docs/clean-start-runbook.md`.
+
+## Backup e ambiente
+
+### Production Railway
 - Non risultano backup del volume né PITR.
-- Il connettore non espone il valore di `DATABASE_URL`, quindi l'associazione esatta fra app e database deve essere confermata dall'ambiente prima di qualsiasi operazione.
+- Il backup volume manuale non è disponibile con il piano corrente.
+- È stato creato un archivio Vercel Blob privato in regione UE.
+- `BLOB_READ_WRITE_TOKEN` e una nuova `BACKUP_ENCRYPTION_KEY` sono state predisposte sul servizio Production con deploy sospeso. Il servizio non ha ancora caricato queste variabili nel processo in esecuzione.
+- Nessun backup completo Production è stato ancora generato o verificato.
 
-### Limite attuale
-I checkpoint `ag_backups` sono copie cifrate dell'archivio applicativo nello stesso database: non sono un backup indipendente dell'intero MySQL e non includono credenziali/autenticazione né allegati. Non costituiscono da soli un prerequisito sufficiente per un reset irreversibile.
+### Beta condivisa
+- È stato predisposto il token Blob privato con deploy sospeso.
+- La chiave per i checkpoint applicativi era già presente.
+- Nessun reset è stato eseguito.
 
-## Gate obbligatori prima del reset
+### Verifiche automatizzate
+- Ultima suite completa: 282 test totali, 245 superati, 0 falliti, 37 saltati.
+- Run suite: https://github.com/fabioleonardi22-blip/GestionaleArtyou/actions/runs/46778961017
+- Il job separato MySQL 8.4 per export, cifratura, verifica e ripristino è in esecuzione in questo run; non va dichiarato superato finché non termina con esito positivo.
 
-1. Identificare senza ambiguità l'ambiente e il database effettivamente collegati al servizio operativo.
-2. Ottenere una copia indipendente, cifrata e verificata che includa lo stato applicativo e le tabelle di autenticazione/configurazione necessarie; mantenere la chiave di recupero separata dal database.
-3. Ripristinare la copia in un database isolato e verificare conteggi, relazioni, account amministratori e accesso.
-4. Eseguire il reset prima in ambiente isolato con controllo dei conteggi e test end-to-end.
-5. Preparare una procedura di rollback testata.
-6. Solo dopo questi gate, applicare il reset al database operativo con una singola transazione e verifica post-operazione.
-7. Rimuovere dal runtime le route, le viste e le dipendenze operative InfinityMundi; mantenere solo un archivio storico esterno.
+## Gate prima del reset reale
+
+1. Completare con esito positivo sia la suite applicativa sia il job d'integrazione MySQL 8.4.
+2. Distribuire il codice QA verificato nell'ambiente isolato e provare il flusso completo di backup privato e clean-start su dati di test.
+3. Verificare che l'allowlist degli amministratori Production conservi tutti gli account autorizzati e che possano effettuare nuovamente il login.
+4. Generare e verificare il backup del database effettivamente collegato al servizio operativo Production.
+5. Eseguire il clean-start prima su ambiente isolato e controllare conteggi, relazioni, corsi, documenti e accessi.
+6. Solo dopo questi gate, rilasciare su Main e applicare il reset Production con il flusso protetto.
+7. Verificare registrazione, corsi, iscrizioni e pagamenti autonomi dopo la pulizia.
 
 ## Stato
 
 - Simulazione importazione: superata.
-- Audit dipendenze legacy: mappatura iniziale completata; restano da verificare i punti di montaggio della navigazione e gli eventuali riferimenti residui.
-- Backup indipendente Production: non disponibile/verificato.
+- Backup completo MySQL e clean-start: implementati nel ramo QA; test applicativi superati, integrazione MySQL in verifica.
+- Backup Production effettivo: NON ANCORA GENERATO.
 - Reset contatti e transazioni: NON ESEGUITO.
-- Rimozione runtime InfinityMundi: NON ESEGUITA.
-- Main e database Production: invariati.
+- Rimozione fisica del codice legacy dal runtime: NON ANCORA ESEGUITA; al momento è disattivato da flag.
+- Main e database Production: codice Main e dati DB non modificati; sono state predisposte soltanto variabili Railway con deploy sospeso.
