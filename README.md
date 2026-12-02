@@ -2,7 +2,7 @@
 
 Preview dimostrativa delle aree amministrazione, docente e allievo. Aprire index.html nel browser oppure importare il repository su Vercel come progetto statico (Framework: Other, nessun comando build).
 
-La grafica segue la palette del gestionale Eventi Artyou. Dati fittizi salvati nel browser; nessuna autenticazione reale, MySQL, email o addebito. Area docente ancora separata dal modello amministrativo. Rate e archiviazione richiedono validazione rispetto alla piattaforma originale.
+La grafica segue la palette del gestionale Eventi Artyou. Dati fittizi salvati nel browser; nessuna autenticazione reale, MySQL, email o addebito. Area docente ancora separata dal modello amministrativo. Rate e archiviazione sono in validazione interna con dati fittizi; la demo non dipende da piattaforme esterne.
 
 ## Sorgenti e verifica
 

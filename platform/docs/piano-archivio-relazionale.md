@@ -61,7 +61,7 @@ Ora ogni riga di `ag_rec_*` ricorda la revisione in cui il suo contenuto è camb
 2. si individuano i record che l'operazione modifica o cancella;
 3. se almeno uno è stato cambiato da altri dopo la revisione del client, il salvataggio è rifiutato come prima; altrimenti viene accettato.
 
-I salvataggi restano serializzati: nessuno va perso. Vale per anagrafiche, corsi, campagne, tessere, iscrizioni, lezioni e calendario, presenze, pagamenti, profilo, comunicazioni, documenti, piani e decisioni contabili. **Importazioni, ripristini, sincronizzazione InfinityMundi e checkout mantengono il controllo globale.**
+I salvataggi restano serializzati: nessuno va perso. Vale per anagrafiche, corsi, campagne, tessere, iscrizioni, lezioni e calendario, presenze, pagamenti, profilo, comunicazioni, documenti, piani e decisioni contabili. **Importazioni generiche, ripristini e checkout mantengono il controllo globale; l'importazione storica InfinityMundi è permanentemente disattivata e non ha più un endpoint operativo.**
 
 Si attiva da sola con `AG_RELATIONAL_MIRROR=true`; `AG_CONFLICTS_PER_RECORD=false` la spegne. Se la copia non è allineata, il sistema torna al controllo globale. Questa fase sostituisce la PR #8, chiusa senza merge, e ne copre lo scopo (salvataggi indipendenti dei profili) per tutte le operazioni ordinarie.
 

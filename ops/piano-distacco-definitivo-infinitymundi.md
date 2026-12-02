@@ -20,7 +20,7 @@ La simulazione d'importazione è esclusivamente un test di migrazione/compatibil
 
 Run importazione: https://github.com/fabioleonardi22-blip/GestionaleArtyou/actions/runs/46768801439
 
-## Dipendenze legacy e contenimento
+## Dipendenze legacy e blocco permanente
 
 ### Backend
 - `platform/lib/mirror-import.js`: importazione corsi/finanze, riconciliazione movimenti e roster.
@@ -32,7 +32,7 @@ Run importazione: https://github.com/fabioleonardi22-blip/GestionaleArtyou/actio
 - `platform/public/ui/sync.js`: confronto, import CSV e riconciliazione.
 - `platform/public/ui/finance.js`: viste ledger importato e confronto InfinityMundi.
 
-Le route legacy ora richiedono un flag esplicito, disattivato per impostazione predefinita. Quando il flag è disattivato, le voci di confronto sono nascoste e l'importazione mostra soltanto un avviso di dismissione. Su Railway sono state predisposte le variabili `LEGACY_MIRROR_IMPORT_ENABLED=false` per Production e Beta con deploy sospeso. Il codice non è ancora stato distribuito.
+Le route `/api/mirror-import`, `/api/mirror-roster` e `/api/mirror-reconcile` sono permanentemente disattivate nel codice QA: `legacyMirrorEnabled()` restituisce sempre `false` e `requireLegacyMirrorEnabled()` risponde sempre HTTP 410, anche se nell'ambiente fosse rimasto `LEGACY_MIRROR_IMPORT_ENABLED=true`. Non esiste più un flag capace di riattivarle. Le voci di confronto sono nascoste, l'importazione mostra soltanto l'avviso di dismissione e l'area socio non contiene più link alla piattaforma esterna. I moduli di parsing/riconciliazione restano nel repository esclusivamente come archivio di migrazione e QA; non sono raggiungibili dalle route operative. Nessun deploy è stato eseguito.
 
 Dopo il reset e la verifica dell'autonomia, il codice legacy non più necessario andrà rimosso dal runtime; il fixture anonimizzato e i test di migrazione resteranno isolati come archivio QA.
 
@@ -67,9 +67,9 @@ Runbook operativo: `platform/docs/clean-start-runbook.md`.
 - Nessun reset è stato eseguito.
 
 ### Verifiche automatizzate
-- Ultima suite completa: 282 test totali, 245 superati, 0 falliti, 37 saltati.
-- Run suite: https://github.com/fabioleonardi22-blip/GestionaleArtyou/actions/runs/46780024836
-- Il job separato MySQL 8.4 per export, cifratura, verifica e ripristino è superato: 1 test d'integrazione, 0 fallimenti.
+- Ultima suite completa sul commit QA `53b680886020cf7b267218cc31dc1235f04307f2`: 283 test totali, 246 superati, 0 falliti, 37 saltati.
+- Run suite/build/check e MySQL: https://github.com/fabioleonardi22-blip/GestionaleArtyou/actions/runs/46782490991
+- Il job MySQL 8.4.13 per export, cifratura, verifica, rifiuto MyISAM e ripristino è superato: 1 test d'integrazione, 1 superato, 0 fallimenti.
 - Il token dell'archivio privato Blob è stato provato in una sandbox temporanea: upload privato, rilettura e cancellazione riusciti; la sandbox è stata eliminata.
 
 ## Gate prima del reset reale
@@ -85,8 +85,8 @@ Runbook operativo: `platform/docs/clean-start-runbook.md`.
 ## Stato
 
 - Simulazione importazione: superata.
-- Backup completo MySQL e clean-start: implementati nel ramo QA; suite applicativa e integrazione MySQL 8.4 superate; archivio Blob privato verificato.
+- Backup completo MySQL e clean-start: implementati nel ramo QA; suite applicativa e integrazione MySQL 8.4.13 superate. La suite Blob verifica `access: private`, rilettura e integrità con storage mock; il piano operativo registra anche una prova precedente su sandbox Blob usa-e-getta. Nessun backup Production è stato generato o verificato in questo run.
 - Backup Production effettivo: NON ANCORA GENERATO.
 - Reset contatti e transazioni: NON ESEGUITO.
-- Rimozione fisica del codice legacy dal runtime: NON ANCORA ESEGUITA; al momento è disattivato da flag.
+- Rimozione fisica dei moduli legacy: NON ANCORA ESEGUITA; le route sono però bloccate in modo permanente con HTTP 410 e non possono essere riattivate da variabili d'ambiente.
 - Main e database Production: codice Main e dati DB non modificati; sono state predisposte soltanto variabili Railway con deploy sospeso.

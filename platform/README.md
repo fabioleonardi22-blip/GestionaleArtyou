@@ -55,7 +55,7 @@ Le migrazioni e la prima importazione privata sono state eseguite. Le iscrizioni
 
 ## Tutorial
 
-La DEMO esistente conserva la guida e la copertura di ogni funzione documentata. Il tutorial originale è https://artyou.infinitymundi.it/tutorial e descrive anche comandi rapidi di staging e carta di test: quei comandi non sono accessi operativi alla piattaforma privata. Non attivarli sui dati importati.
+La DEMO e l'area riservata contengono la guida integrata e la copertura delle funzioni documentate. Il vecchio tutorial esterno non è più collegato né utilizzato; per le lezioni di prova l'area socio invita a contattare direttamente l'associazione Artyou.
 
 ## Controlli eseguiti
 
@@ -112,10 +112,10 @@ Il file `public/demo.html` contiene CSS, codice e QR incorporati. Non effettua r
 
 Queste aggiunte non attivano provider e non riconciliano i dati riservati del backend. Test automatici specifici coprono duplicati contabili, rate residue, permessi e backup tra sessioni.
 
-## Area socio allineata a InfinityMundi (7 ottobre 2026)
+## Area socio e dati storici importati (7 ottobre 2026)
 
 L’area Membro integra home personale, menu Corsi (prove/catalogo/iscrizioni), catalogo per anno con ricerca docente/sede, profilo con telefono secondario e consensi effettivamente importati, iscrizioni con filtro dei corsi terminati, piani e presenze proprie. Calendario, tessere, documenti e pagamenti riutilizzano i percorsi autorizzati già presenti. I corsi storici di un socio rimangono visibili anche se chiusi; il catalogo offre solo corsi pubblicati non cestinati. Il nome del docente viene proiettato separatamente, senza esporre contatti o anagrafiche altrui. La disponibilità deriva dagli aggregati dell’export, oppure dall’intero archivio solo quando le iscrizioni sono complete: mai dal numero di iscrizioni del singolo socio.
 
-In produzione resta attiva la consultazione: nessuna iscrizione, pagamento, modifica profilo o email operativa. Data di importazione e incompletezza sono indicate; saldi non verificabili restano non calcolabili. Le prove non fanno parte degli export disponibili e sono collegate alla pagina originale, senza inventare un calendario. L’account osservato nell’originale non aveva iscrizioni né tessera attiva: i percorsi pieni sono verificati con fixture autorizzate e con la demo, non certificati come identici a schermate originali non osservate. Password e sessioni originali non vengono copiate. Il login del portale resta indipendente.
+In produzione resta attiva la consultazione: nessuna iscrizione, pagamento, modifica profilo o email operativa. Data di importazione e incompletezza sono indicate; saldi non verificabili restano non calcolabili. Le prove non fanno parte dell'archivio storico; l'area socio non apre più pagine esterne. Per date e prenotazioni l'allievo contatta direttamente l'associazione. L’account osservato nell’originale non aveva iscrizioni né tessera attiva: i percorsi pieni sono verificati con fixture autorizzate e con la demo, non certificati come identici a schermate originali non osservate. Password e sessioni originali non vengono copiate. Il login del portale resta indipendente.
 
 Il calendario socio dispone di filtro per corso, ritorno al mese corrente e download ICS del filtro selezionato. I pagamenti personali in consultazione distinguono quote corsi e tesseramento, segnalano dati futuri/di prova e mostrano solo piani disponibili. I filtri anno accettano anche diciture testuali importate.

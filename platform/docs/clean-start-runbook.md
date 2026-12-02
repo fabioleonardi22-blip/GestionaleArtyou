@@ -4,7 +4,7 @@
 
 InfinityMundi è soltanto una fonte storica. Il Gestionale Artyou deve gestire in autonomia anagrafiche, corsi, iscrizioni, tessere, pagamenti, rimborsi, uscite, rendicontazione, notifiche e autenticazione.
 
-La simulazione dei 188 movimenti è un test una tantum. Non sono previste sincronizzazioni ricorrenti né future importazioni operative. Le route legacy sono protette da una variabile esplicita, disattivata per impostazione predefinita; le voci di confronto sono nascoste quando la funzione è disattivata.
+La simulazione dei 188 movimenti è un test una tantum. Non sono previste sincronizzazioni ricorrenti né future importazioni operative. Le route legacy `/api/mirror-import`, `/api/mirror-roster` e `/api/mirror-reconcile` sono permanentemente bloccate con HTTP 410, indipendentemente da qualsiasi variabile d'ambiente; le voci di confronto sono nascoste e l'area socio non rimanda a servizi esterni.
 
 ## Backup completo prima del reset
 
@@ -56,8 +56,8 @@ La suite integra un MySQL 8.4 temporaneo, crea un database sorgente, cifra e ver
 
 - Le modifiche sono nel ramo QA `qa/infinitymundi-import-simulation`, non in Main.
 - Il fixture dei 188 movimenti è anonimizzato; nessun import reale è stato eseguito.
-- Il codice del backup e del clean-start è testato in CI: 245 test superati, 0 falliti, 37 saltati; il job MySQL 8.4 ha superato 1 test d'integrazione.
+- Il codice del backup e del clean-start è testato in CI: 283 test totali, 246 superati, 0 falliti, 37 saltati; il job MySQL 8.4.13 ha superato 1 test d'integrazione. Run: https://github.com/fabioleonardi22-blip/GestionaleArtyou/actions/runs/46782490991.
 - L'archivio Blob privato è stato predisposto in regione UE. Il token è stato configurato su Railway con deploy sospeso: il servizio non lo userà finché il codice QA non sarà rilasciato.
-- Le variabili `LEGACY_MIRROR_IMPORT_ENABLED=false` sono state predisposte su Production e Beta senza riavviare i servizi.
+- Il flag `LEGACY_MIRROR_IMPORT_ENABLED` è ignorato dal codice QA: nessuna variabile può riattivare le route legacy. Production e Beta restano non distribuite e non verificate da questo collaudo.
 - Nessun reset è stato eseguito e nessun dato operativo del database Production è stato modificato.
 - Non unire a Main né eseguire il reset finché tutti i job CI non sono verdi e il backup non è stato effettivamente creato e verificato sul database collegato al servizio operativo.
