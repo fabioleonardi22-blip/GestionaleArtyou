@@ -18,11 +18,11 @@ const sample = () => ({
   objects: [{
     name: "ag_state",
     type: "TABLE",
-    createSql: "CREATE TABLE `ag_state` (id INT PRIMARY KEY, payload JSON)",
+    createSql: "CREATE TABLE `ag_state` (id INT PRIMARY KEY, payload JSON, binary LONGBLOB)",
     rowCount: 2,
     rows: [
-      { id: 1, payload: { label: "Artyou", binary: Buffer.from([0, 1, 255]) } },
-      { id: 2, payload: { label: "Second" } },
+      { id: 1, payload: { label: "Artyou" }, binary: Buffer.from([0, 1, 255]) },
+      { id: 2, payload: { label: "Second" }, binary: null },
     ],
   }],
 });
@@ -34,7 +34,7 @@ test("Full MySQL snapshot is compressed, encrypted and round-trips binary data",
   assert.equal(envelope.algorithm, "aes-256-gcm+gzip");
   assert(!JSON.stringify(envelope).includes("Artyou"));
   const restored = decryptDatabaseSnapshot(envelope, env);
-  const bytes = restored.objects[0].rows[0].payload.binary;
+  const bytes = restored.objects[0].rows[0].binary;
   assert.equal(bytes.type, "Buffer");
   assert.deepEqual(bytes.data, [0, 1, 255]);
   assert.equal(restored.rowCount, 2);
@@ -94,4 +94,22 @@ test("QA restore refuses a non-empty target before issuing any DDL", async () =>
     /database QA di destinazione non è vuoto/,
   );
   assert.equal(calls.length, 1);
+});
+
+test("QA restore binds JSON columns as JSON text and preserves binary columns", async () => {
+  const calls = [];
+  const connection = {
+    query: async (sql, values) => {
+      calls.push({ sql, values });
+      if (sql.includes("information_schema.TABLES")) return [[], []];
+      if (sql.startsWith("SELECT COUNT(*)")) return [[{ total: 2 }], []];
+      return [[], []];
+    },
+  };
+  const result = await restoreSnapshotToEmptyDatabase(connection, sample());
+  const insert = calls.find((call) => call.sql.startsWith("INSERT INTO"));
+  assert.equal(insert.values[1], JSON.stringify({ label: "Artyou" }));
+  assert(Buffer.isBuffer(insert.values[2]));
+  assert.deepEqual([...insert.values[2]], [0, 1, 255]);
+  assert.equal(result.rowCount, 2);
 });
