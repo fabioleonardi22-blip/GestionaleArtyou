@@ -17,7 +17,7 @@ import {
 import { financeAction } from "./lib/finance.js";
 import { rendicontoAction } from "./lib/rendiconto-actions.js";
 import { toNodeHandler, fromNodeHeaders } from "better-auth/node";
-import { auth, emailEnabled } from "./lib/auth.js";
+import { auth, emailEnabled, signupBlocked } from "./lib/auth.js";
 import {
   actorLabel,
   recordStripeEventAndCancelReminders,
@@ -494,6 +494,9 @@ app.post("/api/register", async (req, res, next) => {
     const body = {name:registration.firstName+" "+registration.lastName,
       email:String(req.body.email || "").trim().toLowerCase(),password:req.body.password,
       callbackURL:portalOriginFor(process.env) || process.env.APP_ORIGIN};
+    // Restituisce un 403 esplicito prima di Better Auth: il suo hook before-create
+    // blocca comunque la creazione, ma traduce il rifiuto in un generico 400.
+    if (await signupBlocked(body.email)) throw new HttpError(403, "Registrazione pubblica non disponibile");
     const response = await registrationContext.run(registration, () =>
       auth().handler(new Request((portalOriginFor(process.env) || process.env.APP_ORIGIN)+"/api/auth/sign-up/email", {
         method:"POST",headers:fromNodeHeaders({...req.headers,"content-type":"application/json"}),body:JSON.stringify(body)
