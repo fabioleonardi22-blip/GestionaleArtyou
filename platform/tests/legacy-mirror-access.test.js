@@ -19,7 +19,7 @@ test("legacy InfinityMundi routes remain permanently disabled, even with a stale
 
 test("all InfinityMundi HTTP routes fail closed at the route handler", () => {
   const server = readFileSync(new URL("../server.js", import.meta.url), "utf8");
-  const registered = [...server.matchAll(/\\bapp\\.(get|post|put|patch|delete|all)\\s*\\(\\s*["'](\\/api\\/[^"']+)["']/g)]
+  const registered = [...server.matchAll(/\bapp\.(get|post|put|patch|delete|all)\s*\(\s*["'](\/api\/[^"']+)["']/g)]
     .map((match) => ({ method: match[1], path: match[2] }));
   const legacyRoutes = registered
     .filter(({ path }) => /mirror|infinitymundi/i.test(path))
@@ -37,9 +37,9 @@ test("all InfinityMundi HTTP routes fail closed at the route handler", () => {
     const marker = 'app.' + method + '("' + path + '"';
     const start = server.indexOf(marker);
     assert.notEqual(start, -1, "route " + path + " must remain explicitly registered and blocked");
-    const next = server.indexOf("\\napp.", start + marker.length);
+    const next = server.indexOf("\napp.", start + marker.length);
     const handler = server.slice(start, next < 0 ? server.length : next);
-    assert.match(handler, /requireLegacyMirrorEnabled\\(\\)/, "route " + path + " must call the permanent blocker");
+    assert.match(handler, /requireLegacyMirrorEnabled\(\)/, "route " + path + " must call the permanent blocker");
   }
 });
 
