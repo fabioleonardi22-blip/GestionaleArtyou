@@ -247,3 +247,16 @@ Restano aperti i gate già descritti: backup indipendente Production non disponi
 - Interrogazione read-only degli errori runtime Vercel negli ultimi 7 giorni: nessun errore runtime restituito.
 - Il deployment Production Vercel resta READY sul commit Main `e3e23bb969efae54dc645f875fedfdb4cfc496e5`.
 - Nessun deployment Preview del branch QA è stato trovato.
+
+## Aggiornamento PayPal — ramo QA
+
+Verifica del codice corrente e intervento successivo al rapporto precedente:
+
+- La sezione precedente che dichiarava PayPal assente descriveva uno snapshot più vecchio e non è più attuale: nel codice QA erano già presenti checkout ordine server-side e cattura server-side per le rate dei corsi.
+- A completamento, è stato aggiunto `POST /api/paypal-webhook`. Il route verifica la firma della notifica tramite l'API ufficiale PayPal `verify-webhook-signature` usando `PAYPAL_WEBHOOK_ID`; per `PAYMENT.CAPTURE.COMPLETED` recupera l'ordine da PayPal e riconcilia la cattura con la prenotazione interna, importo e valuta.
+- Gli eventi PayPal verificati sono gestiti con deduplicazione tramite l'elenco eventi webhook; la registrazione della cattura resta idempotente anche se il browser e il webhook confermano contemporaneamente.
+- Aggiunti test unitari per conferma webhook, evento duplicato, ordine non corrispondente ed evento PayPal non pertinente.
+- Aggiornato `platform/.env.example` con `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET`, `PAYPAL_MODE=sandbox` e `PAYPAL_WEBHOOK_ID`. Nessun valore segreto è stato letto o inserito.
+- Commit codice più recente al momento della verifica: `7a9a0f840151ebb5bd4c3bf4e84dd76043dceb4c`.
+
+**Verifiche ancora necessarie:** la CI successiva a questi commit non è risultata consultabile tramite gli stati GitHub restituiti (nessuno status disponibile al momento del controllo); pertanto le nuove modifiche non sono dichiarate collaudate. Non sono state configurate credenziali PayPal Sandbox né effettuate transazioni. Il pagamento PayPal della tessera associativa non è incluso in questo intervento e resta da implementare/valutare separatamente. Nessuna modifica a Main, Production, database o risorse infrastrutturali.
