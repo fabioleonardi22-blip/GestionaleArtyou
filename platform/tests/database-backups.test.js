@@ -94,6 +94,14 @@ test(
     assert.equal(restored.ok, true);
     assert.equal(restored.tableCount, 4);
     const targetSnapshot = await collectDatabaseSnapshot(target);
+    const differences = snapshot.tables.flatMap((sourceTable) => {
+      const restoredTable = targetSnapshot.tables.find((candidate) => candidate.name === sourceTable.name);
+      if (!restoredTable) return [sourceTable.name + ": missing"];
+      return ["createSql", "insertColumns", "columnTypes", "rows"].filter(
+        (field) => JSON.stringify(sourceTable[field]) !== JSON.stringify(restoredTable[field]),
+      ).map((field) => sourceTable.name + ": " + field);
+    });
+    assert.deepEqual(differences, [], "restored tables must match backup");
     assert.equal(targetSnapshot.meta.tableCount, snapshot.meta.tableCount);
     assert.equal(targetSnapshot.meta.totalRows, snapshot.meta.totalRows);
     assert.equal(
