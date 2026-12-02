@@ -104,6 +104,7 @@ import {
 import { mergeMirrorUsers } from "./lib/mirror-users.js";
 
 import { createDatabaseBackup, verifyDatabaseBackup } from "./lib/database-backups.js";
+import { savePrivateDatabaseBackup, verifyPrivateDatabaseBackup } from "./lib/database-backup-vault.js";
 import { previewCleanStart, buildCleanStartState } from "./lib/clean-start.js";
 
 
@@ -1069,7 +1070,8 @@ app.post("/api/database-backup", async (req, res, next) => {
     const backup = await createDatabaseBackup(db(), req.body.passphrase, {
       tablePrefix: sharedBetaMode() ? "beta_" : "",
     });
-    res.json({ backup });
+    const externalCopy = await savePrivateDatabaseBackup(backup, req.body.passphrase);
+    res.json({ backup, externalCopy });
   } catch (e) {
     next(e);
   }
@@ -1089,6 +1091,15 @@ app.post("/api/database-backup-verify", async (req, res, next) => {
       req.body.passphrase,
       { tablePrefix: sharedBetaMode() ? "beta_" : "" },
     );
+    if (process.env.BLOB_READ_WRITE_TOKEN) {
+      if (!req.body.externalCopyPathname)
+        throw new HttpError(409, "La copia privata esterna del backup MySQL è obbligatoria prima del reset");
+      await verifyPrivateDatabaseBackup(
+        req.body.externalCopyPathname,
+        req.body.backup,
+        req.body.passphrase,
+      );
+    }
     const emails = String(process.env.BOOTSTRAP_ADMIN_EMAILS || process.env.BOOTSTRAP_ADMIN_EMAIL || "")
       .split(/[;,]/)
       .map((email) => email.trim().toLowerCase())
@@ -1118,6 +1129,15 @@ app.post("/api/clean-start", async (req, res, next) => {
     const keepAdminEmails = emails.length ? emails : undefined;
     const tablePrefix = sharedBetaMode() ? "beta_" : "";
     await verifyDatabaseBackup(db(), req.body.backup, req.body.passphrase, { tablePrefix });
+    if (process.env.BLOB_READ_WRITE_TOKEN) {
+      if (!req.body.externalCopyPathname)
+        throw new HttpError(409, "La copia privata esterna del backup MySQL è obbligatoria prima del reset");
+      await verifyPrivateDatabaseBackup(
+        req.body.externalCopyPathname,
+        req.body.backup,
+        req.body.passphrase,
+      );
+    }
     const result = await mutate(
       req.body.revision,
       async (state, { connection, revision }) => {
