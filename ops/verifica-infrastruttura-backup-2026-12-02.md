@@ -260,3 +260,49 @@ Verifica del codice corrente e intervento successivo al rapporto precedente:
 - Commit codice più recente al momento della verifica: `7a9a0f840151ebb5bd4c3bf4e84dd76043dceb4c`.
 
 **Verifiche ancora necessarie:** la CI successiva a questi commit non è risultata consultabile tramite gli stati GitHub restituiti (nessuno status disponibile al momento del controllo); pertanto le nuove modifiche non sono dichiarate collaudate. Non sono state configurate credenziali PayPal Sandbox né effettuate transazioni. Il pagamento PayPal della tessera associativa non è incluso in questo intervento e resta da implementare/valutare separatamente. Nessuna modifica a Main, Production, database o risorse infrastrutturali.
+
+## Ambiente QA isolato e collaudo database — 2 dicembre 2026
+
+### Railway QA dedicato
+
+Creato il progetto separato `GestionaleArtyou-QA-Isolato`:
+
+- Project ID: `e367ee83-da9f-4d35-adb3-7a681ed4e352`
+- Environment: `qa`, ID `7c62072d-4176-48a8-bcc7-92608b711d3c`
+- App `gestionale-qa`, service ID `a2938cc0-72d0-4fc3-a2bc-f1969a6b7141`
+- Database `MySQL`, service ID `b1cd4ad6-1d3b-44af-90de-b95846b47846`
+- App collegata al repository `fabioleonardi22-blip/GestionaleArtyou`, branch `qa/infinitymundi-import-simulation`, root directory `/platform`
+- URL QA: `https://gestionale-qa-qa.up.railway.app`
+
+App e MySQL sono entrambi Online, 1 replica ciascuno, nessun warning/critical e nessun fallimento recente. Il database è dedicato (runtime MySQL 8.4.13), schema `artyou_qa`; migrazioni completate. Non è collegato a Production e non contiene importazioni storiche.
+
+### Controlli eseguiti durante il pre-deploy QA
+
+Ultimo deployment verificato: `384eac3b-5b8e-4861-8b3a-34c3d10097ff`, stato SUCCESS, commit `71de61deecea86d2e50d5e85430cbd8fb5a18818`.
+
+Il pre-deploy esegue in sequenza:
+
+`npm test && npm run check && npm run test:db && npm run migrate`
+
+Il deployment è arrivato a SUCCESS: suite unit (inclusi test cifratura/backup e vault Blob mock), controllo sintattico/build e test relazionali MySQL dedicati sono passati; migrazioni finali completate. I test del vault usano uno storage mock: non equivalgono a una prova sul servizio Blob reale.
+
+### Gate backup cifrato + Blob privato + restore reale
+
+Il codice QA implementa:
+- cifratura AES-256-GCM del dump MySQL con passphrase;
+- verifica digest e integrità del contenuto;
+- caricamento Blob con `access: "private"`;
+- rilettura immediata della copia privata e decifratura/verifica;
+- verifica privata prima del ripristino protetto.
+
+**La prova end-to-end con Blob reale non è ancora completata.** L'app QA Railway non dispone di `BLOB_READ_WRITE_TOKEN`. Il token del progetto Vercel non è stato letto, copiato o esposto; deve essere collegato all'ambiente QA tramite un trasferimento sicuro delle credenziali. Senza quel token il vault rifiuta correttamente l'operazione (fail closed). Non è stato eseguito un ripristino reale del dump applicativo sul DB QA.
+
+È stato tentato un backup manuale nativo del volume MySQL QA, ma Railway ha rifiutato l'operazione: manual backups e schedules sono disponibili solo sui workspace Pro. Nessun backup nativo è stato creato. Nessun dato Production è stato toccato.
+
+### Ramo di rilascio pulito
+
+Creato `release/artyou-clean-2026-12-02` a partire da main SHA `e3e23bb969efae54dc645f875fedfdb4cfc496e5`. Creato il piano `ops/piano-rilascio-pulito-artyou-2026-12-02.md` che definisce porting selettivo, esclusioni InfinityMundi e modifiche di main da preservare.
+
+La PR temporanea #49, usata per l'ispezione della divergenza, è stata chiusa senza merge. Il ramo QA è 695 commit avanti e 13 indietro rispetto a main (merge-base `5a96b76520a091fcc874b2faf32ec48d29908111`). **Il codice applicativo non è ancora stato portato sul ramo release**: la reimplementazione selettiva resta aperta per evitare di sovrascrivere le 13 correzioni successive già presenti in main e di trasferire i moduli/fixture InfinityMundi.
+
+Nessun merge in main, deploy Production, reset o importazione è stato eseguito.
