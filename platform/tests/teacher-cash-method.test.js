@@ -11,6 +11,7 @@ const state = () => ({
   courses: [{ id: "course-1", docente: "teacher-1" }],
   enrollments: [{ id: "enrollment-1", utente: "student-1", corso: "course-1" }],
   payments: [],
+  audit: [],
 });
 
 test("docente può registrare manualmente soltanto contanti", () => {
