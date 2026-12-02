@@ -65,6 +65,8 @@ import {
   reserveEnrollmentCheckout,
   finishEnrollmentCheckout,
   recordStripeEvent,
+  finishPayPalOrder,
+  recordPayPalCapture,
 } from "./lib/payments.js";
 import { membershipAction, verifyMembership } from "./public/memberships.js";
 import { operationalReport } from "./public/reports.js";
@@ -256,6 +258,44 @@ const returnOrigin = (req) => {
   const allowedOrigins = applicationOrigins();
   return allowedOrigins.includes(origin) ? origin : process.env.APP_ORIGIN;
 };
+
+function paypalBaseURL() {
+  if (!process.env.PAYPAL_CLIENT_ID || !process.env.PAYPAL_CLIENT_SECRET)
+    throw new HttpError(503, "PayPal non configurato");
+  return process.env.PAYPAL_MODE === "live"
+    ? "https://api-m.paypal.com"
+    : "https://api-m.sandbox.paypal.com";
+}
+async function paypalRequest(path, { method = "GET", body, requestId } = {}) {
+  const base = paypalBaseURL();
+  const credentials = Buffer.from(
+    process.env.PAYPAL_CLIENT_ID + ":" + process.env.PAYPAL_CLIENT_SECRET,
+  ).toString("base64");
+  const tokenResponse = await fetch(base + "/v1/oauth2/token", {
+    method: "POST",
+    headers: {
+      Authorization: "Basic " + credentials,
+      "Content-Type": "application/x-www-form-urlencoded",
+    },
+    body: "grant_type=client_credentials",
+  });
+  if (!tokenResponse.ok) throw new HttpError(503, "Autenticazione PayPal non disponibile");
+  const token = await tokenResponse.json();
+  if (typeof token.access_token !== "string" || !token.access_token)
+    throw new HttpError(503, "Token PayPal non valido");
+  const headers = { Authorization: "Bearer " + token.access_token };
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  if (requestId) headers["PayPal-Request-Id"] = requestId;
+  const response = await fetch(base + path, {
+    method,
+    headers,
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+  let result = {};
+  try { result = await response.json(); } catch {}
+  if (!response.ok) throw new HttpError(503, "Operazione PayPal non completata (HTTP " + response.status + ")");
+  return result;
+}
 app.use((req, res, next) => {
   res.set("X-Content-Type-Options", "nosniff");
   res.set("X-Frame-Options", "DENY");
@@ -324,6 +364,7 @@ app.get("/api/access-settings", (_req, res) =>
     beta: betaMode(),
     regulationsURL: registrationRegulationsURL(),
     photoReleaseURL: registrationPhotoURL(),
+    paypalEnabled: Boolean(process.env.PAYPAL_CLIENT_ID && process.env.PAYPAL_CLIENT_SECRET),
   }),
 );
 // Elenco pubblico minimale: soltanto corsi pubblicati e nel periodo di iscrizione.
@@ -1793,6 +1834,77 @@ app.post("/api/checkout", async (req, res, next) => {
     next(e);
   }
 });
+app.post("/api/paypal/checkout", async (req, res, next) => {
+  try {
+    const claimed = await mutate(req.body.revision, (state) =>
+      reserveEnrollmentCheckout(
+        state,
+        actorFor(state, req.session),
+        { ...req.body, provider: "PayPal" },
+      ),
+    );
+    if (claimed.result.reused)
+      return res.json({ revision: claimed.revision, url: claimed.result.url });
+    const { reservation, name } = claimed.result;
+    const base = returnOrigin(req);
+    const order = await paypalRequest("/v2/checkout/orders", {
+      method: "POST",
+      requestId: reservation.id,
+      body: {
+        intent: "CAPTURE",
+        purchase_units: [{
+          reference_id: reservation.enrollment,
+          custom_id: reservation.id,
+          description: name,
+          amount: { currency_code: "EUR", value: (reservation.amount / 100).toFixed(2) },
+        }],
+        application_context: {
+          return_url: base + "/?area=allievi&paypal=approved#payments",
+          cancel_url: base + "/?area=allievi&paypal=cancelled#payments",
+          user_action: "PAY_NOW",
+        },
+      },
+    });
+    const finished = await mutate(undefined, (state) =>
+      finishPayPalOrder(state, reservation.id, order),
+    );
+    res.json({ revision: finished.revision, url: finished.result.url });
+  } catch (error) {
+    next(error);
+  }
+});
+app.post("/api/paypal/capture", async (req, res, next) => {
+  try {
+    const orderId = String(req.body.orderId || "").trim();
+    if (!/^[A-Z0-9-]{8,80}$/i.test(orderId)) throw new HttpError(400, "Ordine PayPal non valido");
+    const actor = actorFor(req.snapshot.state, req.session);
+    const pending = req.snapshot.state.checkouts?.find(
+      (item) => item.paypalOrderId === orderId && item.provider === "PayPal",
+    );
+    const enrollment = pending && req.snapshot.state.enrollments.find(
+      (item) => item.id === pending.enrollment && item.utente === actor.id && !item.sospesa,
+    );
+    if (!pending || !enrollment) throw new HttpError(403, "Ordine PayPal non accessibile");
+    let order;
+    try {
+      order = await paypalRequest("/v2/checkout/orders/" + encodeURIComponent(orderId) + "/capture", {
+        method: "POST",
+        requestId: "capture-" + orderId,
+        body: {},
+      });
+    } catch {
+      // Un ritorno ripetuto può trovare l'ordine già catturato: leggiamo lo stato autorevole.
+      order = await paypalRequest("/v2/checkout/orders/" + encodeURIComponent(orderId));
+    }
+    const result = await mutate(undefined, (state) =>
+      recordPayPalCapture(state, actorFor(state, req.session), order),
+    );
+    res.json({ ok: true, recorded: result.result, revision: result.revision });
+  } catch (error) {
+    next(error);
+  }
+});
+
 app.post("/api/reminders", async (req, res, next) => {
   try {
     const result = await mutate(req.body.revision, (state) => {
