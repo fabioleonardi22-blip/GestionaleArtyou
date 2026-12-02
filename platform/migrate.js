@@ -49,4 +49,16 @@ try {
 } catch (error) {
   console.error("Account docente di collaudo non creato:", error?.code || error?.message);
 }
+// Collaudo allegati su store Blob QA con dati sintetici: solo con ATTACHMENT_QA_SELFTEST=CONFIRM_QA_SYNTHETIC_ONLY (vedi lib/attachment-qa-selftest.js).
+try {
+  const { selftestRequested, runAttachmentQaSelftest } = await import("./lib/attachment-qa-selftest.js");
+  if (selftestRequested()) {
+    const { list, get, put, del } = await import("@vercel/blob");
+    console.log(
+      "ATTACHMENT_QA_SELFTEST " + JSON.stringify(await runAttachmentQaSelftest({ list, get, put, del })),
+    );
+  }
+} catch (error) {
+  console.error("ATTACHMENT_QA_SELFTEST non eseguito:", error?.code || error?.name);
+}
 await db().end();
