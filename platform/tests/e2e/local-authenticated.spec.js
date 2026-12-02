@@ -228,3 +228,137 @@ test("student signs in, sees only the synthetic personal scenario, and can be cl
   expect(deleted.status()).toBe(200);
   expect((await deleted.json()).deleted).toBe(true);
 });
+
+
+test("teacher records attendance for an assigned student and the student sees the persisted result", async ({ page }) => {
+  await signIn(page, "amministratore", adminEmail, adminPassword);
+  const initial = await page.request.get(new URL("/api/state", baseURL).toString());
+  expect(initial.status()).toBe(200);
+  const initialState = await initial.json();
+  const teacher = initialState.state.users.find(
+    (user) => String(user.email || "").toLowerCase() === teacherEmail.toLowerCase(),
+  );
+  expect(teacher, "the isolated teacher fixture exists in the registry").toBeTruthy();
+
+  const createdStudent = await page.request.post(new URL("/api/student-test-access", baseURL).toString(), {
+    data: { action: "create", revision: initialState.revision },
+    headers: { Origin: new URL(baseURL).origin },
+  });
+  expect(createdStudent.status()).toBe(200);
+  const studentCredentials = await createdStudent.json();
+
+  const afterStudent = await page.request.get(new URL("/api/state", baseURL).toString());
+  const studentState = await afterStudent.json();
+  const student = studentState.state.users.find(
+    (user) => String(user.email || "").toLowerCase() === studentCredentials.email.toLowerCase(),
+  );
+  expect(student, "the disposable student exists in the registry").toBeTruthy();
+
+  const today = new Date().toISOString().slice(0, 10);
+  const end = new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const suffix = Date.now().toString();
+  const courseId = "e2e-attendance-course-" + suffix;
+  const enrollmentId = "e2e-attendance-enrollment-" + suffix;
+  const lessonId = "e2e-attendance-lesson-" + suffix;
+
+  const course = await page.request.post(new URL("/api/records/courses", baseURL).toString(), {
+    data: {
+      revision: studentState.revision,
+      record: {
+        id: courseId,
+        nome: "Corso presenza E2E",
+        sede: "Ambiente isolato",
+        anno: "1",
+        posti: 10,
+        tessera: false,
+        descrizione: "Fixture temporanea per verificare la presenza docente-allievo",
+        inizio: today,
+        fine: end,
+        orario: "18:00",
+        mensile: 75,
+        treRate: 195,
+        annuale: 570,
+        giorni: "Lun",
+        stato: "Pubblicato",
+        docente: teacher.id,
+        testOnly: true,
+        fonte: "E2E attendance fixture",
+      },
+    },
+    headers: { Origin: new URL(baseURL).origin },
+  });
+  expect(course.status(), await course.text()).toBe(200);
+
+  const afterCourse = await page.request.get(new URL("/api/state", baseURL).toString());
+  const courseState = await afterCourse.json();
+  const enrollment = await page.request.post(new URL("/api/records/enrollments", baseURL).toString(), {
+    data: {
+      revision: courseState.revision,
+      record: {
+        id: enrollmentId,
+        utente: student.id,
+        corso: courseId,
+        piano: "Mensile",
+        inizio: today,
+        sospesa: false,
+        scadenze: [{ data: today, importo: 75 }],
+        testOnly: true,
+        fonte: "E2E attendance fixture",
+      },
+    },
+    headers: { Origin: new URL(baseURL).origin },
+  });
+  expect(enrollment.status(), await enrollment.text()).toBe(200);
+
+  await signOut(page);
+  await signIn(page, "docenti", teacherEmail, teacherPassword);
+  const teacherStateResponse = await page.request.get(new URL("/api/state", baseURL).toString());
+  expect(teacherStateResponse.status()).toBe(200);
+  const teacherState = await teacherStateResponse.json();
+  expect(teacherState.state.courses.some((item) => item.id === courseId)).toBe(true);
+  expect(teacherState.state.enrollments.some((item) => item.id === enrollmentId)).toBe(true);
+
+  const lesson = await page.request.post(new URL("/api/records/lessons", baseURL).toString(), {
+    data: {
+      revision: teacherState.revision,
+      record: { id: lessonId, corso: courseId, data: today, stato: "Confermata", testOnly: true },
+    },
+    headers: { Origin: new URL(baseURL).origin },
+  });
+  expect(lesson.status(), await lesson.text()).toBe(200);
+
+  const afterLesson = await page.request.get(new URL("/api/state", baseURL).toString());
+  const lessonState = await afterLesson.json();
+  const marked = await page.request.post(new URL("/api/attendance", baseURL).toString(), {
+    data: { revision: lessonState.revision, lezione: lessonId, iscrizione: enrollmentId, presente: true },
+    headers: { Origin: new URL(baseURL).origin },
+  });
+  expect(marked.status(), await marked.text()).toBe(200);
+
+  const persisted = await page.request.get(new URL("/api/state", baseURL).toString());
+  const persistedState = await persisted.json();
+  expect(persistedState.state.attendance).toContainEqual(
+    expect.objectContaining({ lezione: lessonId, iscrizione: enrollmentId, presente: true }),
+  );
+
+  await signOut(page);
+  await signIn(page, "allievi", studentCredentials.email, studentCredentials.password);
+  const studentView = await page.request.get(new URL("/api/state", baseURL).toString());
+  expect(studentView.status()).toBe(200);
+  const visible = await studentView.json();
+  expect(visible.state.lessons.some((item) => item.id === lessonId)).toBe(true);
+  expect(visible.state.attendance).toContainEqual(
+    expect.objectContaining({ lezione: lessonId, iscrizione: enrollmentId, presente: true }),
+  );
+
+  await signOut(page);
+  await signIn(page, "amministratore", adminEmail, adminPassword);
+  const finalState = await page.request.get(new URL("/api/state", baseURL).toString());
+  const currentState = await finalState.json();
+  const removed = await page.request.post(new URL("/api/student-test-access", baseURL).toString(), {
+    data: { action: "delete", revision: currentState.revision },
+    headers: { Origin: new URL(baseURL).origin },
+  });
+  expect(removed.status()).toBe(200);
+  expect((await removed.json()).deleted).toBe(true);
+});
