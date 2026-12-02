@@ -6,6 +6,7 @@ import { visibleState, actorFor } from "../lib/access.js";
 const okEnv = {
   BETA_TEACHER_TEST_ENABLED: "true",
   ARTYOU_ENV: "beta",
+  ARTYOU_E2E_TEST_MODE: "true",
   BETA_TEACHER_TEST_PASSWORD: "x".repeat(12) + "Aa1!",
 };
 const baseState = () => ({
@@ -24,6 +25,8 @@ test("guard: disattivo di default, solo Beta, password minima 12, niente email/S
   assert.notEqual(guard({ ...okEnv, BETA_TEACHER_TEST_ENABLED: undefined }), "");
   assert.notEqual(guard({ ...okEnv, ARTYOU_ENV: "production" }), "");
   assert.notEqual(guard({ ...okEnv, ARTYOU_ENV: undefined }), "");
+  assert.notEqual(guard({ ...okEnv, ARTYOU_E2E_TEST_MODE: "false" }), "");
+  assert.notEqual(guard({ ...okEnv, ARTYOU_E2E_TEST_MODE: undefined }), "");
   assert.notEqual(guard({ ...okEnv, BETA_TEACHER_TEST_PASSWORD: "corta" }), "");
   assert.notEqual(guard({ ...okEnv, BETA_TEACHER_TEST_PASSWORD: "a".repeat(11) }), "");
   assert.notEqual(guard({ ...okEnv, EMAIL_DELIVERY_ENABLED: "true" }), "");
