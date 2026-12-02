@@ -34,10 +34,10 @@ test("Consultation blocks all operational writes, webhook ingestion and unknown 
   assert.equal(consultationRequestAllowed("DELETE", "/api/records/users"), false);
 });
 
-test("Consultation preserves protected sign in, read operations, reports and import", () => {
+test("Consultation preserves sign in, read operations, reports and backup verification", () => {
   for (const path of [
     "auth/sign-in/email", "auth/sign-up/email", "activate-access",
-    "auth/sign-out", "import", "backup", "restore-preview", "card-check", "reports",
+    "auth/sign-out", "backup", "database-backup", "database-backup-verify", "restore-preview", "card-check", "reports",
   ])
     assert.equal(consultationRequestAllowed("POST", "/api/" + path), true, path);
   for (const path of [
@@ -45,5 +45,7 @@ test("Consultation preserves protected sign in, read operations, reports and imp
     "documents/id/content", "auth/get-session",
   ])
     assert.equal(consultationRequestAllowed("GET", "/api/" + path), true, path);
+  assert.equal(consultationRequestAllowed("POST", "/api/import"), false);
   assert.equal(consultationRequestAllowed("POST", "/api/import/extra"), false);
+  assert.equal(consultationRequestAllowed("POST", "/api/clean-start"), false);
 });
