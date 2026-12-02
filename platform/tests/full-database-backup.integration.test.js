@@ -8,7 +8,7 @@ import {
   restoreSnapshotToEmptyDatabase,
 } from "../lib/full-database-backup.js";
 
-test("real MySQL snapshot, AES-GCM round-trip and empty-database restore", async (t) => {
+test("real MySQL snapshot, AES-GCM round-trip and empty-database restore", { skip: !process.env.MYSQL_PASSWORD }, async () => {
   const connectionConfig = {
     host: process.env.MYSQL_HOST || "127.0.0.1",
     port: Number(process.env.MYSQL_PORT || 3306),
