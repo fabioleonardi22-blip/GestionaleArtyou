@@ -526,7 +526,6 @@ async function renderOperations() {
   verifyFile.onchange = () => {
     verified = false;
     verifiedEnvelope = undefined;
-    externalCopyPathname = null;
     cleanButton.disabled = true;
     dbReport.textContent = "";
   };
