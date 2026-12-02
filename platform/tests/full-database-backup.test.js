@@ -83,6 +83,29 @@ test("QA restore requires a dedicated beta database and explicit confirmation", 
   );
 });
 
+test("QA restore stops safely on circular foreign-key dependencies", async () => {
+  const calls = [];
+  const connection = {
+    query: async (sql) => {
+      calls.push(sql);
+      if (sql.includes("information_schema.TABLES")) return [[], []];
+      return [[], []];
+    },
+  };
+  const cyclic = sample();
+  cyclic.objects = [
+    { name: "a_first", type: "TABLE", createSql: "CREATE TABLE `a_first` (id INT PRIMARY KEY, b_id INT, FOREIGN KEY (b_id) REFERENCES `b_second` (id))", columns: ["id", "b_id"], insertColumns: ["id", "b_id"], rows: [], rowCount: 0 },
+    { name: "b_second", type: "TABLE", createSql: "CREATE TABLE `b_second` (id INT PRIMARY KEY, a_id INT, FOREIGN KEY (a_id) REFERENCES `a_first` (id))", columns: ["id", "a_id"], insertColumns: ["id", "a_id"], rows: [], rowCount: 0 },
+  ];
+  cyclic.objectCount = 2;
+  cyclic.rowCount = 0;
+  await assert.rejects(
+    () => restoreSnapshotToEmptyDatabase(connection, cyclic),
+    /dipendenze circolari/,
+  );
+  assert.equal(calls.length, 1, "must stop before issuing database DDL");
+});
+
 test("QA restore refuses a non-empty target before issuing any DDL", async () => {
   const calls = [];
   const connection = {
