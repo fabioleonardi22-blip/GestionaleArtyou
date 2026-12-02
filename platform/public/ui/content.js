@@ -479,13 +479,28 @@ function renderContent() {
           continue;
         }
         el("p", "Versato " + money(due.totalPaid) + " · Residuo " + money(due.remaining), card);
-        if (due.next && due.source === "Registrato" && due.next.remaining > 0) {
-          el("p", "Prossima rata " + due.next.data + " · " + money(due.next.remaining), card);
+        const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
+        const currentMonthRows = due.rows.filter((row) => row.data.slice(0, 7) === today.slice(0, 7) && row.remaining > 0);
+        if (currentMonthRows.length) {
+          el("p", "Seleziona il mese da pagare:", card);
+          const month = el("select", undefined, card);
+          month.setAttribute("aria-label", "Mese del pagamento");
+          for (const row of currentMonthRows) {
+            const label = new Date(row.data + "T12:00:00Z").toLocaleDateString("it-IT", { month: "long", year: "numeric", timeZone: "UTC" });
+            const option = el("option", label + " · " + money(row.remaining), month);
+            option.value = row.data;
+          }
+          const selected = currentMonthRows[0];
+          el("p", "Quota del mese: " + money(selected.remaining), card);
           button(
-            "Paga " + money(due.next.remaining),
+            "Paga online con Stripe",
             async () => {
-              const r = await api("checkout", { iscrizione: e.id, revision: ui.snapshot.revision });
-              location.assign(r.result.url);
+              try {
+                const r = await api("checkout", { iscrizione: e.id, scadenza: month.value, revision: ui.snapshot.revision });
+                location.assign(r.result.url);
+              } catch (error) {
+                $("status").textContent = "Pagamento non avviato: " + error.message;
+              }
             },
             card,
           );
@@ -494,7 +509,7 @@ function renderContent() {
             "p",
             due.remaining === 0
               ? "Piano completamente saldato."
-              : "Il piano deve essere verificato prima del pagamento online.",
+              : "Nessuna quota residua disponibile per il mese in corso.",
             card,
           );
       }
