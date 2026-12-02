@@ -36,6 +36,9 @@ function syncPasswordConfirmation() {
     field.disabled = !ui.signup;
     field.required = ui.signup && field.dataset.required === "true";
   });
+  const courseField = $("registration-course");
+  courseField.disabled = !ui.signup || !registrationCoursesReady || courseField.options.length < 2;
+  courseField.required = ui.signup;
   $("registration-fields").hidden = !ui.signup;
   const emailLabel = $("auth-form").elements.email.closest("label");
   const passwordLabel = $("auth-form").elements.password.closest("label");
