@@ -39,6 +39,7 @@ jobs:
         image: mysql:8.4
         env:
           MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: artyou_test
         ports:
           - 3306:3306
         options: >-
@@ -58,4 +59,8 @@ jobs:
       - run: npm ci
         working-directory: platform
       - run: node --test tests/database-backups.test.js
+        working-directory: platform
+      - run: npm run test:db
+        working-directory: platform
+      - run: node --test --test-concurrency=1 tests/payment-reminders.db.test.js
         working-directory: platform
