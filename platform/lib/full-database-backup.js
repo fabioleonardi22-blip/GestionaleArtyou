@@ -202,8 +202,15 @@ export async function restoreSnapshotToEmptyDatabase(connection, snapshot) {
     throw new Error("Ripristino annullato: il database QA di destinazione non è vuoto. Nessun dato è stato modificato.");
   }
 
+  const charset = snapshot.database?.charset;
+  const collation = snapshot.database?.collation;
+  if (!/^[A-Za-z0-9_]+$/.test(charset || "") || !/^[A-Za-z0-9_]+$/.test(collation || "")) {
+    throw new Error("Charset o collation del database nello snapshot non validi");
+  }
+
   const tables = snapshot.objects.filter((item) => item.type === "TABLE");
   const views = snapshot.objects.filter((item) => item.type === "VIEW");
+  await connection.query("ALTER DATABASE CHARACTER SET " + charset + " COLLATE " + collation);
   await connection.query("SET FOREIGN_KEY_CHECKS = 0");
   try {
     for (const item of tables) {
