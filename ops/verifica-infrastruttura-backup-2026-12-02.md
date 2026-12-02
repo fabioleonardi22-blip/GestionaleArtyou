@@ -136,3 +136,54 @@ Quindi **PayPal non è attivo né collaudabile in questo branch**. Non ho aggiun
 - Main osservato invariato: `e3e23bb969efae54dc645f875fedfdb4cfc496e5`.
 - Confronto aggiornato: QA 632 commit avanti e 13 indietro rispetto a Main; branch ancora divergenti e non protette.
 - Nessun deploy, merge, accesso al database operativo o modifica ai dati reali.
+
+
+## Ultimo ciclo di prove — 2 dicembre 2026
+
+Sono stati aggiunti controlli di sicurezza sul restore:
+- archivio cifrato alterato: rifiutato prima di creare tabelle;
+- passphrase errata durante il restore: rifiutata prima di creare tabelle;
+- database di destinazione non vuoto: restore rifiutato senza sovrascrivere la tabella preesistente;
+- successivo restore su database vuoto: completato e verificato tramite schema, conteggio righe e contentDigest.
+
+È stato inoltre aggiunto un E2E autenticato persistente per il flusso:
+1. amministratore crea uno studente di prova, un corso assegnato al docente e la relativa iscrizione;
+2. docente accede e crea una lezione sul proprio corso;
+3. docente registra la presenza attraverso `POST /api/attendance`;
+4. la presenza viene riletta dal database;
+5. lo studente accede e vede la lezione e la presenza nel proprio portale;
+6. l'account studente temporaneo viene eliminato.
+
+Il primo tentativo di questo nuovo E2E (run `46847527804`) è fallito per il riuso dell'IP sintetico del test e il conseguente HTTP 429 del rate limit. Il test harness è stato corretto per assegnare un IP documentale distinto a ogni login. Non è stato disattivato o indebolito il rate limit applicativo. Il successivo run completo è passato.
+
+**Run finale verificata:** [46848388642](https://github.com/fabioleonardi22-blip/GestionaleArtyou/actions/runs/46848388642)
+
+| Job | Risultato |
+|---|---|
+| tests | SUCCESS |
+| database-backup-integration | SUCCESS |
+| browser-demo | SUCCESS |
+| authenticated-e2e | SUCCESS |
+
+Conteggi finali:
+- Suite Node: 304 totali, 267 passati, 0 falliti, 37 saltati.
+- Audit dipendenze completo e produzione: zero vulnerabilità.
+- Backup MySQL 8.4: 1/1 pass, ora inclusi archivio alterato, passphrase errata e destinazione non vuota.
+- Relazionale MySQL: 10/10 pass.
+- Promemoria pagamenti MySQL: 27/27 pass.
+- Browser desktop: 50 sezioni, 0 eccezioni JavaScript.
+- Browser mobile: 50 sezioni, 0 eccezioni JavaScript.
+- E2E autenticato: 4/4 pass (amministratore, docente, allievo e persistenza presenza docente → portale allievo).
+
+Artefatti:
+- `artyou-demo-browser-snapshots`, ID `15586778938`.
+- `artyou-authenticated-e2e-report`, ID `15586508703`.
+
+Stato Git al termine:
+- HEAD QA: `1c3034da2f0477ee29d30a407ba2567d35ca8b9a`.
+- Main invariato: `e3e23bb969efae54dc645f875fedfdb4cfc496e5`.
+- QA divergente: 636 commit avanti e 13 indietro.
+- Entrambe le branch risultano ancora non protette.
+- Nessun deploy, merge, accesso SQL, reset o modifica ai dati reali.
+
+Restano aperti i gate già descritti: backup indipendente Production non disponibile su Railway, Blob live e allowlist runtime non certificati, ambiente QA Railway dedicato non ancora predisposto. PayPal non implementato nel codice server/UI e quindi non collaudabile.
