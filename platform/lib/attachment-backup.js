@@ -54,7 +54,7 @@ export async function createEncryptedAttachmentBackup({ list, get, put, sourceTo
     throw new Error("Servono token distinti per archivio origine e archivio QA");
   }
   if (!sourceStoreId || !destinationStoreId || sourceStoreId === destinationStoreId) {
-    throw new Error("Servono ID verificati e distinti per gli store Blob origine e QA");
+    throw new Error("Servono ID dichiarati distinti per gli store Blob origine e QA");
   }
   if (env.ARTYOU_ENV !== "beta" || env.ATTACHMENT_BACKUP_CONFIRM !== "COPY_DOCUMENTS_TO_QA_STORE") {
     throw new Error("Copia allegati consentita soltanto da procedura QA confermata esplicitamente");
@@ -97,6 +97,9 @@ export async function restoreEncryptedAttachmentsToQa({ get, put, destinationTok
   if (!destinationToken || env.ARTYOU_ENV !== "beta" || env.ATTACHMENT_RESTORE_CONFIRM !== "RESTORE_DOCUMENTS_TO_QA_STORE") {
     throw new Error("Ripristino allegati consentito soltanto su store QA con conferma esplicita");
   }
+  if (typeof manifestPath !== "string" || !/^artyou\/attachment-backups\/manifests\/[a-f0-9]{64}\.json\.enc$/.test(manifestPath)) {
+    throw new Error("Percorso manifest QA non valido");
+  }
   const key = keyFrom(env);
   const manifestBlob = await get(manifestPath, { access: "private", token: destinationToken });
   if (!manifestBlob || manifestBlob.statusCode !== 200 || !manifestBlob.stream) throw new Error("Manifest allegati QA non leggibile");
@@ -104,10 +107,17 @@ export async function restoreEncryptedAttachmentsToQa({ get, put, destinationTok
   const manifest = JSON.parse(decrypt(encryptedManifest, key, ATTACHMENT_BACKUP_FORMAT).toString("utf8"));
   if (manifest?.format !== ATTACHMENT_BACKUP_FORMAT || !Array.isArray(manifest.files)) throw new Error("Manifest allegati non valido");
   let restored = 0;
+  const seenPaths = new Set();
   for (const item of manifest.files) {
-    if (!safeDocumentPath(item.sourcePath) || !/^artyou\/attachment-backups\/[a-f0-9]{64}\.json\.enc$/.test(item.destinationPath)) {
-      throw new Error("Voce manifest non valida");
-    }
+    if (
+      !safeDocumentPath(item.sourcePath) ||
+      !/^artyou\/attachment-backups\/[a-f0-9]{64}\.json\.enc$/.test(item.destinationPath) ||
+      item.destinationPath !== "artyou/attachment-backups/" + item.sha256 + ".json.enc" ||
+      !Number.isInteger(item.size) || item.size < 0 || item.size > MAX_FILE_BYTES ||
+      !/^[a-f0-9]{64}$/.test(item.sha256 || "") ||
+      seenPaths.has(item.sourcePath)
+    ) throw new Error("Voce manifest non valida");
+    seenPaths.add(item.sourcePath);
     const blob = await get(item.destinationPath, { access: "private", token: destinationToken });
     if (!blob || blob.statusCode !== 200 || !blob.stream) throw new Error("Allegato QA mancante: " + item.destinationPath);
     const envelope = JSON.parse((await streamBuffer(blob.stream, 8 * 1024 * 1024)).toString("utf8"));
