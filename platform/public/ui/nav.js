@@ -19,7 +19,7 @@ const names = {
   payments: "Pagamenti",
   dues: "Scadenziario e saldi",
   documents: "Documenti",
-  ledger: "Movimenti InfinityMundi",
+  ledger: "Movimenti",
   reports: "Report operativi",
   teacherReports: "Report docenti importati",
   finance: "Finanza",
@@ -74,6 +74,12 @@ function renderNav() {
               "trials",
               "guide",
             ];
+  if (role === "Amministratore" && ui.snapshot.capabilities?.legacyMirrorEnabled !== true) {
+    for (const kind of ["sync", "reconcile"]) {
+      const index = allowed.indexOf(kind);
+      if (index >= 0) allowed.splice(index, 1);
+    }
+  }
   if (!allowed.includes(ui.section)) ui.section = "overview";
   const primary =
     role === "Docente"
