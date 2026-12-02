@@ -10,27 +10,75 @@ const state = {
   ],
 };
 const load = async () => ({ state });
-const env = { BOOTSTRAP_ADMIN_EMAIL: "info@example.test" };
+const env = {
+  BOOTSTRAP_ADMIN_EMAILS: "info@example.test, secondo@example.test",
+  PUBLIC_REGISTRATION_ENABLED: "true",
+};
 
-test("l'email di bootstrap non si registra dal modulo pubblico", async () => {
+test("le email bootstrap non si registrano dal modulo pubblico", async () => {
   assert.equal(await signupBlocked("INFO@example.test", env, load), true);
+  assert.equal(await signupBlocked("secondo@example.test", env, load), true);
   assert.equal(
     await signupBlocked("info@example.test", { ...env, BOOTSTRAP_SIGNUP_OPEN: "true" }, load),
     false,
   );
+  assert.equal(
+    await signupBlocked("SECONDO@example.test", { ...env, BOOTSTRAP_SIGNUP_OPEN: "true" }, load),
+    false,
+  );
 });
-test("gli amministratori dell'anagrafica non si registrano, i soci sì", async () => {
+
+test("installazione pulita: registrazione pubblica chiusa blocca ogni account non bootstrap", async () => {
+  const closed = { ...env, PUBLIC_REGISTRATION_ENABLED: "false" };
+  assert.equal(await signupBlocked("nuovo@example.test", closed, load), true);
+  assert.equal(await signupBlocked("socio@example.test", closed, load), true);
+  assert.equal(await signupBlocked("info@example.test", closed, load), true);
+  assert.equal(await signupBlocked("info@example.test", { ...closed, BOOTSTRAP_SIGNUP_OPEN: "true" }, load), false);
+  assert.equal(await signupBlocked("secondo@example.test", { ...closed, BOOTSTRAP_SIGNUP_OPEN: "true" }, load), false);
+});
+
+test("solo fixture nominati possono registrarsi nel test E2E beta isolato", async () => {
+  const e2e = {
+    ...env,
+    ARTYOU_ENV: "beta",
+    ARTYOU_E2E_TEST_MODE: "true",
+    PUBLIC_REGISTRATION_ENABLED: "false",
+  };
+  assert.equal(await signupBlocked("docente-test-a1b2c3d4e5@example.com", e2e, load), false);
+  assert.equal(await signupBlocked("studente-test-0123456789@example.com", e2e, load), false);
+  assert.equal(await signupBlocked("persona@example.com", e2e, load), true);
+  assert.equal(
+    await signupBlocked("docente-test-a1b2c3d4e5@example.com", { ...e2e, ARTYOU_ENV: "production" }, load),
+    true,
+  );
+  assert.equal(
+    await signupBlocked("studente-test-0123456789@example.com", { ...e2e, ARTYOU_E2E_TEST_MODE: "false" }, load),
+    true,
+  );
+});
+
+test("gli amministratori dell'anagrafica non si registrano, i soci sì quando il flag pubblico è attivo", async () => {
   assert.equal(await signupBlocked("admin@example.test", env, load), true);
   assert.equal(await signupBlocked("socio@example.test", env, load), false);
   assert.equal(await signupBlocked("nuovo@example.test", env, load), false);
   assert.equal(await signupBlocked("", env, load), true);
 });
-test("database non leggibile: la registrazione ordinaria resta possibile", async () => {
+
+test("database non leggibile: la registrazione resta chiusa quando il flag pubblico è disattivato", async () => {
+  assert.equal(
+    await signupBlocked("nuovo@example.test", { ...env, PUBLIC_REGISTRATION_ENABLED: "false" }, async () => {
+      throw new Error("down");
+    }),
+    true,
+  );
+});
+
+test("database non leggibile: la registrazione ordinaria viene bloccata (fail closed)", async () => {
   assert.equal(
     await signupBlocked("nuovo@example.test", env, async () => {
       throw new Error("down");
     }),
-    false,
+    true,
   );
   assert.equal(
     await signupBlocked("info@example.test", env, async () => {
@@ -39,6 +87,7 @@ test("database non leggibile: la registrazione ordinaria resta possibile", async
     true,
   );
 });
+
 test("pulizia copie: conserva le più recenti e rispetta i giorni", async () => {
   const calls = [];
   const connection = {
