@@ -439,6 +439,8 @@ async function renderOperations() {
         result.resetPreview.contactsRemoved +
         "\nAmministratori da conservare: " +
         result.resetPreview.adminsRetained +
+        "\nAccount conservati: " +
+        result.resetPreview.adminsRetainedEmails.join(", ") +
         "\nCorsi da conservare: " +
         result.resetPreview.coursesRetained +
         "\nRighe operative da azzerare: " +
