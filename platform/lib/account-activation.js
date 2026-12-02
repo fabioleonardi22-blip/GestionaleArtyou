@@ -5,7 +5,7 @@ const normalize = (email) =>
     .toLowerCase();
 // Ruoli attivabili con codice consegnato di persona. Il doppio ruolo è ammesso perché il riscatto
 // del codice impone una nuova password e chiude ogni accesso precedente (vedi activation-codes.js).
-// Il solo ruolo «Amministratore» resta escluso: si gestisce con BOOTSTRAP_ADMIN_EMAIL.
+// Il solo ruolo «Amministratore» resta escluso: si gestisce con BOOTSTRAP_ADMIN_EMAILS.
 export const ACTIVATABLE_ROLES = ["Docente", "Membro", "Amministratore + Docente"];
 export function activationTarget(state, actor, account, input) {
   allowed(actor, ["Amministratore"]);

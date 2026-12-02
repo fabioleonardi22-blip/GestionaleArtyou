@@ -1,5 +1,6 @@
 import { portalOriginFor } from "../public/portal-origin.js";
 import { selectActor } from "../public/access-roles.js";
+import { isBootstrapAdminEmail } from "./bootstrap-admins.js";
 export class HttpError extends Error {
   constructor(status, message) {
     super(message);
@@ -13,13 +14,8 @@ export function actorFor(state, session) {
   const email = String(session?.user?.email || "")
     .trim()
     .toLowerCase();
-  const bootstrapEmail = String(process.env.BOOTSTRAP_ADMIN_EMAIL || "")
-    .trim()
-    .toLowerCase();
-  const betaBootstrap =
-    process.env.ARTYOU_ENV === "beta" &&
-    bootstrapEmail &&
-    email === bootstrapEmail;
+  const isBootstrap = isBootstrapAdminEmail(email);
+  const betaBootstrap = process.env.ARTYOU_ENV === "beta" && isBootstrap;
   if (!session?.user) fail(401, "Accedi");
   if (!session.user.emailVerified && !betaBootstrap)
     fail(
@@ -32,18 +28,14 @@ export function actorFor(state, session) {
   if(betaBootstrap && matching.length === 1 && matching[0].ruolo === 'Amministratore + Docente') {
     try { return selectActor(matching[0], session.requestedRole); } catch(error) { fail(403,error.message); }
   }
-  if (
-    process.env.ARTYOU_ENV === "beta" &&
-    bootstrapEmail &&
-    email === bootstrapEmail
-  )
+  if (betaBootstrap)
     return {
       id: "bootstrap-beta",
       nome: "Amministratore Beta",
       email: session.user.email,
       ruolo: "Amministratore",
     };
-  if (state.users.length === 0 && bootstrapEmail && email === bootstrapEmail)
+  if (state.users.length === 0 && isBootstrap)
     return {
       id: "bootstrap",
       nome: "Amministratore iniziale",
