@@ -504,6 +504,20 @@ function renderContent() {
             },
             card,
           );
+          if (ui.paypalEnabled) {
+            button(
+              "Paga online con PayPal",
+              async () => {
+                try {
+                  const r = await api("paypal/checkout", { iscrizione: e.id, scadenza: month.value, revision: ui.snapshot.revision });
+                  location.assign(r.url);
+                } catch (error) {
+                  $("status").textContent = "Pagamento PayPal non avviato: " + error.message;
+                }
+              },
+              card,
+            );
+          }
         } else
           el(
             "p",
