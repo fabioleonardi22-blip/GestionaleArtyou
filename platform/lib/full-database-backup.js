@@ -1,7 +1,6 @@
 import {
   createCipheriv,
   createDecipheriv,
-  createHash,
   randomBytes,
 } from "node:crypto";
 import { gunzipSync, gzipSync } from "node:zlib";
@@ -12,7 +11,7 @@ const IDENTIFIER = /^[A-Za-z0-9_$]+$/;
 
 function encryptionKey(env = process.env) {
   const value = env.BACKUP_ENCRYPTION_KEY;
-  if (!/^[a-f\\d]{64}$/i.test(value || "")) {
+  if (!/^[a-f\d]{64}$/i.test(value || "")) {
     throw new Error("BACKUP_ENCRYPTION_KEY deve contenere 64 caratteri esadecimali");
   }
   return Buffer.from(value, "hex");
@@ -193,7 +192,7 @@ export async function restoreSnapshotToEmptyDatabase(connection, snapshot) {
     for (const item of tables) {
       if (!item.rows.length) continue;
       const columns = Object.keys(item.rows[0]);
-      if (!columns.length || item.rows.some((row) => Object.keys(row).join("\\0") !== columns.join("\\0"))) {
+      if (!columns.length || item.rows.some((row) => JSON.stringify(Object.keys(row)) !== JSON.stringify(columns))) {
         throw new Error("Struttura righe incoerente nella tabella " + item.name);
       }
       const columnSql = columns.map(identifier).join(",");
@@ -245,7 +244,7 @@ export function assertQaRestoreTarget(env = process.env) {
   }
   const target = new URL(env.DATABASE_URL);
   const productionHost = String(env.PRODUCTION_DATABASE_HOST).toLowerCase();
-  const database = decodeURIComponent(target.pathname.replace(/^\\//, ""));
+  const database = decodeURIComponent(target.pathname.slice(1));
   if (
     !target.hostname ||
     target.hostname.toLowerCase() === productionHost ||
