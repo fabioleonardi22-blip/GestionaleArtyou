@@ -28,9 +28,9 @@ const emailOf = (user) => String(user?.email || "").trim().toLowerCase();
 
 export function previewCleanStart(state, keepAdminEmails) {
   const allow = new Set((keepAdminEmails || []).map((email) => String(email).trim().toLowerCase()).filter(Boolean));
-  if (!allow.size) throw new Error("Indicare almeno un account amministratore da conservare");
+  const isAllowed = (user) => ADMIN_ROLES.has(user?.ruolo) && (!allow.size || allow.has(emailOf(user)));
   const users = Array.isArray(state?.users) ? state.users : [];
-  const admins = users.filter((user) => ADMIN_ROLES.has(user?.ruolo) && allow.has(emailOf(user)));
+  const admins = users.filter(isAllowed);
   if (!admins.length) throw new Error("Nessun amministratore autorizzato trovato: reset annullato");
   const duplicateEmails = admins.filter((user, index) => admins.findIndex((other) => emailOf(other) === emailOf(user)) !== index);
   if (duplicateEmails.length) throw new Error("Email amministratore duplicate: reset annullato");
@@ -50,15 +50,15 @@ export function previewCleanStart(state, keepAdminEmails) {
 
 export function buildCleanStartState(state, { keepAdminEmails } = {}) {
   const report = previewCleanStart(state, keepAdminEmails);
-  const allow = new Set(keepAdminEmails.map((email) => String(email).trim().toLowerCase()));
+  const allow = new Set((keepAdminEmails || []).map((email) => String(email).trim().toLowerCase()).filter(Boolean));
   const adminIds = new Set(
     (state.users || [])
-      .filter((user) => ADMIN_ROLES.has(user?.ruolo) && allow.has(emailOf(user)))
+      .filter((user) => ADMIN_ROLES.has(user?.ruolo) && (!allow.size || allow.has(emailOf(user))))
       .map((user) => user.id),
   );
   const next = structuredClone(state);
   next.users = (next.users || []).filter(
-    (user) => ADMIN_ROLES.has(user?.ruolo) && allow.has(emailOf(user)),
+    (user) => ADMIN_ROLES.has(user?.ruolo) && (!allow.size || allow.has(emailOf(user))),
   );
   next.courses = (next.courses || []).map((course) => {
     const clean = { ...course };
