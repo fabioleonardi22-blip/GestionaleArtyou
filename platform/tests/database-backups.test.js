@@ -110,6 +110,14 @@ test(
     assert.equal(verified.revision, 7);
     assert.equal(verified.tableCount, 6);
     assert.throws(() => decryptDatabaseBackup(envelope, "wrong-passphrase-000"), /Passphrase errata/);
+    const alteredCiphertext = Buffer.from(envelope.ciphertext, "base64");
+    alteredCiphertext[0] ^= 0xff;
+    const alteredEnvelope = { ...envelope, ciphertext: alteredCiphertext.toString("base64") };
+    assert.throws(
+      () => decryptDatabaseBackup(alteredEnvelope, passphrase),
+      /Passphrase errata o backup MySQL alterato/,
+      "an authenticated ciphertext modification must never be accepted",
+    );
     await source.execute("UPDATE ag_auth_session SET token=? WHERE id='session-1'", [Buffer.alloc(32, 9)]);
     await source.execute("UPDATE ag_auth_verification SET value='rotated-token' WHERE id='verification-1'");
     await source.execute("UPDATE ag_auth_rate_limit SET count=3 WHERE id='rate-1'");
@@ -151,6 +159,23 @@ test(
     const targetUrl = new URL(connectionString);
     targetUrl.pathname = "/" + targetName;
     target = mysql.createPool({ uri: targetUrl.toString(), connectionLimit: 3 });
+    await target.query("CREATE TABLE preexisting_guard (id INT PRIMARY KEY) ENGINE=InnoDB");
+    await assert.rejects(
+      () => restoreDatabaseBackup(target, legacyEnvelope, passphrase),
+      /database di ripristino deve essere vuoto/,
+      "restore must refuse to overwrite a non-empty target database",
+    );
+    await target.query("DROP TABLE preexisting_guard");
+    await assert.rejects(
+      () => restoreDatabaseBackup(target, alteredEnvelope, passphrase),
+      /Passphrase errata o backup MySQL alterato/,
+      "restore must reject a corrupted encrypted archive before creating tables",
+    );
+    await assert.rejects(
+      () => restoreDatabaseBackup(target, legacyEnvelope, "wrong-passphrase-000"),
+      /Passphrase errata/,
+      "restore must reject an incorrect passphrase before creating tables",
+    );
     const restored = await restoreDatabaseBackup(target, legacyEnvelope, passphrase);
     assert.equal(restored.ok, true);
     assert.equal(restored.tableCount, 6);
