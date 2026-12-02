@@ -26,6 +26,12 @@ function countObjects(rows) {
   return rows.reduce((total, row) => total + Number(row.rowCount || 0), 0);
 }
 
+function portableViewDefinition(sql) {
+  return sql
+    .replace(/\\s+DEFINER=(?:`(?:``|[^`])*`|[^\\s]+)@(?:`(?:``|[^`])*`|[^\\s]+)/i, "")
+    .replace(/\\bSQL\\s+SECURITY\\s+DEFINER\\b/i, "SQL SECURITY INVOKER");
+}
+
 export async function captureDatabaseSnapshot(connection) {
   const [schemaRows] = await connection.query(
     "SELECT DEFAULT_CHARACTER_SET_NAME AS charsetName, DEFAULT_COLLATION_NAME AS collationName " +
@@ -62,7 +68,7 @@ export async function captureDatabaseSnapshot(connection) {
       if (typeof createSql !== "string" || !createSql.trim()) {
         throw new Error("Definizione vista non leggibile: " + name);
       }
-      objects.push({ name, type: "VIEW", createSql, rows: [], rowCount: 0 });
+      objects.push({ name, type: "VIEW", createSql: portableViewDefinition(createSql), rows: [], rowCount: 0 });
       continue;
     }
     if (item.tableType !== "BASE TABLE") throw new Error("Tipo oggetto MySQL non supportato: " + item.tableType);
