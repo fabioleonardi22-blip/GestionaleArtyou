@@ -29,6 +29,8 @@ jobs:
           cache: npm
           cache-dependency-path: platform/package-lock.json
       - run: npm ci
+      - name: Rebuild generated demo preview
+        run: npm run build:preview
       - run: npm test
       - run: npm run check
 
