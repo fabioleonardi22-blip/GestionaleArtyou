@@ -5,6 +5,8 @@ import {
   reserveEnrollmentCheckout,
   finishEnrollmentCheckout,
   recordStripeEvent,
+  finishPayPalOrder,
+  recordPayPalCapture,
 } from "../lib/payments.js";
 const sample = () => ({
   courses: [{ id: "c", nome: "Corso", mensile: 75 }],
@@ -252,4 +254,65 @@ test("Student cannot start online checkout for a different month", () => {
   const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
   s.enrollments[0].scadenze = [{ data: today, importo: 75 }];
   assert.throws(() => checkoutSpec(s, { id: "member" }, { iscrizione: "e", scadenza: "2020-01-01" }));
+});
+
+
+test("PayPal capture is reconciled against the reserved month and is idempotent", () => {
+  const s = sample();
+  const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
+  s.enrollments[0].scadenze = [{ data: today, importo: 75 }];
+  const reserved = reserveEnrollmentCheckout(
+    s,
+    { id: "member" },
+    { iscrizione: "e", scadenza: today, provider: "PayPal" },
+  );
+  const order = {
+    id: "PAYPAL-ORDER-123456",
+    status: "APPROVED",
+    links: [{ rel: "approve", href: "https://paypal.example/approve" }],
+  };
+  finishPayPalOrder(s, reserved.reservation.id, order);
+  const completed = {
+    id: order.id,
+    status: "COMPLETED",
+    purchase_units: [{
+      custom_id: reserved.reservation.id,
+      payments: { captures: [{
+        id: "PAYPAL-CAPTURE-123",
+        status: "COMPLETED",
+        amount: { currency_code: "EUR", value: "75.00" },
+      }] },
+    }],
+  };
+  assert.equal(recordPayPalCapture(s, { id: "member" }, completed), true);
+  assert.equal(recordPayPalCapture(s, { id: "member" }, completed), false);
+  assert.equal(s.payments.length, 1);
+  assert.equal(s.payments[0].metodo, "PayPal");
+  assert.equal(s.payments[0].scadenza, today);
+});
+
+test("PayPal capture rejects a mismatched amount", () => {
+  const s = sample();
+  const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
+  s.enrollments[0].scadenze = [{ data: today, importo: 75 }];
+  const reserved = reserveEnrollmentCheckout(s, { id: "member" }, {
+    iscrizione: "e", scadenza: today, provider: "PayPal",
+  });
+  finishPayPalOrder(s, reserved.reservation.id, {
+    id: "PAYPAL-ORDER-123456",
+    links: [{ rel: "approve", href: "https://paypal.example/approve" }],
+  });
+  assert.throws(() => recordPayPalCapture(s, { id: "member" }, {
+    id: "PAYPAL-ORDER-123456",
+    status: "COMPLETED",
+    purchase_units: [{
+      custom_id: reserved.reservation.id,
+      payments: { captures: [{
+        id: "PAYPAL-CAPTURE-123",
+        status: "COMPLETED",
+        amount: { currency_code: "EUR", value: "1.00" },
+      }] },
+    }],
+  }), /Pagamento PayPal non riconciliato/);
+  assert.equal(s.payments.length, 0);
 });
