@@ -7,7 +7,7 @@ const MAX_FILE_BYTES = 5 * 1024 * 1024;
 const MAX_MANIFEST_BYTES = 16 * 1024 * 1024;
 
 function keyFrom(env) {
-  if (!/^[a-f\\d]{64}$/i.test(env.BACKUP_ENCRYPTION_KEY || "")) {
+  if (!/^[a-f\d]{64}$/i.test(env.BACKUP_ENCRYPTION_KEY || "")) {
     throw new Error("BACKUP_ENCRYPTION_KEY deve contenere 64 caratteri esadecimali");
   }
   return Buffer.from(env.BACKUP_ENCRYPTION_KEY, "hex");
