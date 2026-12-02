@@ -24,11 +24,23 @@ const normalize = (t) =>
 (async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
   const result = {};
+  const contextOptions = {
+    timezoneId: "Europe/Rome",
+    locale: "it-IT",
+    ...(process.env.ARTYOU_TEST_VIEWPORT === "mobile"
+      ? {
+          viewport: { width: 390, height: 844 },
+          isMobile: true,
+          hasTouch: true,
+          deviceScaleFactor: 1,
+        }
+      : {}),
+  };
   const login = process.env.LOGIN_EMAIL
     ? { email: process.env.LOGIN_EMAIL, password: process.env.LOGIN_PASSWORD }
     : null;
   for (const role of login ? ["Accesso"] : ["Amministratore", "Docente", "Membro"]) {
-    const context = await browser.newContext({ timezoneId: "Europe/Rome", locale: "it-IT" });
+    const context = await browser.newContext(contextOptions);
     const page = await context.newPage();
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
@@ -82,7 +94,7 @@ const normalize = (t) =>
   }
   if (!login) {
     // Flusso reale della preview: il docente registra una presenza e l'allievo vede lo stesso dato.
-    const context = await browser.newContext({ timezoneId: "Europe/Rome", locale: "it-IT" });
+    const context = await browser.newContext(contextOptions);
     const page = await context.newPage();
     const flowErrors = [];
     page.on("pageerror", (e) => flowErrors.push(e.message));
