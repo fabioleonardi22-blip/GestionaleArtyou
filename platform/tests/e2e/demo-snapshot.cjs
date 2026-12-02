@@ -91,6 +91,7 @@ const normalize = (t) =>
       .join(" · ") + ` · errori JavaScript: ${allErrors.length}`,
   );
   allErrors.slice(0, 20).forEach((e) => console.log("  " + e));
+  if (allErrors.length) process.exitCode = 1;
   if (flag === "--compare") {
     const ref = JSON.parse(fs.readFileSync(reference, "utf8"));
     const diffs = [];
