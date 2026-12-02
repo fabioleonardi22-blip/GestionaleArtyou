@@ -28,8 +28,8 @@ function countObjects(rows) {
 
 function portableViewDefinition(sql) {
   return sql
-    .replace(/\\s+DEFINER=(?:`(?:``|[^`])*`|[^\\s]+)@(?:`(?:``|[^`])*`|[^\\s]+)/i, "")
-    .replace(/\\bSQL\\s+SECURITY\\s+DEFINER\\b/i, "SQL SECURITY INVOKER");
+    .replace(/\s+DEFINER=(?:`(?:``|[^`])*`|[^\s]+)@(?:`(?:``|[^`])*`|[^\s]+)/i, "")
+    .replace(/\bSQL\s+SECURITY\s+DEFINER\b/i, "SQL SECURITY INVOKER");
 }
 
 export async function captureDatabaseSnapshot(connection) {
