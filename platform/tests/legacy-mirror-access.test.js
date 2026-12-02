@@ -19,13 +19,27 @@ test("legacy InfinityMundi routes remain permanently disabled, even with a stale
 
 test("all InfinityMundi HTTP routes fail closed at the route handler", () => {
   const server = readFileSync(new URL("../server.js", import.meta.url), "utf8");
-  for (const route of ["mirror-roster", "mirror-reconcile", "mirror-import"]) {
-    const marker = 'app.post("/api/' + route + '"';
+  const registered = [...server.matchAll(/\\bapp\\.(get|post|put|patch|delete|all)\\s*\\(\\s*["'](\\/api\\/[^"']+)["']/g)]
+    .map((match) => ({ method: match[1], path: match[2] }));
+  const legacyRoutes = registered
+    .filter(({ path }) => /mirror|infinitymundi/i.test(path))
+    .sort((a, b) => (a.method + a.path).localeCompare(b.method + b.path));
+  assert.deepEqual(
+    legacyRoutes.map(({ method, path }) => method.toUpperCase() + " " + path),
+    [
+      "POST /api/mirror-import",
+      "POST /api/mirror-reconcile",
+      "POST /api/mirror-roster",
+    ],
+    "every legacy route must be explicitly enumerated so a new alias cannot bypass the blocker",
+  );
+  for (const { method, path } of legacyRoutes) {
+    const marker = 'app.' + method + '("' + path + '"';
     const start = server.indexOf(marker);
-    assert.notEqual(start, -1, "route " + route + " must remain explicitly registered and blocked");
-    const next = server.indexOf("\napp.", start + marker.length);
+    assert.notEqual(start, -1, "route " + path + " must remain explicitly registered and blocked");
+    const next = server.indexOf("\\napp.", start + marker.length);
     const handler = server.slice(start, next < 0 ? server.length : next);
-    assert.match(handler, /requireLegacyMirrorEnabled\(\)/, "route " + route + " must call the permanent blocker");
+    assert.match(handler, /requireLegacyMirrorEnabled\\(\\)/, "route " + path + " must call the permanent blocker");
   }
 });
 
