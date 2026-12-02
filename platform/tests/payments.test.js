@@ -124,3 +124,112 @@ test("Webhook can recover a reserved course checkout by metadata after an uncert
   assert.equal(s.payments.length, 1);
   assert.equal(s.checkouts[0].stripeSession, "cs_recovered");
 });
+
+
+test("Unpaid webhook is not consumed and the same event can later confirm payment", () => {
+  const s = sample();
+  const event = {
+    id: "evt_pending",
+    type: "checkout.session.completed",
+    data: { object: { id: "session", payment_status: "unpaid", currency: "eur", amount_total: 7500 } },
+  };
+  assert.equal(recordStripeEvent(s, event), false);
+  assert.equal(s.payments.length, 0);
+  assert.equal(s.webhookEvents.includes(event.id), false);
+  event.data.object.payment_status = "paid";
+  assert.equal(recordStripeEvent(s, event), true);
+  assert.equal(s.payments.length, 1);
+});
+
+test("Expired checkout is closed, idempotent and can be replaced by a fresh reservation", () => {
+  const s = sample();
+  s.checkouts = [{ id: "expired", enrollment: "e", amount: 7500, stripeSession: "cs_expired", creating: false, paid: false }];
+  const event = {
+    id: "evt_expired",
+    type: "checkout.session.expired",
+    data: { object: { id: "cs_expired" } },
+  };
+  assert.equal(recordStripeEvent(s, event), false);
+  assert.equal(s.checkouts[0].closed, true);
+  assert.equal(recordStripeEvent(s, event), false);
+  assert.equal(s.webhookEvents.filter((id) => id === event.id).length, 1);
+  const next = reserveEnrollmentCheckout(s, { id: "member" }, { iscrizione: "e" });
+  assert.equal(next.reservation.enrollment, "e");
+  assert.notEqual(next.reservation.id, "expired");
+  assert.equal(s.checkouts.length, 2);
+});
+
+test("Wrong currency and amount are rejected without recording a payment or consuming the event", () => {
+  for (const patch of [{ currency: "usd" }, { amount_total: 7499 }]) {
+    const s = sample();
+    const event = {
+      id: "evt_invalid_" + (patch.currency || patch.amount_total),
+      type: "checkout.session.completed",
+      data: { object: { id: "session", payment_status: "paid", currency: "eur", amount_total: 7500, ...patch } },
+    };
+    assert.throws(() => recordStripeEvent(s, event), /Pagamento non riconciliato/);
+    assert.equal(s.payments.length, 0);
+    assert.equal(s.webhookEvents.includes(event.id), false);
+  }
+});
+
+test("Ambiguous metadata recovery never attaches one Stripe session to multiple reservations", () => {
+  const s = sample();
+  s.checkouts = [
+    { id: "r1", enrollment: "e", amount: 7500, creating: true, paid: false },
+    { id: "r2", enrollment: "e", amount: 7500, creating: true, paid: false },
+  ];
+  const event = {
+    id: "evt_ambiguous",
+    type: "checkout.session.completed",
+    data: {
+      object: {
+        id: "cs_ambiguous",
+        client_reference_id: "e",
+        metadata: { enrollment: "e" },
+        payment_status: "paid",
+        currency: "eur",
+        amount_total: 7500,
+      },
+    },
+  };
+  assert.equal(recordStripeEvent(s, event), false);
+  assert.equal(s.payments.length, 0);
+  assert.equal(s.checkouts.every((checkout) => !checkout.stripeSession), true);
+});
+
+test("Suspended enrollment and exhausted balance cannot start a checkout", () => {
+  const suspended = sample();
+  suspended.enrollments[0].sospesa = true;
+  assert.throws(() => checkoutSpec(suspended, { id: "member" }, { iscrizione: "e" }));
+  const paid = sample();
+  paid.payments = [{ iscrizione: "e", importo: 75, data: "2000-01-01" }];
+  assert.throws(() => checkoutSpec(paid, { id: "member" }, { iscrizione: "e" }));
+});
+
+test("Unknown webhook event and mismatched metadata cannot mutate payment state", () => {
+  const s = sample();
+  const unknown = {
+    id: "evt_unknown",
+    type: "charge.succeeded",
+    data: { object: { id: "session", payment_status: "paid", currency: "eur", amount_total: 7500 } },
+  };
+  assert.equal(recordStripeEvent(s, unknown), false);
+  const mismatch = {
+    id: "evt_mismatch",
+    type: "checkout.session.completed",
+    data: {
+      object: {
+        id: "session_unknown",
+        client_reference_id: "another-enrollment",
+        metadata: { enrollment: "e" },
+        payment_status: "paid",
+        currency: "eur",
+        amount_total: 7500,
+      },
+    },
+  };
+  assert.equal(recordStripeEvent(s, mismatch), false);
+  assert.equal(s.payments.length, 0);
+  assert.deepEqual(s.webhookEvents, []);
+});
