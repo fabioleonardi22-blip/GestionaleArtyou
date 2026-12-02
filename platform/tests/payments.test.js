@@ -124,3 +124,22 @@ test("Webhook can recover a reserved course checkout by metadata after an uncert
   assert.equal(s.payments.length, 1);
   assert.equal(s.checkouts[0].stripeSession, "cs_recovered");
 });
+test("Stripe webhook rejects live events on a test key and test events on a live key", () => {
+  const base = {
+    id: "evt_mode",
+    type: "checkout.session.completed",
+    data: { object: { id: "cs_x", payment_status: "paid", currency: "eur", amount_total: 7500 } },
+  };
+  const testEnv = { STRIPE_SECRET_KEY: "sk_test_x" };
+  const liveEnv = { STRIPE_SECRET_KEY: "sk_live_x" };
+  for (const env of [testEnv, {}]) {
+    const s = sample();
+    assert.throws(() => recordStripeEvent(s, { ...base, livemode: true }, env), { status: 400 });
+    assert.equal(s.payments.length, 0);
+    assert.equal(s.webhookEvents.length, 0);
+  }
+  assert.throws(() => recordStripeEvent(sample(), { ...base, livemode: false }, liveEnv), { status: 400 });
+  assert.throws(() => recordStripeEvent(sample(), base, liveEnv), { status: 400 });
+  // Un evento di test con chiave di test non è bloccato dal controllo di modalità.
+  assert.doesNotThrow(() => recordStripeEvent(sample(), { ...base, livemode: false }, testEnv));
+});
