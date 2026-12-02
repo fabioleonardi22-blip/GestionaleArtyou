@@ -12998,11 +12998,11 @@ function downloadText(content, name, type) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1e3);
 }
-function download(data) {
+function download(data, name = "artyou-backup.json") {
   const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
   const a = el("a");
   a.href = url;
-  a.download = "artyou-backup.json";
+  a.download = name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1e3);
 }
