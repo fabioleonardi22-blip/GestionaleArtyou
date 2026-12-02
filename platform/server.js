@@ -1106,7 +1106,9 @@ app.post("/api/database-backup-verify", async (req, res, next) => {
     ]
       .map((email) => String(email || "").trim().toLowerCase())
       .filter(Boolean);
-    const keepAdminEmails = emails.length ? [...new Set(emails)] : undefined;
+    if (!emails.length)
+      throw new HttpError(503, "Allowlist amministratori non configurata: verifica e clean-start disabilitati");
+    const keepAdminEmails = [...new Set(emails)];
     const resetPreview = previewCleanStart(req.snapshot.state, keepAdminEmails);
     res.json({ ...verified, resetPreview });
   } catch (e) {
@@ -1130,7 +1132,9 @@ app.post("/api/clean-start", async (req, res, next) => {
     ]
       .map((email) => String(email || "").trim().toLowerCase())
       .filter(Boolean);
-    const keepAdminEmails = emails.length ? [...new Set(emails)] : undefined;
+    if (!emails.length)
+      throw new HttpError(503, "Allowlist amministratori non configurata: verifica e clean-start disabilitati");
+    const keepAdminEmails = [...new Set(emails)];
     const tablePrefix = sharedBetaMode() ? "beta_" : "";
     await verifyDatabaseBackup(db(), req.body.backup, req.body.passphrase, { tablePrefix });
     if (process.env.BLOB_READ_WRITE_TOKEN) {
