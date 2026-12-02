@@ -59,6 +59,14 @@ try {
     );
   }
 } catch (error) {
-  console.error("ATTACHMENT_QA_SELFTEST non eseguito:", error?.code || error?.name);
+  console.error(
+    "ATTACHMENT_QA_SELFTEST " +
+      JSON.stringify({
+        ok: false,
+        phase: "import",
+        type: String(error?.name || "Error").slice(0, 60),
+        code: error?.code && String(error.code).slice(0, 60),
+      }),
+  );
 }
 await db().end();

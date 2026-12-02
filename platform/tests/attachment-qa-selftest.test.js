@@ -74,3 +74,52 @@ test("selftest stops without writing when a store is not empty", async () => {
     assert.equal([...b.stores.SRC.keys(), ...b.stores.DST.keys()].length, 1);
   }
 });
+
+import { redact, describeError } from "../lib/attachment-qa-selftest.js";
+test("redact removes tokens, env secrets, credentialed URLs and 64-hex strings", () => {
+  const hex = "cd".repeat(32);
+  const text = redact(
+    `bad vercel_blob_rw_abc123_SECRETxyz and ${env.BLOB_SOURCE_READ_TOKEN}secretvalue mysql://u:p@host/db key ${hex} ${"Z".repeat(40)}`,
+    { ...env, BLOB_SOURCE_READ_TOKEN: "SRC-secret-token" },
+  );
+  for (const leaked of ["vercel_blob_rw", "SECRETxyz", "u:p@", hex, "Z".repeat(40), "SRC-secret-token"])
+    assert.ok(!text.includes(leaked), leaked);
+  const d = describeError(
+    Object.assign(new TypeError("boom " + hex), { code: "E_X", stack: "STACKTRACE" }),
+    env,
+  );
+  assert.deepEqual(Object.keys(d).sort(), ["code", "message", "type"]);
+  assert.ok(!JSON.stringify(d).includes("STACKTRACE") && !JSON.stringify(d).includes(hex));
+});
+test("selftest reports the failing phase with redacted error and never throws", async () => {
+  const b = backend();
+  const failingList = async () => {
+    throw Object.assign(new Error("denied for vercel_blob_rw_x_y"), { code: "FORBIDDEN" });
+  };
+  const r = await runAttachmentQaSelftest({ ...b, list: failingList, env });
+  assert.equal(r.ok, false);
+  assert.equal(r.error.phase, "source-listing");
+  assert.equal(r.error.code, "FORBIDDEN");
+  assert.ok(!JSON.stringify(r).includes("vercel_blob_rw"));
+  assert.equal(b.writes.length, 0);
+});
+test("selftest names a malformed key variable without printing it", async () => {
+  const b = backend();
+  const r = await runAttachmentQaSelftest({ ...b, env: { ...env, BACKUP_ENCRYPTION_KEY: "not-hex-value" } });
+  assert.match(r.refused, /^BACKUP_ENCRYPTION_KEY: formato non valido/);
+  assert.ok(!JSON.stringify(r).includes("not-hex-value"));
+  assert.equal(b.writes.length, 0);
+});
+test("selftest cleans up and reports upload-phase errors", async () => {
+  const b = backend();
+  let n = 0;
+  const flakyPut = async (...a) => {
+    if (++n === 2) throw new Error("put failed");
+    return b.put(...a);
+  };
+  const r = await runAttachmentQaSelftest({ ...b, put: flakyPut, env });
+  assert.equal(r.ok, false);
+  assert.equal(r.error.phase, "upload");
+  assert.equal(b.stores.DST.size, 0);
+  assert.equal(r.checks.destinationEmptyAfter, true);
+});
