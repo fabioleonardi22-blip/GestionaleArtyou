@@ -8,6 +8,7 @@ import { load, refresh, startAutoRefresh } from "./ui/session.js";
 
 
 const requestedArea = new URLSearchParams(location.search).get("area");
+if (new URLSearchParams(location.search).get("paypal") === "return") ui.section = "payments";
 const areaRoles = {amministratore:"Amministratore",commercialista:"Commercialista",docenti:"Docente",allievi:"Membro"};
 if (areaRoles[requestedArea]) ui.activeRole = areaRoles[requestedArea];
 $("access-area").value = requestedArea in areaRoles ? requestedArea : "";
