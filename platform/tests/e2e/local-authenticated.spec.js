@@ -1,0 +1,193 @@
+import { test, expect } from "@playwright/test";
+
+const baseURL = process.env.PLAYWRIGHT_BASE_URL;
+const adminEmail = process.env.E2E_ADMIN_EMAIL;
+const adminPassword = process.env.E2E_ADMIN_PASSWORD;
+const teacherEmail = process.env.E2E_TEACHER_EMAIL;
+const teacherPassword = process.env.E2E_TEACHER_PASSWORD;
+
+if (!baseURL || !adminEmail || !adminPassword || !teacherEmail || !teacherPassword) {
+  throw new Error("PLAYWRIGHT_BASE_URL and isolated E2E administrator/teacher credentials are required");
+}
+
+const signIn = async (page, area, email, password) => {
+  await page.goto(baseURL + "/?area=" + area, { waitUntil: "domcontentloaded" });
+  await page.locator("#access-area").selectOption(area);
+  await page.locator('#auth-form input[name="email"]').fill(email);
+  await page.locator('#auth-form input[name="password"]').fill(password);
+  await page.locator('#auth-form button[type="submit"]').click();
+  await expect(page.locator("#workspace")).toBeVisible({ timeout: 15000 });
+};
+
+const signOut = async (page) => {
+  await Promise.all([
+    page.waitForNavigation({ waitUntil: "domcontentloaded" }),
+    page.locator("#logout").click(),
+  ]);
+  await expect(page.locator("#auth-form")).toBeVisible({ timeout: 10000 });
+};
+
+test("bootstrap administrator signs in and runs isolated operational checks", async ({ page, request }) => {
+  const blockedSignup = await request.post(new URL("/api/register", baseURL).toString(), {
+    data: {
+      email: "student-blocked@artyou.test",
+      password: adminPassword,
+      passwordConfirm: adminPassword,
+    },
+    headers: { Origin: new URL(baseURL).origin },
+  });
+  expect(blockedSignup.status(), "public student registration remains closed").toBe(403);
+
+  const signup = await request.post(new URL("/api/register", baseURL).toString(), {
+    data: {
+      email: adminEmail,
+      password: adminPassword,
+      passwordConfirm: adminPassword,
+      callbackURL: baseURL,
+    },
+    headers: { Origin: new URL(baseURL).origin },
+  });
+  expect(signup.status(), "one-time bootstrap administrator is created only in disposable CI MySQL").toBeLessThan(300);
+  const session = await request.get(new URL("/api/auth/get-session", baseURL).toString());
+  expect(session.status()).toBe(200);
+  expect((await session.json()).user.emailVerified).toBe(true);
+
+  await signIn(page, "amministratore", adminEmail, adminPassword);
+  const snapshot = await page.request.get(new URL("/api/state", baseURL).toString());
+  expect(snapshot.status()).toBe(200);
+  const state = await snapshot.json();
+  expect(state.actor.ruolo).toBe("Amministratore");
+
+  const response = await page.request.post(new URL("/api/beta-self-test", baseURL).toString(), {
+    data: { revision: state.revision },
+    headers: { Origin: new URL(baseURL).origin },
+  });
+  expect(response.status(), "administrator-only self-test runs only in isolated Beta").toBe(200);
+  const report = await response.json();
+  expect(report.passed, JSON.stringify(report.checks, null, 2)).toBe(true);
+  expect(report.checks.map((item) => item.name)).toEqual([
+    "Creazione campagna",
+    "Richiesta tessera",
+    "Creazione corso",
+    "Iscrizione studente",
+    "Calendario lezione",
+    "Registrazione presenza",
+    "Pagamento manuale",
+    "Isolamento dati reali",
+  ]);
+  expect(report.checks.every((item) => item.ok)).toBe(true);
+
+  for (const label of ["Corsi", "Tesserati", "Calendario", "Presenze", "Pagamenti", "Finanza"]) {
+    await expect(page.locator("#nav")).toContainText(label);
+  }
+  for (const legacyLabel of ["Movimenti importati", "Report docenti importati", "Da riconciliare", "InfinityMundi"]) {
+    await expect(page.locator("#nav")).not.toContainText(legacyLabel);
+  }
+});
+
+test("teacher signs in with scoped courses and cannot use administrator operations", async ({ page }) => {
+  await signIn(page, "docenti", teacherEmail, teacherPassword);
+  await expect(page.locator("#identity")).toContainText("Docente");
+
+  const response = await page.request.get(new URL("/api/state", baseURL).toString());
+  expect(response.status()).toBe(200);
+  const snapshot = await response.json();
+  expect(snapshot.actor.ruolo).toBe("Docente");
+  expect(snapshot.state.courses.length).toBeGreaterThan(0);
+  expect(snapshot.state.courses.every((course) => course.docente === snapshot.actor.id)).toBe(true);
+  expect(snapshot.state.ledger).toBeUndefined();
+  expect(snapshot.state.referencePayments).toBeUndefined();
+  expect(snapshot.state.showReceipts).toBeUndefined();
+
+  const operations = await page.request.get(new URL("/api/operations", baseURL).toString());
+  expect(operations.status(), "teacher cannot read administrator operations").toBe(403);
+  const forbiddenWrite = await page.request.post(new URL("/api/records/courses", baseURL).toString(), {
+    data: { revision: snapshot.revision, record: {} },
+    headers: { Origin: new URL(baseURL).origin },
+  });
+  expect(forbiddenWrite.status(), "teacher cannot create or edit courses").toBe(403);
+
+  for (const label of ["Corsi", "Calendario", "Presenze", "Pagamenti", "Report operativi"]) {
+    await expect(page.locator("#nav")).toContainText(label);
+  }
+  for (const label of ["Finanza", "Utenti", "Tesserati", "Campagne", "Servizi e ripristino"]) {
+    await expect(page.locator("#nav")).not.toContainText(label);
+  }
+});
+
+test("student signs in, sees only the synthetic personal scenario, and can be cleaned up", async ({ page }) => {
+  await signIn(page, "amministratore", adminEmail, adminPassword);
+  const before = await page.request.get(new URL("/api/state", baseURL).toString());
+  expect(before.status()).toBe(200);
+  const beforeState = await before.json();
+
+  const created = await page.request.post(new URL("/api/student-test-access", baseURL).toString(), {
+    data: { action: "create", revision: beforeState.revision },
+    headers: { Origin: new URL(baseURL).origin },
+  });
+  expect(created.status(), "temporary student provisioning is available only in isolated E2E mode").toBe(200);
+  const credentials = await created.json();
+  expect(credentials.email).toMatch(/^studente-test-/);
+  expect(credentials.password).toBeTruthy();
+
+  await signOut(page);
+  await signIn(page, "allievi", credentials.email, credentials.password);
+  await expect(page.locator("#identity")).toContainText("Membro");
+
+  const response = await page.request.get(new URL("/api/state", baseURL).toString());
+  expect(response.status()).toBe(200);
+  const snapshot = await response.json();
+  expect(snapshot.actor.ruolo).toBe("Membro");
+  expect(snapshot.actor.testAccount).toBe(true);
+  expect(snapshot.state.users).toHaveLength(1);
+  expect(snapshot.state.users[0].id).toBe(snapshot.actor.id);
+  expect(snapshot.state.courses.some((course) => course.id === "test-course" && course.testOnly === true)).toBe(true);
+  expect(snapshot.state.enrollments).toHaveLength(1);
+  expect(snapshot.state.enrollments[0]).toMatchObject({
+    id: "test-enrollment",
+    utente: snapshot.actor.id,
+    corso: "test-course",
+  });
+  expect(snapshot.state.memberships).toHaveLength(1);
+  expect(snapshot.state.memberships[0]).toMatchObject({
+    id: "test-membership",
+    utente: snapshot.actor.id,
+    stato: "Attiva",
+  });
+  expect(snapshot.state.lessons.length).toBeGreaterThan(0);
+  expect(snapshot.state.lessons.every((lesson) => lesson.corso === "test-course" && lesson.testOnly === true)).toBe(true);
+  expect(snapshot.state.attendance.length).toBeGreaterThan(0);
+  expect(snapshot.state.attendance.every((item) => item.iscrizione === "test-enrollment")).toBe(true);
+  expect(snapshot.state.payments.length).toBeGreaterThan(0);
+  expect(snapshot.state.payments.every((payment) => payment.iscrizione === "test-enrollment")).toBe(true);
+  expect(snapshot.dues).toHaveLength(1);
+
+  const operations = await page.request.get(new URL("/api/operations", baseURL).toString());
+  expect(operations.status(), "student cannot access administrator operations").toBe(403);
+  const forbiddenWrite = await page.request.post(new URL("/api/records/courses", baseURL).toString(), {
+    data: { revision: snapshot.revision, record: {} },
+    headers: { Origin: new URL(baseURL).origin },
+  });
+  expect(forbiddenWrite.status(), "student cannot create or edit courses").toBe(403);
+  const showBookings = await page.request.get(new URL("/api/my-show-bookings", baseURL).toString());
+  expect(showBookings.status()).toBe(200);
+  expect(await showBookings.json()).toMatchObject({ available: false, bookings: [] });
+
+  for (const label of ["Elenco Corsi", "Tesseramento", "Le mie iscrizioni", "Il mio calendario"]) {
+    await expect(page.locator("#nav")).toContainText(label);
+  }
+  for (const label of ["Finanza", "Utenti", "Report operativi", "Movimenti InfinityMundi", "Servizi e ripristino"]) {
+    await expect(page.locator("#nav")).not.toContainText(label);
+  }
+
+  await signOut(page);
+  await signIn(page, "amministratore", adminEmail, adminPassword);
+  const adminState = await page.request.get(new URL("/api/state", baseURL).toString());
+  const current = await adminState.json();
+  const deleted = await page.request.post(new URL("/api/student-test-access", baseURL).toString(), {
+    data: { action: "delete", revision: current.revision },
+    headers: { Origin: new URL(baseURL).origin },
+  });
+  expect(deleted.status()).toBe(200);
+  expect((await deleted.json()).deleted).toBe(true);
+});
