@@ -32,6 +32,7 @@ export function previewCleanStart(state, keepAdminEmails) {
   const users = Array.isArray(state?.users) ? state.users : [];
   const admins = users.filter(isAllowed);
   if (!admins.length) throw new Error("Nessun amministratore autorizzato trovato: reset annullato");
+  if (admins.some((user) => !emailOf(user))) throw new Error("Ogni amministratore da conservare deve avere un indirizzo email");
   const duplicateEmails = admins.filter((user, index) => admins.findIndex((other) => emailOf(other) === emailOf(user)) !== index);
   if (duplicateEmails.length) throw new Error("Email amministratore duplicate: reset annullato");
   const collections = Object.fromEntries(
