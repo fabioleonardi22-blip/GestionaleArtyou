@@ -7782,6 +7782,35 @@ async function renderOperations() {
     backupActions
   );
   backup.className = "btn-primary";
+  const externalReady = result.services.some(
+    (service) => service.nome === "Backup esterno privato" && service.configurato
+  );
+  const externalBackup = button(
+    "Crea copia esterna cifrata",
+    async () => {
+      externalBackup.disabled = true;
+      try {
+        const saved2 = await api("backup-vault", { revision: ui.snapshot.revision });
+        download(saved2.backup);
+        $("status").textContent = "Backup cifrato verificato e salvato anche fuori dal database: " + saved2.pathname + " · " + saved2.bytes + " byte.";
+      } catch (e) {
+        $("status").textContent = "Backup esterno non completato: " + e.message;
+      } finally {
+        externalBackup.disabled = !externalReady;
+      }
+    },
+    backupActions
+  );
+  externalBackup.className = "btn-secondary";
+  externalBackup.disabled = !externalReady || ui.snapshot.demo;
+  if (!externalReady && !ui.snapshot.demo) {
+    const hint = el(
+      "small",
+      "Per una seconda copia indipendente serve configurare l'archivio privato esterno e la chiave di cifratura.",
+      backupSection
+    );
+    hint.className = "operations-notice";
+  }
   if (!ui.snapshot.demo || ui.snapshot.state.recoveryBackup) {
     const recovery = button(
       "Scarica copia prima dell’ultimo ripristino",
@@ -8891,6 +8920,17 @@ function renderSyncDashboard() {
 }
 function renderMirrorImport() {
   const view = $("view");
+  if (ui.snapshot.capabilities?.legacyMirrorEnabled !== true) {
+    const notice = el("section", void 0, view);
+    notice.className = "operations-empty";
+    el("h2", "Importazione InfinityMundi disattivata", notice);
+    el(
+      "p",
+      "Il Gestionale Artyou non dipende più da InfinityMundi. L'importazione storica è stata chiusa; per il lavoro quotidiano usa anagrafiche, corsi e movimenti nativi di Artyou.",
+      notice
+    );
+    return;
+  }
   const card = el("article", void 0, view);
   card.className = "mirror-import-card";
   el("h2", "Specchio InfinityMundi", card);
@@ -11611,6 +11651,12 @@ function renderNav() {
     "trials",
     "guide"
   ];
+  if (role2 === "Amministratore" && ui.snapshot.capabilities?.legacyMirrorEnabled !== true) {
+    for (const kind of ["sync", "reconcile"]) {
+      const index = allowed2.indexOf(kind);
+      if (index >= 0) allowed2.splice(index, 1);
+    }
+  }
   if (!allowed2.includes(ui.section)) ui.section = "overview";
   const primary = role2 === "Docente" ? ["overview", "courses", "lessons", "attendance", "payments", "profile"] : role2 === "Membro" ? ["overview", "courses", "enrollments", "lessons", "memberships", "profile"] : allowed2;
   for (const kind of allowed2) {
@@ -11907,7 +11953,7 @@ var init_nav = __esm({
       payments: "Pagamenti",
       dues: "Scadenziario e saldi",
       documents: "Documenti",
-      ledger: "Movimenti InfinityMundi",
+      ledger: "Movimenti",
       reports: "Report operativi",
       teacherReports: "Report docenti importati",
       finance: "Finanza",
