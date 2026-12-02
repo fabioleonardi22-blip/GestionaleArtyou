@@ -29,9 +29,7 @@ const names = {
   communications: "Comunicazioni",
   operations: "Avanzate",
   beta: "Collaudo Beta",
-  sync: "Confronto InfinityMundi",
   quality: "Controlli archivio",
-  reconcile: "Da riconciliare",
   data: "Importazione e backup",
   cardCheck: "Verifica tessera",
   guide: "Tutorial",
@@ -74,12 +72,6 @@ function renderNav() {
               "trials",
               "guide",
             ];
-  if (role === "Amministratore" && ui.snapshot.capabilities?.legacyMirrorEnabled !== true) {
-    for (const kind of ["sync", "reconcile"]) {
-      const index = allowed.indexOf(kind);
-      if (index >= 0) allowed.splice(index, 1);
-    }
-  }
   if (!allowed.includes(ui.section)) ui.section = "overview";
   const primary =
     role === "Docente"
@@ -282,7 +274,6 @@ function renderAdminShell() {
       ["finance", "Gestione Finanziaria", null, "forest"],
       ["communications", "Comunicazioni", null, "red"],
       ["reports", "Reportistica", null, "olive"],
-      ["sync", "Sincronizzazione", null, "forest"],
       ["operations", "Avanzate", null, "orange"],
       ["outgoings", "Uscite", null, "red"],
       ["accountant", "Commercialista", null, "olive"],
