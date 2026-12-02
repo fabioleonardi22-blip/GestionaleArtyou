@@ -7,6 +7,7 @@ import { editable, editor } from "./editor.js";
 import { adminUsersTable, names } from "./nav.js";
 import { paymentsTable } from "./payments.js";
 import { load } from "./session.js";
+import { parseApiResponse } from "../api-response.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -69,22 +70,7 @@ async function api(path, body) {
     throw Error("Connessione al gestionale non disponibile. Riprova tra poco.");
   }
   const raw = await r.text();
-  let data;
-  try {
-    data = raw ? JSON.parse(raw) : {};
-  } catch {
-    data = {};
-  }
-  if (!r.ok)
-    throw Error(
-      data.error?.message ||
-        data.error ||
-        data.message ||
-        (r.status >= 500
-          ? "Servizio temporaneamente non disponibile. Riprova tra poco."
-          : "Operazione non riuscita"),
-    );
-  return data;
+  return parseApiResponse(raw, r.ok, r.status);
 }
 
 function detail(row) {
