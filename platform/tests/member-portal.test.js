@@ -138,6 +138,6 @@ test("Personal payment history contains own course and card receipts, never anot
 
 test("Trial lessons no longer link to the retired InfinityMundi platform", async () => {
   const source = await readFile(new URL("../public/member-portal.js", import.meta.url), "utf8");
-  assert.doesNotMatch(source, /infinitymundi\\.it/i);
+  assert.doesNotMatch(source, /infinitymundi\.it/i);
   assert.match(source, /contatta direttamente l’associazione Artyou/);
 });
