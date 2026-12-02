@@ -1091,15 +1091,15 @@ app.post("/api/database-backup-verify", async (req, res, next) => {
       req.body.passphrase,
       { tablePrefix: sharedBetaMode() ? "beta_" : "" },
     );
-    if (process.env.BLOB_READ_WRITE_TOKEN) {
-      if (!req.body.externalCopyPathname)
-        throw new HttpError(409, "La copia privata esterna del backup MySQL è obbligatoria prima del reset");
-      await verifyPrivateDatabaseBackup(
-        req.body.externalCopyPathname,
-        req.body.backup,
-        req.body.passphrase,
-      );
-    }
+    if (!req.body.externalCopyPathname)
+      throw new HttpError(409, "La copia privata esterna del backup MySQL è obbligatoria prima del reset");
+    // verifyPrivateDatabaseBackup restituisce 503 se il token Blob non è configurato:
+    // il reset non deve mai diventare disponibile senza una copia indipendente verificata.
+    await verifyPrivateDatabaseBackup(
+      req.body.externalCopyPathname,
+      req.body.backup,
+      req.body.passphrase,
+    );
     const emails = [
       process.env.BOOTSTRAP_ADMIN_EMAIL,
       ...String(process.env.BOOTSTRAP_ADMIN_EMAILS || "").split(/[;,]/),
@@ -1137,15 +1137,15 @@ app.post("/api/clean-start", async (req, res, next) => {
     const keepAdminEmails = [...new Set(emails)];
     const tablePrefix = sharedBetaMode() ? "beta_" : "";
     await verifyDatabaseBackup(db(), req.body.backup, req.body.passphrase, { tablePrefix });
-    if (process.env.BLOB_READ_WRITE_TOKEN) {
-      if (!req.body.externalCopyPathname)
-        throw new HttpError(409, "La copia privata esterna del backup MySQL è obbligatoria prima del reset");
-      await verifyPrivateDatabaseBackup(
-        req.body.externalCopyPathname,
-        req.body.backup,
-        req.body.passphrase,
-      );
-    }
+    if (!req.body.externalCopyPathname)
+      throw new HttpError(409, "La copia privata esterna del backup MySQL è obbligatoria prima del reset");
+    // verifyPrivateDatabaseBackup restituisce 503 se il token Blob non è configurato:
+    // il reset non deve mai diventare disponibile senza una copia indipendente verificata.
+    await verifyPrivateDatabaseBackup(
+      req.body.externalCopyPathname,
+      req.body.backup,
+      req.body.passphrase,
+    );
     const result = await mutate(
       req.body.revision,
       async (state, { connection, revision }) => {
