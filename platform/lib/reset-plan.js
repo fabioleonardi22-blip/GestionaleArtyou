@@ -35,11 +35,20 @@ export function planOperationalReset(state, env = process.env) {
     if (user.ruolo === "Amministratore" || (user.ruoli || []).includes("Amministratore"))
       if (email(user.email)) adminEmails.add(email(user.email));
 
-  const keptUsers = (state.users || []).filter((user) =>
-    user.ruolo === "Amministratore" ||
-    (user.ruoli || []).includes("Amministratore") ||
-    adminEmails.has(email(user.email)),
-  );
+  const keptUsers = (state.users || [])
+    .filter((user) =>
+      user.ruolo === "Amministratore" ||
+      (user.ruoli || []).includes("Amministratore") ||
+      adminEmails.has(email(user.email)),
+    )
+    .map((user) => {
+      if (!adminEmails.has(email(user.email))) return user;
+      return {
+        ...user,
+        ruolo: "Amministratore",
+        ruoli: [...new Set([...(user.ruoli || []), "Amministratore"])],
+      };
+    });
   const removedUsers = (state.users || []).filter((user) => !keptUsers.includes(user));
   const documentCount = (state.documents || []).length;
   const blockers = [];
@@ -57,6 +66,16 @@ export function planOperationalReset(state, env = process.env) {
   }
   counts.users = removedUsers.length;
   counts.documents = documentCount;
+  const removedIds = new Set(removedUsers.map((user) => user.id).filter(Boolean));
+  next.courses = (next.courses || []).map((course) => {
+    const clean = { ...course };
+    if (removedIds.has(clean.docente)) clean.docente = null;
+    delete clean.docenteFonte;
+    delete clean.sourceId;
+    delete clean.fonte;
+    delete clean.postiOccupatiFonte;
+    return clean;
+  });
   if (!documentCount) next.documents = [];
   delete next.testAccess;
 
@@ -66,6 +85,7 @@ export function planOperationalReset(state, env = process.env) {
     blockers,
     removedUserIds: removedUsers.map((user) => user.id).filter(Boolean),
     removedUserEmails: removedUsers.map((user) => email(user.email)).filter(Boolean),
+    adminEmails: [...adminEmails],
     preserved: {
       administrators: keptUsers.length,
       courses: (state.courses || []).length,
