@@ -145,7 +145,7 @@ test("Snapshot captures every base table and view and fails closed on unsupporte
       }
       if (sql.startsWith("SELECT `id` FROM")) return [[{ id: 1 }, { id: 2 }], []];
       if (sql.startsWith("SHOW CREATE VIEW")) {
-        return [[{ "Create View": "CREATE VIEW `view_students` AS SELECT id FROM `ag_state`" }], []];
+        return [[{ "Create View": "CREATE ALGORITHM=UNDEFINED DEFINER=`legacy_user`@`localhost` SQL SECURITY DEFINER VIEW `view_students` AS SELECT id FROM `ag_state`" }], []];
       }
       throw new Error("Unexpected query: " + sql);
     },
@@ -154,6 +154,8 @@ test("Snapshot captures every base table and view and fails closed on unsupporte
   assert.equal(snapshot.objectCount, 2);
   assert.equal(snapshot.rowCount, 2);
   assert.deepEqual(snapshot.objects.map((item) => item.type), ["TABLE", "VIEW"]);
+  assert(!snapshot.objects[1].createSql.includes("DEFINER="));
+  assert.match(snapshot.objects[1].createSql, /SQL SECURITY INVOKER/);
   assert.deepEqual(snapshot.objects[0].columns, ["id"]);
   assert.deepEqual(snapshot.objects[0].insertColumns, ["id"]);
 
