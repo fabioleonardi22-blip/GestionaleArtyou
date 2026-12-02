@@ -16,7 +16,9 @@ Il contenuto viene serializzato, compresso con gzip e cifrato con AES-256-GCM pr
 
 La procedura interrompe il backup senza caricare una copia parziale se trova trigger, stored procedure, funzioni o eventi MySQL non gestiti. Per garantire uno snapshot consistente, tutte le tabelle fisiche devono usare InnoDB: tabelle MyISAM o altri engine non transazionali bloccano il backup. Il limite corrente è 256 MB per lo snapshot non compresso.
 
-Non sono inclusi gli account e i privilegi server-level di MySQL, le variabili d'ambiente o i file allegati. I file allegati già archiviati in Vercel Blob restano esterni al database e richiedono una distinta strategia di copia/recupero per la continuità completa dei documenti.
+Non sono inclusi gli account e i privilegi server-level di MySQL, le variabili d'ambiente o i file allegati. I file allegati già archiviati in Vercel Blob restano esterni al database.
+
+**Limite bloccante per il disaster recovery completo:** questa PR non copia ancora i file sotto `artyou/documents/`. Il ripristino del solo MySQL recupera i metadati `state.documents` e i relativi `blobPath`, ma non garantisce che i PDF/PNG/JPEG siano disponibili nello storage di destinazione. Non eseguire un ripristino applicativo completo né dichiarare il sistema recuperabile finché non sarà realizzata e collaudata anche la copia dei documenti, con manifest, dimensioni e hash SHA-256 verificati. Il collaudo dovrà usare uno store Blob QA separato: non sovrascrivere gli oggetti documentali originali e non copiare file Production durante i test.
 
 ## Variabili richieste per il backup
 
