@@ -335,7 +335,6 @@ app.get("/api/registration-courses", async (_req, res, next) => {
       .filter((course) =>
         course.stato === "Pubblicato" &&
         course.cestinato !== true &&
-        course.inizio <= today &&
         course.fine >= today
       )
       .sort((a, b) => String(a.nome || "").localeCompare(String(b.nome || ""), "it"))
@@ -517,7 +516,7 @@ app.post("/api/register", async (req, res, next) => {
         course.cestinato !== true
     );
     const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
-    if (!selectedCourse || selectedCourse.inizio > today || selectedCourse.fine < today)
+    if (!selectedCourse || selectedCourse.fine < today)
       throw new HttpError(400, "Il corso selezionato non è disponibile");
     registration.courseId = selectedCourse.id;
     registration.courseName = selectedCourse.nome;
