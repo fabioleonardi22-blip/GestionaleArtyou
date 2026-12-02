@@ -56,12 +56,14 @@ export const normalizeCreateSql = (sql) => {
     "",
   );
 };
+const volatileAuthTables = (prefix = "") => new Set([
+  prefix + "ag_auth_session",
+  prefix + "ag_auth_verification",
+  prefix + "ag_auth_rate_limit",
+]);
+const isVolatileAuthTable = (name, prefix = "") => volatileAuthTables(prefix).has(name);
+
 const digestForTables = (tables, prefix = "") => {
-  const volatile = new Set([
-    prefix + "ag_auth_session",
-    prefix + "ag_auth_verification",
-    prefix + "ag_auth_rate_limit",
-  ]);
   return sha256(
     stableStringify(
       tables.map(({ name, createSql, insertColumns, columnTypes, rows }) => ({
@@ -69,7 +71,7 @@ const digestForTables = (tables, prefix = "") => {
         createSql: normalizeCreateSql(createSql),
         insertColumns,
         columnTypes,
-        rows: volatile.has(name) ? [] : rows,
+        rows: isVolatileAuthTable(name, prefix) ? [] : rows,
       })),
     ),
   );
@@ -133,7 +135,11 @@ export async function collectDatabaseSnapshot(pool, { tablePrefix = "" } = {}) {
       const insertColumns = columnRows
         .filter((column) => !/(VIRTUAL|STORED)\s+GENERATED/i.test(String(column.extra || "")))
         .map((column) => column.name);
-      const [rows] = await connection.query("SELECT * FROM " + quoted);
+      // Le sessioni, le verifiche email e i rate limit sono effimeri: conserva lo schema,
+      // ma non esportare token che potrebbero essere revocati prima di un ripristino.
+      const rows = isVolatileAuthTable(name, prefix)
+        ? []
+        : (await connection.query("SELECT * FROM " + quoted))[0];
       const encodedRows = rows.map(encode);
       encodedRows.sort((left, right) => stableStringify(left).localeCompare(stableStringify(right)));
       totalRows += encodedRows.length;
@@ -274,6 +280,11 @@ export async function verifyDatabaseBackup(pool, envelope, passphrase, options =
 
 export async function restoreDatabaseBackup(pool, envelope, passphrase) {
   const snapshot = decryptDatabaseBackup(envelope, passphrase);
+  const prefix = snapshot.meta.tablePrefix || "";
+  const persistentTotalRows = snapshot.tables.reduce(
+    (sum, table) => sum + (isVolatileAuthTable(table.name, prefix) ? 0 : table.rows.length),
+    0,
+  );
   const connection = await pool.getConnection();
   try {
     const [existing] = await connection.query(
@@ -283,7 +294,7 @@ export async function restoreDatabaseBackup(pool, envelope, passphrase) {
     await connection.query("SET FOREIGN_KEY_CHECKS=0");
     for (const table of snapshot.tables) await connection.query(table.createSql);
     for (const table of snapshot.tables) {
-      if (!table.rows.length || !table.insertColumns.length) continue;
+      if (isVolatileAuthTable(table.name, prefix) || !table.rows.length || !table.insertColumns.length) continue;
       const columns = table.insertColumns;
       const quotedColumns = columns.map(identifier).join(",");
       const placeholders = "(" + columns.map(() => "?").join(",") + ")";
@@ -312,7 +323,7 @@ export async function restoreDatabaseBackup(pool, envelope, passphrase) {
       ok: true,
       databaseName: snapshot.meta.databaseName,
       tableCount: snapshot.meta.tableCount,
-      totalRows: snapshot.meta.totalRows,
+      totalRows: persistentTotalRows,
       contentDigest: snapshot.meta.contentDigest,
     };
   } catch (error) {
@@ -325,11 +336,11 @@ export async function restoreDatabaseBackup(pool, envelope, passphrase) {
   // Verifica end-to-end dopo aver rilasciato la connessione usata per il DDL.
   // Il database di destinazione può avere un nome diverso: confrontiamo schema e contenuto.
   const restoredSnapshot = await collectDatabaseSnapshot(pool, {
-    tablePrefix: snapshot.meta.tablePrefix || "",
+    tablePrefix: prefix,
   });
   if (
     restoredSnapshot.meta.tableCount !== snapshot.meta.tableCount ||
-    restoredSnapshot.meta.totalRows !== snapshot.meta.totalRows ||
+    restoredSnapshot.meta.totalRows !== persistentTotalRows ||
     restoredSnapshot.meta.contentDigest !== snapshot.meta.contentDigest
   )
     throw new Error("Ripristino MySQL incompleto: l'impronta del database ricreato non corrisponde al backup");
