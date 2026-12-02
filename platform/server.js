@@ -1335,7 +1335,7 @@ app.post("/api/clean-start", async (req, res, next) => {
       .split(/[;,]/)
       .map((email) => email.trim().toLowerCase())
       .filter(Boolean);
-    if (!emails.length) throw new HttpError(503, "Configura BOOTSTRAP_ADMIN_EMAILS prima del reset");
+    const keepAdminEmails = emails.length ? emails : undefined;
     const tablePrefix = sharedBetaMode() ? "beta_" : "";
     await verifyDatabaseBackup(db(), req.body.backup, req.body.passphrase, { tablePrefix });
     const result = await mutate(
