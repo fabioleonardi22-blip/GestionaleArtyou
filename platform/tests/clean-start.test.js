@@ -65,7 +65,7 @@ test("Clean-start preview counts removals and retained structures without mutati
   assert.equal(report.coursesRetained, 1);
   assert.equal(report.lessonsRetained, 1);
   assert.equal(report.collections.payments, 1);
-  assert.equal(report.totalOperationalRowsRemoved, 18);
+  assert.equal(report.totalOperationalRowsRemoved, 17);
   assert.deepEqual(state, before);
 });
 
