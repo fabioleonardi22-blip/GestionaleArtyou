@@ -21,7 +21,6 @@ const names = {
   documents: "Documenti",
   ledger: "Movimenti",
   reports: "Report operativi",
-  teacherReports: "Report docenti importati",
   finance: "Finanza",
   outgoings: "Uscite",
   accountant: "Commercialista",

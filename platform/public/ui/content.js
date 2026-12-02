@@ -30,9 +30,9 @@ import { applyClassFilters } from "./class-filters.js";
 
 function renderContent() {
   // Le vecchie sezioni di sincronizzazione non sono più raggiungibili, neppure via hash diretto.
-  if (ui.section === "sync" || ui.section === "reconcile") {
-    ui.section = "overview";
-    history.replaceState(null, "", location.pathname + location.search + "#overview");
+  if (ui.section === "sync" || ui.section === "reconcile" || ui.section === "teacherReports") {
+    ui.section = ui.section === "teacherReports" ? "reports" : "overview";
+    history.replaceState(null, "", location.pathname + location.search + "#" + ui.section);
   }
   $("view").classList.remove(
     "tutorial-view",

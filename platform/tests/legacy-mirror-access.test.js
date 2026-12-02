@@ -46,8 +46,8 @@ test("all InfinityMundi HTTP routes fail closed at the route handler", () => {
 test("retired InfinityMundi UI is not imported or exposed in the active navigation", () => {
   const nav = readFileSync(new URL("../public/ui/nav.js", import.meta.url), "utf8");
   const content = readFileSync(new URL("../public/ui/content.js", import.meta.url), "utf8");
-  assert.doesNotMatch(nav, /Confronto InfinityMundi|Da riconciliare|Sincronizzazione/);
+  assert.doesNotMatch(nav, /Confronto InfinityMundi|Da riconciliare|Sincronizzazione|teacherReports|Report docenti importati/);
   assert.doesNotMatch(content, /from ["']\.\/sync\.js["']/);
   assert.doesNotMatch(content, /renderSyncDashboard|renderMirrorReconciliation|renderMirrorImport/);
-  assert.match(content, /ui\.section === ["']sync["'] \|\| ui\.section === ["']reconcile["']/);
+  assert.match(content, /ui\.section === ["']sync["'] \|\| ui\.section === ["']reconcile["'] \|\| ui\.section === ["']teacherReports["']/);
 });

@@ -29,12 +29,31 @@ const signIn = async (page, area, email, password) => {
   await page.locator("#access-area").selectOption(area);
   await page.locator('#auth-form input[name="email"]').fill(email);
   await page.locator('#auth-form input[name="password"]').fill(password);
+  const responsePromise = page.waitForResponse(
+    (response) => response.url().includes("/api/auth/sign-in/email") && response.request().method() === "POST",
+    { timeout: 10000 },
+  ).catch(() => null);
   await page.locator('#auth-form button[type="submit"]').click();
+  const authResponse = await responsePromise;
+  let responseInfo = "risposta sign-in non osservata";
+  if (authResponse) {
+    const raw = await authResponse.text().catch(() => "");
+    let detail = "risposta non JSON";
+    try {
+      const body = JSON.parse(raw);
+      detail = String(body.message || body.error || body.code || "nessun errore applicativo");
+    } catch {}
+    responseInfo = "HTTP " + authResponse.status() + " · " + detail;
+  }
   try {
     await expect(page.locator("#workspace")).toBeVisible({ timeout: 15000 });
   } catch (error) {
     const message = await page.locator("#auth-form").innerText().catch(() => "form non disponibile");
-    throw new Error("Login failed for " + email + " in area " + area + ": " + message + " | " + error.message);
+    const status = await page.locator("#auth-status").innerText().catch(() => "stato login non disponibile");
+    throw new Error(
+      "Login failed for " + email + " in area " + area + ": " + message +
+      " · " + responseInfo + " · stato UI: " + status + " · URL: " + page.url() + " | " + error.message,
+    );
   }
 };
 

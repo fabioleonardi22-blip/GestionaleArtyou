@@ -123,6 +123,9 @@ const normalize = (t) =>
 
     await page.selectOption('select[aria-label="Ruolo della preview"]', "Amministratore");
     await page.waitForFunction(() => document.querySelector("#identity")?.textContent.includes("Amministratore"));
+    // Apri esplicitamente la dashboard: il cambio ruolo può lasciare selezionata
+    // una sezione secondaria e il pannello principale resta correttamente nascosto.
+    await page.locator('#header-links button').filter({ hasText: "Amministrazione" }).click();
     await page.waitForSelector(".admin-tiles", { state: "visible" });
     const legacyControls = await page.locator(
       '#nav a[href="#sync"], #nav a[href="#reconcile"], #admin-more option[value="sync"], #admin-more option[value="reconcile"], .admin-tile[aria-label="Sincronizzazione"]',
