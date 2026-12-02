@@ -1380,10 +1380,16 @@ app.post("/api/clean-start", async (req, res, next) => {
           );
           if (Number(exists[0]?.total || 0) > 0) await connection.execute("DELETE FROM " + legacyTable);
         }
-        await connection.execute(
-          "DELETE FROM " + table("ag_rec_meta") +
-            " WHERE collection IN ('ledger','teacherReports','mirrorDecisions','syncRuns','financialDecisions')",
+        const metaTable = table("ag_rec_meta");
+        const [metaExists] = await connection.execute(
+          "SELECT COUNT(*) AS total FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=?",
+          [metaTable],
         );
+        if (Number(metaExists[0]?.total || 0) > 0)
+          await connection.execute(
+            "DELETE FROM " + metaTable +
+              " WHERE collection IN ('ledger','teacherReports','mirrorDecisions','syncRuns','financialDecisions')",
+          );
         for (const key of Object.keys(state)) delete state[key];
         Object.assign(state, clean);
         state.audit.push({
