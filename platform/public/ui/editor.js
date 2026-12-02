@@ -39,7 +39,7 @@ function editor(kind, row = {}) {
   const error = el("p");
   error.setAttribute("role", "alert");
   for (const key of editable[kind]) {
-    const label = el("label", labels[key] || key, form);
+    const label = el("label", kind === "campaigns" && key === "importo" ? "Quota tessera associativa (€)" : labels[key] || key, form);
     let opts = options[key];
     if (key === "stato")
       opts =
