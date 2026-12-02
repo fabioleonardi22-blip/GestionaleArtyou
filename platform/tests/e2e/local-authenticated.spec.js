@@ -165,7 +165,7 @@ test("student signs in, sees only the synthetic personal scenario, and can be cl
     stato: "Attiva",
   });
   expect(snapshot.state.lessons.length).toBeGreaterThan(0);
-  expect(snapshot.state.lessons.every((lesson) => lesson.corso === "test-course" && lesson.testOnly === true)).toBe(true);
+  expect(snapshot.state.lessons.every((lesson) => lesson.id.startsWith("test-lesson-") && lesson.corso === "test-course")).toBe(true);
   expect(snapshot.state.attendance.length).toBeGreaterThan(0);
   expect(snapshot.state.attendance.every((item) => item.iscrizione === "test-enrollment")).toBe(true);
   expect(snapshot.state.payments.length).toBeGreaterThan(0);
