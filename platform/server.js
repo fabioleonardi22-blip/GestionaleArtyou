@@ -1100,11 +1100,13 @@ app.post("/api/database-backup-verify", async (req, res, next) => {
         req.body.passphrase,
       );
     }
-    const emails = String(process.env.BOOTSTRAP_ADMIN_EMAILS || process.env.BOOTSTRAP_ADMIN_EMAIL || "")
-      .split(/[;,]/)
-      .map((email) => email.trim().toLowerCase())
+    const emails = [
+      process.env.BOOTSTRAP_ADMIN_EMAIL,
+      ...String(process.env.BOOTSTRAP_ADMIN_EMAILS || "").split(/[;,]/),
+    ]
+      .map((email) => String(email || "").trim().toLowerCase())
       .filter(Boolean);
-    const keepAdminEmails = emails.length ? emails : undefined;
+    const keepAdminEmails = emails.length ? [...new Set(emails)] : undefined;
     const resetPreview = previewCleanStart(req.snapshot.state, keepAdminEmails);
     res.json({ ...verified, resetPreview });
   } catch (e) {
@@ -1122,11 +1124,13 @@ app.post("/api/clean-start", async (req, res, next) => {
       throw new HttpError(403, "Reset non disponibile per gli account di prova");
     if (req.body.confirmation !== "AZZERA")
       throw new HttpError(400, "Conferma non valida: scrivi AZZERA");
-    const emails = String(process.env.BOOTSTRAP_ADMIN_EMAILS || process.env.BOOTSTRAP_ADMIN_EMAIL || "")
-      .split(/[;,]/)
-      .map((email) => email.trim().toLowerCase())
+    const emails = [
+      process.env.BOOTSTRAP_ADMIN_EMAIL,
+      ...String(process.env.BOOTSTRAP_ADMIN_EMAILS || "").split(/[;,]/),
+    ]
+      .map((email) => String(email || "").trim().toLowerCase())
       .filter(Boolean);
-    const keepAdminEmails = emails.length ? emails : undefined;
+    const keepAdminEmails = emails.length ? [...new Set(emails)] : undefined;
     const tablePrefix = sharedBetaMode() ? "beta_" : "";
     await verifyDatabaseBackup(db(), req.body.backup, req.body.passphrase, { tablePrefix });
     if (process.env.BLOB_READ_WRITE_TOKEN) {
