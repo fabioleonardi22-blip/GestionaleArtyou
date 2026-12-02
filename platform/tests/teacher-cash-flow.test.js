@@ -133,6 +133,7 @@ test("10,00 EUR in contanti: registratoDa, iscrizione e corso collegati, solo KP
 
 test("un pagamento del docente viene attribuito al mese selezionato e non alla rata precedente", () => {
   const state = fresh();
+  state.payments = [];
   const current = new Date(TODAY + "T12:00:00Z");
   const previous = new Date(Date.UTC(current.getUTCFullYear(), current.getUTCMonth() - 1, 1, 12))
     .toISOString().slice(0, 10);
