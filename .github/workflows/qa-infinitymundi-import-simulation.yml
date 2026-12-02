@@ -12,12 +12,13 @@ permissions:
   contents: read
 
 concurrency:
-  group: qa-infinitymundi-import-simulation
+  group: qa-infinitymundi-import-simulation-v2
   cancel-in-progress: true
 
 jobs:
   tests:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: platform
@@ -40,6 +41,7 @@ jobs:
 
   browser-demo:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: platform
@@ -88,6 +90,7 @@ jobs:
 
   database-backup-integration:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     services:
       mysql:
         image: mysql:8.4
