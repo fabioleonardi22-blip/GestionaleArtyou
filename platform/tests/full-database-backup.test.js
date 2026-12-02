@@ -62,6 +62,8 @@ test("QA restore requires a dedicated beta database and explicit confirmation", 
     BACKUP_RESTORE_CONFIRM: "RESTORE_TO_EMPTY_QA_ONLY",
     DATABASE_URL: "mysql://qa:secret@qa.internal:3306/artyou_qa",
     PRODUCTION_DATABASE_HOST: "prod.internal",
+    PRODUCTION_DATABASE_NAME: "artyou_prod",
+    BACKUP_RESTORE_DATABASE_NAME: "artyou_qa",
   };
   assert.deepEqual(assertQaRestoreTarget(good), { host: "qa.internal", database: "artyou_qa" });
   assert.throws(
@@ -71,6 +73,10 @@ test("QA restore requires a dedicated beta database and explicit confirmation", 
   assert.throws(
     () => assertQaRestoreTarget({ ...good, BETA_SHARED_DB: "true" }),
     /QA dedicato/,
+  );
+  assert.throws(
+    () => assertQaRestoreTarget({ ...good, BACKUP_RESTORE_DATABASE_NAME: "artyou_prod" }),
+    /bloccato/,
   );
 });
 
