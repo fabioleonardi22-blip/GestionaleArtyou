@@ -14,7 +14,7 @@ La pagina **Avanzate → Backup completo MySQL**:
 2. Crea uno snapshot coerente dello schema e dei dati persistenti delle tabelle MySQL dell'ambiente attivo: stato applicativo, utenti/account di autenticazione, configurazioni e copia relazionale. Le tabelle Better Auth per sessioni, verifiche email e rate limit sono conservate come schema, ma le rispettive righe effimere non vengono esportate.
 3. Comprimi lo snapshot e lo cifra con AES-256-GCM; la chiave è derivata dalla passphrase con scrypt.
 4. Scarica il file `artyou-mysql-backup.json`.
-5. Quando è configurato l'archivio privato esterno, salva anche la stessa busta cifrata in Vercel Blob privato, nel prefisso `artyou/mysql-backups/`, e la rilegge subito per verificare integrità e decifrabilità.
+5. Se `BLOB_READ_WRITE_TOKEN` è configurato, salva la stessa busta cifrata in Vercel Blob privato nel prefisso `artyou/mysql-backups/` e la rilegge subito. Se il token manca, il backup locale può essere scaricato, ma la verifica di prontezza e il clean-start falliscono con HTTP 503: non è consentito procedere senza copia indipendente.
 6. La verifica del file confronta database, prefisso tabelle, revisione e impronta dei dati persistenti con il database corrente. Le tabelle di sessione, verifica email e rate limit sono ricreate vuote anche quando si ripristina un vecchio backup V1 che conteneva quelle righe: così un token revocato non può essere resuscitato da una copia precedente. Dopo il ripristino gli amministratori devono effettuare nuovamente il login.
 
 Il backup non include il contenuto binario degli allegati conservati su storage esterno. Il clean-start conserva i documenti e gli archivi esistenti: non elimina i file degli allegati.
@@ -25,7 +25,7 @@ Il reset è disponibile solo a un amministratore autorizzato, non in modalità c
 - il file di backup appena generato;
 - la stessa passphrase;
 - verifica dell'impronta contro il database corrente;
-- verifica della copia privata esterna quando il relativo token è configurato;
+- copia privata esterna presente e verificata; se il token Blob non è configurato, verifica e clean-start restano disabilitati con HTTP 503;
 - conferma esplicita digitando `AZZERA`.
 
 In un'unica transazione il reset:
@@ -41,7 +41,7 @@ In un'unica transazione il reset:
 - rimuove dai corsi i riferimenti al docente se quell'account viene eliminato e cancella i metadati di provenienza InfinityMundi;
 - aggiunge una voce di audit con data, operatore e conteggi del reset.
 
-Il reset non usa un checkpoint nello stesso database: il prerequisito è il backup MySQL indipendente già verificato. Il file cifrato locale e la copia privata esterna restano disponibili per il recupero.
+Il reset non usa un checkpoint nello stesso database: il prerequisito è il backup MySQL indipendente già verificato. Il file cifrato locale e la copia privata esterna restano disponibili per il recupero. Il clean-start non è disponibile se il servizio Blob non è configurato o la copia non può essere riletta.
 
 ## Ripristino
 
