@@ -39,10 +39,10 @@ Dopo il reset e la verifica dell'autonomia, il codice legacy non più necessario
 ## Clean-start: perimetro e protezioni
 
 È stato aggiunto un flusso amministrativo con:
-- backup MySQL completo cifrato, contenente schema e righe di tutte le tabelle dell'ambiente, account di autenticazione e copia relazionale;
+- backup MySQL cifrato con schema e righe persistenti, utenti/account di autenticazione e copia relazionale; le tabelle Better Auth di sessione, verifica e rate limit sono conservate vuote, così il restore non può resuscitare credenziali effimere;
 - passphrase scelta dall'amministratore, non memorizzata dal Gestionale;
-- copia aggiuntiva in archivio Vercel Blob privato UE, con rilettura e verifica d'integrità;
-- verifica del backup contro database, prefisso tabelle, revisione e impronta correnti;
+- copia aggiuntiva obbligatoria in archivio Vercel Blob privato UE, con rilettura e verifica d'integrità; se il token non è configurato o la copia non è leggibile, verifica e clean-start falliscono chiusi con HTTP 503;
+- verifica del backup contro database, prefisso tabelle, revisione e impronta dei dati persistenti correnti; i backup V1 precedenti sono ripristinabili senza reintrodurre sessioni, token di verifica o rate limit;
 - conferma esplicita `AZZERA`;
 - reset transazionale, con controllo che l'amministratore corrente sia fra gli account da conservare.
 
