@@ -340,6 +340,8 @@ app.post(
     }
   },
 );
+app.use("/api/database-backup-verify", express.raw({ type: "application/json", limit: "140mb" }));
+app.use("/api/clean-start", express.raw({ type: "application/json", limit: "140mb" }));
 app.use(express.json({ limit: "25mb" }));
 // Riscatto del codice di attivazione: senza sessione, perché l'account non è ancora verificato.
 const redeemAttempts = new Map();
@@ -1274,6 +1276,16 @@ app.get("/api/recovery-backup", async (req, res, next) => {
     next(e);
   }
 });
+function parseLargeBackupRequest(req) {
+  if (Buffer.isBuffer(req.body)) {
+    try {
+      req.body = JSON.parse(req.body.toString("utf8"));
+    } catch {
+      throw new HttpError(400, "File backup non valido");
+    }
+  }
+  if (!req.body || typeof req.body !== "object") throw new HttpError(400, "Richiesta backup non valida");
+}
 app.post("/api/database-backup", async (req, res, next) => {
   try {
     allowed(req.actor, ["Amministratore"]);
@@ -1290,6 +1302,7 @@ app.post("/api/database-backup", async (req, res, next) => {
 });
 app.post("/api/database-backup-verify", async (req, res, next) => {
   try {
+    parseLargeBackupRequest(req);
     allowed(req.actor, ["Amministratore"]);
     if (req.actor.testAccount === true) throw new HttpError(403, "Verifica non disponibile per gli account di prova");
     if (req.body.revision !== req.snapshot.revision)
@@ -1312,6 +1325,7 @@ app.post("/api/database-backup-verify", async (req, res, next) => {
 });
 app.post("/api/clean-start", async (req, res, next) => {
   try {
+    parseLargeBackupRequest(req);
     allowed(req.actor, ["Amministratore"]);
     if (req.actor.testAccount === true) throw new HttpError(403, "Reset non disponibile per gli account di prova");
     if (req.body.confirmation !== "AZZERA")
