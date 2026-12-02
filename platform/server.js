@@ -67,6 +67,7 @@ import {
   recordStripeEvent,
   finishPayPalOrder,
   recordPayPalCapture,
+  recordPayPalWebhookEvent,
 } from "./lib/payments.js";
 import { membershipAction, verifyMembership } from "./public/memberships.js";
 import { operationalReport } from "./public/reports.js";
@@ -449,6 +450,46 @@ app.post(
 app.use("/api/database-backup-verify", express.raw({ type: "application/json", limit: "140mb" }));
 app.use("/api/clean-start", express.raw({ type: "application/json", limit: "140mb" }));
 app.use(express.json({ limit: "25mb" }));
+app.post("/api/paypal-webhook", async (req, res, next) => {
+  try {
+    if (!process.env.PAYPAL_WEBHOOK_ID)
+      throw new HttpError(503, "Webhook PayPal non configurato");
+    const headers = {
+      auth_algo: req.headers["paypal-auth-algo"],
+      cert_url: req.headers["paypal-cert-url"],
+      transmission_id: req.headers["paypal-transmission-id"],
+      transmission_sig: req.headers["paypal-transmission-sig"],
+      transmission_time: req.headers["paypal-transmission-time"],
+    };
+    if (Object.values(headers).some((value) => typeof value !== "string" || !value))
+      throw new HttpError(400, "Intestazioni webhook PayPal incomplete");
+    const event = req.body;
+    if (!event || typeof event.id !== "string" || typeof event.event_type !== "string")
+      throw new HttpError(400, "Evento PayPal non valido");
+    const verification = await paypalRequest("/v1/notifications/verify-webhook-signature", {
+      method: "POST",
+      body: {
+        ...headers,
+        webhook_id: process.env.PAYPAL_WEBHOOK_ID,
+        webhook_event: event,
+      },
+    });
+    if (verification.verification_status !== "SUCCESS")
+      throw new HttpError(400, "Firma webhook PayPal non valida");
+    let order = null;
+    if (event.event_type === "PAYMENT.CAPTURE.COMPLETED") {
+      const orderId = event.resource?.supplementary_data?.related_ids?.order_id;
+      if (!orderId) throw new HttpError(400, "Riferimento ordine PayPal assente");
+      order = await paypalRequest("/v2/checkout/orders/" + encodeURIComponent(orderId));
+    }
+    const outcome = await mutate(undefined, (state) =>
+      recordPayPalWebhookEvent(state, event, order),
+    );
+    res.json({ received: true, recorded: outcome.result === true });
+  } catch (error) {
+    next(error);
+  }
+});
 // Riscatto del codice di attivazione: senza sessione, perché l'account non è ancora verificato.
 const redeemAttempts = new Map();
 function redeemLimited(req) {
