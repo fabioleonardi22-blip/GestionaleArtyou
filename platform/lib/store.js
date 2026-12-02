@@ -158,7 +158,7 @@ export const conflictsPerRecordEnabled = (env = process.env) =>
   relationalMirrorEnabled(env) && env.AG_CONFLICTS_PER_RECORD !== "false";
 const CONFLICT = "Dati modificati da un altro utente: aggiorna la pagina";
 
-export async function mutate(expected, fn, { perRecord = false } = {}) {
+export async function mutate(expected, fn, { perRecord = false, skipCheckpoint = false } = {}) {
   await ensureBetaStorage();
   const connection = await db().getConnection();
   try {
@@ -172,7 +172,7 @@ export async function mutate(expected, fn, { perRecord = false } = {}) {
     const scoped = stale && perRecord && conflictsPerRecordEnabled() && Number(expected) < revision;
     if (stale && !scoped) throw new HttpError(409, CONFLICT);
     const state = parsePayload(rows[0].payload);
-    await automaticCheckpoint(connection, state, revision);
+    if (!skipCheckpoint) await automaticCheckpoint(connection, state, revision);
     const before = scoped ? structuredClone(state) : null;
     const result = await fn(state, { connection, revision });
     if (scoped) {
