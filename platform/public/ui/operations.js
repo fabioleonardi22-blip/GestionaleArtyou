@@ -374,6 +374,40 @@ async function renderOperations() {
     backupActions,
   );
   backup.className = "btn-primary";
+  const externalReady = result.services.some(
+    (service) => service.nome === "Backup esterno privato" && service.configurato,
+  );
+  const externalBackup = button(
+    "Crea copia esterna cifrata",
+    async () => {
+      externalBackup.disabled = true;
+      try {
+        const saved = await api("backup-vault", { revision: ui.snapshot.revision });
+        download(saved.backup);
+        $("status").textContent =
+          "Backup cifrato verificato e salvato anche fuori dal database: " +
+          saved.pathname +
+          " · " +
+          saved.bytes +
+          " byte.";
+      } catch (e) {
+        $("status").textContent = "Backup esterno non completato: " + e.message;
+      } finally {
+        externalBackup.disabled = !externalReady;
+      }
+    },
+    backupActions,
+  );
+  externalBackup.className = "btn-secondary";
+  externalBackup.disabled = !externalReady || ui.snapshot.demo;
+  if (!externalReady && !ui.snapshot.demo) {
+    const hint = el(
+      "small",
+      "Per una seconda copia indipendente serve configurare l'archivio privato esterno e la chiave di cifratura.",
+      backupSection,
+    );
+    hint.className = "operations-notice";
+  }
   if (!ui.snapshot.demo || ui.snapshot.state.recoveryBackup) {
     const recovery = button(
       "Scarica copia prima dell’ultimo ripristino",
