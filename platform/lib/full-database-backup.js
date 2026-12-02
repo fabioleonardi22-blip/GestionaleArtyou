@@ -159,6 +159,7 @@ export function decryptDatabaseSnapshot(envelope, env = process.env) {
 }
 
 function reviveBinary(value) {
+  if (Buffer.isBuffer(value)) return value;
   if (Array.isArray(value)) return value.map(reviveBinary);
   if (value && typeof value === "object") {
     if (
