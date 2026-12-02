@@ -187,3 +187,47 @@ Stato Git al termine:
 - Nessun deploy, merge, accesso SQL, reset o modifica ai dati reali.
 
 Restano aperti i gate già descritti: backup indipendente Production non disponibile su Railway, Blob live e allowlist runtime non certificati, ambiente QA Railway dedicato non ancora predisposto. PayPal non implementato nel codice server/UI e quindi non collaudabile.
+
+
+## Aggiornamento verifica indipendente — 2 dicembre 2026, ciclo successivo
+
+### GitHub
+- HEAD QA ricontrollato: `4d04b80a355efa8c13422a80e02a1ba1b0b40415`.
+- Main ricontrollato: `e3e23bb969efae54dc645f875fedfdb4cfc496e5`, invariato.
+- Ultima run QA: [46855113760](https://github.com/fabioleonardi22-blip/GestionaleArtyou/actions/runs/46855113760), SUCCESS.
+- I quattro job `tests`, `database-backup-integration`, `browser-demo`, `authenticated-e2e` sono completati.
+- Nessun deploy o merge.
+
+### Railway: inventario aggiornato in sola lettura
+- Progetti distinti: `GestionaleArtyou-Production` e `GestionaleArtyou-Test`.
+- Production: applicazione `gestionale` collegata al branch `main`; database ufficiale MySQL standalone `MySQL`, volume persistente da 5 GB.
+- Production backup inventory: zero backup, zero pianificazioni. Non è stato eseguito alcun audit SQL, query, backup o restore sul database operativo.
+- Test: applicazione `gestionale-clean` collegata a `integration/fresh-install-main-2026-11-25`; applicazione `gestionale-test` collegata a `beta-operativa`. Nessuna delle due risulta collegata al branch `qa/infinitymundi-import-simulation`.
+- Test contiene due servizi database separati: `mysql-test` (MySQL 8.4) e `MySQL` (MySQL 8). I valori di `DATABASE_URL` non sono stati letti, quindi non si attribuisce con certezza un database a una delle due applicazioni.
+- Entrambi i volumi del progetto Test hanno zero backup e zero pianificazioni.
+
+### Audit read-only dei database Test
+- `mysql-test` / schema `artyou_test`: audit completato senza modifiche. Nessun deadlock; connessioni massime osservate 5; nessun errore di connessione per limite massimo. Sono segnalati 74 indici non utilizzati nel periodo osservato (informazione non sufficiente per eliminarli) e un COMMIT con durata massima osservata di circa 3,44 s. Non sono stati rimossi o modificati indici.
+- Il secondo database `MySQL`: audit parziale perché `performance_schema` è disabilitato; pertanto le statistiche per query e indici non sono disponibili. Non è stato modificato.
+- Nessuna query di lettura o scrittura è stata eseguita sul database Production.
+
+### Vercel
+- Progetto Vercel `gestionaleartyou` identificato in sola lettura.
+- Nessun deployment Preview trovato per `qa/infinitymundi-import-simulation`.
+- Deployment Production READY sul branch `main`, commit `e3e23bb969efae54dc645f875fedfdb4cfc496e5`, invariato.
+- Non è stato creato alcun deployment né modificata alcuna variabile.
+
+### Decisioni e blocchi
+1. Il progetto Railway Test esistente non costituisce ancora un target QA verificato per il branch QA: le applicazioni sono collegate ad altri branch e la relazione applicazione/database non è stata dimostrata.
+2. Non creare o collegare un nuovo ambiente/servizio Railway né una risorsa Blob: può comportare costi e richiede autorizzazione specifica.
+3. Non attivare backup automatici Production senza approvazione esplicita: la funzionalità è soggetta a piano/quota e richiede una modifica della configurazione operativa.
+4. Non eseguire il restore Production né test applicativi che scrivano su dati operativi.
+5. Il prossimo test end-to-end del backup cifrato + Blob privato + restore deve essere eseguito esclusivamente su un database QA isolato e verificato; al momento manca il collegamento dimostrabile del branch QA a tale ambiente.
+
+### Stato aggiornato
+- CI QA: verde.
+- Database Production: non toccato; backup Railway assenti.
+- Database Test: audit read-only completato; nessuna modifica.
+- Ambiente Railway collegato al branch QA: non trovato.
+- Preview Vercel del branch QA: non trovato.
+- Main e deploy Production: invariati.
