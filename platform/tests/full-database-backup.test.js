@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   FULL_BACKUP_FORMAT,
+  captureDatabaseSnapshot,
   encryptDatabaseSnapshot,
   decryptDatabaseSnapshot,
   restoreSnapshotToEmptyDatabase,
@@ -116,4 +117,58 @@ test("QA restore binds JSON columns as JSON text and preserves binary columns", 
   assert.deepEqual([...insert.values[2]], [0, 1, 255]);
   assert.equal(insert.values.length, 6);
   assert.equal(result.rowCount, 2);
+});
+
+test("Snapshot captures every base table and view and fails closed on unsupported objects", async () => {
+  const calls = [];
+  const connection = {
+    query: async (sql) => {
+      calls.push(sql);
+      if (sql.includes("information_schema.SCHEMATA")) {
+        return [[{ charsetName: "utf8mb4", collationName: "utf8mb4_unicode_ci" }], []];
+      }
+      if (sql.includes("information_schema.TRIGGERS")) {
+        return [[{ triggersCount: 0, routinesCount: 0, eventsCount: 0 }], []];
+      }
+      if (sql.includes("information_schema.TABLES")) {
+        return [[
+          { tableName: "ag_state", tableType: "BASE TABLE" },
+          { tableName: "view_students", tableType: "VIEW" },
+        ], []];
+      }
+      if (sql.startsWith("SHOW CREATE TABLE")) {
+        return [[{ "Create Table": "CREATE TABLE `ag_state` (id INT PRIMARY KEY)" }], []];
+      }
+      if (sql.startsWith("SHOW FULL COLUMNS")) {
+        return [[{ Field: "id", Extra: "" }], []];
+      }
+      if (sql.startsWith("SELECT `id` FROM")) return [[{ id: 1 }, { id: 2 }], []];
+      if (sql.startsWith("SHOW CREATE VIEW")) {
+        return [[{ "Create View": "CREATE VIEW `view_students` AS SELECT id FROM `ag_state`" }], []];
+      }
+      throw new Error("Unexpected query: " + sql);
+    },
+  };
+  const snapshot = await captureDatabaseSnapshot(connection);
+  assert.equal(snapshot.objectCount, 2);
+  assert.equal(snapshot.rowCount, 2);
+  assert.deepEqual(snapshot.objects.map((item) => item.type), ["TABLE", "VIEW"]);
+  assert.deepEqual(snapshot.objects[0].columns, ["id"]);
+  assert.deepEqual(snapshot.objects[0].insertColumns, ["id"]);
+
+  const unsupportedConnection = {
+    query: async (sql) => {
+      if (sql.includes("information_schema.SCHEMATA")) {
+        return [[{ charsetName: "utf8mb4", collationName: "utf8mb4_unicode_ci" }], []];
+      }
+      if (sql.includes("information_schema.TRIGGERS")) {
+        return [[{ triggersCount: 1, routinesCount: 0, eventsCount: 0 }], []];
+      }
+      throw new Error("Unsupported objects must stop before reading tables");
+    },
+  };
+  await assert.rejects(
+    () => captureDatabaseSnapshot(unsupportedConnection),
+    /trigger, routine o eventi non ancora supportati/,
+  );
 });
