@@ -25,19 +25,42 @@ test("gli amministratori dell'anagrafica non si registrano, i soci sì", async (
   assert.equal(await signupBlocked("nuovo@example.test", env, load), false);
   assert.equal(await signupBlocked("", env, load), true);
 });
-test("database non leggibile: la registrazione ordinaria resta possibile", async () => {
-  assert.equal(
-    await signupBlocked("nuovo@example.test", env, async () => {
-      throw new Error("down");
-    }),
-    false,
-  );
-  assert.equal(
-    await signupBlocked("info@example.test", env, async () => {
-      throw new Error("down");
-    }),
-    true,
-  );
+test("database non leggibile: la registrazione ordinaria viene bloccata (fail closed)", async () => {
+  const down = async () => {
+    throw new Error("down");
+  };
+  assert.equal(await signupBlocked("nuovo@example.test", env, down), true);
+  assert.equal(await signupBlocked("socio@example.test", env, down), true);
+  assert.equal(await signupBlocked("nuovo@example.test", { ...env, BOOTSTRAP_SIGNUP_OPEN: "true" }, down), true);
+  assert.equal(await signupBlocked("nuovo@example.test", {}, down), true);
+});
+test("database non leggibile: l'email di bootstrap resta bloccata a toggle chiuso", async () => {
+  const down = async () => {
+    throw new Error("down");
+  };
+  assert.equal(await signupBlocked("info@example.test", env, down), true);
+  assert.equal(await signupBlocked("INFO@example.test", { ...env, BOOTSTRAP_SIGNUP_OPEN: "false" }, down), true);
+  assert.equal(await signupBlocked("info@example.test", { ...env, BOOTSTRAP_SIGNUP_OPEN: "" }, down), true);
+});
+test("toggle bootstrap esplicito: consente solo l'email di bootstrap, senza leggere il registro", async () => {
+  const open = { ...env, BOOTSTRAP_SIGNUP_OPEN: "true" };
+  let reads = 0;
+  const counted = async () => {
+    reads += 1;
+    return { state };
+  };
+  assert.equal(await signupBlocked("info@example.test", open, counted), false);
+  assert.equal(reads, 0);
+  assert.equal(await signupBlocked("admin@example.test", open, load), true);
+  assert.equal(await signupBlocked("", open, load), true);
+  // Con il toggle aperto restano valide le regole ordinarie per gli altri indirizzi.
+  assert.equal(await signupBlocked("socio@example.test", open, load), false);
+});
+test("nessun account predefinito: senza email di bootstrap nessun indirizzo è esentato", async () => {
+  const down = async () => {
+    throw new Error("down");
+  };
+  assert.equal(await signupBlocked("info@example.test", { BOOTSTRAP_SIGNUP_OPEN: "true" }, down), true);
 });
 test("pulizia copie: conserva le più recenti e rispetta i giorni", async () => {
   const calls = [];

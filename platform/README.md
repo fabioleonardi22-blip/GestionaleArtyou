@@ -17,7 +17,7 @@ Il ripristino riguarda soltanto il contenuto fittizio della preview. I salvatagg
 1. Configurare le variabili di `.env.example` sul servizio. Per Railway, `DATABASE_URL=${{MySQL.MYSQL_URL}}` usa il collegamento interno senza copiare credenziali. La connessione esterna TLS richiede certificati verificabili.
 2. `npm ci`, poi `npm run migrate`: crea solo tabelle `ag_*`. Nessuna modifica alle tabelle del sito esistente.
 3. `npm start` con `PORT` impostata dal servizio.
-4. Creare l'accesso iniziale con l'email `BOOTSTRAP_ADMIN_EMAIL`, verificarla via email e importare il JSON riservato. Dopo l'importazione i ruoli derivano dall'anagrafica importata.
+4. Creare l'accesso iniziale con una delle email in `BOOTSTRAP_ADMIN_EMAILS` (separate da virgola; se vuota vale il fallback `BOOTSTRAP_ADMIN_EMAIL`), verificarla via email e importare il JSON riservato. Dopo l'importazione i ruoli derivano dall'anagrafica importata.
 5. Importare iscrizioni/piani e presenze originali. Non impostare `iscrizioniComplete` senza verifica della riconciliazione.
 
 Le migrazioni e la prima importazione privata sono state eseguite. Le iscrizioni e lo storico presenze originali richiedono ancora riconciliazione.

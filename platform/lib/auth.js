@@ -5,6 +5,7 @@ import { consultationMode } from "../public/consultation.js";
 import { betterAuth } from "better-auth";
 import { db, table, betaMode, readState } from "./store.js";
 import { applicationOrigins } from "./access.js";
+import { isBootstrapAdminEmail } from "./bootstrap-admins.js";
 let instance;
 export function emailEnabled(env = process.env) {
   return !consultationMode && env.EMAIL_DELIVERY_ENABLED === "true";
@@ -49,10 +50,7 @@ export async function signupBlocked(email, env = process.env, loadState = readSt
     .trim()
     .toLowerCase();
   if (!normalized) return true;
-  const bootstrap = String(env.BOOTSTRAP_ADMIN_EMAIL || "")
-    .trim()
-    .toLowerCase();
-  if (bootstrap && normalized === bootstrap) return env.BOOTSTRAP_SIGNUP_OPEN !== "true";
+  if (isBootstrapAdminEmail(normalized, env)) return env.BOOTSTRAP_SIGNUP_OPEN !== "true";
   try {
     const { state } = await loadState();
     return (state.users || []).some(
@@ -62,7 +60,8 @@ export async function signupBlocked(email, env = process.env, loadState = readSt
           .toLowerCase() === normalized && u.ruolo === "Amministratore",
     );
   } catch {
-    return false;
+    // Fail closed: if the registry cannot be read, never create an unapproved identity.
+    return true;
   }
 }
 export function auth() {

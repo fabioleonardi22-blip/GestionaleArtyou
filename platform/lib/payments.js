@@ -93,8 +93,18 @@ export function reserveEnrollmentCheckout(state, actor, input) {
 export function finishEnrollmentCheckout(state, id, session) {
   return finishMembershipCheckout(state, id, session);
 }
-export function recordStripeEvent(state, event) {
+// Modalità Stripe attesa dalla chiave segreta configurata: sk_test_ = test, sk_live_ = live.
+// Senza una chiave riconoscibile nessun evento viene accettato come "live".
+export function assertStripeEventMode(event, env = process.env) {
+  const key = String(env.STRIPE_SECRET_KEY || "");
+  const expectLive = key.startsWith("sk_live_");
+  if (event.livemode === true && !expectLive) fail(400, "Evento Stripe live rifiutato: ambiente di test");
+  if (event.livemode !== true && expectLive) fail(400, "Evento Stripe test rifiutato: ambiente live");
+}
+export function recordStripeEvent(state, event, env = process.env) {
   state.webhookEvents ??= [];
+  if (state.webhookEvents.includes(event.id)) return false;
+  assertStripeEventMode(event, env);
   if (state.webhookEvents.includes(event.id)) return false;
   if (
     ![
