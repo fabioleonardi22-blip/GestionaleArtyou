@@ -1,4 +1,5 @@
 import mysql from "mysql2/promise";
+import { mysqlConnectionConfig } from "../lib/mysql-connection.js";
 import { get } from "@vercel/blob";
 import {
   assertQaRestoreTarget,
@@ -35,14 +36,7 @@ const bytes = Buffer.from(await new Response(blob.stream).arrayBuffer());
 if (bytes.length > 360 * 1024 * 1024) throw new Error("File backup oltre il limite consentito");
 const snapshot = decryptDatabaseSnapshot(JSON.parse(bytes.toString("utf8")));
 
-const connection = await mysql.createConnection({
-  uri: process.env.DATABASE_URL,
-  dateStrings: true,
-  supportBigNumbers: true,
-  bigNumberStrings: true,
-  timezone: "Z",
-  ssl: process.env.MYSQL_SSL === "true" ? { rejectUnauthorized: true } : undefined,
-});
+const connection = await mysql.createConnection(mysqlConnectionConfig(process.env.DATABASE_URL));
 try {
   const result = await restoreSnapshotToEmptyDatabase(connection, snapshot);
   console.log(JSON.stringify({
