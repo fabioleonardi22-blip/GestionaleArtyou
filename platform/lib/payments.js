@@ -24,18 +24,21 @@ export function membershipCheckoutSpec(state, actor, input) {
     card,
     campaign,
     amount: report.remaining,
-    pending: state.checkouts?.find((c) => c.membership === card.id && !c.paid && !c.closed),
+    pending: state.checkouts?.find((c) => c.membership === card.id && !c.paid && !c.closed && (c.provider || "stripe") === (input.provider || "stripe")),
   };
 }
 export function reserveMembershipCheckout(state, actor, input) {
+  const provider = input.provider || "stripe";
   const spec = membershipCheckoutSpec(state, actor, input);
   if (spec.pending) {
-    if (spec.pending.url) return { reused: true, url: spec.pending.url };
+    const url = provider === "paypal" ? spec.pending.paypalApprovalUrl : spec.pending.url;
+    if (url) return { reused: true, url };
     return { reservation: spec.pending, name: "Tessera · " + spec.campaign.nome, resumed: true };
   }
   const reservation = {
     id: randomUUID(),
     membership: spec.card.id,
+    provider,
     amount: spec.amount,
     paid: false,
     creating: true,
@@ -55,9 +58,22 @@ export function finishMembershipCheckout(state, id, session) {
   pending.creating = false;
   return { url: session.url };
 }
-export function stripe() {
-  if (!process.env.STRIPE_SECRET_KEY?.startsWith("sk_test_")) fail(503, "Stripe test non configurato");
-  return new Stripe(process.env.STRIPE_SECRET_KEY);
+export function stripeConfiguration(env = process.env) {
+  const mode = String(env.STRIPE_MODE || "test").trim().toLowerCase();
+  const secret = String(env.STRIPE_SECRET_KEY || "");
+  const webhookSecret = String(
+    mode === "live"
+      ? env.STRIPE_WEBHOOK_SECRET_LIVE || ""
+      : env.STRIPE_WEBHOOK_SECRET_TEST || env.STRIPE_WEBHOOK_SECRET || "",
+  );
+  const expectedPrefix = mode === "live" ? "sk_live_" : mode === "test" ? "sk_test_" : "";
+  if (!expectedPrefix || !secret.startsWith(expectedPrefix)) return null;
+  return { mode, secret, webhookSecret };
+}
+export function stripe(env = process.env) {
+  const config = stripeConfiguration(env);
+  if (!config) fail(503, "Configurazione Stripe non valida per l'ambiente selezionato");
+  return new Stripe(config.secret);
 }
 export function checkoutSpec(state, actor, input) {
   const e = state.enrollments.find((e) => e.id === input.iscrizione && e.utente === actor.id && !e.sospesa);
@@ -70,18 +86,21 @@ export function checkoutSpec(state, actor, input) {
     enrollment: e,
     course: c,
     amount: report.next.remaining,
-    pending: state.checkouts?.find((x) => x.enrollment === e.id && !x.paid && !x.closed),
+    pending: state.checkouts?.find((x) => x.enrollment === e.id && !x.paid && !x.closed && (x.provider || "stripe") === (input.provider || "stripe")),
   };
 }
 export function reserveEnrollmentCheckout(state, actor, input) {
+  const provider = input.provider || "stripe";
   const spec = checkoutSpec(state, actor, input);
   if (spec.pending) {
-    if (spec.pending.url) return { reused: true, url: spec.pending.url };
+    const url = provider === "paypal" ? spec.pending.paypalApprovalUrl : spec.pending.url;
+    if (url) return { reused: true, url };
     return { reservation: spec.pending, name: "Corso · " + spec.course.nome, resumed: true };
   }
   const reservation = {
     id: randomUUID(),
     enrollment: spec.enrollment.id,
+    provider,
     amount: spec.amount,
     paid: false,
     creating: true,
@@ -115,7 +134,7 @@ export function recordStripeEvent(state, event) {
     const matches =
       state.checkouts?.filter(
         (c) =>
-          c.creating && c.membership === session.metadata.membership && c.amount === session.amount_total,
+          c.creating && (c.provider || "stripe") === "stripe" && c.membership === session.metadata.membership && c.amount === session.amount_total,
       ) || [];
     if (matches.length === 1) {
       pending = matches[0];
@@ -130,7 +149,7 @@ export function recordStripeEvent(state, event) {
     const matches =
       state.checkouts?.filter(
         (c) =>
-          c.creating && c.enrollment === session.metadata.enrollment && c.amount === session.amount_total,
+          c.creating && (c.provider || "stripe") === "stripe" && c.enrollment === session.metadata.enrollment && c.amount === session.amount_total,
       ) || [];
     if (matches.length === 1) {
       pending = matches[0];
@@ -178,5 +197,51 @@ export function recordStripeEvent(state, event) {
   }
   state.webhookEvents.push(event.id);
   pending.paid = true;
+  return true;
+}
+
+export function recordPayPalCapture(state, reservationId, capture) {
+  const pending = state.checkouts?.find((row) => row.id === reservationId);
+  if (!pending || pending.provider !== "paypal" || pending.paid) return false;
+  if (
+    capture?.status !== "COMPLETED" ||
+    capture.orderId !== pending.paypalOrderId ||
+    capture.amountCents !== pending.amount ||
+    typeof capture.captureId !== "string" ||
+    !capture.captureId
+  ) fail(400, "Pagamento PayPal non riconciliato");
+  const alreadyRecorded = [...(state.payments || []), ...(state.membershipPayments || [])]
+    .some((row) => row.paypalCaptureId === capture.captureId);
+  if (alreadyRecorded) fail(409, "Cattura PayPal già registrata");
+  const payment = {
+    id: randomUUID(),
+    importo: pending.amount / 100,
+    data: new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" }),
+    metodo: "PayPal",
+    paypalOrderId: pending.paypalOrderId,
+    paypalCaptureId: capture.captureId,
+  };
+  if (pending.membership) {
+    const card = (state.memberships || []).find((row) => row.id === pending.membership);
+    if (!card) fail(409, "Tessera non presente");
+    state.membershipPayments ??= [];
+    const saved = { ...payment, tessera: pending.membership };
+    state.membershipPayments.push(saved);
+    const user = (state.users || []).find((row) => row.id === card.utente);
+    const campaign = (state.campaigns || []).find((row) => row.id === card.campagna);
+    if (user && campaign)
+      createPaymentReceipt(state, saved, user, { nome: "Tesseramento · " + campaign.nome });
+  } else {
+    const enrollment = (state.enrollments || []).find((row) => row.id === pending.enrollment);
+    if (!enrollment) fail(409, "Iscrizione non presente");
+    state.payments ??= [];
+    const saved = { ...payment, iscrizione: pending.enrollment };
+    state.payments.push(saved);
+    const user = (state.users || []).find((row) => row.id === enrollment.utente);
+    const course = (state.courses || []).find((row) => row.id === enrollment.corso);
+    if (user && course) createPaymentReceipt(state, saved, user, course);
+  }
+  pending.paid = true;
+  pending.paypalCaptureId = capture.captureId;
   return true;
 }
