@@ -47,6 +47,7 @@ export function installmentSchedule(state, enrollment) {
       Mensile: ["mensile", 1, 120],
       "Annuale (3 rate)": ["treRate", 3, 3],
       "Annuale (1 rata)": ["annuale", 12, 1],
+      "Prezzo speciale": ["speciale", 12, 1],
     }[enrollment.piano];
   if (
     !c ||
