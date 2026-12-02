@@ -7000,7 +7000,7 @@ async function renderOperations() {
       });
       verifiedEnvelope = envelope2;
       verified = true;
-      dbReport.textContent = "Backup verificato ✓\nDatabase: " + result2.databaseName + "\nRevisione: " + result2.revision + "\nTabelle: " + result2.tableCount + "\nRighe: " + result2.totalRows + "\nContatti da rimuovere: " + result2.resetPreview.contactsRemoved + "\nAmministratori da conservare: " + result2.resetPreview.adminsRetained + "\nCorsi da conservare: " + result2.resetPreview.coursesRetained + "\nRighe operative da azzerare: " + result2.resetPreview.totalOperationalRowsRemoved + "\n\nOra puoi scrivere AZZERA e avviare il reset.";
+      dbReport.textContent = "Backup verificato ✓\nDatabase: " + result2.databaseName + "\nRevisione: " + result2.revision + "\nTabelle: " + result2.tableCount + "\nRighe: " + result2.totalRows + "\nContatti da rimuovere: " + result2.resetPreview.contactsRemoved + "\nAmministratori da conservare: " + result2.resetPreview.adminsRetained + "\nAccount conservati: " + result2.resetPreview.adminsRetainedEmails.join(", ") + "\nCorsi da conservare: " + result2.resetPreview.coursesRetained + "\nRighe operative da azzerare: " + result2.resetPreview.totalOperationalRowsRemoved + "\n\nOra puoi scrivere AZZERA e avviare il reset.";
       cleanButton.disabled = !canReset || resetConfirmation.value !== "AZZERA";
     },
     fullDb
