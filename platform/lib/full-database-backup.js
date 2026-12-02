@@ -47,7 +47,7 @@ export async function captureDatabaseSnapshot(connection) {
   }
 
   const [catalog] = await connection.query(
-    "SELECT TABLE_NAME AS tableName, TABLE_TYPE AS tableType " +
+    "SELECT TABLE_NAME AS tableName, TABLE_TYPE AS tableType, ENGINE AS engine " +
       "FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() ORDER BY TABLE_NAME",
   );
   if (!catalog.length) throw new Error("Il database non contiene tabelle o viste");
@@ -66,6 +66,9 @@ export async function captureDatabaseSnapshot(connection) {
       continue;
     }
     if (item.tableType !== "BASE TABLE") throw new Error("Tipo oggetto MySQL non supportato: " + item.tableType);
+    if (String(item.engine || "").toLowerCase() !== "innodb") {
+      throw new Error("Backup interrotto: la tabella " + name + " non usa InnoDB; snapshot consistente non garantibile.");
+    }
     const [definitionRows] = await connection.query("SHOW CREATE TABLE " + quoted);
     const createSql = definitionRows[0]?.["Create Table"];
     if (typeof createSql !== "string" || !createSql.trim()) {
