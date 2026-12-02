@@ -9,7 +9,7 @@ import {
 } from "../lib/full-database-backup.js";
 
 test("real MySQL snapshot, AES-GCM round-trip and empty-database restore", async (t) => {
-  const admin = await mysql.createConnection({
+  const connectionConfig = {
     host: process.env.MYSQL_HOST || "127.0.0.1",
     port: Number(process.env.MYSQL_PORT || 3306),
     user: process.env.MYSQL_USER || "root",
@@ -18,7 +18,8 @@ test("real MySQL snapshot, AES-GCM round-trip and empty-database restore", async
     supportBigNumbers: true,
     bigNumberStrings: true,
     timezone: "Z",
-  });
+  };
+  const admin = await mysql.createConnection(connectionConfig);
   const suffix = process.pid + "_" + Date.now();
   const sourceName = "artyou_backup_src_" + suffix;
   const targetName = "artyou_backup_dst_" + suffix;
@@ -29,8 +30,8 @@ test("real MySQL snapshot, AES-GCM round-trip and empty-database restore", async
   try {
     await admin.query("CREATE DATABASE `" + sourceName + "` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
     await admin.query("CREATE DATABASE `" + targetName + "` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci");
-    source = await mysql.createConnection({ ...admin.config, database: sourceName, dateStrings: true, supportBigNumbers: true, bigNumberStrings: true, timezone: "Z" });
-    target = await mysql.createConnection({ ...admin.config, database: targetName, dateStrings: true, supportBigNumbers: true, bigNumberStrings: true, timezone: "Z" });
+    source = await mysql.createConnection({ ...connectionConfig, database: sourceName });
+    target = await mysql.createConnection({ ...connectionConfig, database: targetName });
 
     await source.query("CREATE TABLE `ag_state` (id INT PRIMARY KEY, payload JSON NOT NULL, binary_data LONGBLOB, generated_value INT GENERATED ALWAYS AS (id * 2) STORED) ENGINE=InnoDB");
     await source.query("INSERT INTO `ag_state` (id, payload, binary_data) VALUES (?, CAST(? AS JSON), ?), (?, CAST(? AS JSON), ?)", [
