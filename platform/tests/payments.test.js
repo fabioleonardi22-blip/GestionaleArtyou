@@ -233,3 +233,23 @@ test("Unknown webhook event and mismatched metadata cannot mutate payment state"
   assert.equal(s.payments.length, 0);
   assert.deepEqual(s.webhookEvents, []);
 });
+
+
+test("Student checkout reserves exactly the selected current-month installment", () => {
+  const s = sample();
+  const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
+  s.enrollments[0].scadenze = [{ data: today, importo: 75 }];
+  const spec = checkoutSpec(s, { id: "member" }, { iscrizione: "e", scadenza: today });
+  assert.equal(spec.amount, 7500);
+  assert.equal(spec.installment.data, today);
+  const reserved = reserveEnrollmentCheckout(s, { id: "member" }, { iscrizione: "e", scadenza: today });
+  assert.equal(reserved.reservation.scadenza, today);
+  assert.equal(reserved.reservation.amount, 7500);
+});
+
+test("Student cannot start online checkout for a different month", () => {
+  const s = sample();
+  const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
+  s.enrollments[0].scadenze = [{ data: today, importo: 75 }];
+  assert.throws(() => checkoutSpec(s, { id: "member" }, { iscrizione: "e", scadenza: "2020-01-01" }));
+});
