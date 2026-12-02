@@ -10,13 +10,32 @@ if (!baseURL || !adminEmail || !adminPassword || !teacherEmail || !teacherPasswo
   throw new Error("PLAYWRIGHT_BASE_URL and isolated E2E administrator/teacher credentials are required");
 }
 
+const registrationPayload = (email, password) => ({
+  email,
+  password,
+  passwordConfirm: password,
+  firstName: "E2E",
+  lastName: "Artyou",
+  phone: "+390000000000",
+  size: "M",
+  year: "1",
+  regulations: true,
+  privacy: true,
+  photo: true,
+});
+
 const signIn = async (page, area, email, password) => {
   await page.goto(baseURL + "/?area=" + area, { waitUntil: "domcontentloaded" });
   await page.locator("#access-area").selectOption(area);
   await page.locator('#auth-form input[name="email"]').fill(email);
   await page.locator('#auth-form input[name="password"]').fill(password);
   await page.locator('#auth-form button[type="submit"]').click();
-  await expect(page.locator("#workspace")).toBeVisible({ timeout: 15000 });
+  try {
+    await expect(page.locator("#workspace")).toBeVisible({ timeout: 15000 });
+  } catch (error) {
+    const message = await page.locator("#auth-form").innerText().catch(() => "form non disponibile");
+    throw new Error("Login failed for " + email + " in area " + area + ": " + message + "\\n" + error.message);
+  }
 };
 
 const signOut = async (page) => {
@@ -29,22 +48,13 @@ const signOut = async (page) => {
 
 test("bootstrap administrator signs in and runs isolated operational checks", async ({ page, request }) => {
   const blockedSignup = await request.post(new URL("/api/register", baseURL).toString(), {
-    data: {
-      email: "student-blocked@artyou.test",
-      password: adminPassword,
-      passwordConfirm: adminPassword,
-    },
+    data: registrationPayload("student-blocked@artyou.test", adminPassword),
     headers: { Origin: new URL(baseURL).origin },
   });
   expect(blockedSignup.status(), "public student registration remains closed").toBe(403);
 
   const signup = await request.post(new URL("/api/register", baseURL).toString(), {
-    data: {
-      email: adminEmail,
-      password: adminPassword,
-      passwordConfirm: adminPassword,
-      callbackURL: baseURL,
-    },
+    data: { ...registrationPayload(adminEmail, adminPassword), callbackURL: baseURL },
     headers: { Origin: new URL(baseURL).origin },
   });
   expect(signup.status(), "one-time bootstrap administrator is created only in disposable CI MySQL").toBeLessThan(300);
