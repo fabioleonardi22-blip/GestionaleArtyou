@@ -22,7 +22,7 @@ Non sono inclusi gli account e i privilegi server-level di MySQL, le variabili d
 
 ## Variabili richieste per il backup
 
-- `DATABASE_URL`: connessione al database da copiare.
+- `DATABASE_URL`: URL `mysql://utente:password@host:porta/database`; i comandi lo convertono esplicitamente in opzioni mysql2.
 - `BLOB_READ_WRITE_TOKEN`: token Vercel Blob con accesso allo store privato.
 - `BACKUP_ENCRYPTION_KEY`: chiave AES-256 in 64 caratteri esadecimali (32 byte).
 - `MYSQL_SSL=true` se richiesto dalla connessione.
@@ -74,9 +74,9 @@ Il modulo `lib/attachment-backup.js` aggiunge una procedura separata per gli ogg
 
 I test automatici usano uno storage simulato e verificano cifratura, manifest, ripristino e rifiuto di token uguali o modalità non-QA. Questo **non equivale** a un collaudo con due store Vercel reali.
 
-Per eseguire un collaudo reale occorrono due token privati distinti: `BLOB_SOURCE_READ_TOKEN` con sola lettura dello store origine e `BLOB_QA_READ_WRITE_TOKEN` per lo store QA. Impostare `ARTYOU_ENV=beta`, `ATTACHMENT_BACKUP_CONFIRM=COPY_DOCUMENTS_TO_QA_STORE`, e `BACKUP_ENCRYPTION_KEY`. Prima di eseguire il test bisogna verificare che lo store sorgente contenga esclusivamente documenti QA: **non usare token dello store Production e non copiare documenti Production durante il collaudo**. Esecuzione: `npm run backup:attachments:qa`. Il comando stampa il percorso del manifest cifrato. Il modulo non crea store, non cambia permessi e non avvia copie automaticamente.
+Per eseguire un collaudo reale occorrono due token privati distinti: `BLOB_SOURCE_READ_TOKEN` con sola lettura dello store origine e `BLOB_QA_READ_WRITE_TOKEN` per lo store QA, oltre ai rispettivi identificativi `BLOB_SOURCE_STORE_ID` e `BLOB_QA_STORE_ID`, che devono essere dichiarati distinti. Il codice non può verificare autonomamente che ciascun token appartenga all'ID dichiarato: questa corrispondenza va controllata nella dashboard Vercel prima dell'esecuzione. Impostare `ARTYOU_ENV=beta`, `ATTACHMENT_BACKUP_CONFIRM=COPY_DOCUMENTS_TO_QA_STORE`, e `BACKUP_ENCRYPTION_KEY`. Prima di eseguire il test bisogna verificare che lo store sorgente contenga esclusivamente documenti QA: **non usare token dello store Production e non copiare documenti Production durante il collaudo**. Esecuzione: `npm run backup:attachments:qa`. Il comando stampa il percorso del manifest cifrato. Il modulo non crea store, non cambia permessi e non avvia copie automaticamente.
 
-Il ripristino QA richiede `ATTACHMENT_RESTORE_CONFIRM=RESTORE_DOCUMENTS_TO_QA_STORE` e deve scrivere esclusivamente nello store QA. Esecuzione: impostare `ATTACHMENT_RESTORE_CONFIRM=RESTORE_DOCUMENTS_TO_QA_STORE` e `ATTACHMENT_BACKUP_MANIFEST_PATH`, quindi lanciare `npm run restore:attachments:qa`. Il manifest risultante va associato al backup MySQL della stessa sessione di test; un backup database e un manifest allegati presi in momenti diversi non costituiscono un punto di ripristino coerente.
+Il ripristino QA richiede `ATTACHMENT_BACKUP_MANIFEST_PATH` con il percorso del manifest cifrato QA e `ATTACHMENT_RESTORE_CONFIRM=RESTORE_DOCUMENTS_TO_QA_STORE` e deve scrivere esclusivamente nello store QA. Esecuzione: impostare `ATTACHMENT_RESTORE_CONFIRM=RESTORE_DOCUMENTS_TO_QA_STORE` e `ATTACHMENT_BACKUP_MANIFEST_PATH`, quindi lanciare `npm run restore:attachments:qa`. Il manifest risultante va associato al backup MySQL della stessa sessione di test; un backup database e un manifest allegati presi in momenti diversi non costituiscono un punto di ripristino coerente.
 
 ## Prima di pianificare i backup
 
