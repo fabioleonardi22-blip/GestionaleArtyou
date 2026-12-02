@@ -88,6 +88,104 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
+  authenticated-e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: e2e-root-2026
+          MYSQL_DATABASE: artyou_e2e
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -pe2e-root-2026"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    env:
+      ARTYOU_ENV: beta
+      ARTYOU_E2E_TEST_MODE: 'true'
+      BETA_SHARED_DB: 'false'
+      BETA_TEACHER_TEST_ENABLED: 'true'
+      DATABASE_URL: mysql://root:e2e-root-2026@127.0.0.1:3306/artyou_e2e
+      BETTER_AUTH_SECRET: e2e-only-secret-key-not-for-production-000000000000
+      APP_ORIGIN: http://127.0.0.1:3000
+      BOOTSTRAP_ADMIN_EMAIL: e2e-admin@artyou.test
+      BOOTSTRAP_SIGNUP_OPEN: 'true'
+      PUBLIC_REGISTRATION_ENABLED: 'false'
+      EMAIL_DELIVERY_ENABLED: 'false'
+      PORT: '3000'
+      E2E_ADMIN_EMAIL: e2e-admin@artyou.test
+      E2E_TEACHER_EMAIL: docente.test@artyouroma.it
+      PLAYWRIGHT_BASE_URL: http://127.0.0.1:3000
+    defaults:
+      run:
+        working-directory: platform
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: platform/package-lock.json
+      - run: npm ci
+      - name: Generate masked disposable credentials
+        run: |
+          node --input-type=module <<'NODE'
+          import { randomBytes } from "node:crypto";
+          import { appendFileSync } from "node:fs";
+          const admin = "Artyou!" + randomBytes(18).toString("base64url") + "9A";
+          const teacher = "Artyou!" + randomBytes(18).toString("base64url") + "9A";
+          for (const [name, value] of [
+            ["E2E_ADMIN_PASSWORD", admin],
+            ["E2E_TEACHER_PASSWORD", teacher],
+            ["BETA_TEACHER_TEST_PASSWORD", teacher],
+          ]) {
+            console.log("::add-mask::" + value);
+            appendFileSync(process.env.GITHUB_ENV, name + "=" + value + "\n");
+          }
+          NODE
+      - name: Build generated demo preview
+        run: npm run build:preview
+      - name: Run migrations and provision isolated teacher account
+        run: npm run migrate
+      - name: Start isolated authenticated application
+        run: |
+          npm start > /tmp/artyou-auth-e2e-server.log 2>&1 &
+          echo $! >/tmp/artyou-auth-e2e-server.pid
+          for attempt in $(seq 1 40); do
+            if curl --fail --silent http://127.0.0.1:3000/health >/dev/null; then
+              echo "Isolated application ready"
+              exit 0
+            fi
+            sleep 2
+          done
+          cat /tmp/artyou-auth-e2e-server.log
+          exit 1
+      - name: Install Playwright Chromium
+        run: |
+          npm install --no-save @playwright/test
+          npx playwright install --with-deps chromium
+      - name: Run authenticated administrator, teacher and student scenarios
+        run: |
+          mkdir -p playwright-report
+          npx playwright test tests/e2e/local-authenticated.spec.js --workers=1 --reporter=line,html --trace=retain-on-failure
+      - name: Stop isolated application
+        if: always()
+        run: if [ -f /tmp/artyou-auth-e2e-server.pid ]; then kill "$(cat /tmp/artyou-auth-e2e-server.pid)" || true; fi
+      - name: Upload authenticated E2E report
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: artyou-authenticated-e2e-report
+          path: |
+            platform/playwright-report/
+            platform/test-results/
+          if-no-files-found: warn
+          retention-days: 7
+
   database-backup-integration:
     runs-on: ubuntu-latest
     timeout-minutes: 20
