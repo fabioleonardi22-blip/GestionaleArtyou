@@ -89,7 +89,7 @@ export async function collectDatabaseSnapshot(pool, { tablePrefix = "" } = {}) {
       if (typeof createSql !== "string" || !createSql.startsWith("CREATE TABLE"))
         throw new Error("Definizione tabella non disponibile: " + name);
       const [columnRows] = await connection.query(
-        "SELECT COLUMN_NAME AS name, EXTRA AS extra FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? ORDER BY ORDINAL_POSITION",
+        "SELECT COLUMN_NAME AS name, DATA_TYPE AS dataType, EXTRA AS extra FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? ORDER BY ORDINAL_POSITION",
         [name],
       );
       const insertColumns = columnRows
@@ -99,7 +99,8 @@ export async function collectDatabaseSnapshot(pool, { tablePrefix = "" } = {}) {
       const encodedRows = rows.map(encode);
       encodedRows.sort((left, right) => stableStringify(left).localeCompare(stableStringify(right)));
       totalRows += encodedRows.length;
-      tables.push({ name, createSql, insertColumns, rowCount: encodedRows.length, rows: encodedRows });
+      const columnTypes = Object.fromEntries(columnRows.map((column) => [column.name, String(column.dataType || "").toLowerCase()]));
+      tables.push({ name, createSql, insertColumns, columnTypes, rowCount: encodedRows.length, rows: encodedRows });
     }
 
     const state = tables.find((table) => table.name === stateTable)?.rows?.[0];
@@ -107,7 +108,7 @@ export async function collectDatabaseSnapshot(pool, { tablePrefix = "" } = {}) {
     if (!Number.isSafeInteger(revision) || revision < 0)
       throw new Error("Revisione archivio non valida");
     const contentDigest = sha256(
-      stableStringify(tables.map(({ name, createSql, insertColumns, rows }) => ({ name, createSql, insertColumns, rows }))),
+      stableStringify(tables.map(({ name, createSql, insertColumns, columnTypes, rows }) => ({ name, createSql, insertColumns, columnTypes, rows }))),
     );
     const snapshot = {
       format: "ARTYOU_MYSQL_SNAPSHOT",
@@ -203,13 +204,13 @@ function validateSnapshot(snapshot) {
   const seen = new Set();
   for (const table of snapshot.tables) {
     identifier(table.name);
-    if (seen.has(table.name) || typeof table.createSql !== "string" || !Array.isArray(table.rows) || !Array.isArray(table.insertColumns))
+    if (seen.has(table.name) || typeof table.createSql !== "string" || !Array.isArray(table.rows) || !Array.isArray(table.insertColumns) || !table.columnTypes || typeof table.columnTypes !== "object")
       throw new Error("Tabella backup MySQL non valida");
     seen.add(table.name);
     if (table.rowCount !== table.rows.length) throw new Error("Conteggio righe non coerente: " + table.name);
   }
   const expectedDigest = sha256(
-    stableStringify(snapshot.tables.map(({ name, createSql, insertColumns, rows }) => ({ name, createSql, insertColumns, rows }))),
+    stableStringify(snapshot.tables.map(({ name, createSql, insertColumns, columnTypes, rows }) => ({ name, createSql, insertColumns, columnTypes, rows }))),
   );
   if (expectedDigest !== snapshot.meta.contentDigest) throw new Error("Impronta backup MySQL non valida");
 }
@@ -254,7 +255,18 @@ export async function restoreDatabaseBackup(pool, envelope, passphrase) {
       const placeholders = "(" + columns.map(() => "?").join(",") + ")";
       for (let offset = 0; offset < table.rows.length; offset += 100) {
         const batch = table.rows.slice(offset, offset + 100);
-        const values = batch.flatMap((row) => columns.map((column) => decode(row[column])));
+        const values = batch.flatMap((row) =>
+          columns.map((column) => {
+            const value = decode(row[column]);
+            return table.columnTypes[column] === "json" &&
+              value !== null &&
+              typeof value === "object" &&
+              !Buffer.isBuffer(value) &&
+              !(value instanceof Date)
+              ? JSON.stringify(value)
+              : value;
+          }),
+        );
         const batchSql =
           "INSERT INTO " + identifier(table.name) + " (" + quotedColumns + ") VALUES " +
           batch.map(() => placeholders).join(",");
