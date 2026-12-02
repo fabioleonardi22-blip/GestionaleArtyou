@@ -77,6 +77,8 @@ test(
     assert.equal(verified.revision, 7);
     assert.equal(verified.tableCount, 4);
     assert.throws(() => decryptDatabaseBackup(envelope, "wrong-passphrase-000"), /Passphrase errata/);
+    await source.execute("UPDATE ag_auth_session SET token=? WHERE id='session-1'", [Buffer.alloc(32, 9)]);
+    assert.equal((await verifyDatabaseBackup(source, envelope, passphrase)).ok, true, "volatile login sessions do not invalidate the database backup");
     await source.execute(
       "INSERT INTO ag_auth_user(id,email,password,createdAt) VALUES(?,?,?,?)",
       ["admin-2", "second@example.test", "another-hash", new Date("2026-10-13T12:00:00.000Z")],
