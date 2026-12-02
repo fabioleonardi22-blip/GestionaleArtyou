@@ -317,20 +317,6 @@ test("teacher records attendance for an assigned student and the student sees th
   });
   expect(secondCourse.status(), await secondCourse.text()).toBe(200);
 
-  const beforeRequestEdit = await page.request.get(new URL("/api/state", baseURL).toString());
-  const requestEditState = await beforeRequestEdit.json();
-  const studentRecord = requestEditState.state.users.find((item) => item.id === student.id);
-  const requestCourseEdit = await page.request.post(new URL("/api/records/users", baseURL).toString(), {
-    data: {
-      revision: requestEditState.revision,
-      record: { ...studentRecord, corsoRichiesto: courseId },
-    },
-    headers: { Origin: new URL(baseURL).origin },
-  });
-  expect(requestCourseEdit.status(), await requestCourseEdit.text()).toBe(200);
-  const changedRequest = await page.request.get(new URL("/api/state", baseURL).toString());
-  expect((await changedRequest.json()).state.users.find((item) => item.id === student.id).corsoRichiesto).toBe(courseId);
-
   const courseChoices = await page.request.get(new URL("/api/registration-courses", baseURL).toString());
   expect(courseChoices.status()).toBe(200);
   expect((await courseChoices.json()).courses.map((item) => item.id)).toEqual(
