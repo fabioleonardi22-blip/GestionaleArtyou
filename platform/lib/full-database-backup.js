@@ -197,6 +197,32 @@ function mysqlValue(value) {
     : restored;
 }
 
+function orderTablesForRestore(tables) {
+  const names = new Set(tables.map((item) => item.name));
+  const dependencies = new Map();
+  for (const item of tables) {
+    const refs = [...item.createSql.matchAll(/\\bREFERENCES\\s+`?([A-Za-z0-9_$]+)`?/gi)]
+      .map((match) => match[1])
+      .filter((name) => name !== item.name && names.has(name));
+    dependencies.set(item.name, new Set(refs));
+  }
+  const ordered = [];
+  const remaining = new Set(tables.map((item) => item.name));
+  while (remaining.size) {
+    const ready = [...remaining].filter((name) =>
+      [...dependencies.get(name)].every((dependency) => !remaining.has(dependency)),
+    );
+    if (!ready.length) {
+      throw new Error("Ripristino interrotto: dipendenze circolari tra tabelle con chiavi esterne non supportate.");
+    }
+    for (const name of ready) {
+      ordered.push(tables.find((item) => item.name === name));
+      remaining.delete(name);
+    }
+  }
+  return ordered;
+}
+
 export async function restoreSnapshotToEmptyDatabase(connection, snapshot) {
   if (snapshot?.format !== FULL_BACKUP_FORMAT || !Array.isArray(snapshot.objects)) {
     throw new Error("Snapshot MySQL non valido");
@@ -214,7 +240,7 @@ export async function restoreSnapshotToEmptyDatabase(connection, snapshot) {
     throw new Error("Charset o collation del database nello snapshot non validi");
   }
 
-  const tables = snapshot.objects.filter((item) => item.type === "TABLE");
+  const tables = orderTablesForRestore(snapshot.objects.filter((item) => item.type === "TABLE"));
   const views = snapshot.objects.filter((item) => item.type === "VIEW");
   await connection.query("ALTER DATABASE CHARACTER SET " + charset + " COLLATE " + collation);
   await connection.query("SET FOREIGN_KEY_CHECKS = 0");
