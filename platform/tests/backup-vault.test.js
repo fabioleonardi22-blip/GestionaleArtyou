@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Readable } from "node:stream";
-import { saveExternalBackup } from "../lib/backup-vault.js";
+import { saveExternalBackup, verifyExternalBackup } from "../lib/backup-vault.js";
 
 test("external encrypted backup is uploaded privately and read back for integrity verification", async () => {
   const previous = process.env.BACKUP_ENCRYPTION_KEY;
@@ -54,6 +54,43 @@ test("external backup refuses to report success if read-back integrity fails", a
     };
     await assert.rejects(
       () => saveExternalBackup({ users: [] }, 1, { BLOB_READ_WRITE_TOKEN: "test-token" }, storage),
+    );
+  } finally {
+    if (previous === undefined) delete process.env.BACKUP_ENCRYPTION_KEY;
+    else process.env.BACKUP_ENCRYPTION_KEY = previous;
+  }
+});
+
+test("reset verification accepts only an external backup of the exact current revision and state", async () => {
+  const previous = process.env.BACKUP_ENCRYPTION_KEY;
+  process.env.BACKUP_ENCRYPTION_KEY = "91".repeat(32);
+  try {
+    let stored;
+    const storage = {
+      async put(pathname, body) { stored = body; return { pathname }; },
+      async get(pathname) { return { statusCode: 200, stream: Readable.from([stored]) }; },
+    };
+    const state = { users: [{ id: "admin-1" }], payments: [], recoveryBackup: { ignored: true } };
+    const saved = await saveExternalBackup(state, 7, { BLOB_READ_WRITE_TOKEN: "test-token" }, storage);
+    const verified = await verifyExternalBackup(
+      saved.pathname,
+      state,
+      7,
+      { BLOB_READ_WRITE_TOKEN: "test-token" },
+      storage,
+    );
+    assert.equal(verified.revision, 7);
+    await assert.rejects(
+      () => verifyExternalBackup(saved.pathname, state, 8, { BLOB_READ_WRITE_TOKEN: "test-token" }, storage),
+      (error) => error.status === 409,
+    );
+    await assert.rejects(
+      () => verifyExternalBackup(saved.pathname, { users: [], payments: [] }, 7, { BLOB_READ_WRITE_TOKEN: "test-token" }, storage),
+      (error) => error.status === 409,
+    );
+    await assert.rejects(
+      () => verifyExternalBackup("../outside.json", state, 7, { BLOB_READ_WRITE_TOKEN: "test-token" }, storage),
+      (error) => error.status === 400,
     );
   } finally {
     if (previous === undefined) delete process.env.BACKUP_ENCRYPTION_KEY;
