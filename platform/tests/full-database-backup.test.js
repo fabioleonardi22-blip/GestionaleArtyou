@@ -110,6 +110,7 @@ test("QA restore binds JSON columns as JSON text and preserves binary columns", 
     },
   };
   const result = await restoreSnapshotToEmptyDatabase(connection, sample());
+  assert.equal(calls[1].sql, "ALTER DATABASE CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
   const insert = calls.find((call) => call.sql.startsWith("INSERT INTO"));
   assert.equal(insert.values[1], JSON.stringify({ label: "Artyou" }));
   assert(!insert.sql.includes("computed"));
@@ -189,5 +190,17 @@ test("Snapshot captures every base table and view and fails closed on unsupporte
   await assert.rejects(
     () => captureDatabaseSnapshot(unsupportedConnection),
     /trigger, routine o eventi non ancora supportati/,
+  );
+});
+
+test("QA restore rejects unsafe charset and collation metadata", async () => {
+  const connection = {
+    query: async (sql) => sql.includes("information_schema.TABLES") ? [[], []] : [[], []],
+  };
+  const invalid = sample();
+  invalid.database.collation = "utf8mb4_unicode_ci; DROP DATABASE artyou_prod";
+  await assert.rejects(
+    () => restoreSnapshotToEmptyDatabase(connection, invalid),
+    /Charset o collation.*non validi/,
   );
 });
