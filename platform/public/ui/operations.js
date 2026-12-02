@@ -401,9 +401,14 @@ async function renderOperations() {
           revision: ui.snapshot.revision,
           passphrase: secret,
         });
+        externalCopyPathname = saved.externalCopy?.stored ? saved.externalCopy.pathname : null;
         download(saved.backup, "artyou-mysql-backup.json");
         dbReport.textContent =
-          "Backup MySQL completo scaricato. Conserva file e passphrase in luoghi separati.";
+          "Backup MySQL completo scaricato. " +
+          (externalCopyPathname
+            ? "Copia privata esterna verificata: " + externalCopyPathname + " (" + saved.externalCopy.bytes + " byte). "
+            : "Nessuna copia privata esterna configurata: conserva il file in un archivio indipendente. ") +
+          "Conserva la passphrase separatamente.";
       } finally {
         downloadDb.disabled = false;
       }
@@ -417,6 +422,7 @@ async function renderOperations() {
   verifyFile.type = "file";
   verifyFile.accept = ".json,application/json";
   let verifiedEnvelope;
+  let externalCopyPathname = null;
   let verified = false;
   const canReset = !ui.snapshot.capabilities?.consultation;
   const resetConfirmation = el("input", undefined, fullDb);
@@ -441,6 +447,7 @@ async function renderOperations() {
           revision: ui.snapshot.revision,
           backup: verifiedEnvelope,
           passphrase: passphrase.value,
+          externalCopyPathname,
           confirmation: "AZZERA",
         });
         dbReport.textContent =
@@ -477,6 +484,7 @@ async function renderOperations() {
         revision: ui.snapshot.revision,
         backup: envelope,
         passphrase: passphrase.value,
+        externalCopyPathname,
       });
       verifiedEnvelope = envelope;
       verified = true;
@@ -512,11 +520,13 @@ async function renderOperations() {
   passphrase.oninput = () => {
     verified = false;
     verifiedEnvelope = undefined;
+    externalCopyPathname = null;
     cleanButton.disabled = true;
   };
   verifyFile.onchange = () => {
     verified = false;
     verifiedEnvelope = undefined;
+    externalCopyPathname = null;
     cleanButton.disabled = true;
     dbReport.textContent = "";
   };
