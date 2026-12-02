@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { enrollmentDues, installmentSchedule } from "../public/dues.js";
+import Model from "../lib/model.cjs";
+import { enroll } from "../lib/workflows.js";
 
 test("special course price creates one one-off installment", () => {
   const state = {
@@ -52,4 +54,38 @@ test("legacy unassigned payment continues to settle the oldest outstanding insta
   const report = enrollmentDues(state, enrollment, "2026-02-28");
   assert.equal(report.rows[0].remaining, 0);
   assert.equal(report.rows[1].remaining, 5000);
+});
+
+
+test("administrator-configured special course price is used when student enrolls", () => {
+  const state = Model.seed();
+  const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
+  state.users.push({ id: "student-special", nome: "Studente Speciale", email: "special@example.test", ruolo: "Membro" });
+  state.courses.push({
+    id: "course-special",
+    nome: "Corso a prezzo speciale",
+    sede: "Roma",
+    anno: "1",
+    posti: 10,
+    tessera: false,
+    descrizione: "",
+    inizio: today,
+    fine: "2099-06-30",
+    orario: "19:00",
+    mensile: 80,
+    treRate: 210,
+    annuale: 600,
+    speciale: 125,
+    giorni: "Lun",
+    stato: "Pubblicato",
+    docente: "",
+  });
+  const enrollment = enroll(
+    state,
+    { id: "student-special", ruolo: "Membro" },
+    { corso: "course-special", piano: "Prezzo speciale" },
+  );
+  assert.equal(enrollment.piano, "Prezzo speciale");
+  assert.equal(enrollment.scadenze.length, 1);
+  assert.equal(enrollment.scadenze[0].importo, 125);
 });
