@@ -43,3 +43,24 @@ test("attachment backup refuses shared tokens and non-QA mode", async () => {
   await assert.rejects(() => createEncryptedAttachmentBackup({ list: async()=>({blobs:[]}), get: async()=>null, put: async()=>{}, sourceToken:"same", destinationToken:"same", sourceStoreId:"store-a", destinationStoreId:"store-b", env }), /token distinti/);
   await assert.rejects(() => createEncryptedAttachmentBackup({ list: async()=>({blobs:[]}), get: async()=>null, put: async()=>{}, sourceToken:"a", destinationToken:"b", sourceStoreId:"store-a", destinationStoreId:"store-b", env:{...env, ARTYOU_ENV:"production"} }), /QA/);
 });
+
+test("attachment backup accepts numeric hexadecimal key bytes and requires distinct store IDs", async () => {
+  const numericKeyEnv = { ...env, BACKUP_ENCRYPTION_KEY: "12".repeat(32) };
+  const noFiles = async () => ({ blobs: [], hasMore: false });
+  const result = await createEncryptedAttachmentBackup({
+    list: noFiles, get: async () => null, put: async () => {},
+    sourceToken: "source-token", destinationToken: "destination-token",
+    sourceStoreId: "store-source", destinationStoreId: "store-qa", env: numericKeyEnv,
+  });
+  assert.equal(result.files, 0);
+  await assert.rejects(() => createEncryptedAttachmentBackup({
+    list: noFiles, get: async () => null, put: async () => {},
+    sourceToken: "source-token", destinationToken: "destination-token",
+    sourceStoreId: "same-store", destinationStoreId: "same-store", env,
+  }), /ID verificati e distinti/);
+  await assert.rejects(() => createEncryptedAttachmentBackup({
+    list: noFiles, get: async () => null, put: async () => {},
+    sourceToken: "source-token", destinationToken: "destination-token",
+    sourceStoreId: "store-source", destinationStoreId: "", env,
+  }), /ID verificati e distinti/);
+});
