@@ -260,7 +260,7 @@ export function saveRecord(state, actor, kind, input) {
       fail(400, "Stato corso non valido");
     if (input.fine < input.inizio)
       fail(400, "Fine corso antecedente all’inizio");
-    for (const key of ["mensile", "treRate", "annuale"])
+    for (const key of ["mensile", "treRate", "annuale", "speciale"])
       if (
         input[key] !== null &&
         input[key] !== "" &&
@@ -295,7 +295,7 @@ export function saveRecord(state, actor, kind, input) {
     if (selectedCourse?.readOnly === true && existingEnrollment?.corso !== selectedCourse.id)
       fail(400, "Il corso storico non può ricevere nuove iscrizioni");
     if (
-      !["Mensile", "Annuale (3 rate)", "Annuale (1 rata)"].includes(input.piano)
+      !["Mensile", "Annuale (3 rate)", "Annuale (1 rata)", "Prezzo speciale"].includes(input.piano)
     )
       fail(400, "Piano iscrizione non valido");
     const course = state.courses.find((c) => c.id === input.corso);
