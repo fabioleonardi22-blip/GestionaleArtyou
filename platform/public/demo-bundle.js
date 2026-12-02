@@ -7809,8 +7809,9 @@ async function renderOperations() {
           revision: ui.snapshot.revision,
           passphrase: secret
         });
+        externalCopyPathname = saved2.externalCopy?.stored ? saved2.externalCopy.pathname : null;
         download(saved2.backup, "artyou-mysql-backup.json");
-        dbReport.textContent = "Backup MySQL completo scaricato. Conserva file e passphrase in luoghi separati.";
+        dbReport.textContent = "Backup MySQL completo scaricato. " + (externalCopyPathname ? "Copia privata esterna verificata: " + externalCopyPathname + " (" + saved2.externalCopy.bytes + " byte). " : "Nessuna copia privata esterna configurata: conserva il file in un archivio indipendente. ") + "Conserva la passphrase separatamente.";
       } finally {
         downloadDb.disabled = false;
       }
@@ -7824,6 +7825,7 @@ async function renderOperations() {
   verifyFile.type = "file";
   verifyFile.accept = ".json,application/json";
   let verifiedEnvelope;
+  let externalCopyPathname = null;
   let verified = false;
   const canReset = !ui.snapshot.capabilities?.consultation;
   const resetConfirmation = el("input", void 0, fullDb);
@@ -7846,6 +7848,7 @@ async function renderOperations() {
           revision: ui.snapshot.revision,
           backup: verifiedEnvelope,
           passphrase: passphrase.value,
+          externalCopyPathname,
           confirmation: "AZZERA"
         });
         dbReport.textContent = "Reset completato. Amministratori conservati: " + result2.result.adminsRetained + ". Corsi conservati: " + result2.result.coursesRetained + ". Righe operative azzerate: " + result2.result.totalOperationalRowsRemoved + ". Gli accessi amministrativi richiedono un nuovo login.";
@@ -7874,7 +7877,8 @@ async function renderOperations() {
       const result2 = await api("database-backup-verify", {
         revision: ui.snapshot.revision,
         backup: envelope2,
-        passphrase: passphrase.value
+        passphrase: passphrase.value,
+        externalCopyPathname
       });
       verifiedEnvelope = envelope2;
       verified = true;
@@ -7887,6 +7891,7 @@ async function renderOperations() {
   passphrase.oninput = () => {
     verified = false;
     verifiedEnvelope = void 0;
+    externalCopyPathname = null;
     cleanButton.disabled = true;
   };
   verifyFile.onchange = () => {
