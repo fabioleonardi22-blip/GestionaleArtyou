@@ -18,11 +18,13 @@ const sample = () => ({
   objects: [{
     name: "ag_state",
     type: "TABLE",
-    createSql: "CREATE TABLE `ag_state` (id INT PRIMARY KEY, payload JSON, binary LONGBLOB)",
+    createSql: "CREATE TABLE `ag_state` (id INT PRIMARY KEY, payload JSON, binary LONGBLOB, computed INT GENERATED ALWAYS AS (id * 2) STORED)",
+    columns: ["id", "payload", "binary", "computed"],
+    insertColumns: ["id", "payload", "binary"],
     rowCount: 2,
     rows: [
-      { id: 1, payload: { label: "Artyou" }, binary: Buffer.from([0, 1, 255]) },
-      { id: 2, payload: { label: "Second" }, binary: null },
+      { id: 1, payload: { label: "Artyou" }, binary: Buffer.from([0, 1, 255]), computed: 2 },
+      { id: 2, payload: { label: "Second" }, binary: null, computed: 4 },
     ],
   }],
 });
@@ -109,7 +111,9 @@ test("QA restore binds JSON columns as JSON text and preserves binary columns", 
   const result = await restoreSnapshotToEmptyDatabase(connection, sample());
   const insert = calls.find((call) => call.sql.startsWith("INSERT INTO"));
   assert.equal(insert.values[1], JSON.stringify({ label: "Artyou" }));
+  assert(!insert.sql.includes("computed"));
   assert(Buffer.isBuffer(insert.values[2]));
   assert.deepEqual([...insert.values[2]], [0, 1, 255]);
+  assert.equal(insert.values.length, 6);
   assert.equal(result.rowCount, 2);
 });
