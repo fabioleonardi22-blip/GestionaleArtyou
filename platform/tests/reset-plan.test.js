@@ -67,7 +67,7 @@ test("operational reset preserves bootstrap admins and blocks while private docu
   const plan = planOperationalReset(state, { BOOTSTRAP_ADMIN_EMAILS: "fabio@example.com;giulia@example.com" });
   assert.deepEqual(plan.state.users.map((u) => u.id), ["admin"]);
   assert.equal(plan.state.users[0].ruolo, "Amministratore");
-  assert.ok(plan.adminEmails.includes("admin@example.com"));
+  assert.ok(plan.adminEmails.includes("fabio@example.com"));
   assert.equal(plan.blockers.length, 1);
   assert.match(plan.blockers[0], /documenti privati/);
   assert.equal(plan.state.documents.length, 1, "documents are not silently discarded");
