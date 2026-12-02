@@ -335,6 +335,7 @@ app.get("/api/registration-courses", async (_req, res, next) => {
       .filter((course) =>
         course.stato === "Pubblicato" &&
         course.cestinato !== true &&
+        course.readOnly !== true &&
         course.fine >= today
       )
       .sort((a, b) => String(a.nome || "").localeCompare(String(b.nome || ""), "it"))
@@ -513,7 +514,8 @@ app.post("/api/register", async (req, res, next) => {
     const selectedCourse = (registrationState.courses || []).find(
       (course) => course.id === selectedCourseId &&
         course.stato === "Pubblicato" &&
-        course.cestinato !== true
+        course.cestinato !== true &&
+        course.readOnly !== true
     );
     const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
     if (!selectedCourse || selectedCourse.fine < today)
