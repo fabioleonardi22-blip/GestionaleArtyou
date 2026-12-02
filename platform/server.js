@@ -22,7 +22,6 @@ import {
   db,
   readState,
   mutate,
-  importState,
   table,
   ensureBetaStorage,
   betaMode,
@@ -1419,32 +1418,6 @@ app.post("/api/restore", async (req, res, next) => {
       },
     );
     res.json(result);
-  } catch (e) {
-    next(e);
-  }
-});
-app.post("/api/import", async (req, res, next) => {
-  try {
-    allowed(req.actor, ["Amministratore"]);
-    const imported = importState(req.body.state);
-    const result = await mutate(req.body.revision, (state) => {
-      allowed(actorFor(state, req.session), ["Amministratore"]);
-      if (
-        state.outbox?.some((r) => r.stato !== "Bozza") ||
-        state.checkouts?.length ||
-        state.webhookEvents?.length ||
-        state.membershipPayments?.length
-      )
-        throw new HttpError(
-          409,
-          "Importazione sostitutiva bloccata dopo invii o pagamenti online: usa il ripristino protetto",
-        );
-      allowed(actorFor(imported, req.session), ["Amministratore"]);
-      checkRegistryUnchangedOrEditor(state, imported, actorFor(state, req.session));
-      for (const k of Object.keys(state)) delete state[k];
-      Object.assign(state, imported);
-    });
-    res.json({ ok: true, revision: result.revision });
   } catch (e) {
     next(e);
   }
