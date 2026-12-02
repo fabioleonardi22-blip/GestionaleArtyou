@@ -416,7 +416,7 @@ async function renderOperations() {
       cleanButton.disabled = true;
       const selected = verifyFile.files?.[0];
       if (!selected) throw Error("Seleziona il file del backup");
-      if (selected.size > 350 * 1024 * 1024) throw Error("Backup oltre 350 MB");
+      if (selected.size > 140 * 1024 * 1024) throw Error("Backup oltre 140 MB");
       if (passphrase.value.length < 16) throw Error("Inserisci la passphrase usata per cifrare il backup");
       const envelope = JSON.parse(await selected.text());
       const result = await api("database-backup-verify", {
