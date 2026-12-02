@@ -28,6 +28,8 @@ export function previewCleanStart(state, keepAdminEmails) {
   const allow = new Set(
     (keepAdminEmails || []).map((email) => String(email).trim().toLowerCase()).filter(Boolean),
   );
+  if (!allow.size)
+    throw new Error("Allowlist amministratori obbligatoria: clean-start annullato");
   const isAllowed = (user) =>
     ADMIN_ROLES.has(user?.ruolo) && (!allow.size || allow.has(emailOf(user)));
   const users = Array.isArray(state?.users) ? state.users : [];
