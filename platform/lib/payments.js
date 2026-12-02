@@ -23,7 +23,7 @@ export function membershipCheckoutSpec(state, actor, input) {
     card,
     campaign,
     amount: report.remaining,
-    pending: state.checkouts?.find((c) => c.membership === card.id && !c.paid && !c.closed),
+    pending: state.checkouts?.find((c) => c.membership === card.id && (c.provider || "Stripe") === "Stripe" && !c.paid && !c.closed),
   };
 }
 export function reserveMembershipCheckout(state, actor, input) {
@@ -54,6 +54,51 @@ export function finishMembershipCheckout(state, id, session) {
   pending.creating = false;
   return { url: session.url };
 }
+
+export function finishPayPalOrder(state, id, order) {
+  const pending = state.checkouts?.find((c) => c.id === id && c.provider === "PayPal" && !c.paid);
+  if (!pending) fail(409, "Prenotazione PayPal assente");
+  if (pending.paypalOrderId && pending.paypalOrderId !== order.id)
+    fail(409, "Ordine PayPal differente");
+  const approval = order.links?.find((link) => ["approve", "payer-action"].includes(link.rel));
+  if (!order.id || !approval?.href) fail(503, "Ordine PayPal incompleto");
+  pending.paypalOrderId = order.id;
+  pending.url = approval.href;
+  pending.creating = false;
+  return { url: approval.href };
+}
+
+export function recordPayPalCapture(state, actor, order) {
+  const pending = state.checkouts?.find((c) => c.paypalOrderId === order.id && c.provider === "PayPal");
+  if (!pending) fail(404, "Ordine PayPal non riconosciuto");
+  const enrollment = state.enrollments.find((e) => e.id === pending.enrollment && e.utente === actor.id && !e.sospesa);
+  if (!enrollment) fail(403, "Ordine PayPal non accessibile");
+  if (pending.paid) return false;
+  const unit = order.purchase_units?.[0];
+  const capture = unit?.payments?.captures?.[0];
+  if (
+    order.status !== "COMPLETED" ||
+    unit?.custom_id !== pending.id ||
+    capture?.status !== "COMPLETED" ||
+    capture?.amount?.currency_code !== "EUR" ||
+    Math.round(Number(capture?.amount?.value) * 100) !== pending.amount ||
+    !capture?.id
+  ) fail(409, "Pagamento PayPal non riconciliato");
+  state.payments.push({
+    id: randomUUID(),
+    iscrizione: enrollment.id,
+    scadenza: pending.scadenza,
+    importo: pending.amount / 100,
+    data: new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" }),
+    metodo: "PayPal",
+    paypalOrderId: order.id,
+    paypalCaptureId: capture.id,
+  });
+  pending.paid = true;
+  pending.paypalCaptureId = capture.id;
+  return true;
+}
+
 export function stripe() {
   if (!process.env.STRIPE_SECRET_KEY?.startsWith("sk_test_")) fail(503, "Stripe test non configurato");
   return new Stripe(process.env.STRIPE_SECRET_KEY);
@@ -76,19 +121,20 @@ export function checkoutSpec(state, actor, input) {
     course: c,
     installment,
     amount: installment.remaining,
-    pending: state.checkouts?.find((x) => x.enrollment === e.id && x.scadenza === installment.data && !x.paid && !x.closed),
+    pending: state.checkouts?.find((x) => x.enrollment === e.id && x.scadenza === installment.data && (x.provider || "Stripe") === (input.provider === "PayPal" ? "PayPal" : "Stripe") && !x.paid && !x.closed),
   };
 }
 export function reserveEnrollmentCheckout(state, actor, input) {
   const spec = checkoutSpec(state, actor, input);
   if (spec.pending) {
     if (spec.pending.url) return { reused: true, url: spec.pending.url };
-    return { reservation: spec.pending, name: "Corso · " + spec.course.nome, resumed: true };
+    return { reservation: spec.pending, name: "Corso · " + spec.course.nome + " · " + spec.installment.data, resumed: true };
   }
   const reservation = {
     id: randomUUID(),
     enrollment: spec.enrollment.id,
     scadenza: spec.installment.data,
+    provider: input.provider === "PayPal" ? "PayPal" : "Stripe",
     amount: spec.amount,
     paid: false,
     creating: true,
@@ -137,7 +183,7 @@ export function recordStripeEvent(state, event) {
     const matches =
       state.checkouts?.filter(
         (c) =>
-          c.creating && c.enrollment === session.metadata.enrollment && c.amount === session.amount_total,
+          c.creating && (c.provider || "Stripe") === "Stripe" && c.enrollment === session.metadata.enrollment && c.amount === session.amount_total,
       ) || [];
     if (matches.length === 1) {
       pending = matches[0];
