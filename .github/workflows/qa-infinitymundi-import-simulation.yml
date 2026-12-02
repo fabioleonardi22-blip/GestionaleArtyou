@@ -29,19 +29,10 @@ jobs:
           cache: npm
           cache-dependency-path: platform/package-lock.json
       - run: npm ci
-      - name: Report dependency advisories
-        run: |
-          npm audit --json > /tmp/npm-audit-all.json || true
-          npm audit --omit=dev --json > /tmp/npm-audit-production.json || true
-          node --input-type=commonjs -e '
-            const fs = require("node:fs");
-            for (const [label, path] of [["all", "/tmp/npm-audit-all.json"], ["production", "/tmp/npm-audit-production.json"]]) {
-              const audit = JSON.parse(fs.readFileSync(path, "utf8"));
-              console.log(label + " dependency advisories:", JSON.stringify(audit.metadata?.vulnerabilities || {}));
-              for (const [name, item] of Object.entries(audit.vulnerabilities || {}))
-                console.log(label + ":", name, "severity=" + item.severity, "direct=" + item.isDirect, "fixAvailable=" + JSON.stringify(item.fixAvailable));
-            }
-          '
+      - name: Require clean dependency audit
+        run: npm audit --audit-level=moderate
+      - name: Require clean production dependency audit
+        run: npm audit --omit=dev --audit-level=moderate
       - name: Rebuild generated demo preview
         run: npm run build:preview
       - run: npm test
@@ -113,27 +104,3 @@ jobs:
         working-directory: platform
       - run: node --test --test-concurrency=1 tests/payment-reminders.db.test.js
         working-directory: platform
-
-  dependency-remediation:
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: platform
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: platform/package-lock.json
-      - run: npm ci
-      - name: Apply compatible security updates to the lockfile
-        run: npm audit fix --package-lock-only
-      - name: Require clean dependency audit
-        run: npm audit --audit-level=moderate
-      - name: Upload remediated lockfile for reviewed QA commit
-        uses: actions/upload-artifact@v4
-        with:
-          name: artyou-qa-remediated-package-lock
-          path: platform/package-lock.json
-          if-no-files-found: error
