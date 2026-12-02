@@ -30,6 +30,8 @@ export function recordRegistration(state, account, input) {
       consensi:{regolamento:true,privacy:true,liberatoriaFoto:input.photo,versione:input.consentVersion,data:input.submittedAt}};
     state.users.push(user);
   }
+  // La scelta del corso è una richiesta modificabile dall'amministrazione, non un'iscrizione pagata.
+  user.corsoRichiesto = input.courseId;
   state.registrationRequests ??= [];
   state.registrationRequests.push({id:randomUUID(),accountId:account.id,userId:user.id,email,...input});
   return user;
