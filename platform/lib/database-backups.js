@@ -100,8 +100,16 @@ export async function collectDatabaseSnapshot(pool, { tablePrefix = "" } = {}) {
     const [[databaseRow]] = await connection.query("SELECT DATABASE() AS name");
     if (!databaseRow?.name) throw new Error("Database MySQL non selezionato");
     const [foundTables] = await connection.query(
-      "SELECT TABLE_NAME AS name FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE' ORDER BY TABLE_NAME",
+      "SELECT TABLE_NAME AS name, ENGINE AS engine FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE' ORDER BY TABLE_NAME",
     );
+    const unsupportedEngines = foundTables
+      .filter((row) => String(row.engine || "").toUpperCase() !== "INNODB")
+      .map((row) => row.name + " (" + String(row.engine || "engine sconosciuto") + ")");
+    if (unsupportedEngines.length)
+      throw new Error(
+        "Backup coerente non sicuro: tutte le tabelle devono usare InnoDB. Tabelle non compatibili: " +
+          unsupportedEngines.join(", "),
+      );
     const names = foundTables
       .map((row) => row.name)
       .filter((name) => !prefix || name.startsWith(prefix));
@@ -299,7 +307,7 @@ export async function restoreDatabaseBackup(pool, envelope, passphrase) {
       }
     }
     await connection.query("SET FOREIGN_KEY_CHECKS=1");
-    return {
+    var restoreResult = {
       ok: true,
       databaseName: snapshot.meta.databaseName,
       tableCount: snapshot.meta.tableCount,
@@ -312,4 +320,18 @@ export async function restoreDatabaseBackup(pool, envelope, passphrase) {
   } finally {
     connection.release();
   }
+
+  // Verifica end-to-end dopo aver rilasciato la connessione usata per il DDL.
+  // Il database di destinazione può avere un nome diverso: confrontiamo schema e contenuto.
+  const restoredSnapshot = await collectDatabaseSnapshot(pool, {
+    tablePrefix: snapshot.meta.tablePrefix || "",
+  });
+  if (
+    restoredSnapshot.meta.tableCount !== snapshot.meta.tableCount ||
+    restoredSnapshot.meta.totalRows !== snapshot.meta.totalRows ||
+    restoredSnapshot.meta.contentDigest !== snapshot.meta.contentDigest
+  )
+    throw new Error("Ripristino MySQL incompleto: l'impronta del database ricreato non corrisponde al backup");
+
+  return restoreResult;
 }
