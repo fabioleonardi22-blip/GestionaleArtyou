@@ -48,6 +48,25 @@ function decode(value) {
 
 const stableStringify = (value) => JSON.stringify(encode(value));
 const sha256 = (value) => createHash("sha256").update(value).digest("hex");
+const digestForTables = (tables, prefix = "") => {
+  const volatile = new Set([
+    prefix + "ag_auth_session",
+    prefix + "ag_auth_verification",
+    prefix + "ag_auth_rate_limit",
+  ]);
+  return sha256(
+    stableStringify(
+      tables.map(({ name, createSql, insertColumns, columnTypes, rows }) => ({
+        name,
+        createSql,
+        insertColumns,
+        columnTypes,
+        rows: volatile.has(name) ? [] : rows,
+      })),
+    ),
+  );
+};
+
 const keyFor = (passphrase, salt) =>
   scryptSync(requirePassphrase(passphrase), salt, KDF.keyLength, {
     N: KDF.N,
@@ -107,9 +126,7 @@ export async function collectDatabaseSnapshot(pool, { tablePrefix = "" } = {}) {
     const revision = Number(state?.revision);
     if (!Number.isSafeInteger(revision) || revision < 0)
       throw new Error("Revisione archivio non valida");
-    const contentDigest = sha256(
-      stableStringify(tables.map(({ name, createSql, insertColumns, columnTypes, rows }) => ({ name, createSql, insertColumns, columnTypes, rows }))),
-    );
+    const contentDigest = digestForTables(tables, prefix);
     const snapshot = {
       format: "ARTYOU_MYSQL_SNAPSHOT",
       version: 1,
@@ -209,9 +226,7 @@ function validateSnapshot(snapshot) {
     seen.add(table.name);
     if (table.rowCount !== table.rows.length) throw new Error("Conteggio righe non coerente: " + table.name);
   }
-  const expectedDigest = sha256(
-    stableStringify(snapshot.tables.map(({ name, createSql, insertColumns, columnTypes, rows }) => ({ name, createSql, insertColumns, columnTypes, rows }))),
-  );
+  const expectedDigest = digestForTables(snapshot.tables, snapshot.meta.tablePrefix || "");
   if (expectedDigest !== snapshot.meta.contentDigest) throw new Error("Impronta backup MySQL non valida");
 }
 
