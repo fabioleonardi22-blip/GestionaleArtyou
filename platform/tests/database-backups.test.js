@@ -108,7 +108,7 @@ test(
     const verified = await verifyDatabaseBackup(source, envelope, passphrase);
     assert.equal(verified.ok, true);
     assert.equal(verified.revision, 7);
-    assert.equal(verified.tableCount, 4);
+    assert.equal(verified.tableCount, 6);
     assert.throws(() => decryptDatabaseBackup(envelope, "wrong-passphrase-000"), /Passphrase errata/);
     await source.execute("UPDATE ag_auth_session SET token=? WHERE id='session-1'", [Buffer.alloc(32, 9)]);
     await source.execute("UPDATE ag_auth_verification SET value='rotated-token' WHERE id='verification-1'");
