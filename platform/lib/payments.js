@@ -69,7 +69,7 @@ export function checkoutSpec(state, actor, input) {
     : report.next;
   if (!c || !report.available || !installment || installment.remaining <= 0)
     fail(400, "Quota da verificare o nessuna rata residua");
-  if (installment.data.slice(0, 7) !== today.slice(0, 7))
+  if (input.scadenza && installment.data.slice(0, 7) !== today.slice(0, 7))
     fail(400, "Puoi pagare online soltanto la quota del mese in corso");
   return {
     enrollment: e,
