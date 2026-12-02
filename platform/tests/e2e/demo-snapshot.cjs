@@ -80,6 +80,47 @@ const normalize = (t) =>
     roleResult.errors = errors.splice(0);
     await context.close();
   }
+  if (!login) {
+    // Flusso reale della preview: il docente registra una presenza e l'allievo vede lo stesso dato.
+    const context = await browser.newContext({ timezoneId: "Europe/Rome", locale: "it-IT" });
+    const page = await context.newPage();
+    const flowErrors = [];
+    page.on("pageerror", (e) => flowErrors.push(e.message));
+    await page.goto(url);
+    await page.waitForSelector("#nav a", { state: "attached" });
+
+    await page.selectOption('select[aria-label="Ruolo della preview"]', "Docente");
+    await page.waitForFunction(() => document.querySelector("#identity")?.textContent.includes("Docente"));
+    await page.click('#nav a[href="#attendance"]');
+    const unmarked = page.locator('.attendance-mark[aria-label^="Non compilata"]');
+    await unmarked.first().waitFor({ state: "visible" });
+    await unmarked.first().click();
+    await page.waitForFunction(() =>
+      document.querySelector("#status")?.textContent.includes("Simulazione salvata solo in questa preview"),
+    );
+
+    await page.selectOption('select[aria-label="Ruolo della preview"]', "Membro");
+    await page.waitForFunction(() => document.querySelector("#identity")?.textContent.includes("Membro"));
+    await page.click('#nav a[href="#enrollments"]');
+    const attendanceDetails = page.locator("details.member-attendance").first();
+    await attendanceDetails.waitFor({ state: "visible" });
+    await attendanceDetails.evaluate((element) => { element.open = true; });
+    const memberAttendance = await attendanceDetails.innerText();
+    if (!/Presente/.test(memberAttendance))
+      throw Error("La presenza registrata dal docente non è visibile nell'area allievo");
+
+    await page.selectOption('select[aria-label="Ruolo della preview"]', "Amministratore");
+    await page.waitForFunction(() => document.querySelector("#identity")?.textContent.includes("Amministratore"));
+    await page.waitForSelector(".admin-tiles", { state: "visible" });
+    const legacyControls = await page.locator(
+      '#nav a[href="#sync"], #nav a[href="#reconcile"], #admin-more option[value="sync"], #admin-more option[value="reconcile"], .admin-tile[aria-label="Sincronizzazione"]',
+    ).count();
+    if (legacyControls)
+      throw Error("Una voce legacy di sincronizzazione è ancora visibile nell'area amministratore");
+    await context.close();
+    if (flowErrors.length) throw Error("Errori JavaScript nel flusso tra ruoli: " + flowErrors.join("; "));
+    console.log("Flusso browser: docente registra una presenza → allievo la visualizza · navigazione legacy assente");
+  }
   await browser.close();
   fs.writeFileSync(out, JSON.stringify(result, null, 1));
   const allErrors = Object.entries(result).flatMap(([r, v]) =>
