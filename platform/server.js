@@ -545,6 +545,7 @@ app.get("/api/state", (req, res) => {
       consultation: consultationMode,
       beta: betaMode(),
       legacyMirrorEnabled: legacyMirrorEnabled(),
+      e2eTestMode: betaMode() && process.env.ARTYOU_E2E_TEST_MODE === "true",
       newEnrollments: !consultationMode,
       studentTestScenario: req.actor.testAccount === true,
       registryEdit: canEditRegistry(req.snapshot.state, req.actor),
@@ -780,6 +781,8 @@ app.post("/api/activate-access", async (req, res, next) => {
 app.post("/api/student-test-access", async (req, res, next) => {
   try {
     allowed(req.actor, ["Amministratore"]);
+    if (!betaMode() || process.env.ARTYOU_E2E_TEST_MODE !== "true")
+      throw new HttpError(404, "Fixture E2E non disponibile");
     const cleanup = async (email, authUserId) => {
       if (authUserId) {
         await db().execute(
