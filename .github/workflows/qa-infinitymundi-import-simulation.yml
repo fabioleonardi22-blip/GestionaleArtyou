@@ -166,7 +166,7 @@ jobs:
           exit 1
       - name: Install Playwright Chromium
         run: |
-          npm install --no-save @playwright/test
+          npm install --no-save --package-lock=false @playwright/test
           npx playwright install --with-deps chromium
       - name: Run authenticated administrator, teacher and student scenarios
         run: |
