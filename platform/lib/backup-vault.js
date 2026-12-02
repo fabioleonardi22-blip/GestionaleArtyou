@@ -54,7 +54,7 @@ export async function verifyExternalBackup(
   storage = { get },
 ) {
   const token = tokenFor(env);
-  if (typeof pathname !== "string" || !/^artyou\\/backups\\/[A-Za-z0-9T._-]+\\.json$/.test(pathname))
+  if (typeof pathname !== "string" || !/^artyou\/backups\/[A-Za-z0-9T._-]+\.json$/.test(pathname))
     throw new HttpError(400, "Percorso backup esterno non valido");
   const saved = await storage.get(pathname, { access: "private", token });
   if (!saved || saved.statusCode !== 200 || !saved.stream)
