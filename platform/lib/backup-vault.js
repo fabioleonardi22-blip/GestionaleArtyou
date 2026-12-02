@@ -45,3 +45,25 @@ export async function saveExternalBackup(
     bytes: Buffer.byteLength(body),
   };
 }
+
+export async function verifyExternalBackup(
+  pathname,
+  state,
+  revision,
+  env = process.env,
+  storage = { get },
+) {
+  const token = tokenFor(env);
+  if (typeof pathname !== "string" || !/^artyou\\/backups\\/[A-Za-z0-9T._-]+\\.json$/.test(pathname))
+    throw new HttpError(400, "Percorso backup esterno non valido");
+  const saved = await storage.get(pathname, { access: "private", token });
+  if (!saved || saved.statusCode !== 200 || !saved.stream)
+    throw new HttpError(404, "Backup esterno non trovato o non leggibile");
+  const payload = decryptBackup(JSON.parse(await readStream(saved.stream)));
+  if (Number(payload.revision) !== Number(revision))
+    throw new HttpError(409, "Il backup esterno appartiene a una revisione diversa");
+  const { recoveryBackup, ...expectedState } = state;
+  if (JSON.stringify(payload.state) !== JSON.stringify(JSON.parse(JSON.stringify(expectedState))))
+    throw new HttpError(409, "Il backup esterno non corrisponde esattamente allo stato corrente");
+  return { pathname, revision: payload.revision, createdAt: payload.createdAt };
+}
