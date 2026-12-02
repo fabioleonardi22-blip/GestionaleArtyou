@@ -111,7 +111,7 @@ async function renderOperations() {
   el("h2", "Servizi e ripristino", intro);
   el(
     "p",
-    "Controlla lo stato dei servizi principali, gestisci gli accessi di test e conserva copie protette dell’archivio. Nessun segreto viene mostrato.",
+    "Controlla lo stato dei servizi principali e conserva copie protette dell’archivio. Gli strumenti di account test compaiono solo nel collaudo E2E isolato. Nessun segreto viene mostrato.",
     intro,
   );
 
@@ -134,79 +134,81 @@ async function renderOperations() {
     el("p", service.nota, card);
   }
 
-  const testSection = el("section", undefined, view);
-  testSection.className = "operations-section operations-test";
-  const testHead = el("div", undefined, testSection);
-  testHead.className = "operations-section-head";
-  const testText = el("div", undefined, testHead);
-  el("h3", "Collaudo accesso studente", testText);
-  el(
-    "p",
-    "Crea un account Membro verificato e isolato. Al login vedrà automaticamente uno scenario completo di test con corso, iscrizione, tessera, pagamento e calendario, senza modificare i dati reali.",
-    testText,
-  );
-  const testCard = el("article", undefined, testSection);
-  testCard.className = "student-test-card";
-  const creds = el("div", undefined, testCard);
-  creds.className = "student-test-creds";
-  const existing = ui.snapshot.state.testAccess;
-  if (existing) {
-    el("strong", "Accesso test già presente", creds);
-    el("span", existing.email, creds);
-  } else {
-    el("strong", "Nessun accesso test attivo", creds);
-    el("span", "Genera credenziali temporanee per il collaudo lato studente.", creds);
+  if (ui.snapshot.capabilities?.e2eTestMode === true) {
+    const testSection = el("section", undefined, view);
+    testSection.className = "operations-section operations-test";
+    const testHead = el("div", undefined, testSection);
+    testHead.className = "operations-section-head";
+    const testText = el("div", undefined, testHead);
+    el("h3", "Collaudo accesso studente", testText);
+    el(
+      "p",
+      "Crea un account Membro verificato e isolato. Al login vedrà automaticamente uno scenario completo di test con corso, iscrizione, tessera, pagamento e calendario, senza modificare i dati reali.",
+      testText,
+    );
+    const testCard = el("article", undefined, testSection);
+    testCard.className = "student-test-card";
+    const creds = el("div", undefined, testCard);
+    creds.className = "student-test-creds";
+    const existing = ui.snapshot.state.testAccess;
+    if (existing) {
+      el("strong", "Accesso test già presente", creds);
+      el("span", existing.email, creds);
+    } else {
+      el("strong", "Nessun accesso test attivo", creds);
+      el("span", "Genera credenziali temporanee per il collaudo lato studente.", creds);
+    }
+    const testActions = el("div", undefined, testCard);
+    testActions.className = "operations-actions";
+    const create = button(
+      existing ? "Rigenera accesso studente test" : "Crea accesso studente test",
+      async () => {
+        create.disabled = true;
+        try {
+          const r = await api("student-test-access", { action: "create", revision: ui.snapshot.revision });
+          creds.replaceChildren();
+          el("strong", "Credenziali temporanee", creds);
+          el("code", r.email, creds);
+          el("code", r.password, creds);
+          el("small", "Copiale ora: la password non viene mostrata di nuovo.", creds);
+          $("status").textContent = "Accesso studente test creato. Fai logout e accedi con queste credenziali.";
+          ui.snapshot.revision = r.revision;
+          ui.snapshot.state.testAccess = { email: r.email };
+          remove.hidden = false;
+          stripeRun.disabled = ui.snapshot.capabilities?.beta !== true || ui.snapshot.capabilities?.consultation === true;
+        } catch (e) {
+          $("status").textContent = e.message;
+        } finally {
+          create.disabled = false;
+        }
+      },
+      testActions,
+    );
+    create.className = "btn-primary";
+    const remove = button(
+      "Elimina accesso test",
+      async () => {
+        remove.disabled = true;
+        try {
+          const r = await api("student-test-access", { action: "delete", revision: ui.snapshot.revision });
+          ui.snapshot.revision = r.revision;
+          delete ui.snapshot.state.testAccess;
+          creds.replaceChildren();
+          el("strong", "Nessun accesso test attivo", creds);
+          el("span", "Puoi generarne uno nuovo quando vuoi.", creds);
+          remove.hidden = true;
+          stripeRun.disabled = true;
+          $("status").textContent = "Accesso studente test eliminato.";
+        } catch (e) {
+          $("status").textContent = e.message;
+          remove.disabled = false;
+        }
+      },
+      testActions,
+    );
+    remove.className = "btn-danger";
+    remove.hidden = !existing;
   }
-  const testActions = el("div", undefined, testCard);
-  testActions.className = "operations-actions";
-  const create = button(
-    existing ? "Rigenera accesso studente test" : "Crea accesso studente test",
-    async () => {
-      create.disabled = true;
-      try {
-        const r = await api("student-test-access", { action: "create", revision: ui.snapshot.revision });
-        creds.replaceChildren();
-        el("strong", "Credenziali temporanee", creds);
-        el("code", r.email, creds);
-        el("code", r.password, creds);
-        el("small", "Copiale ora: la password non viene mostrata di nuovo.", creds);
-        $("status").textContent = "Accesso studente test creato. Fai logout e accedi con queste credenziali.";
-        ui.snapshot.revision = r.revision;
-        ui.snapshot.state.testAccess = { email: r.email };
-        remove.hidden = false;
-        stripeRun.disabled = ui.snapshot.capabilities?.beta !== true || ui.snapshot.capabilities?.consultation === true;
-      } catch (e) {
-        $("status").textContent = e.message;
-      } finally {
-        create.disabled = false;
-      }
-    },
-    testActions,
-  );
-  create.className = "btn-primary";
-  const remove = button(
-    "Elimina accesso test",
-    async () => {
-      remove.disabled = true;
-      try {
-        const r = await api("student-test-access", { action: "delete", revision: ui.snapshot.revision });
-        ui.snapshot.revision = r.revision;
-        delete ui.snapshot.state.testAccess;
-        creds.replaceChildren();
-        el("strong", "Nessun accesso test attivo", creds);
-        el("span", "Puoi generarne uno nuovo quando vuoi.", creds);
-        remove.hidden = true;
-        stripeRun.disabled = true;
-        $("status").textContent = "Accesso studente test eliminato.";
-      } catch (e) {
-        $("status").textContent = e.message;
-        remove.disabled = false;
-      }
-    },
-    testActions,
-  );
-  remove.className = "btn-danger";
-  remove.hidden = !existing;
 
   const stripeTest = el("section", undefined, view);
   stripeTest.className = "operations-section operations-test";
