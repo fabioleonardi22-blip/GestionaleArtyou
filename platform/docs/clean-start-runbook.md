@@ -56,7 +56,7 @@ La suite integra un MySQL 8.4 temporaneo, crea un database sorgente, cifra e ver
 
 - Le modifiche sono nel ramo QA `qa/infinitymundi-import-simulation`, non in Main.
 - Il fixture dei 188 movimenti è anonimizzato; nessun import reale è stato eseguito.
-- Il codice del backup e del clean-start è testato in CI: 283 test totali, 246 superati, 0 falliti, 37 saltati; il job MySQL 8.4.13 ha superato 1 test d'integrazione. Run: https://github.com/fabioleonardi22-blip/GestionaleArtyou/actions/runs/46782490991.
+- Il codice del backup e del clean-start è testato in CI: 283 test totali, 246 superati, 0 falliti, 37 saltati. Il job MySQL 8.4.13 ha superato 38 test d'integrazione (1 backup/restore, 10 relazionali, 27 promemoria), con 0 fallimenti e 0 saltati. Run: https://github.com/fabioleonardi22-blip/GestionaleArtyou/actions/runs/46783206175.
 - L'archivio Blob privato è stato predisposto in regione UE. Il token è stato configurato su Railway con deploy sospeso: il servizio non lo userà finché il codice QA non sarà rilasciato.
 - Il flag `LEGACY_MIRROR_IMPORT_ENABLED` è ignorato dal codice QA: nessuna variabile può riattivare le route legacy. Production e Beta restano non distribuite e non verificate da questo collaudo.
 - Nessun reset è stato eseguito e nessun dato operativo del database Production è stato modificato.

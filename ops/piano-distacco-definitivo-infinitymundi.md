@@ -68,8 +68,8 @@ Runbook operativo: `platform/docs/clean-start-runbook.md`.
 
 ### Verifiche automatizzate
 - Ultima suite completa sul commit QA `53b680886020cf7b267218cc31dc1235f04307f2`: 283 test totali, 246 superati, 0 falliti, 37 saltati.
-- Run suite/build/check e MySQL: https://github.com/fabioleonardi22-blip/GestionaleArtyou/actions/runs/46782490991
-- Il job MySQL 8.4.13 per export, cifratura, verifica, rifiuto MyISAM e ripristino è superato: 1 test d'integrazione, 1 superato, 0 fallimenti.
+- Run suite/build/check e MySQL: https://github.com/fabioleonardi22-blip/GestionaleArtyou/actions/runs/46783206175
+- Il job MySQL 8.4.13 per backup cifrato, rifiuto MyISAM, verifica dell'impronta dopo restore, archivio relazionale e promemoria è superato: 38 test d'integrazione, 38 superati, 0 fallimenti, 0 saltati (1 backup/restore, 10 relazionali, 27 promemoria).
 - Il token dell'archivio privato Blob è stato provato in una sandbox temporanea: upload privato, rilettura e cancellazione riusciti; la sandbox è stata eliminata.
 
 ## Gate prima del reset reale
