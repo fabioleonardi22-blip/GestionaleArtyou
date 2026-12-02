@@ -35,12 +35,12 @@ export function planOperationalReset(state, env = process.env) {
     if (user.ruolo === "Amministratore" || (user.ruoli || []).includes("Amministratore"))
       if (email(user.email)) adminEmails.add(email(user.email));
 
+  const isAdministrator = (user) =>
+    user.ruolo === "Amministratore" ||
+    (user.ruoli || []).includes("Amministratore") ||
+    adminEmails.has(email(user.email));
   const keptUsers = (state.users || [])
-    .filter((user) =>
-      user.ruolo === "Amministratore" ||
-      (user.ruoli || []).includes("Amministratore") ||
-      adminEmails.has(email(user.email)),
-    )
+    .filter(isAdministrator)
     .map((user) => {
       if (!adminEmails.has(email(user.email))) return user;
       return {
@@ -49,7 +49,7 @@ export function planOperationalReset(state, env = process.env) {
         ruoli: [...new Set([...(user.ruoli || []), "Amministratore"])],
       };
     });
-  const removedUsers = (state.users || []).filter((user) => !keptUsers.includes(user));
+  const removedUsers = (state.users || []).filter((user) => !isAdministrator(user));
   const documentCount = (state.documents || []).length;
   const blockers = [];
   if (documentCount)
