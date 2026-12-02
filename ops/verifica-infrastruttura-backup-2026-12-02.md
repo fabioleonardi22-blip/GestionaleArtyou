@@ -241,3 +241,9 @@ Restano aperti i gate già descritti: backup indipendente Production non disponi
 - Stato runtime Railway: tutti i servizi Production (app e MySQL) sono Online, 1/1 replica, zero warning/critical e zero fallimenti recenti nel periodo controllato. Anche i quattro servizi del progetto Test sono Online, 1/1 replica, zero warning/critical e zero fallimenti recenti.
 - L'applicazione `gestionale-test` espone i nomi delle variabili Stripe ma non `BLOB_READ_WRITE_TOKEN`; `gestionale-clean` non espone né `BLOB_READ_WRITE_TOKEN` né `BACKUP_ENCRYPTION_KEY`. I valori non sono stati letti.
 - Nessun test upload/download è stato lanciato sullo store condiviso e nessun dato è stato scritto.
+
+
+### Verifica runtime Vercel
+- Interrogazione read-only degli errori runtime Vercel negli ultimi 7 giorni: nessun errore runtime restituito.
+- Il deployment Production Vercel resta READY sul commit Main `e3e23bb969efae54dc645f875fedfdb4cfc496e5`.
+- Nessun deployment Preview del branch QA è stato trovato.
