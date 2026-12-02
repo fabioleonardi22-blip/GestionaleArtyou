@@ -92,7 +92,7 @@ test(
     assert.equal(restored.tableCount, 4);
     const [[state]] = await target.query("SELECT revision,payload FROM ag_state WHERE id=1");
     assert.equal(Number(state.revision), 7);
-    assert.deepEqual(JSON.parse(state.payload), { users: [{ id: "admin" }], payments: [] });
+    assert.deepEqual(typeof state.payload === "string" ? JSON.parse(state.payload) : state.payload, { users: [{ id: "admin" }], payments: [] });
     const [[authUser]] = await target.query("SELECT email,password FROM ag_auth_user WHERE id='admin-1'");
     assert.equal(authUser.email, "admin@example.test");
     assert.equal(authUser.password, "password-hash");
