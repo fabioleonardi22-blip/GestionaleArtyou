@@ -1,0 +1,68 @@
+# Backup MySQL indipendente
+
+## Stato
+
+Questa procedura è in fase di collaudo. I comandi sono manuali: non è stato configurato alcun cron e non devono essere eseguiti su Production finché non è stata verificata la lettura/scrittura del Blob privato e completato almeno un ripristino in QA.
+
+## Contenuto della copia
+
+Il backup acquisisce in una transazione consistente:
+
+- tutte le tabelle fisiche del database selezionato, con DDL e righe;
+- tutte le viste, con la relativa definizione;
+- quindi anche le tabelle applicative, Better Auth, `ag_state`, `ag_backups` e le tabelle relazionali `ag_rec_*`, se presenti.
+
+Il contenuto viene serializzato, compresso con gzip e cifrato con AES-256-GCM prima dell'upload su Vercel Blob con `access: "private"`.
+
+La procedura interrompe il backup senza caricare una copia parziale se trova trigger, stored procedure, funzioni o eventi MySQL non gestiti. Il limite corrente è 256 MB per lo snapshot non compresso.
+
+Non sono inclusi gli account e i privilegi server-level di MySQL, le variabili d'ambiente o i file allegati. I file allegati già archiviati in Vercel Blob restano esterni al database e richiedono una distinta strategia di copia/recupero per la continuità completa dei documenti.
+
+## Variabili richieste per il backup
+
+- `DATABASE_URL`: connessione al database da copiare.
+- `BLOB_READ_WRITE_TOKEN`: token Vercel Blob con accesso allo store privato.
+- `BACKUP_ENCRYPTION_KEY`: chiave AES-256 in 64 caratteri esadecimali (32 byte).
+- `MYSQL_SSL=true` se richiesto dalla connessione.
+
+L'utente MySQL deve poter leggere tutte le tabelle, le viste e i metadati in `information_schema`, eseguire `SHOW CREATE` e acquisire un lock consultivo MySQL.
+
+Esecuzione manuale:
+
+```bash
+cd platform
+npm run backup:database
+```
+
+L'output riporta il percorso privato del Blob, la data, il numero di oggetti e righe e la dimensione cifrata. Non stampa dati personali né credenziali.
+
+## Ripristino QA
+
+Il ripristino è separato dal comando di backup e rifiuta qualsiasi database non vuoto. Prima di eseguirlo, predisporre un database QA dedicato, vuoto e non condiviso con Production.
+
+Variabili aggiuntive obbligatorie:
+
+- `ARTYOU_ENV=beta`
+- `BETA_SHARED_DB=false`
+- `BACKUP_RESTORE_TARGET=qa-empty-database`
+- `BACKUP_RESTORE_CONFIRM=RESTORE_TO_EMPTY_QA_ONLY`
+- `BACKUP_BLOB_PATH`: percorso esatto del backup privato da recuperare.
+- `PRODUCTION_DATABASE_HOST` e `PRODUCTION_DATABASE_NAME`: identificativi Production da cui il controllo anti-Production deve tenere distinta la destinazione.
+- `BACKUP_RESTORE_DATABASE_NAME`: deve coincidere con il nome del database QA indicato in `DATABASE_URL` e deve essere diverso dal database Production.
+
+Esecuzione manuale, esclusivamente dopo aver controllato tutte le variabili:
+
+```bash
+cd platform
+npm run restore:database:qa
+```
+
+Il ripristino crea tabelle e viste nel database vuoto e verifica i conteggi delle righe. Non cancella né sovrascrive un database già popolato. In caso di errore durante la creazione, il database QA può rimanere parzialmente popolato: va ricreato vuoto prima di ripetere il test.
+
+## Prima di pianificare i backup
+
+1. Verificare che il Blob store sia effettivamente privato e che il token consenta upload e download.
+2. Eseguire un backup di prova da un ambiente isolato.
+3. Recuperare quel preciso oggetto Blob e ripristinarlo in un database QA nuovo e vuoto.
+4. Verificare oggetti, conteggi, login e relazioni dell'applicazione senza coinvolgere dati Production.
+5. Solo dopo, definire frequenza, retention, allarmi per fallimenti e copia separata dei documenti.
