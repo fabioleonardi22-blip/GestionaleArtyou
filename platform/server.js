@@ -101,6 +101,7 @@ import {
   reconcileMirrorRoster,
 } from "./lib/mirror-import.js";
 import { mergeMirrorUsers } from "./lib/mirror-users.js";
+import { legacyMirrorEnabled, requireLegacyMirrorEnabled } from "./lib/legacy-mirror-access.js";
 import { canEditRegistry, checkRegistryUnchangedOrEditor } from "./lib/registry-editors.js";
 function studentTestScenario(state, userId) {
   const copy = structuredClone(state),
@@ -534,6 +535,7 @@ app.get("/api/state", (req, res) => {
     capabilities: {
       consultation: consultationMode,
       beta: betaMode(),
+      legacyMirrorEnabled: legacyMirrorEnabled(),
       newEnrollments: !consultationMode,
       studentTestScenario: req.actor.testAccount === true,
       registryEdit: canEditRegistry(req.snapshot.state, req.actor),
@@ -1108,6 +1110,7 @@ app.post("/api/restore", async (req, res, next) => {
 app.post("/api/mirror-roster", async (req, res, next) => {
   try {
     allowed(req.actor, ["Amministratore"]);
+    requireLegacyMirrorEnabled();
     const result = await mutate(req.body.revision, (state) => {
       const before = structuredClone(state.users || []);
       const out = reconcileMirrorRoster(state, {
@@ -1126,6 +1129,7 @@ app.post("/api/mirror-roster", async (req, res, next) => {
 app.post("/api/mirror-reconcile", async (req, res, next) => {
   try {
     allowed(req.actor, ["Amministratore"]);
+    requireLegacyMirrorEnabled();
     const result = await mutate(req.body.revision, (state) =>
       reconcileMirrorMovement(state, {
         ledgerId: req.body.ledgerId,
@@ -1141,6 +1145,7 @@ app.post("/api/mirror-reconcile", async (req, res, next) => {
 app.post("/api/mirror-import", async (req, res, next) => {
   try {
     allowed(req.actor, ["Amministratore"]);
+    requireLegacyMirrorEnabled();
     const courses = Array.isArray(req.body.courses) ? req.body.courses : [],
       finance = Array.isArray(req.body.finance) ? req.body.finance : [],
       users = Array.isArray(req.body.users) ? req.body.users : [];
