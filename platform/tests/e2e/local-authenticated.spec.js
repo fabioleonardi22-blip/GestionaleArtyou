@@ -25,6 +25,14 @@ const registrationPayload = (email, password) => ({
 });
 
 const signIn = async (page, area, email, password) => {
+  // Ogni ruolo rappresenta un client distinto: separa gli IP sintetici di test
+  // così il rate limit reale resta attivo senza bloccare il flusso E2E multi-ruolo.
+  const testClientIp = {
+    amministratore: "198.51.100.11",
+    docenti: "198.51.100.12",
+    allievi: "198.51.100.13",
+  }[area];
+  if (testClientIp) await page.setExtraHTTPHeaders({ "X-Forwarded-For": testClientIp });
   await page.goto(baseURL + "/?area=" + area, { waitUntil: "domcontentloaded" });
   await page.locator("#access-area").selectOption(area);
   await page.locator('#auth-form input[name="email"]').fill(email);
