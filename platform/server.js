@@ -508,6 +508,9 @@ app.post("/api/register", async (req, res, next) => {
     if (!registrationPhotoURL()) throw new HttpError(503, "Registrazione in preparazione: la liberatoria foto deve essere collegata dall’amministrazione");
     try { registration = registrationInput(req.body); }
     catch (error) { throw new HttpError(400, error.message); }
+    const email = String(req.body.email || "").trim().toLowerCase();
+    // Mantiene prioritario il blocco della registrazione pubblica: nessun dettaglio del flusso viene esposto.
+    if (await signupBlocked(email)) throw new HttpError(403, "Registrazione pubblica non disponibile");
     const selectedCourseId = String(req.body.courseId || "").trim();
     if (!selectedCourseId) throw new HttpError(400, "Seleziona il corso");
     const { state: registrationState } = await readState();
@@ -525,11 +528,8 @@ app.post("/api/register", async (req, res, next) => {
     const passwordError = checkNewPassword(req.body.password, req.body.passwordConfirm);
     if (passwordError) throw new HttpError(400, passwordError);
     const body = {name:registration.firstName+" "+registration.lastName,
-      email:String(req.body.email || "").trim().toLowerCase(),password:req.body.password,
+      email,password:req.body.password,
       callbackURL:portalOriginFor(process.env) || process.env.APP_ORIGIN};
-    // Restituisce un 403 esplicito prima di Better Auth: il suo hook before-create
-    // blocca comunque la creazione, ma traduce il rifiuto in un generico 400.
-    if (await signupBlocked(body.email)) throw new HttpError(403, "Registrazione pubblica non disponibile");
     const response = await registrationContext.run(registration, () =>
       auth().handler(new Request((portalOriginFor(process.env) || process.env.APP_ORIGIN)+"/api/auth/sign-up/email", {
         method:"POST",headers:fromNodeHeaders({...req.headers,"content-type":"application/json"}),body:JSON.stringify(body)
