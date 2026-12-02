@@ -9,7 +9,7 @@ import { gzipSync, gunzipSync } from "node:zlib";
 
 const FORMAT = "ARTYOU_MYSQL_BACKUP_V1";
 const KDF = Object.freeze({ name: "scrypt", N: 16384, r: 8, p: 1, keyLength: 32 });
-const MAX_BACKUP_BYTES = 250 * 1024 * 1024;
+const MAX_BACKUP_BYTES = 100 * 1024 * 1024;
 const MIN_PASSPHRASE_LENGTH = 16;
 
 const identifier = (value) => {
@@ -148,7 +148,7 @@ export function encryptDatabaseBackup(snapshot, passphrase) {
   const cipher = createCipheriv("aes-256-gcm", key, iv);
   cipher.setAAD(Buffer.from(FORMAT));
   const compressed = gzipSync(Buffer.from(stableStringify(snapshot)));
-  if (compressed.length > MAX_BACKUP_BYTES) throw new Error("Backup MySQL oltre il limite di 250 MB");
+  if (compressed.length > MAX_BACKUP_BYTES) throw new Error("Backup MySQL oltre il limite di 100 MB");
   const ciphertext = Buffer.concat([cipher.update(compressed), cipher.final()]);
   return {
     format: FORMAT,
