@@ -201,7 +201,7 @@ function orderTablesForRestore(tables) {
   const names = new Set(tables.map((item) => item.name));
   const dependencies = new Map();
   for (const item of tables) {
-    const refs = [...item.createSql.matchAll(/\\bREFERENCES\\s+`?([A-Za-z0-9_$]+)`?/gi)]
+    const refs = [...item.createSql.matchAll(/\bREFERENCES\s+`?([A-Za-z0-9_$]+)`?/gi)]
       .map((match) => match[1])
       .filter((name) => name !== item.name && names.has(name));
     dependencies.set(item.name, new Set(refs));
