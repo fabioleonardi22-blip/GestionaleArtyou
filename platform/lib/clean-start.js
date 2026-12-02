@@ -41,6 +41,7 @@ export function previewCleanStart(state, keepAdminEmails) {
   return {
     usersBefore: users.length,
     adminsRetained: admins.length,
+    adminsRetainedEmails: admins.map(emailOf),
     contactsRemoved: users.length - admins.length,
     coursesRetained: Array.isArray(state?.courses) ? state.courses.length : 0,
     lessonsRetained: Array.isArray(state?.lessons) ? state.lessons.length : 0,
