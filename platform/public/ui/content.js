@@ -21,7 +21,6 @@ import { betaEmptyImportCta, goTo, names, renderAdminShell } from "./nav.js";
 import { renderBetaLab, renderOperations } from "./operations.js";
 import { render } from "./render.js";
 import { renderCardCheck, renderQuality, renderReports } from "./reports.js";
-import { renderMirrorImport, renderMirrorReconciliation, renderSyncDashboard } from "./sync.js";
 import { renderOutgoings } from "./outgoings.js";
 import { renderAccountant } from "./accountant.js";
 import { renderLive } from "./live.js";
@@ -30,6 +29,11 @@ import { paymentOverview } from "./payments.js";
 import { applyClassFilters } from "./class-filters.js";
 
 function renderContent() {
+  // Le vecchie sezioni di sincronizzazione non sono più raggiungibili, neppure via hash diretto.
+  if (ui.section === "sync" || ui.section === "reconcile") {
+    ui.section = "overview";
+    history.replaceState(null, "", location.pathname + location.search + "#overview");
+  }
   $("view").classList.remove(
     "tutorial-view",
     "ifm-course-page",
@@ -88,16 +92,8 @@ function renderContent() {
     renderBetaLab();
     return;
   }
-  if (ui.section === "sync") {
-    renderSyncDashboard();
-    return;
-  }
   if (ui.section === "quality") {
     renderQuality().catch((e) => ($("status").textContent = e.message));
-    return;
-  }
-  if (ui.section === "reconcile") {
-    renderMirrorReconciliation();
     return;
   }
   if (ui.section === "reports") {
@@ -196,7 +192,14 @@ function renderContent() {
       renderOfflineStorage();
       return;
     }
-    renderMirrorImport();
+    const legacyNotice = el("section", undefined, $("view"));
+    legacyNotice.className = "operations-empty";
+    el("h2", "Importazioni storiche disattivate", legacyNotice);
+    el(
+      "p",
+      "Artyou gestisce autonomamente anagrafiche, corsi e movimenti. Per recuperare un archivio usa esclusivamente il ripristino da backup verificato.",
+      legacyNotice,
+    );
     el("hr", undefined, $("view")).className = "mirror-import-separator";
     el(
       "p",
