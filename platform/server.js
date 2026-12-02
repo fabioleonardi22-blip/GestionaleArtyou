@@ -68,7 +68,7 @@ import {
 import { membershipAction, verifyMembership } from "./public/memberships.js";
 import { operationalReport } from "./public/reports.js";
 import { archiveQuality } from "./public/quality.js";
-import { randomUUID } from "node:crypto";
+import { randomUUID, createHash } from "node:crypto";
 import { enrollmentDues } from "./public/dues.js";
 import { operationalState, isReferencePayment } from "./public/money-sources.js";
 import {
@@ -102,6 +102,8 @@ import {
 } from "./lib/mirror-import.js";
 import { mergeMirrorUsers } from "./lib/mirror-users.js";
 import { saveExternalBackup } from "./lib/backup-vault.js";
+import { verifyExternalBackup } from "./lib/backup-vault.js";
+import { planOperationalReset, assertResetHasNoDocumentBlockers, deleteNonAdminAuthAccounts } from "./lib/reset-plan.js";
 import { legacyMirrorEnabled, requireLegacyMirrorEnabled } from "./lib/legacy-mirror-access.js";
 import { canEditRegistry, checkRegistryUnchangedOrEditor } from "./lib/registry-editors.js";
 function studentTestScenario(state, userId) {
@@ -1058,6 +1060,79 @@ app.post("/api/backup-vault", async (req, res, next) => {
     next(e);
   }
 });
+const operationalResetConfirmation = "AZZERA CONTATTI E TRANSAZIONI";
+const operationalResetToken = (pathname, revision) =>
+  createHash("sha256")
+    .update(String(pathname) + "|" + String(revision) + "|artyou-operational-reset-v1")
+    .digest("hex");
+
+app.post("/api/reset-preview", async (req, res, next) => {
+  try {
+    allowed(req.actor, ["Amministratore"]);
+    if (req.body.revision !== req.snapshot.revision)
+      throw new HttpError(409, "Aggiorna la pagina prima di preparare l'azzeramento");
+    const backup = await verifyExternalBackup(
+      req.body.backupPathname,
+      req.snapshot.state,
+      req.snapshot.revision,
+    );
+    const plan = planOperationalReset(req.snapshot.state);
+    res.json({
+      ok: true,
+      revision: req.snapshot.revision,
+      backup,
+      token: operationalResetToken(backup.pathname, req.snapshot.revision),
+      counts: plan.counts,
+      preserved: plan.preserved,
+      blockers: plan.blockers,
+    });
+  } catch (e) {
+    next(e);
+  }
+});
+
+app.post("/api/reset-operational-data", async (req, res, next) => {
+  try {
+    allowed(req.actor, ["Amministratore"]);
+    if (req.body.confirmation !== operationalResetConfirmation)
+      throw new HttpError(400, "Conferma testuale non corretta");
+    if (req.body.revision !== req.snapshot.revision)
+      throw new HttpError(409, "I dati sono cambiati: aggiorna la pagina e ripeti il backup");
+    const backup = await verifyExternalBackup(
+      req.body.backupPathname,
+      req.snapshot.state,
+      req.snapshot.revision,
+    );
+    if (req.body.token !== operationalResetToken(backup.pathname, req.snapshot.revision))
+      throw new HttpError(409, "Anteprima di azzeramento non valida: ripeti la verifica");
+    const result = await mutate(req.body.revision, async (state, { connection }) => {
+      const plan = await assertResetHasNoDocumentBlockers(state);
+      const authCleanup = await deleteNonAdminAuthAccounts(connection, plan.adminEmails);
+      for (const key of Object.keys(state)) delete state[key];
+      Object.assign(state, plan.state);
+      state.audit ??= [];
+      state.audit.push({
+        id: randomUUID(),
+        tipo: "azzeramento dati operativi",
+        data: new Date().toISOString(),
+        registratoDa: req.actor.id,
+        dettaglio: {
+          conteggi: plan.counts,
+          accountAutenticazioneEliminati: authCleanup.deletedAccounts,
+        },
+      });
+      return {
+        counts: plan.counts,
+        preserved: plan.preserved,
+        authAccountsDeleted: authCleanup.deletedAccounts,
+      };
+    });
+    res.json({ ok: true, revision: result.revision, ...result.result });
+  } catch (e) {
+    next(e);
+  }
+});
+
 app.post("/api/restore-preview", (req, res, next) => {
   try {
     const plan = prepareRestore(
