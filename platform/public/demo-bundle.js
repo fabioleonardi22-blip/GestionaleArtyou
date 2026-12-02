@@ -7782,96 +7782,122 @@ async function renderOperations() {
     backupActions
   );
   backup.className = "btn-primary";
-  const externalReady = result.services.some(
-    (service) => service.nome === "Backup esterno privato" && service.configurato
-  );
-  let externalBackupPathname = null;
-  const externalBackup = button(
-    "Crea copia esterna cifrata",
-    async () => {
-      externalBackup.disabled = true;
-      try {
-        const saved2 = await api("backup-vault", { revision: ui.snapshot.revision });
-        externalBackupPathname = saved2.pathname;
-        resetPreview.disabled = false;
-        download(saved2.backup);
-        $("status").textContent = "Backup cifrato verificato e salvato anche fuori dal database: " + saved2.pathname + " · " + saved2.bytes + " byte.";
-      } catch (e) {
-        $("status").textContent = "Backup esterno non completato: " + e.message;
-      } finally {
-        externalBackup.disabled = !externalReady;
-      }
-    },
-    backupActions
-  );
-  externalBackup.className = "btn-secondary";
-  externalBackup.disabled = !externalReady || ui.snapshot.demo;
-  if (!externalReady && !ui.snapshot.demo) {
-    const hint = el(
-      "small",
-      "Per una seconda copia indipendente serve configurare l'archivio privato esterno e la chiave di cifratura.",
-      backupSection
-    );
-    hint.className = "operations-notice";
-  }
-  const resetSection = el("section", void 0, view);
-  resetSection.className = "operations-section operations-reset";
-  el("h3", "Ripartenza pulita Artyou", resetSection);
+  const fullDb = el("div", void 0, backupSection);
+  fullDb.className = "operations-full-db-backup";
+  el("h4", "Backup completo MySQL", fullDb);
   el(
     "p",
-    "Dopo un backup esterno verificato, puoi azzerare i contatti non amministratori e tutti i dati operativi e finanziari importati. Restano amministratori, corsi, campagne, lezioni, requisiti documentali e registro audit. L'operazione si blocca se sono presenti documenti privati da gestire.",
-    resetSection
+    "Questa copia cifrata include tutte le tabelle MySQL, gli account di accesso e i metadati. Non include i file allegati conservati su storage esterno, che resteranno intatti. La passphrase non viene salvata: conservala separatamente dal file.",
+    fullDb
   );
-  const resetReport = el("pre", void 0, resetSection);
-  const resetPreview = button(
-    "Verifica cosa verrà azzerato",
+  const passphrase = el("input", void 0, fullDb);
+  passphrase.type = "password";
+  passphrase.autocomplete = "new-password";
+  passphrase.minLength = 16;
+  passphrase.placeholder = "Passphrase di almeno 16 caratteri";
+  passphrase.className = "operations-backup-passphrase";
+  const dbReport = el("pre", void 0, fullDb);
+  dbReport.className = "operations-backup-report";
+  const downloadDb = button(
+    "Scarica backup completo cifrato",
     async () => {
-      resetPreview.disabled = true;
-      resetReport.textContent = "Verifica backup e conteggi in corso…";
+      const secret = passphrase.value;
+      if (secret.length < 16) throw Error("Scegli una passphrase di almeno 16 caratteri");
+      downloadDb.disabled = true;
       try {
-        const plan2 = await api("reset-preview", {
-          backupPathname: externalBackupPathname,
-          revision: ui.snapshot.revision
+        const saved2 = await api("database-backup", {
+          revision: ui.snapshot.revision,
+          passphrase: secret
         });
-        resetReport.textContent = "Backup verificato: " + plan2.backup.createdAt + "\nDa rimuovere:\n" + Object.entries(plan2.counts).map(([key2, value]) => key2 + ": " + value).join("\n") + "\nDa conservare:\n" + Object.entries(plan2.preserved).map(([key2, value]) => key2 + ": " + value).join("\n") + (plan2.blockers.length ? "\nBLOCCHI:\n" + plan2.blockers.join("\n") : "\nNessun blocco rilevato.");
-        resetExecute.disabled = plan2.blockers.length > 0;
-        resetExecute.dataset.token = plan2.token;
-      } catch (e) {
-        resetReport.textContent = e.message;
-        resetExecute.disabled = true;
+        download(saved2.backup, "artyou-mysql-backup.json");
+        dbReport.textContent = "Backup MySQL completo scaricato. Conserva file e passphrase in luoghi separati.";
       } finally {
-        resetPreview.disabled = !externalBackupPathname;
+        downloadDb.disabled = false;
       }
     },
-    resetSection
+    fullDb
   );
-  resetPreview.className = "btn-secondary";
-  resetPreview.disabled = !externalReady || ui.snapshot.demo;
-  const resetExecute = button(
+  downloadDb.className = "btn-primary";
+  const verifyLabel = el("label", void 0, fullDb);
+  el("span", "Seleziona il backup scaricato per verificarlo", verifyLabel);
+  const verifyFile = el("input", void 0, verifyLabel);
+  verifyFile.type = "file";
+  verifyFile.accept = ".json,application/json";
+  let verifiedEnvelope;
+  let verified = false;
+  const canReset = !ui.snapshot.capabilities?.consultation;
+  const resetConfirmation = el("input", void 0, fullDb);
+  resetConfirmation.type = "text";
+  resetConfirmation.autocomplete = "off";
+  resetConfirmation.placeholder = "Scrivi AZZERA per confermare";
+  resetConfirmation.className = "operations-backup-confirmation";
+  const cleanButton = button(
     "Azzera contatti e transazioni",
     async () => {
-      const phrase = "AZZERA CONTATTI E TRANSAZIONI";
-      if (!externalBackupPathname || !resetExecute.dataset.token) return;
-      if (prompt("Per confermare, digita esattamente: " + phrase) !== phrase) return;
-      resetExecute.disabled = true;
+      if (!verified || !verifiedEnvelope || resetConfirmation.value !== "AZZERA")
+        throw Error("Verifica il backup e scrivi AZZERA");
+      if (!confirm(
+        "Confermi l’azzeramento? Verranno rimossi i contatti non amministrativi e i dati operativi e finanziari. Corsi, lezioni, documenti, archivi e audit saranno conservati."
+      ))
+        return;
+      cleanButton.disabled = true;
       try {
-        const done = await api("reset-operational-data", {
+        const result2 = await api("clean-start", {
           revision: ui.snapshot.revision,
-          backupPathname: externalBackupPathname,
-          token: resetExecute.dataset.token,
-          confirmation: phrase
+          backup: verifiedEnvelope,
+          passphrase: passphrase.value,
+          confirmation: "AZZERA"
         });
-        $("status").textContent = "Azzeramento completato. Rimossi " + done.counts.users + " contatti e " + done.authAccountsDeleted + " account di accesso; registro transazioni svuotato. Gli amministratori e i corsi sono stati conservati.";
-        await load();
-      } catch (e) {
-        $("status").textContent = "Azzeramento non eseguito: " + e.message;
-        resetExecute.disabled = false;
+        dbReport.textContent = "Reset completato. Amministratori conservati: " + result2.result.adminsRetained + ". Corsi conservati: " + result2.result.coursesRetained + ". Righe operative azzerate: " + result2.result.totalOperationalRowsRemoved + ". Gli accessi amministrativi richiedono un nuovo login.";
+        setTimeout(() => window.location.reload(), 1800);
+      } catch (error) {
+        cleanButton.disabled = false;
+        throw error;
       }
     },
-    resetSection
+    fullDb
   );
-  resetExecute.className = "btn-danger";
-  resetExecute.disabled = true;
+  cleanButton.className = "btn-danger";
+  cleanButton.disabled = true;
+  const verifyDb = button(
+    "Verifica che il backup sia completo e aggiornato",
+    async () => {
+      verified = false;
+      verifiedEnvelope = void 0;
+      cleanButton.disabled = true;
+      const selected = verifyFile.files?.[0];
+      if (!selected) throw Error("Seleziona il file del backup");
+      if (selected.size > 140 * 1024 * 1024) throw Error("Backup oltre 140 MB");
+      if (passphrase.value.length < 16)
+        throw Error("Inserisci la passphrase usata per cifrare il backup");
+      const envelope2 = JSON.parse(await selected.text());
+      const result2 = await api("database-backup-verify", {
+        revision: ui.snapshot.revision,
+        backup: envelope2,
+        passphrase: passphrase.value
+      });
+      verifiedEnvelope = envelope2;
+      verified = true;
+      dbReport.textContent = "Backup verificato ✓\nDatabase: " + result2.databaseName + "\nRevisione: " + result2.revision + "\nTabelle: " + result2.tableCount + "\nRighe: " + result2.totalRows + "\nContatti da rimuovere: " + result2.resetPreview.contactsRemoved + "\nAmministratori da conservare: " + result2.resetPreview.adminsRetained + "\nAccount conservati: " + result2.resetPreview.adminsRetainedEmails.join(", ") + "\nCorsi da conservare: " + result2.resetPreview.coursesRetained + "\nDocumenti conservati: " + result2.resetPreview.documentsRetained + "\nArchivi conservati: " + result2.resetPreview.archivesRetained + "\nRighe operative da azzerare: " + result2.resetPreview.totalOperationalRowsRemoved + "\n\nOra puoi scrivere AZZERA e avviare il reset.";
+      cleanButton.disabled = !canReset || resetConfirmation.value !== "AZZERA";
+    },
+    fullDb
+  );
+  verifyDb.className = "btn-secondary";
+  passphrase.oninput = () => {
+    verified = false;
+    verifiedEnvelope = void 0;
+    cleanButton.disabled = true;
+  };
+  verifyFile.onchange = () => {
+    verified = false;
+    verifiedEnvelope = void 0;
+    cleanButton.disabled = true;
+    dbReport.textContent = "";
+  };
+  resetConfirmation.oninput = () => {
+    cleanButton.disabled = !canReset || !verified || resetConfirmation.value !== "AZZERA";
+  };
   if (!ui.snapshot.demo || ui.snapshot.state.recoveryBackup) {
     const recovery = button(
       "Scarica copia prima dell’ultimo ripristino",
