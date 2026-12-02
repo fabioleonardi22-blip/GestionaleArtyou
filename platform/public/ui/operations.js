@@ -365,6 +365,7 @@ async function renderOperations() {
   dbReport.className = "operations-backup-report";
   let verifiedEnvelope;
   let verified = false;
+  const canReset = !ui.snapshot.capabilities?.consultation;
   const resetConfirmation = el("input", undefined, fullDb);
   resetConfirmation.type = "text";
   resetConfirmation.autocomplete = "off";
@@ -443,7 +444,7 @@ async function renderOperations() {
         "\nRighe operative da azzerare: " +
         result.resetPreview.totalOperationalRowsRemoved +
         "\n\nOra puoi scrivere AZZERA e avviare il reset.";
-      cleanButton.disabled = resetConfirmation.value !== "AZZERA";
+      cleanButton.disabled = !canReset || resetConfirmation.value !== "AZZERA";
     },
     fullDb,
   );
@@ -460,7 +461,7 @@ async function renderOperations() {
     dbReport.textContent = "";
   };
   resetConfirmation.oninput = () => {
-    cleanButton.disabled = !verified || resetConfirmation.value !== "AZZERA";
+    cleanButton.disabled = !canReset || !verified || resetConfirmation.value !== "AZZERA";
   };
 
   const backupActions = el("div", undefined, backupSection);
