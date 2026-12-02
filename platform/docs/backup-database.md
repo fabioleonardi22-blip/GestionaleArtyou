@@ -14,7 +14,7 @@ Il backup acquisisce in una transazione consistente:
 
 Il contenuto viene serializzato, compresso con gzip e cifrato con AES-256-GCM prima dell'upload su Vercel Blob con `access: "private"`.
 
-La procedura interrompe il backup senza caricare una copia parziale se trova trigger, stored procedure, funzioni o eventi MySQL non gestiti. Il limite corrente è 256 MB per lo snapshot non compresso.
+La procedura interrompe il backup senza caricare una copia parziale se trova trigger, stored procedure, funzioni o eventi MySQL non gestiti. Per garantire uno snapshot consistente, tutte le tabelle fisiche devono usare InnoDB: tabelle MyISAM o altri engine non transazionali bloccano il backup. Il limite corrente è 256 MB per lo snapshot non compresso.
 
 Non sono inclusi gli account e i privilegi server-level di MySQL, le variabili d'ambiente o i file allegati. I file allegati già archiviati in Vercel Blob restano esterni al database e richiedono una distinta strategia di copia/recupero per la continuità completa dei documenti.
 
