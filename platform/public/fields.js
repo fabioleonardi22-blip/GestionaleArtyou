@@ -4,6 +4,7 @@ export const labels = {
   email: "Email",
   ruolo: "Ruolo",
   anno: "Anno di corso",
+  corsoRichiesto: "Corso richiesto",
   telefono: "Telefono",
   taglia: "Taglia maglietta",
   sede: "Sede",
@@ -42,6 +43,7 @@ export const options = {
 export const relationKinds = {
   utente: "users",
   docente: "users",
+  corsoRichiesto: "courses",
   corso: "courses",
   campagna: "campaigns",
   iscrizione: "enrollments",
