@@ -13,7 +13,9 @@
     "format": "prettier --write \"**/*.{js,mjs,cjs}\"",
     "test:e2e": "node tests/e2e/demo-snapshot.cjs",
     "backup:database": "node scripts/backup-database.mjs",
-    "restore:database:qa": "node scripts/restore-database-qa.mjs",\n    "backup:attachments:qa": "node scripts/backup-attachments-qa.mjs",\n    "restore:attachments:qa": "node scripts/restore-attachments-qa.mjs",
+    "restore:database:qa": "node scripts/restore-database-qa.mjs",
+    "backup:attachments:qa": "node scripts/backup-attachments-qa.mjs",
+    "restore:attachments:qa": "node scripts/restore-attachments-qa.mjs",
     "test:backup-integration": "node --test --test-concurrency=1 tests/full-database-backup.integration.test.js"
   },
   "dependencies": {
