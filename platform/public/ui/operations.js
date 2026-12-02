@@ -432,12 +432,12 @@ async function renderOperations() {
           revision: ui.snapshot.revision,
         });
         resetReport.textContent =
-          "Backup verificato: " + plan.backup.createdAt + "\\n" +
-          "Da rimuovere:\\n" +
-          Object.entries(plan.counts).map(([key, value]) => key + ": " + value).join("\\n") +
-          "\\nDa conservare:\\n" +
-          Object.entries(plan.preserved).map(([key, value]) => key + ": " + value).join("\\n") +
-          (plan.blockers.length ? "\\nBLOCCHI:\\n" + plan.blockers.join("\\n") : "\\nNessun blocco rilevato.");
+          "Backup verificato: " + plan.backup.createdAt + "\n" +
+          "Da rimuovere:\n" +
+          Object.entries(plan.counts).map(([key, value]) => key + ": " + value).join("\n") +
+          "\nDa conservare:\n" +
+          Object.entries(plan.preserved).map(([key, value]) => key + ": " + value).join("\n") +
+          (plan.blockers.length ? "\nBLOCCHI:\n" + plan.blockers.join("\n") : "\nNessun blocco rilevato.");
         resetExecute.disabled = plan.blockers.length > 0;
         resetExecute.dataset.token = plan.token;
       } catch (e) {
