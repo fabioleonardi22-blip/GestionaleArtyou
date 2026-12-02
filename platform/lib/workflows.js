@@ -4,7 +4,7 @@ import { checkMembershipEdit } from "../public/memberships.js";
 import { fail, allowed, checkTeacherCourse } from "./access.js";
 import { checkRegistryEditor } from "./registry-editors.js";
 import { randomUUID } from "node:crypto";
-import { installmentSchedule, validDate } from "../public/dues.js";
+import { enrollmentDues, installmentSchedule, validDate } from "../public/dues.js";
 import { outgoingProblem } from "../public/money-sources.js";
 function modelSave(state, kind, record) {
   try {
@@ -125,10 +125,20 @@ export function cashPayment(state, actor, input) {
       return same;
     }
   }
+  const paymentDate = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
+  let dueDate = "";
+  if (input.scadenza) {
+    const report = enrollmentDues(state, enrollment, paymentDate);
+    const selected = report.available && report.rows.find((row) => row.data === input.scadenza);
+    if (!selected || selected.remaining <= 0 || Math.round(cents) > selected.remaining)
+      fail(400, "Scadenza non valida o importo superiore al residuo della quota");
+    dueDate = selected.data;
+  }
   return modelSave(state, "payments", {
     iscrizione: enrollment.id,
     importo: Math.round(cents) / 100,
-    data: new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" }),
+    data: paymentDate,
+    ...(dueDate ? { scadenza: dueDate } : {}),
     metodo: input.metodo,
     note: String(input.note || "").slice(0, 2000),
     registratoDa: actor.id,
