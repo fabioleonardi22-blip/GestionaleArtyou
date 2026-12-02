@@ -38,8 +38,12 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git restore platform/public/demo-bundle.js platform/public/demo.html
           git fetch origin "$GITHUB_REF_NAME"
           git rebase "origin/$GITHUB_REF_NAME"
+          cd platform
+          npm run build:preview
+          cd ..
           git add platform/public/demo-bundle.js platform/public/demo.html
           if ! git diff --cached --quiet; then
             git commit -m "Update generated standalone preview"
