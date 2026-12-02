@@ -17,10 +17,11 @@ export const labels = {
   mensile: "Prezzo mensile (€)",
   treRate: "Importo di ciascuna delle 3 rate (€)",
   annuale: "Prezzo annuale (€)",
+  speciale: "Prezzo speciale una tantum (€)",
   giorni: "Giorni",
   stato: "Stato",
   docente: "Docente",
-  importo: "Importo (€)",
+  importo: "Quota tessera associativa (€)",
   valuta: "Valuta",
   utente: "Allievo",
   campagna: "Campagna",
@@ -37,7 +38,7 @@ export const labels = {
 export const options = {
   ruolo: accessRoles,
   taglia: ["", "XS", "S", "M", "L", "XL", "XXL"],
-  piano: ["Mensile", "Annuale (3 rate)", "Annuale (1 rata)"],
+  piano: ["Mensile", "Annuale (3 rate)", "Annuale (1 rata)", "Prezzo speciale"],
   valuta: ["EUR"],
 };
 export const relationKinds = {
