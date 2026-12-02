@@ -552,20 +552,25 @@ app.post("/api/register", async (req, res, next) => {
     const email = String(req.body.email || "").trim().toLowerCase();
     // Mantiene prioritario il blocco della registrazione pubblica: nessun dettaglio del flusso viene esposto.
     if (await signupBlocked(email)) throw new HttpError(403, "Registrazione pubblica non disponibile");
-    const selectedCourseId = String(req.body.courseId || "").trim();
-    if (!selectedCourseId) throw new HttpError(400, "Seleziona il corso");
-    const { state: registrationState } = await readState();
-    const selectedCourse = (registrationState.courses || []).find(
-      (course) => course.id === selectedCourseId &&
-        course.stato === "Pubblicato" &&
-        course.cestinato !== true &&
-        course.readOnly !== true
-    );
-    const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
-    if (!selectedCourse || selectedCourse.fine < today)
-      throw new HttpError(400, "Il corso selezionato non è disponibile");
-    registration.courseId = selectedCourse.id;
-    registration.courseName = selectedCourse.nome;
+    const bootstrapEmail = String(process.env.BOOTSTRAP_ADMIN_EMAIL || "").trim().toLowerCase();
+    const isBootstrapAdmin = Boolean(bootstrapEmail && email === bootstrapEmail);
+    // L'account amministratore iniziale non è un'iscrizione ai corsi e non deve scegliere una classe.
+    if (!isBootstrapAdmin) {
+      const selectedCourseId = String(req.body.courseId || "").trim();
+      if (!selectedCourseId) throw new HttpError(400, "Seleziona il corso");
+      const { state: registrationState } = await readState();
+      const selectedCourse = (registrationState.courses || []).find(
+        (course) => course.id === selectedCourseId &&
+          course.stato === "Pubblicato" &&
+          course.cestinato !== true &&
+          course.readOnly !== true
+      );
+      const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
+      if (!selectedCourse || selectedCourse.fine < today)
+        throw new HttpError(400, "Il corso selezionato non è disponibile");
+      registration.courseId = selectedCourse.id;
+      registration.courseName = selectedCourse.nome;
+    }
     const passwordError = checkNewPassword(req.body.password, req.body.passwordConfirm);
     if (passwordError) throw new HttpError(400, passwordError);
     const body = {name:registration.firstName+" "+registration.lastName,
