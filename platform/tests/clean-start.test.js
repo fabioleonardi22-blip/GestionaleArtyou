@@ -30,6 +30,8 @@ const source = () => ({
   enrollments: [{ id: "enrollment-1" }],
   attendance: [{ id: "attendance-1" }],
   payments: [{ id: "payment-1" }],
+  receipts: [{ id: "receipt-1" }],
+  receiptSequence: 1,
   expenses: [{ id: "expense-1" }],
   refunds: [{ id: "refund-1" }],
   transfers: [{ id: "transfer-1" }],
@@ -64,7 +66,7 @@ test("Clean-start preview counts removals and retained structures without mutati
   assert.equal(report.coursesRetained, 1);
   assert.equal(report.lessonsRetained, 1);
   assert.equal(report.collections.payments, 1);
-  assert.equal(report.totalOperationalRowsRemoved, 13);
+  assert.equal(report.totalOperationalRowsRemoved, 14);
   assert.deepEqual(state, before);
 });
 
