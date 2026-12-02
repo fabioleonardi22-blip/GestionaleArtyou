@@ -71,8 +71,16 @@ export async function captureDatabaseSnapshot(connection) {
     if (typeof createSql !== "string" || !createSql.trim()) {
       throw new Error("Definizione tabella non leggibile: " + name);
     }
-    const [rows] = await connection.query("SELECT * FROM " + quoted);
-    objects.push({ name, type: "TABLE", createSql, rows, rowCount: rows.length });
+    const [columnRows] = await connection.query("SHOW FULL COLUMNS FROM " + quoted);
+    const columns = columnRows.map((column) => String(column.Field));
+    const insertColumns = columnRows
+      .filter((column) => !/GENERATED/i.test(String(column.Extra || "")))
+      .map((column) => String(column.Field));
+    if (!columns.length) throw new Error("Colonne non leggibili nella tabella: " + name);
+    const [rows] = await connection.query(
+      "SELECT " + columns.map(identifier).join(",") + " FROM " + quoted,
+    );
+    objects.push({ name, type: "TABLE", createSql, columns, insertColumns, rows, rowCount: rows.length });
   }
 
   return {
@@ -148,6 +156,7 @@ export function decryptDatabaseSnapshot(envelope, env = process.env) {
         !["TABLE", "VIEW"].includes(object.type) ||
         typeof object.createSql !== "string" ||
         !Array.isArray(object.rows) ||
+        (object.type === "TABLE" && (!Array.isArray(object.columns) || !Array.isArray(object.insertColumns) || object.insertColumns.some((column) => !object.columns.includes(column)))) ||
         object.rowCount !== object.rows.length ||
         (object.type === "VIEW" && object.rows.length)
       ) throw new Error("invalid object");
@@ -199,18 +208,22 @@ export async function restoreSnapshotToEmptyDatabase(connection, snapshot) {
     }
     for (const item of tables) {
       if (!item.rows.length) continue;
-      const columns = Object.keys(item.rows[0]);
-      if (!columns.length || item.rows.some((row) => JSON.stringify(Object.keys(row)) !== JSON.stringify(columns))) {
+      const columns = item.columns;
+      if (
+        !columns.length ||
+        item.rows.some((row) => JSON.stringify(Object.keys(row)) !== JSON.stringify(columns))
+      ) {
         throw new Error("Struttura righe incoerente nella tabella " + item.name);
       }
-      const columnSql = columns.map(identifier).join(",");
-      const chunkSize = Math.max(1, Math.floor(50000 / columns.length));
+      if (!item.insertColumns.length) continue;
+      const columnSql = item.insertColumns.map(identifier).join(",");
+      const chunkSize = Math.max(1, Math.floor(50000 / item.insertColumns.length));
       for (let offset = 0; offset < item.rows.length; offset += chunkSize) {
         const chunk = item.rows.slice(offset, offset + chunkSize);
-        const tuple = "(" + columns.map(() => "?").join(",") + ")";
+        const tuple = "(" + item.insertColumns.map(() => "?").join(",") + ")";
         const sql = "INSERT INTO " + identifier(item.name) + " (" + columnSql + ") VALUES " +
           chunk.map(() => tuple).join(",");
-        const values = chunk.flatMap((row) => columns.map((column) => mysqlValue(row[column])));
+        const values = chunk.flatMap((row) => item.insertColumns.map((column) => mysqlValue(row[column])));
         await connection.query(sql, values);
       }
     }
