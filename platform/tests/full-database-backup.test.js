@@ -132,7 +132,7 @@ test("Snapshot captures every base table and view and fails closed on unsupporte
       }
       if (sql.includes("information_schema.TABLES")) {
         return [[
-          { tableName: "ag_state", tableType: "BASE TABLE" },
+          { tableName: "ag_state", tableType: "BASE TABLE", engine: "InnoDB" },
           { tableName: "view_students", tableType: "VIEW" },
         ], []];
       }
@@ -155,6 +155,25 @@ test("Snapshot captures every base table and view and fails closed on unsupporte
   assert.deepEqual(snapshot.objects.map((item) => item.type), ["TABLE", "VIEW"]);
   assert.deepEqual(snapshot.objects[0].columns, ["id"]);
   assert.deepEqual(snapshot.objects[0].insertColumns, ["id"]);
+
+  const nonTransactionalConnection = {
+    query: async (sql) => {
+      if (sql.includes("information_schema.SCHEMATA")) {
+        return [[{ charsetName: "utf8mb4", collationName: "utf8mb4_unicode_ci" }], []];
+      }
+      if (sql.includes("information_schema.TRIGGERS")) {
+        return [[{ triggersCount: 0, routinesCount: 0, eventsCount: 0 }], []];
+      }
+      if (sql.includes("information_schema.TABLES")) {
+        return [[{ tableName: "legacy_table", tableType: "BASE TABLE", engine: "MyISAM" }], []];
+      }
+      throw new Error("Non-InnoDB table must stop before reading data");
+    },
+  };
+  await assert.rejects(
+    () => captureDatabaseSnapshot(nonTransactionalConnection),
+    /non usa InnoDB/,
+  );
 
   const unsupportedConnection = {
     query: async (sql) => {
