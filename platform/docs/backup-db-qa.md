@@ -52,7 +52,17 @@ Non esiste alcun fallback: senza tutti i prerequisiti il job esce sempre con err
 - A fine job il processo esce esplicitamente (anche con socket residui). Nessun percorso stampa `ok:true` se una fase e' fallita o scaduta.
 
 ## Supervisore e preflight rapido
-- `scripts/db-backup-qa.mjs` parte come processo padre minimo che esegue il lavoro in un figlio e lo uccide con SIGKILL a `DB_BACKUP_TIMEOUT_MS` + 10 s (`{"phase":"supervisor","code":"HARD_TIMEOUT"}`, exit 124). Il watchdog interno e' un `setTimeout` e non scatta se il figlio e' bloccato in codice sincrono o nativo: il padre non puo' bloccarsi.
+- (storico, superato dalla sezione successiva: il supervisore ora usa un worker separato e uccide il gruppo di processi) `scripts/db-backup-qa.mjs` parte come processo padre minimo che esegue il lavoro in un figlio e lo uccide con SIGKILL a `DB_BACKUP_TIMEOUT_MS` + 10 s (`{"phase":"supervisor","code":"HARD_TIMEOUT"}`, exit 124). Il watchdog interno e' un `setTimeout` e non scatta se il figlio e' bloccato in codice sincrono o nativo: il padre non puo' bloccarsi.
 - gzip del dump ora asincrono (fase `compress`, 10 min, `DB_BACKUP_TIMEOUT_COMPRESS_MS`); un dump oltre 1 GiB da' `DUMP_TOO_LARGE` subito.
 - Preflight: `DB_BACKUP_DIAGNOSE=1` termina entro 30 s (`DB_BACKUP_DIAGNOSE_TIMEOUT_MS`); ogni controllo ha 5 s (`DB_BACKUP_DIAGNOSE_CHECK_TIMEOUT_MS`) e scade con `CHECK_TIMEOUT`. Prima del report stampa `{"event":"diagnose_step","check":...,"state":"start|end"}`: l'ultimo `start` senza `end` e' il punto bloccato.
 - Test: `node --test tests/db-backup-hangs.test.js`.
+
+## Supervisore e selftest (anti "cronRunning" infinito)
+Analisi del codice 69c2393: il watchdog interno era un `setTimeout` nello stesso processo del lavoro, quindi non poteva scattare con l'event loop bloccato (CPU sincrona, write bloccante) o con un processo non interrompibile; `spawnRunner` uccideva solo il figlio diretto, con SIGTERM sul limite di output (ignorabile), e attendeva `close` (pipe tenute aperte da un nipote); la paginazione della retention poteva ripetersi all'infinito.
+Ora `scripts/db-backup-qa.mjs` (entrypoint invariato) e' solo un **supervisore** con soli moduli built-in: avvia `scripts/db-backup-worker.mjs` in un processo separato (proprio gruppo di processi), inoltra stdout/stderr e, scaduto `DB_BACKUP_TIMEOUT_MS` + 5 s, uccide con SIGKILL l'intero gruppo (worker, mysqldump, nipoti) ed esce con 124 e `{"ok":false,"phase":"watchdog","code":"GLOBAL_TIMEOUT","by":"supervisor","lastPhase":"..."}`. Il successo e' dichiarato solo con exit 0 **e** una riga `"ok":true` del worker; exit 0 senza risultato = `WORKER_NO_RESULT`; morte per segnale (es. OOM) = `WORKER_SIGNAL_<sig>`. Nel container `tini` e' PID 1 (nessuno zombie).
+`spawnRunner`: gruppo di processi dedicato, SIGKILL a gruppo su timeout/limite (`DUMP_TOO_LARGE`), attesa di `exit` e non di `close`. Retention: massimo 100 pagine e cursore ripetuto = `RETENTION_PAGINATION_LOOP|LIMIT`. Ogni controllo di `DB_BACKUP_DIAGNOSE=1` ha un timeout (`CHECK_TIMEOUT`).
+
+**Comando diagnostico breve e deterministico** (nessun DB, Blob, rete o segreto; ~4 s; exit 0 solo se il meccanismo funziona):
+`node scripts/db-backup-qa.mjs --selftest` (anche `DB_BACKUP_SELFTEST=1`; in locale: `docker run --rm <immagine> node scripts/db-backup-qa.mjs --selftest`).
+Stampa `{"event":"selftest","ok":true,"checks":[kills_blocked_event_loop, kills_process_group, accepts_real_success, rejects_exit0_without_result]}`.
+Riga di log attesa all'avvio di ogni run: `{"event":"boot","role":"supervisor",...,"timeoutMs":...}`; se manca, nel container gira un'immagine/avvio diverso (vecchio deploy).

@@ -43,7 +43,8 @@ export function applyTeacherFixture(state, now = new Date()) {
     throw new Error("Email già presente nell'anagrafica come account non di collaudo: nessuna modifica");
   for (const course of TEACHER_TEST_COURSES) {
     const existing = state.courses.find((c) => c.id === course.id);
-    if (existing && existing.testOnly !== true) throw new Error("Corso di collaudo in conflitto: nessuna modifica");
+    if (existing && existing.testOnly !== true)
+      throw new Error("Corso di collaudo in conflitto: nessuna modifica");
   }
   const iso = now.toISOString();
   const day = iso.slice(0, 10);

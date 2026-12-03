@@ -12,6 +12,7 @@ export const DB_BACKUP_PREFIX = "artyou/db-backups/";
 const MAGIC = Buffer.from("ARTYDB1\n");
 const CHUNK = 1024 * 1024;
 const MAX_DUMP_BYTES = 1024 * 1024 * 1024;
+const MAX_LIST_PAGES = 100;
 const NAME_RE = /^artyou\/db-backups\/(\d{8}T\d{6}Z)-([a-f0-9]{16})\.sql\.gz\.enc$/;
 const MANIFEST_RE = /^artyou\/db-backups\/(\d{8}T\d{6}Z)-([a-f0-9]{16})\.manifest\.enc$/;
 const sha256 = (b) => createHash("sha256").update(b).digest("hex");
@@ -96,49 +97,76 @@ function clientArgs(c, env) {
   return a;
 }
 // Esegue un binario (mysqldump/mysql) senza shell; password solo via MYSQL_PWD.
-export function spawnRunner({ bin, args, env, stdin, timeoutMs = 20 * 60 * 1000 }) {
+// Il client gira in un proprio gruppo di processi: timeout, limite di output o errore uccidono (SIGKILL) tutto il gruppo,
+// anche se ignora SIGTERM o ha generato figli. Si attende 'exit', non 'close' (le pipe possono restare aperte da un nipote).
+export function spawnRunner({
+  bin,
+  args,
+  env,
+  stdin,
+  timeoutMs = 20 * 60 * 1000,
+  maxBytes = MAX_DUMP_BYTES,
+}) {
   return new Promise((resolve, reject) => {
-    const p = spawn(bin, args, { env: { ...process.env, ...env }, stdio: ["pipe", "pipe", "pipe"] });
-    // Un client bloccato (rete, lock, server che non risponde) non deve tenere vivo il job: kill e errore con codice.
-    const timer = setTimeout(() => {
-      p.kill("SIGKILL");
-      reject(Object.assign(new Error("timeout " + bin), { code: "CLIENT_TIMEOUT" }));
-    }, timeoutMs);
-    const settle = (fn) => (v) => {
-      clearTimeout(timer);
-      fn(v);
+    const p = spawn(bin, args, {
+      env: { ...process.env, ...env },
+      stdio: ["pipe", "pipe", "pipe"],
+      detached: true,
+    });
+    const killAll = () => {
+      try {
+        process.kill(-p.pid, "SIGKILL");
+      } catch {
+        try {
+          p.kill("SIGKILL");
+        } catch {
+          /* gia' terminato */
+        }
+      }
     };
-    resolve = settle(resolve);
-    reject = settle(reject);
+    let done = false;
+    const end = (fn, value) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      killAll();
+      p.stdout.destroy();
+      p.stderr.destroy();
+      fn(value);
+    };
+    const fail = (code, message) => end(reject, Object.assign(new Error(message), { code }));
+    const timer = setTimeout(() => fail("CLIENT_TIMEOUT", "timeout " + bin), timeoutMs);
     const out = [];
     const err = [];
     let size = 0;
     p.stdout.on("data", (d) => {
       size += d.length;
-      if (size > MAX_DUMP_BYTES) {
-        p.kill("SIGKILL");
-        out.length = 0;
-        reject(Object.assign(new Error("output troppo grande"), { code: "DUMP_TOO_LARGE" }));
-      } else out.push(d);
+      if (size > maxBytes) fail("DUMP_TOO_LARGE", "output troppo grande");
+      else out.push(d);
     });
-    p.stderr.on("data", (d) => err.push(d));
+    p.stderr.on("data", (d) => {
+      if (err.length < 64) err.push(d);
+    });
+    p.stdout.on("error", () => {});
+    p.stderr.on("error", () => {});
     p.on("error", (e) =>
-      reject(
-        Object.assign(new Error("avvio " + bin + " non riuscito"), {
-          code: e.code === "ENOENT" ? "BINARY_NOT_FOUND" : "SPAWN_" + (e.code || "ERROR"),
-        }),
+      fail(
+        "ENOENT" === e.code ? "BINARY_NOT_FOUND" : "SPAWN_" + (e.code || "ERROR"),
+        "avvio " + bin + " non riuscito",
       ),
     );
-    p.on("close", (code) => {
-      if (code === 0) return resolve(Buffer.concat(out));
-      // lo stderr dei client puo' contenere host o utente: se ne estrae solo il numero di errore MySQL
-      const errno = /ERROR (\d{3,5})/.exec(Buffer.concat(err).toString())?.[1];
-      reject(
-        Object.assign(new Error(bin + " terminato con codice " + code), {
-          code: "CLIENT_EXIT_" + code + (errno ? "_MYSQL_" + errno : ""),
-        }),
-      );
-    });
+    p.on("exit", (code, signal) =>
+      // breve attesa per i dati ancora nelle pipe, poi esito
+      setTimeout(() => {
+        if (code === 0) return end(resolve, Buffer.concat(out));
+        // lo stderr dei client puo' contenere host o utente: se ne estrae solo il numero di errore MySQL
+        const errno = /ERROR (\d{3,5})/.exec(Buffer.concat(err).toString())?.[1];
+        fail(
+          "CLIENT_EXIT_" + (code ?? "SIGNAL_" + signal) + (errno ? "_MYSQL_" + errno : ""),
+          bin + " terminato con codice " + code,
+        );
+      }, 50),
+    );
     p.stdin.on("error", () => {});
     p.stdin.end(stdin);
   });
@@ -256,11 +284,17 @@ export async function applyRetention({ list, del, token, keep = 14, now = new Da
   keep = Math.max(3, Math.floor(keep));
   const all = [];
   let cursor;
-  do {
+  const seen = new Set();
+  for (let pages = 0; ; pages++) {
+    // tetto di pagine e cursore ripetuto: un provider che risponde sempre hasMore non deve far girare il job all'infinito
+    if (pages >= MAX_LIST_PAGES) throw new PhaseError("retention", { code: "RETENTION_PAGINATION_LIMIT" });
     const page = await list({ prefix: DB_BACKUP_PREFIX, limit: 1000, cursor, token });
     all.push(...(page.blobs || []).map((b) => b.pathname));
     cursor = page.hasMore ? page.cursor : undefined;
-  } while (cursor);
+    if (!cursor) break;
+    if (seen.has(cursor)) throw new PhaseError("retention", { code: "RETENTION_PAGINATION_LOOP" });
+    seen.add(cursor);
+  }
   const ids = new Map();
   for (const p of all) {
     const m = NAME_RE.exec(p) || MANIFEST_RE.exec(p);

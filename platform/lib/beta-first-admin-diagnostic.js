@@ -31,7 +31,8 @@ export async function firstAdminDiagnostic({ env = process.env, authorization, d
     return { status: 401, body: { error: "Unauthorized" } };
   // Copia dell'ambiente senza credenziali di creazione: la modalità create non è raggiungibile da qui.
   const safeEnv = { ...env, BETA_FIRST_ADMIN_MODE: "dry-run" };
-  for (const k of ["BETA_FIRST_ADMIN_PASSWORD", "BETA_FIRST_ADMIN_CONFIRM", "BETA_DIAGNOSTIC_SECRET"]) delete safeEnv[k];
+  for (const k of ["BETA_FIRST_ADMIN_PASSWORD", "BETA_FIRST_ADMIN_CONFIRM", "BETA_DIAGNOSTIC_SECRET"])
+    delete safeEnv[k];
   try {
     const store = deps || (await import("./store.js"));
     const result = await provisionFirstAdmin({
@@ -43,11 +44,17 @@ export async function firstAdminDiagnostic({ env = process.env, authorization, d
     if (summary.status === "created") throw new Error("unexpected");
     return { status: 200, body: { ok: true, mode: "dry-run", ...summary } };
   } catch (error) {
-    return { status: 500, body: { ok: false, mode: "dry-run", status: "error", reasonCode: "exception", error: safeError(error) } };
+    return {
+      status: 500,
+      body: { ok: false, mode: "dry-run", status: "error", reasonCode: "exception", error: safeError(error) },
+    };
   }
 }
 
 export const diagnosticHandler = (getDeps) => async (req, res) => {
-  const { status, body } = await firstAdminDiagnostic({ authorization: req.headers.authorization, deps: getDeps?.() });
+  const { status, body } = await firstAdminDiagnostic({
+    authorization: req.headers.authorization,
+    deps: getDeps?.(),
+  });
   res.set("Cache-Control", "no-store").status(status).json(body);
 };

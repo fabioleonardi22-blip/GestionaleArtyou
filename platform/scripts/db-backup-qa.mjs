@@ -1,146 +1,26 @@
-// Backup cifrato del DB MySQL QA su Blob privato esterno + retention.
-// Richiede: DATABASE_URL (QA), BACKUP_ENCRYPTION_KEY, BLOB_DB_BACKUP_RW_TOKEN, ARTYOU_ENV=beta,
-// DB_BACKUP_CONFIRM=BACKUP_QA_DATABASE_TO_EXTERNAL_BLOB, mysqldump 8.4 nel PATH. Opzionale DB_BACKUP_KEEP.
-// DB_BACKUP_DIAGNOSE=1: solo controlli di sola lettura (vedi docs/backup-db-qa.md), nessun backup.
-// In caso di errore stampa solo {ok:false, phase, code}: mai host, utente, password, URL o messaggi del client.
-// Il primo output e' sempre una riga "boot": se nei log non compare, il processo non e' partito (immagine/avvio).
-// Processo padre: supervisiona il figlio (che esegue il lavoro) con un limite rigido che non dipende dal suo event loop.
-if (!process.env.DB_BACKUP_CHILD) {
-  const { superviseChild, watchdogMs } = await import("../lib/db-backup-supervisor.js");
-  const base = watchdogMs();
-  // margine sul watchdog interno, cosi' il messaggio strutturato del figlio (con lastPhase) ha la precedenza
-  superviseChild({
-    args: [new URL(import.meta.url).pathname],
-    env: { ...process.env, DB_BACKUP_CHILD: "1" },
-    hardTimeoutMs: base + 10_000,
-  });
-  await new Promise(() => {}); // il padre termina solo tramite superviseChild
-}
-console.log(
-  JSON.stringify({
-    event: "boot",
-    node: process.version,
-    mode: process.env.DB_BACKUP_DIAGNOSE === "1" ? "diagnose" : "backup",
-  }),
-);
+// Entrypoint del cron di backup DB QA (startCommand: node scripts/db-backup-qa.mjs).
+// Fa solo il SUPERVISORE: avvia il lavoro vero (scripts/db-backup-worker.mjs) in un processo separato con il suo
+// gruppo di processi e lo uccide, con tutti i figli, se supera DB_BACKUP_TIMEOUT_MS (+5 s), a prescindere dall'event loop del worker.
+//   --selftest      verifica il meccanismo (nessun DB/Blob/rete), esce 0 solo se tutto funziona
+//   DB_BACKUP_DIAGNOSE=1   controlli di sola lettura sul worker (vedi docs/backup-db-qa.md)
+// Solo moduli built-in: se questo file parte, nei log compare sempre {"event":"boot","role":"supervisor"}.
+import { fileURLToPath } from "node:url";
+import { superviseWorker, verdict, selftest, watchdogMs } from "../lib/db-backup-supervisor.js";
 
-// Watchdog globale: qualunque cosa resti appesa, il job termina con errore (mai un "running" infinito, mai un successo fittizio).
-const { watchdogMs } = await import("../lib/db-backup-supervisor.js");
-const WATCHDOG_MS = watchdogMs();
-let currentPhase = "boot";
-setTimeout(() => {
-  console.error(
-    JSON.stringify({ ok: false, phase: "watchdog", code: "GLOBAL_TIMEOUT", lastPhase: currentPhase }),
-  );
-  process.exit(124);
-}, WATCHDOG_MS);
+const worker = fileURLToPath(new URL("./db-backup-worker.mjs", import.meta.url));
 
-const fatal = (phase, e) => {
-  const raw = e?.code ?? e?.name ?? "UNKNOWN";
-  console.error(
-    JSON.stringify({
-      ok: false,
-      phase,
-      code: /^[A-Za-z0-9_]{1,60}$/.test(String(raw)) ? String(raw) : "UNKNOWN",
-    }),
-  );
-  process.exit(1);
-};
-process.on("uncaughtException", (e) => fatal("uncaught", e));
-process.on("unhandledRejection", (e) => fatal("unhandled_rejection", e));
-
-let mods;
-try {
-  const [mysql, blob, backup, diag] = await Promise.all([
-    import("mysql2/promise"),
-    import("@vercel/blob"),
-    import("../lib/db-backup.js"),
-    import("../lib/db-backup-diagnose.js"),
-  ]);
-  mods = { mysql: mysql.default, ...blob, ...backup, ...diag };
-} catch (e) {
-  fatal("startup_import", e); // es. ERR_MODULE_NOT_FOUND: dipendenza o file mancante nell'immagine
-}
-const {
-  mysql,
-  put,
-  list,
-  del,
-  createDatabaseBackup,
-  applyRetention,
-  parseDatabaseUrl,
-  spawnRunner,
-  phase,
-  diagnosticLine,
-  runDiagnostics,
-  setPhaseObserver,
-  timeoutFor,
-} = mods;
-// Avanzamento leggibile nei log: una riga per inizio/fine fase (solo il nome della fase).
-setPhaseObserver((name, state) => {
-  if (state === "start") currentPhase = name;
-  console.log(JSON.stringify({ event: "phase", phase: name, state }));
-});
-const connectTimeout =
-  Number(process.env.DB_BACKUP_CONNECT_TIMEOUT_MS) > 0
-    ? Number(process.env.DB_BACKUP_CONNECT_TIMEOUT_MS)
-    : 15000;
-const sslOf = () => (process.env.MYSQL_SSL === "true" ? { rejectUnauthorized: true } : undefined);
-
-if (process.env.DB_BACKUP_DIAGNOSE === "1") {
-  const report = await runDiagnostics({
-    connect: (s) => mysql.createConnection({ ...s, ssl: sslOf(), connectTimeout }),
-    listBlobs: list,
-    onStep: (check, state) => console.log(JSON.stringify({ event: "diagnose_step", check, state })),
-  });
-  console.log(JSON.stringify({ event: "diagnose", ...report }));
-  process.exit(report.ok ? 0 : 1);
-}
-
-const required = [
-  "DATABASE_URL",
-  "BACKUP_ENCRYPTION_KEY",
-  "BLOB_DB_BACKUP_RW_TOKEN",
-  "ARTYOU_ENV",
-  "DB_BACKUP_CONFIRM",
-];
-let conn;
-try {
-  const missing = required.filter((n) => !process.env[n]);
-  if (missing.length) console.error("Variabili assenti: " + missing.join(", ")); // solo nomi
-  await phase("config", async () => {
-    if (missing.length) throw Object.assign(new Error("x"), { code: "MISSING_ENV_" + missing.length });
-  });
-  const source = await phase("config", async () => parseDatabaseUrl(process.env.DATABASE_URL));
-  const bin = process.env.MYSQLDUMP_BIN || "mysqldump";
-  await phase(
-    "preflight",
-    () => spawnRunner({ bin, args: ["--version"], env: {}, timeoutMs: 20000 }),
-    timeoutFor("preflight"),
-  );
-  conn = await phase(
-    "connect",
-    async () => {
-      const c = await mysql.createConnection({ ...source, ssl: sslOf(), connectTimeout });
-      await c.query("SET SESSION TRANSACTION READ ONLY");
-      return c;
-    },
-    timeoutFor("connect"),
-  );
-  const query = async (sql, p) => (await conn.query(sql, p))[0];
-  const token = process.env.BLOB_DB_BACKUP_RW_TOKEN;
-  const result = await createDatabaseBackup({ put, token, query, source });
-  const retention = await phase(
-    "retention",
-    () => applyRetention({ list, del, token, keep: Number(process.env.DB_BACKUP_KEEP || 14) }),
-    timeoutFor("retention"),
-  );
-  console.log(JSON.stringify({ ok: true, ...result, retention }));
-} catch (e) {
-  console.error(diagnosticLine(e));
-  process.exitCode = 1;
-} finally {
-  // chiusura con tempo massimo, poi uscita esplicita: socket residui (DB, HTTP keep-alive) non devono tenere vivo il processo
-  await Promise.race([conn?.end().catch(() => {}), new Promise((r) => setTimeout(r, 5000))]);
-  process.exit(process.exitCode ?? 0);
+if (process.env.DB_BACKUP_WORKER === "1") {
+  // ricorsione impossibile: il worker e' un file diverso; se qualcuno lancia questo file come worker, esegue il worker
+  await import("./db-backup-worker.mjs");
+} else if (process.argv.includes("--selftest") || process.env.DB_BACKUP_SELFTEST === "1") {
+  console.log(JSON.stringify({ event: "boot", role: "supervisor", node: process.version, mode: "selftest" }));
+  process.exit((await selftest({ script: worker })) ? 0 : 1);
+} else {
+  const mode = process.env.DB_BACKUP_DIAGNOSE === "1" ? "diagnose" : "backup";
+  const timeoutMs = watchdogMs();
+  console.log(JSON.stringify({ event: "boot", role: "supervisor", node: process.version, mode, timeoutMs }));
+  const result = await superviseWorker({ script: worker, timeoutMs });
+  const v = verdict(result);
+  if (v.line) console.error(JSON.stringify(v.line));
+  process.exit(v.exit);
 }

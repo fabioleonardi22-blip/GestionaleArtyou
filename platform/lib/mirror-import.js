@@ -1,5 +1,5 @@
-import {createHash} from "node:crypto";
-import {rolesFor} from "../public/access-roles.js";
+import { createHash } from "node:crypto";
+import { rolesFor } from "../public/access-roles.js";
 const months = {
   gen: 1,
   feb: 2,
@@ -23,7 +23,8 @@ const norm = (v) =>
     .replace(/[^a-z0-9]+/g, " ")
     .trim();
 const personKey = (v) => norm(v).split(" ").filter(Boolean).sort().join(" ");
-const strongStable = (prefix, value) => prefix + createHash("sha256").update(String(value)).digest("hex").slice(0, 32);
+const strongStable = (prefix, value) =>
+  prefix + createHash("sha256").update(String(value)).digest("hex").slice(0, 32);
 const stable = (prefix, value) => {
   let h = 2166136261;
   for (const ch of String(value)) {
@@ -190,10 +191,7 @@ export function mirrorImport(state, coursesRows = [], financeRows = [], options 
   };
   const byName = coursesByName();
   const sourceFilename = String(options.sourceFilename || "").trim();
-  const sourceBatchId = options.sourceBatchId || stable(
-    "im-batch-",
-    sourceFilename || "unnamed-source",
-  );
+  const sourceBatchId = options.sourceBatchId || stable("im-batch-", sourceFilename || "unnamed-source");
   const sourceRowOccurrences = new Map();
   const claimedLegacyLedgerIds = new Set();
   const claimedLegacyPaymentIds = new Set();
@@ -204,7 +202,9 @@ export function mirrorImport(state, coursesRows = [], financeRows = [], options 
         .toLowerCase() === "giggioz@gmail.com"
     )
       continue;
-    const canonicalRow = Object.keys(row || {}).sort().map((key) => [key, String(row[key] ?? "").trim()]);
+    const canonicalRow = Object.keys(row || {})
+      .sort()
+      .map((key) => [key, String(row[key] ?? "").trim()]);
     const rowSignature = JSON.stringify(canonicalRow);
     const occurrence = (sourceRowOccurrences.get(rowSignature) || 0) + 1;
     sourceRowOccurrences.set(rowSignature, occurrence);
@@ -251,7 +251,10 @@ export function mirrorImport(state, coursesRows = [], financeRows = [], options 
     } else if (user && sourceUserId && !user.sourceUserId) user.sourceUserId = sourceUserId;
     const candidates = /tesseramento/i.test(tipo) ? [] : byName.get(norm(courseName)) || [];
     const sourceMovementId = sourceValue(row, "ID Movimento", "Movimento ID", "Payment ID", "ID Pagamento");
-    const legacyLedgerId = stable("im-ledger-", tipo + "|" + courseName + "|" + data + "|" + email + "|" + amount);
+    const legacyLedgerId = stable(
+      "im-ledger-",
+      tipo + "|" + courseName + "|" + data + "|" + email + "|" + amount,
+    );
     const rowLedgerId = strongStable("im-ledger-row-", sourceBatchId + "|" + rowSignature + "|" + occurrence);
     const sameBatchMovement = next.ledger.find(
       (r) =>
@@ -264,7 +267,9 @@ export function mirrorImport(state, coursesRows = [], financeRows = [], options 
       String(candidate.tipo || "") === tipo &&
       String(candidate.nome || "") === courseName &&
       String(candidate.data || "") === data &&
-      String(candidate.emailUtente || "").trim().toLowerCase() === email &&
+      String(candidate.emailUtente || "")
+        .trim()
+        .toLowerCase() === email &&
       Number(candidate.importo) === Number(amount ?? 0) &&
       String(candidate.metodo || "") === method;
     const legacyMatches = legacyMovement && movementMatchesSourceRow(legacyMovement);
@@ -285,13 +290,11 @@ export function mirrorImport(state, coursesRows = [], financeRows = [], options 
       : sourceMovementId
         ? "im-ledger-src-" + sourceMovementId
         : "";
-    const externalMovement = externalMovementId
-      ? next.ledger.find((r) => r.id === externalMovementId)
-      : null;
+    const externalMovement = externalMovementId ? next.ledger.find((r) => r.id === externalMovementId) : null;
     const externalIdConflict = Boolean(
       externalMovement &&
-      externalMovement.sourceRowSignature &&
-      externalMovement.sourceRowSignature !== rowSignature,
+        externalMovement.sourceRowSignature &&
+        externalMovement.sourceRowSignature !== rowSignature,
     );
     if (externalIdConflict)
       issues.push(
@@ -301,7 +304,10 @@ export function mirrorImport(state, coursesRows = [], financeRows = [], options 
       );
     const ledgerId = externalIdConflict
       ? rowLedgerId
-      : externalMovement?.id || legacyExternalMovement?.id || externalMovementId || sameBatchMovement?.id ||
+      : externalMovement?.id ||
+        legacyExternalMovement?.id ||
+        externalMovementId ||
+        sameBatchMovement?.id ||
         (occurrence === 1 && legacyMovement && !legacyMovement.sourceBatchId && legacyMatches
           ? legacyLedgerId
           : rowLedgerId);
@@ -624,4 +630,3 @@ export function reconcileMirrorRoster(state, input) {
   }
   return { courseId: course.id, createdUsers: created.length, linked: linked.length, duplicates };
 }
-
