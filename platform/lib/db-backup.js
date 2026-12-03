@@ -106,6 +106,8 @@ export function spawnRunner({
   stdin,
   timeoutMs = 20 * 60 * 1000,
   maxBytes = MAX_DUMP_BYTES,
+  onProgress,
+  progressMs = 10_000,
 }) {
   return new Promise((resolve, reject) => {
     const p = spawn(bin, args, {
@@ -129,6 +131,7 @@ export function spawnRunner({
       if (done) return;
       done = true;
       clearTimeout(timer);
+      if (beat) clearInterval(beat);
       killAll();
       p.stdout.destroy();
       p.stderr.destroy();
@@ -139,12 +142,22 @@ export function spawnRunner({
     const out = [];
     const err = [];
     let size = 0;
+    let errSize = 0;
+    // battito: solo contatori (byte ricevuti su stdout/stderr, ms), mai contenuti. Distingue "client muto" da "dump lento ma in corso".
+    const t0 = Date.now();
+    const beat = onProgress
+      ? setInterval(
+          () => onProgress({ stdoutBytes: size, stderrBytes: errSize, ms: Date.now() - t0 }),
+          progressMs,
+        )
+      : null;
     p.stdout.on("data", (d) => {
       size += d.length;
       if (size > maxBytes) fail("DUMP_TOO_LARGE", "output troppo grande");
       else out.push(d);
     });
     p.stderr.on("data", (d) => {
+      errSize += d.length;
       if (err.length < 64) err.push(d);
     });
     p.stdout.on("error", () => {});
@@ -200,6 +213,7 @@ export async function createDatabaseBackup({
   put,
   token,
   runner = spawnRunner,
+  onProgress,
   query,
   source,
   env = process.env,
@@ -229,6 +243,7 @@ export async function createDatabaseBackup({
         args,
         env: { MYSQL_PWD: source.password },
         timeoutMs: timeoutFor("dump", env),
+        onProgress,
       }),
     timeoutFor("dump", env) + 5000,
   );

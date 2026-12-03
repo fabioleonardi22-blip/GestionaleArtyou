@@ -137,7 +137,13 @@ try {
   );
   const query = async (sql, p) => (await conn.query(sql, p))[0];
   const token = process.env.BLOB_DB_BACKUP_RW_TOKEN;
-  const result = await createDatabaseBackup({ put, token, query, source });
+  const result = await createDatabaseBackup({
+    put,
+    token,
+    query,
+    source,
+    onProgress: (p) => console.log(JSON.stringify({ event: "dump_progress", ...p })),
+  });
   const retention = await phase(
     "retention",
     () => applyRetention({ list, del, token, keep: Number(process.env.DB_BACKUP_KEEP || 14) }),

@@ -182,3 +182,21 @@ test("ogni riga JSON del worker esce con un campo message leggibile (Railway mos
     "riga senza message: " + seen,
   );
 });
+
+test("spawnRunner: il battito riporta solo contatori di byte e fermate per timeout", async () => {
+  const beats = [];
+  await assert.rejects(
+    spawnRunner({
+      bin: process.execPath,
+      args: ["-e", "console.log('x'.repeat(100));console.error('e');setInterval(()=>{},1000)"],
+      env: {},
+      timeoutMs: 1500,
+      progressMs: 400,
+      onProgress: (p) => beats.push(p),
+    }),
+    { code: "CLIENT_TIMEOUT" },
+  );
+  assert.ok(beats.length >= 2);
+  assert.deepEqual(Object.keys(beats[0]).sort(), ["ms", "stderrBytes", "stdoutBytes"]);
+  assert.ok(beats.at(-1).stdoutBytes >= 100 && beats.at(-1).stderrBytes >= 2);
+});
