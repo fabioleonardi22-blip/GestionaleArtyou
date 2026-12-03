@@ -94,9 +94,20 @@ function clientArgs(c, env) {
   return a;
 }
 // Esegue un binario (mysqldump/mysql) senza shell; password solo via MYSQL_PWD.
-export function spawnRunner({ bin, args, env, stdin }) {
+export function spawnRunner({ bin, args, env, stdin, timeoutMs = 20 * 60 * 1000 }) {
   return new Promise((resolve, reject) => {
     const p = spawn(bin, args, { env: { ...process.env, ...env }, stdio: ["pipe", "pipe", "pipe"] });
+    // Un client bloccato (rete, lock, server che non risponde) non deve tenere vivo il job: kill e errore con codice.
+    const timer = setTimeout(() => {
+      p.kill("SIGKILL");
+      reject(Object.assign(new Error("timeout " + bin), { code: "CLIENT_TIMEOUT" }));
+    }, timeoutMs);
+    const settle = (fn) => (v) => {
+      clearTimeout(timer);
+      fn(v);
+    };
+    resolve = settle(resolve);
+    reject = settle(reject);
     const out = [];
     const err = [];
     let size = 0;
@@ -177,12 +188,16 @@ export async function createDatabaseBackup({
     "--default-character-set=utf8mb4",
     source.database,
   ];
-  const sql = await phase("dump", () =>
-    runner({
-      bin: env.MYSQLDUMP_BIN || "mysqldump",
-      args,
-      env: { MYSQL_PWD: source.password },
-    }),
+  const sql = await phase(
+    "dump",
+    () =>
+      runner({
+        bin: env.MYSQLDUMP_BIN || "mysqldump",
+        args,
+        env: { MYSQL_PWD: source.password },
+        timeoutMs: timeoutFor("dump", env),
+      }),
+    timeoutFor("dump", env) + 5000,
   );
   if (!/-- Dump completed/.test(sql.subarray(-200).toString()) || !sql.includes("CREATE TABLE"))
     throw new PhaseError("dump", { code: "DUMP_INCOMPLETE" });
@@ -199,7 +214,11 @@ export async function createDatabaseBackup({
     sqlSha256: dumpSha,
     sqlBytes: sql.length,
     gzipSha256: sha256(gz),
-    fingerprint: await phase("fingerprint", () => fingerprint(query, source.database)),
+    fingerprint: await phase(
+      "fingerprint",
+      () => fingerprint(query, source.database),
+      timeoutFor("fingerprint", env),
+    ),
   };
   const opts = {
     access: "private",
@@ -209,10 +228,12 @@ export async function createDatabaseBackup({
     cacheControlMaxAge: 0,
   };
   const encDump = encryptChunked(gz, key, dumpPath);
-  await phase("upload", () => put(dumpPath, encDump, opts));
+  await phase("upload", () => put(dumpPath, encDump, opts), timeoutFor("upload", env));
   // il manifest si scrive per ultimo: un backup senza manifest e' considerato incompleto
-  await phase("upload", () =>
-    put(manifestPath, encryptChunked(Buffer.from(JSON.stringify(manifest)), key, manifestPath), opts),
+  await phase(
+    "upload",
+    () => put(manifestPath, encryptChunked(Buffer.from(JSON.stringify(manifest)), key, manifestPath), opts),
+    timeoutFor("upload", env),
   );
   return {
     manifestPath,
@@ -356,11 +377,38 @@ export class PhaseError extends Error {
     this.diagCode = /^[A-Za-z0-9_]{1,60}$/.test(String(raw)) ? String(raw) : "UNKNOWN";
   }
 }
-export async function phase(name, fn) {
+// Tempo massimo per fase (ms), sovrascrivibile con DB_BACKUP_TIMEOUT_<FASE>_MS (es. DB_BACKUP_TIMEOUT_UPLOAD_MS).
+export const PHASE_TIMEOUTS = {
+  preflight: 30_000,
+  connect: 30_000,
+  dump: 20 * 60_000,
+  fingerprint: 5 * 60_000,
+  upload: 10 * 60_000,
+  retention: 5 * 60_000,
+};
+export const timeoutFor = (name, env = process.env) => {
+  const v = Number(env["DB_BACKUP_TIMEOUT_" + name.toUpperCase() + "_MS"]);
+  return Number.isFinite(v) && v > 0 ? v : PHASE_TIMEOUTS[name];
+};
+let observer = null;
+export const setPhaseObserver = (fn) => (observer = fn);
+export async function phase(name, fn, timeoutMs) {
+  let timer;
   try {
-    return await fn();
+    observer?.(name, "start");
+    const run = Promise.resolve().then(fn);
+    if (!timeoutMs) return await run;
+    return await Promise.race([
+      run,
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject({ code: "PHASE_TIMEOUT" }), timeoutMs);
+      }),
+    ]);
   } catch (e) {
     throw e instanceof PhaseError ? e : new PhaseError(name, e);
+  } finally {
+    clearTimeout(timer);
+    observer?.(name, "end");
   }
 }
 export const diagnosticLine = (e) =>

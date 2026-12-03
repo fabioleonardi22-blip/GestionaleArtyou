@@ -44,3 +44,9 @@ Ogni esecuzione stampa come primo output `{"event":"boot",...}` e, in caso di er
 5. Per un quadro completo senza eseguire il backup: impostare sul servizio `DB_BACKUP_DIAGNOSE=1` e rilanciare (poi rimuoverla). Stampa una riga `{"event":"diagnose","ok":...,"checks":[...]}` con un controllo per voce: versione Node, presenza (solo nomi) e formato delle variabili, versioni `mysqldump`/`mysql` (devono essere 8.4), forma di `DATABASE_URL`, connessione e presenza di tabelle, raggiungibilita' dello store Blob. Non stampa host, utente, password, URL, token, chiavi. Esce con 1 se un solo controllo fallisce; non esegue mai un backup.
 Lo stesso report si ottiene in locale: `docker build -f Dockerfile.db-backup -t db-backup . && docker run --rm -e DB_BACKUP_DIAGNOSE=1 --env-file <file con le variabili> db-backup`.
 Non esiste alcun fallback: senza tutti i prerequisiti il job esce sempre con errore.
+
+## Il comando termina sempre (timeout)
+- Ogni fase ha un tempo massimo (`preflight` 30 s, `connect` 30 s, `dump` 20 min, `fingerprint` 5 min, `upload` 10 min, `retention` 5 min), sovrascrivibile con `DB_BACKUP_TIMEOUT_<FASE>_MS`; la connessione MySQL scade con `DB_BACKUP_CONNECT_TIMEOUT_MS` (default 15 s). `mysqldump`/`mysql` bloccati vengono uccisi (`CLIENT_TIMEOUT`); una fase scaduta da' `code:PHASE_TIMEOUT`.
+- Watchdog globale `DB_BACKUP_TIMEOUT_MS` (default 45 min): stampa `{"ok":false,"phase":"watchdog","code":"GLOBAL_TIMEOUT","lastPhase":"..."}` ed esce con codice 124.
+- Il log mostra una riga `{"event":"phase","phase":...,"state":"start|end"}` per fase: l'ultima `start` senza `end` indica dove si e' bloccato.
+- A fine job il processo esce esplicitamente (anche con socket residui). Nessun percorso stampa `ok:true` se una fase e' fallita o scaduta.

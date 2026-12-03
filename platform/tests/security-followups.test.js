@@ -135,7 +135,9 @@ test("Resend: il log non contiene corpo del provider, destinatario, oggetto o ch
   assert.equal(error.providerStatus, 422);
   assert.equal(error.providerCode, "validation_error");
   assert.ok(
-    !/destinatario\.privato|Rossi|invalid for|Oggetto riservato|Corpo riservato|re_synthetic|noreply/.test(logs + error.message),
+    !/destinatario\.privato|Rossi|invalid for|Oggetto riservato|Corpo riservato|re_synthetic|noreply/.test(
+      logs + error.message,
+    ),
     logs,
   );
   assert.match(logs, /422/);
@@ -241,4 +243,114 @@ test("script cron: riga boot, esito non zero e nessun segreto in output (process
   assert.equal(by.env_presence.ok, true);
   for (const out of [r.stdout, r.stderr])
     assert.ok(!/segreta|segreto|db_privato|127\.0\.0\.1|cdcdcd/.test(out), out);
+});
+
+// ---- cron: il comando deve sempre terminare ----
+import net from "node:net";
+import { spawnRunner, phase, createDatabaseBackup, PhaseError, timeoutFor } from "../lib/db-backup.js";
+
+test("spawnRunner: un client appeso viene ucciso con codice CLIENT_TIMEOUT", async () => {
+  const t0 = Date.now();
+  const e = await spawnRunner({ bin: "sleep", args: ["30"], env: {}, timeoutMs: 300 }).catch((x) => x);
+  assert.equal(e.code, "CLIENT_TIMEOUT");
+  assert.ok(Date.now() - t0 < 5000);
+});
+
+test("phase: una fase che non risponde fallisce con PHASE_TIMEOUT e fase corretta", async () => {
+  const e = await phase("upload", () => new Promise(() => {}), 200).catch((x) => x);
+  assert.ok(e instanceof PhaseError);
+  assert.equal(e.phase, "upload");
+  assert.equal(e.diagCode, "PHASE_TIMEOUT");
+  assert.equal(await phase("x", async () => 7, 200), 7);
+  assert.equal(timeoutFor("upload", { DB_BACKUP_TIMEOUT_UPLOAD_MS: "1234" }), 1234);
+  assert.equal(timeoutFor("upload", { DB_BACKUP_TIMEOUT_UPLOAD_MS: "-1" }), 600000);
+});
+
+test("createDatabaseBackup: upload bloccato -> errore di fase upload, nessun successo", async () => {
+  const sql = Buffer.from("CREATE TABLE t (id int);\n-- Dump completed on 2026\n");
+  const e = await createDatabaseBackup({
+    put: () => new Promise(() => {}),
+    token: "t",
+    query: async (q) => (/TABLE_NAME/.test(q) ? [] : []),
+    source: { host: "h", port: 1, user: "u", password: "p", database: "d" },
+    runner: async () => sql,
+    env: {
+      ARTYOU_ENV: "beta",
+      DB_BACKUP_CONFIRM: "BACKUP_QA_DATABASE_TO_EXTERNAL_BLOB",
+      BACKUP_ENCRYPTION_KEY: "ab".repeat(32),
+      DB_BACKUP_TIMEOUT_UPLOAD_MS: "300",
+    },
+  }).catch((x) => x);
+  assert.equal(e.phase, "upload");
+  assert.equal(e.diagCode, "PHASE_TIMEOUT");
+});
+
+async function blackhole() {
+  const sockets = [];
+  const server = net.createServer((s) => sockets.push(s)); // accetta e non risponde mai
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  return {
+    port: server.address().port,
+    close: () => {
+      sockets.forEach((s) => s.destroy());
+      server.close();
+    },
+  };
+}
+const runScript = (env) =>
+  new Promise((resolve) => {
+    const t0 = Date.now();
+    const p = spawn(process.execPath, ["scripts/db-backup-qa.mjs"], {
+      env: { PATH: process.env.PATH, MYSQLDUMP_BIN: "/bin/echo", ...env },
+    });
+    let out = "";
+    let err = "";
+    p.stdout.on("data", (d) => (out += d));
+    p.stderr.on("data", (d) => (err += d));
+    const guard = setTimeout(() => p.kill("SIGKILL"), 30000);
+    p.on("close", (status) => {
+      clearTimeout(guard);
+      resolve({ status, out, err, ms: Date.now() - t0 });
+    });
+  });
+import { spawn } from "node:child_process";
+const cronEnv = (port) => ({
+  DATABASE_URL: `mysql://utente_segreto:password_segreta@127.0.0.1:${port}/db_privato`,
+  BLOB_DB_BACKUP_RW_TOKEN: "vercel_blob_rw_abc_tokensegreto",
+  BACKUP_ENCRYPTION_KEY: "cd".repeat(32),
+  ARTYOU_ENV: "beta",
+  DB_BACKUP_CONFIRM: "BACKUP_QA_DATABASE_TO_EXTERNAL_BLOB",
+});
+
+test("script cron: server DB che non risponde -> termina con errore di fase connect entro il timeout", async () => {
+  const hole = await blackhole();
+  try {
+    const r = await runScript({ ...cronEnv(hole.port), DB_BACKUP_CONNECT_TIMEOUT_MS: "800" });
+    assert.equal(r.status, 1, r.err);
+    assert.match(r.err, /"phase":"connect"/);
+    assert.ok(r.ms < 15000);
+    assert.match(r.out, /"event":"phase","phase":"connect","state":"start"/);
+    assert.ok(!/"ok":true/.test(r.out));
+    assert.ok(!/segret|db_privato|127\.0\.0\.1/.test(r.out + r.err));
+  } finally {
+    hole.close();
+  }
+});
+
+test("script cron: watchdog globale termina il processo con codice 124 e ultima fase, senza successo", async () => {
+  const hole = await blackhole();
+  try {
+    const r = await runScript({
+      ...cronEnv(hole.port),
+      DB_BACKUP_TIMEOUT_MS: "1200",
+      DB_BACKUP_CONNECT_TIMEOUT_MS: "60000",
+      DB_BACKUP_TIMEOUT_CONNECT_MS: "60000",
+    });
+    assert.equal(r.status, 124, r.err);
+    assert.match(r.err, /"phase":"watchdog","code":"GLOBAL_TIMEOUT","lastPhase":"connect"/);
+    assert.ok(!/"ok":true/.test(r.out));
+    assert.ok(!/segret|db_privato/.test(r.out + r.err));
+  } finally {
+    hole.close();
+  }
 });
