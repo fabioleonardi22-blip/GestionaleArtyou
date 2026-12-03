@@ -2,6 +2,13 @@ name: QA Blob backup E2E (manual)
 
 # Solo manuale. Usa esclusivamente secrets dell'environment GitHub "qa" (due store Blob QA vuoti, dati sintetici).
 on:
+  push:
+    branches:
+      - beta-operativa
+    paths:
+      - ".github/workflows/qa-blob-backup-e2e.yml"
+      - "platform/scripts/qa-blob-e2e.mjs"
+      - "platform/lib/attachment-backup.js"
   workflow_dispatch:
 
 permissions:
