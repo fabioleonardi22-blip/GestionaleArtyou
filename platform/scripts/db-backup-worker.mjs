@@ -28,7 +28,12 @@ console.log(
     event: "boot",
     role: "worker",
     node: process.version,
-    mode: process.env.DB_BACKUP_DIAGNOSE === "1" ? "diagnose" : "backup",
+    mode:
+      process.env.DB_BACKUP_DIAGNOSE === "1"
+        ? "diagnose"
+        : process.env.DB_BACKUP_VERIFY === "1"
+          ? "verify"
+          : "backup",
   }),
 );
 
@@ -103,6 +108,27 @@ if (process.env.DB_BACKUP_DIAGNOSE === "1") {
   });
   console.log(JSON.stringify({ event: "diagnose", ...report }));
   process.exit(report.ok ? 0 : 1);
+}
+
+if (process.env.DB_BACKUP_VERIFY === "1") {
+  // verifica del backup piu' recente + restore su MySQL effimero locale al container (vedi lib/db-backup-verify.js)
+  try {
+    const { verifyLatestBackup } = await import("../lib/db-backup-verify.js");
+    const { get } = await import("@vercel/blob");
+    const out = await verifyLatestBackup({
+      list,
+      get,
+      token: process.env.BLOB_DB_BACKUP_RW_TOKEN,
+      connect: (s) => mysql.createConnection({ ...s, connectTimeout: 5000 }),
+      sourceIdentity: parseDatabaseUrl(process.env.DATABASE_URL),
+      onStep: (check, state) => console.log(JSON.stringify({ event: "verify_step", check, state })),
+    });
+    console.log(JSON.stringify({ event: "verify", ...out }));
+    process.exit(out.ok ? 0 : 1);
+  } catch (e) {
+    console.error(diagnosticLine(e));
+    process.exit(1);
+  }
 }
 
 const required = [
