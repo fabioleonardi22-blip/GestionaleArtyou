@@ -60,6 +60,7 @@ jobs:
         run: |
           docker run --rm --network host \
             -e DB_BACKUP_VERIFY=1 \
+            -e DB_RESTORE_TEST_CONFIRM=RESTORE_TO_EPHEMERAL_DATABASE \
             -e ARTYOU_ENV=beta \
             -e BLOB_DB_BACKUP_RW_TOKEN \
             -e BACKUP_ENCRYPTION_KEY \
