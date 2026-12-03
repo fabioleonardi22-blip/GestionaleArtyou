@@ -22,6 +22,7 @@ export async function listStore({ list, token, maxPages = 20 }) {
   }
   return blobs.map((b) => ({
     pathname: b.pathname,
+    url: b.url,
     size: b.size,
     uploadedAt: b.uploadedAt instanceof Date ? b.uploadedAt.toISOString() : b.uploadedAt,
   }));
@@ -138,6 +139,7 @@ export async function verifyLatestBackup({
     })),
   };
   const latest = latestComplete(objects);
+  const urlByPath = new Map(objects.filter((o) => o.url).map((o) => [o.pathname, o.url]));
   if (!latest) return { ok: false, code: "NO_COMPLETE_BACKUP", store };
   onStep("ephemeral_mysql", "start");
   let eph;
@@ -163,7 +165,11 @@ export async function verifyLatestBackup({
     onStep("restore_compare", "start");
     const query = async (sql, p) => (await eph.conn.query(sql, p))[0];
     const result = await restoreTest({
-      get,
+      get: (pathname, options) => {
+        const url = urlByPath.get(pathname);
+        if (!url) throw Object.assign(new Error("URL Blob mancante per oggetto elencato"), { code: "BLOB_URL_MISSING" });
+        return get(url, options);
+      },
       token,
       manifestPath: latest.manifestPath,
       target: { ...eph.target, database: "restore_test_verify" },
