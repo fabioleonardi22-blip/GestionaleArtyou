@@ -120,7 +120,7 @@ if (process.env.DB_BACKUP_VERIFY === "1") {
       get,
       token: process.env.BLOB_DB_BACKUP_RW_TOKEN,
       connect: (s) => mysql.createConnection({ ...s, connectTimeout: 5000 }),
-      sourceIdentity: parseDatabaseUrl(process.env.DATABASE_URL),
+      sourceIdentity: process.env.DATABASE_URL ? parseDatabaseUrl(process.env.DATABASE_URL) : undefined,
       onStep: (check, state) => console.log(JSON.stringify({ event: "verify_step", check, state })),
     });
     console.log(JSON.stringify({ event: "verify", ...out }));
