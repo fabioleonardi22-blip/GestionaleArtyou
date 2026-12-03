@@ -145,14 +145,15 @@ async function registerAndActivate(user) {
     userId: user.id,
     note: "Verifica identità sintetica per collaudo automatizzato",
   });
-  if (issued.status !== 200 || !issued.data.code)
+  const activation = issued.data.result || issued.data;
+  if (issued.status !== 200 || !activation.code)
     throw Error("activate-access " + user.email + ": HTTP " + issued.status + " · " + (issued.data.error || "codice non generato"));
   const redeemed = await fetch(BASE + "/api/redeem-activation", {
     method: "POST",
     headers: { Origin: BASE, "Content-Type": "application/json" },
     body: JSON.stringify({
       email: user.email,
-      code: issued.data.code,
+      code: activation.code,
       newPassword: PASSWORD,
       confirmPassword: PASSWORD,
     }),
