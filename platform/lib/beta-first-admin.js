@@ -4,7 +4,7 @@
 // La password arriva da BETA_FIRST_ADMIN_PASSWORD e non viene mai scritta nei log.
 import { randomUUID } from "node:crypto";
 import { checkNewPassword } from "./activation-codes.js";
-import { bootstrapAdminEmails, isBootstrapAdminEmail } from "./bootstrap-admins.js";
+import { bootstrapAdminEmails } from "./bootstrap-admins.js";
 
 export const FIRST_ADMIN_EMAIL = "fabioleonardi22@gmail.com";
 export const FIRST_ADMIN_CONFIRM = "CREATE_FIRST_QA_ADMIN";
