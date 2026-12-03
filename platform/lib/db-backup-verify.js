@@ -142,7 +142,19 @@ export async function verifyLatestBackup({
   onStep("ephemeral_mysql", "start");
   let eph;
   try {
-    eph = await startEphemeralMysql({ connect });
+    if (env.DB_BACKUP_VERIFY_MYSQL_HOST) {
+      // GitHub Actions service container: MySQL 8.4 isolato dal DB sorgente.
+      const target = {
+        host: env.DB_BACKUP_VERIFY_MYSQL_HOST,
+        port: Number(env.DB_BACKUP_VERIFY_MYSQL_PORT || 3306),
+        user: env.DB_BACKUP_VERIFY_MYSQL_USER || "root",
+        password: env.DB_BACKUP_VERIFY_MYSQL_PASSWORD || "",
+      };
+      const conn = await connect(target);
+      eph = { conn, target, stop: () => {} };
+    } else {
+      eph = await startEphemeralMysql({ connect });
+    }
   } catch (e) {
     throw e instanceof PhaseError ? e : new PhaseError("ephemeral_mysql", e);
   }
