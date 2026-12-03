@@ -54,9 +54,22 @@ export function finishMembershipCheckout(state, id, session) {
   pending.creating = false;
   return { url: session.url };
 }
-export function stripe() {
-  if (!process.env.STRIPE_SECRET_KEY?.startsWith("sk_test_")) fail(503, "Stripe test non configurato");
-  return new Stripe(process.env.STRIPE_SECRET_KEY);
+export function stripe(env = process.env) {
+  if (!env.STRIPE_SECRET_KEY?.startsWith("sk_test_")) fail(503, "Stripe test non configurato");
+  // Solo per i test end-to-end: un mock Stripe locale (loopback, http). Qualsiasi altro host viene rifiutato,
+  // così la chiave non può mai essere inviata a un server diverso da api.stripe.com o da localhost.
+  if (env.STRIPE_API_BASE_URL) {
+    let url;
+    try {
+      url = new URL(env.STRIPE_API_BASE_URL);
+    } catch {
+      fail(503, "Endpoint Stripe di test non valido");
+    }
+    if (url.protocol !== "http:" || !["127.0.0.1", "localhost"].includes(url.hostname))
+      fail(503, "Endpoint Stripe di test non valido");
+    return new Stripe(env.STRIPE_SECRET_KEY, { host: url.hostname, port: url.port, protocol: "http" });
+  }
+  return new Stripe(env.STRIPE_SECRET_KEY);
 }
 export function checkoutSpec(state, actor, input) {
   const e = state.enrollments.find((e) => e.id === input.iscrizione && e.utente === actor.id && !e.sospesa);
@@ -166,9 +179,7 @@ export function recordStripeEvent(state, event, env = process.env) {
     metodo: "Stripe test",
     stripeID: session.payment_intent,
     stripeSession: session.id,
-    ...(pending.testOnly === true
-      ? { testOnly: true, fonte: "Collaudo Stripe Sandbox" }
-      : {}),
+    ...(pending.testOnly === true ? { testOnly: true, fonte: "Collaudo Stripe Sandbox" } : {}),
   };
   if (pending.membership) {
     if (!state.memberships.some((m) => m.id === pending.membership)) fail(409, "Tessera non presente");

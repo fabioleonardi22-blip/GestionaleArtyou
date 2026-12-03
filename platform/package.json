@@ -11,6 +11,7 @@
     "test:db": "node --test --test-concurrency=1 tests/relational.db.test.js",
     "build:preview": "node scripts/build-preview.mjs",
     "format": "prettier --write \"**/*.{js,mjs,cjs}\"",
+    "test:e2e-payments": "E2E_DOCKER=1 node --test --test-concurrency=1 tests/stripe-resend.e2e.test.js tests/stripe-webhook.http.db.test.js",
     "test:db-backup-e2e": "node scripts/db-backup-e2e.mjs",
     "test:e2e": "node tests/e2e/demo-snapshot.cjs"
   },
