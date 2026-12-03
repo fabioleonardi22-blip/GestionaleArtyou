@@ -142,3 +142,50 @@ export async function provisionFirstAdmin({ env = process.env, log = console.log
     conn.release();
   }
 }
+
+// Esito sicuro (nessun dato personale, nessun messaggio d'errore grezzo) per log e diagnostica.
+const REASON_CODES = [
+  [/^disattivato/, "disabled"],
+  [/^dry-run$/, "dry_run_ok"],
+  [/idempotente/, "account_already_present"],
+  [/altro amministratore$/, "other_admin_exists"],
+  [/^modalità non valida/, "invalid_mode"],
+  [/^ARTYOU_ENV/, "not_beta_env"],
+  [/^ambiente Railway/, "not_qa_environment"],
+  [/^database connesso diverso/, "connected_db_mismatch"],
+  [/^host o database non in allowlist|^host database non interno|^DATABASE_URL non leggibile|^allowlist/, "db_guard"],
+  [/^BETA_FIRST_ADMIN_EMAIL|bootstrap/, "email_guard"],
+  [/^database beta condiviso|^registrazione pubblica|^invio email|^chiave Stripe/, "unsafe_environment"],
+];
+export const reasonCode = (reason) => REASON_CODES.find(([re]) => re.test(String(reason || "")))?.[1] || "other";
+const safeToken = (v) => (v == null ? undefined : String(v).replace(/[^A-Za-z0-9_.-]/g, "").slice(0, 60) || undefined);
+export const safeError = (error) => ({ type: safeToken(error?.name) || "Error", code: safeToken(error?.code) });
+const COUNT_KEYS = ["authUsers", "authUserWithEmail", "stateUsers", "stateAdminsOtherEmail"];
+export const safeCounts = (seen) =>
+  seen ? Object.fromEntries(COUNT_KEYS.map((k) => [k, Number.isFinite(seen[k]) ? Number(seen[k]) : null])) : undefined;
+
+// Riepilogo strutturato e sicuro del risultato di provisionFirstAdmin.
+export function safeSummary(result) {
+  const status = result.skipped === false ? "created" : result.seen && "wouldCreate" in result ? "dry-run" : "skipped";
+  const out = { status, reasonCode: reasonCode(result.reason || (status === "created" ? "created" : "")) };
+  if (status === "created") out.reasonCode = "created";
+  if (status === "dry-run") out.wouldCreate = Boolean(result.wouldCreate);
+  const counts = safeCounts(result.seen);
+  if (counts) out.counts = counts;
+  return out;
+}
+
+// Usato da migrate.js: un errore non blocca l'avvio, ma non viene mai ignorato: esito strutturato in una riga di log.
+export async function runFirstAdminBootstrap({ env = process.env, log = console.log, logError = console.error, provision = provisionFirstAdmin } = {}) {
+  const mode = env.BETA_FIRST_ADMIN_MODE || "";
+  let summary;
+  try {
+    summary = safeSummary(await provision({ env, log }));
+  } catch (error) {
+    summary = { status: "error", reasonCode: "exception", error: safeError(error) };
+    logError("FIRST_ADMIN_BOOTSTRAP " + JSON.stringify({ mode, ...summary }));
+    return summary;
+  }
+  if (mode) log("FIRST_ADMIN_BOOTSTRAP " + JSON.stringify({ mode, ...summary }));
+  return summary;
+}
