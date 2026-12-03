@@ -5,7 +5,7 @@
 //     quindi distinto dalla sorgente, e confronta schema, righe e CHECKSUM TABLE con l'impronta del manifest.
 // Non scrive nulla sullo store, non tocca la sorgente. Mai stampati host, utenti, password, chiavi, token.
 import { spawn } from "node:child_process";
-import { mkdirSync, rmSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { DB_BACKUP_PREFIX, restoreTest, spawnRunner } from "./db-backup.js";
 
 const MANIFEST_RE = /^artyou\/db-backups\/(\d{8}T\d{6}Z)-([a-f0-9]{16})\.manifest\.enc$/;
@@ -86,9 +86,17 @@ export async function startEphemeralMysql({
       const c = await connect({ host: "127.0.0.1", port, user: "root", password: "" });
       return { conn: c, stop, target: { host: "127.0.0.1", port, user: "root", password: "" } };
     } catch (e) {
-      if (Date.now() > deadline) {
+      const exited = child.exitCode !== null || child.signalCode !== null;
+      if (exited || Date.now() > deadline) {
+        let log = "";
+        try { log = readFileSync(dir + "/mysqld.log", "utf8").slice(-12000); } catch {}
+        const code = /Permission denied/i.test(log) ? "EPHEMERAL_PERMISSION"
+          : /unknown variable|unknown option/i.test(log) ? "EPHEMERAL_BAD_OPTION"
+          : /Address already in use|Bind on TCP\/IP port/i.test(log) ? "EPHEMERAL_PORT_BUSY"
+          : /ready for connections/i.test(log) ? "EPHEMERAL_CONNECT_FAILED"
+          : exited ? "EPHEMERAL_SERVER_EXITED" : "EPHEMERAL_START_TIMEOUT";
         stop();
-        throw Object.assign(new Error("mysqld effimero non pronto"), { code: "EPHEMERAL_NOT_READY" });
+        throw Object.assign(new Error("mysqld effimero non pronto: " + code), { code });
       }
       await new Promise((r) => setTimeout(r, 1000));
     }
