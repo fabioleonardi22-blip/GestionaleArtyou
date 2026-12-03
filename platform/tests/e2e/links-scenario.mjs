@@ -37,10 +37,10 @@ async function session(email) {
     const data = await r.json().catch(() => ({}));
     return { status: r.status, data };
   };
-  return { call, state: async () => (await call("state")).data };
+  return { call, state: async () => { const result = await call("state"); if (result.status !== 200 || !result.data?.state) throw Error("state " + email + ": HTTP " + result.status + " · " + (result.data?.error || "risposta non valida")); return result.data; } };
 }
 async function signup(email, name) {
-  await fetch(BASE + "/api/auth/sign-up/email", {
+  const res = await fetch(BASE + "/api/auth/sign-up/email", {
     method: "POST",
     headers: { Origin: BASE, "Content-Type": "application/json" },
     body: JSON.stringify({ email, password: PASSWORD, name }),
