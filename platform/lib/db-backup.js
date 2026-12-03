@@ -1,0 +1,337 @@
+// Backup SQL completo del database MySQL QA: mysqldump -> gzip -> AES-256-GCM a blocchi -> Blob privato esterno.
+// Nessuna credenziale compare in argomenti di processo, log o manifest: la password passa solo da MYSQL_PWD.
+import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
+import { spawn } from "node:child_process";
+import { gzipSync, gunzipSync } from "node:zlib";
+import { keyFrom } from "./attachment-backup.js";
+
+export const DB_BACKUP_FORMAT = "artyou-db-backup-v1";
+export const DB_BACKUP_PREFIX = "artyou/db-backups/";
+const MAGIC = Buffer.from("ARTYDB1\n");
+const CHUNK = 1024 * 1024;
+const MAX_DUMP_BYTES = 1024 * 1024 * 1024;
+const NAME_RE = /^artyou\/db-backups\/(\d{8}T\d{6}Z)-([a-f0-9]{16})\.sql\.gz\.enc$/;
+const MANIFEST_RE = /^artyou\/db-backups\/(\d{8}T\d{6}Z)-([a-f0-9]{16})\.manifest\.enc$/;
+const sha256 = (b) => createHash("sha256").update(b).digest("hex");
+
+// ---- cifratura autenticata a blocchi (la troncatura o il riordino dei blocchi fanno fallire il tag) ----
+// Layout: MAGIC | prefisso nonce (8) | { len u32 | final u8 | tag 16 | ciphertext } ...
+// Nonce del blocco i = prefisso || i (u32); AAD = MAGIC || contesto || i || final.
+function aadFor(context, i, final) {
+  const tail = Buffer.alloc(5);
+  tail.writeUInt32BE(i, 0);
+  tail[4] = final ? 1 : 0;
+  return Buffer.concat([MAGIC, Buffer.from(context), tail]);
+}
+const nonce = (prefix, i) => {
+  const n = Buffer.alloc(12);
+  prefix.copy(n, 0);
+  n.writeUInt32BE(i, 8);
+  return n;
+};
+export function encryptChunked(plain, key, context) {
+  const prefix = randomBytes(8);
+  const parts = [MAGIC, prefix];
+  const total = Math.max(1, Math.ceil(plain.length / CHUNK));
+  for (let i = 0; i < total; i++) {
+    const final = i === total - 1;
+    const c = createCipheriv("aes-256-gcm", key, nonce(prefix, i));
+    c.setAAD(aadFor(context, i, final));
+    const ct = Buffer.concat([c.update(plain.subarray(i * CHUNK, (i + 1) * CHUNK)), c.final()]);
+    const head = Buffer.alloc(5);
+    head.writeUInt32BE(ct.length, 0);
+    head[4] = final ? 1 : 0;
+    parts.push(head, c.getAuthTag(), ct);
+  }
+  return Buffer.concat(parts);
+}
+export function decryptChunked(blob, key, context) {
+  if (blob.length < 16 + 21 || !blob.subarray(0, 8).equals(MAGIC))
+    throw new Error("Backup cifrato non valido");
+  const prefix = blob.subarray(8, 16);
+  const out = [];
+  let pos = 16;
+  let i = 0;
+  let sawFinal = false;
+  while (pos < blob.length) {
+    if (sawFinal || pos + 21 > blob.length) throw new Error("Backup cifrato non valido: struttura anomala");
+    const len = blob.readUInt32BE(pos);
+    const final = blob[pos + 4] === 1;
+    const tag = blob.subarray(pos + 5, pos + 21);
+    const ct = blob.subarray(pos + 21, pos + 21 + len);
+    if (ct.length !== len) throw new Error("Backup cifrato non valido: troncato");
+    const d = createDecipheriv("aes-256-gcm", key, nonce(prefix, i));
+    d.setAAD(aadFor(context, i, final));
+    d.setAuthTag(tag);
+    try {
+      out.push(d.update(ct), d.final());
+    } catch {
+      throw new Error("Autenticazione backup fallita: chiave errata o dati alterati");
+    }
+    sawFinal = final;
+    pos += 21 + len;
+    i++;
+  }
+  if (!sawFinal) throw new Error("Backup cifrato non valido: manca il blocco finale");
+  return Buffer.concat(out);
+}
+
+// ---- connessione e runner ----
+export function parseDatabaseUrl(url) {
+  const u = new URL(url);
+  if (u.protocol !== "mysql:") throw new Error("DATABASE_URL non e' un URL mysql");
+  return {
+    host: u.hostname,
+    port: Number(u.port || 3306),
+    user: decodeURIComponent(u.username),
+    password: decodeURIComponent(u.password),
+    database: decodeURIComponent(u.pathname.replace(/^\//, "")),
+  };
+}
+function clientArgs(c, env) {
+  const a = ["--host=" + c.host, "--port=" + c.port, "--user=" + c.user];
+  if (env.MYSQL_SSL === "true") a.push("--ssl-mode=VERIFY_IDENTITY");
+  return a;
+}
+// Esegue un binario (mysqldump/mysql) senza shell; password solo via MYSQL_PWD.
+export function spawnRunner({ bin, args, env, stdin }) {
+  return new Promise((resolve, reject) => {
+    const p = spawn(bin, args, { env: { ...process.env, ...env }, stdio: ["pipe", "pipe", "pipe"] });
+    const out = [];
+    const err = [];
+    let size = 0;
+    p.stdout.on("data", (d) => {
+      size += d.length;
+      if (size > MAX_DUMP_BYTES) p.kill();
+      else out.push(d);
+    });
+    p.stderr.on("data", (d) => err.push(d));
+    p.on("error", reject);
+    p.on("close", (code) =>
+      code === 0
+        ? resolve(Buffer.concat(out))
+        : reject(
+            new Error(
+              bin + " terminato con codice " + code + ": " + Buffer.concat(err).toString().slice(0, 500),
+            ),
+          ),
+    );
+    p.stdin.on("error", () => {});
+    p.stdin.end(stdin);
+  });
+}
+
+// ---- impronta schema+dati (confrontata dopo il restore) ----
+export async function fingerprint(query, database) {
+  const tables = (
+    await query(
+      "SELECT TABLE_NAME AS t FROM information_schema.TABLES WHERE TABLE_SCHEMA = ? AND TABLE_TYPE='BASE TABLE' ORDER BY TABLE_NAME",
+      [database],
+    )
+  ).map((r) => r.t);
+  const result = {};
+  for (const t of tables) {
+    const id = "`" + database.replaceAll("`", "``") + "`.`" + t.replaceAll("`", "``") + "`";
+    const [{ n }] = await query("SELECT COUNT(*) AS n FROM " + id);
+    const [{ Checksum }] = await query("CHECKSUM TABLE " + id);
+    const cols = await query(
+      "SELECT COLUMN_NAME c, COLUMN_TYPE ty, IS_NULLABLE nu FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=? AND TABLE_NAME=? ORDER BY ORDINAL_POSITION",
+      [database, t],
+    );
+    result[t] = { rows: Number(n), checksum: String(Checksum), schema: sha256(JSON.stringify(cols)) };
+  }
+  return result;
+}
+
+const stamp = (d) => d.toISOString().replace(/[-:]/g, "").replace(/\.\d+/, "");
+
+export async function createDatabaseBackup({
+  put,
+  token,
+  runner = spawnRunner,
+  query,
+  source,
+  env = process.env,
+  now = new Date(),
+}) {
+  if (env.ARTYOU_ENV !== "beta" || env.DB_BACKUP_CONFIRM !== "BACKUP_QA_DATABASE_TO_EXTERNAL_BLOB")
+    throw new Error("Backup DB consentito soltanto da procedura QA confermata esplicitamente");
+  if (!token) throw new Error("Token Blob di destinazione assente");
+  const key = keyFrom(env);
+  const args = [
+    ...clientArgs(source, env),
+    "--single-transaction",
+    "--routines",
+    "--triggers",
+    "--events",
+    "--hex-blob",
+    "--no-tablespaces",
+    "--set-gtid-purged=OFF",
+    "--default-character-set=utf8mb4",
+    source.database,
+  ];
+  const sql = await runner({
+    bin: env.MYSQLDUMP_BIN || "mysqldump",
+    args,
+    env: { MYSQL_PWD: source.password },
+  });
+  if (!/-- Dump completed/.test(sql.subarray(-200).toString()) || !sql.includes("CREATE TABLE"))
+    throw new Error("Dump incompleto: backup interrotto");
+  const gz = gzipSync(sql, { level: 9 });
+  const dumpSha = sha256(sql);
+  const id = stamp(now) + "-" + dumpSha.slice(0, 16);
+  const dumpPath = DB_BACKUP_PREFIX + id + ".sql.gz.enc";
+  const manifestPath = DB_BACKUP_PREFIX + id + ".manifest.enc";
+  const manifest = {
+    format: DB_BACKUP_FORMAT,
+    createdAt: now.toISOString(),
+    engine: "mysqldump --single-transaction",
+    dumpPath,
+    sqlSha256: dumpSha,
+    sqlBytes: sql.length,
+    gzipSha256: sha256(gz),
+    fingerprint: await fingerprint(query, source.database),
+  };
+  const opts = {
+    access: "private",
+    token,
+    addRandomSuffix: false,
+    contentType: "application/octet-stream",
+    cacheControlMaxAge: 0,
+  };
+  const encDump = encryptChunked(gz, key, dumpPath);
+  await put(dumpPath, encDump, opts);
+  // il manifest si scrive per ultimo: un backup senza manifest e' considerato incompleto
+  await put(manifestPath, encryptChunked(Buffer.from(JSON.stringify(manifest)), key, manifestPath), opts);
+  return {
+    manifestPath,
+    dumpPath,
+    sqlSha256: dumpSha,
+    sqlBytes: sql.length,
+    encryptedBytes: encDump.length,
+    tables: Object.keys(manifest.fingerprint).length,
+  };
+}
+
+// Retention: tiene i `keep` backup piu' recenti (default 14, minimo 3) e rimuove solo oggetti con nome riconosciuto.
+export async function applyRetention({ list, del, token, keep = 14, now = new Date() }) {
+  keep = Math.max(3, Math.floor(keep));
+  const all = [];
+  let cursor;
+  do {
+    const page = await list({ prefix: DB_BACKUP_PREFIX, limit: 1000, cursor, token });
+    all.push(...(page.blobs || []).map((b) => b.pathname));
+    cursor = page.hasMore ? page.cursor : undefined;
+  } while (cursor);
+  const ids = new Map();
+  for (const p of all) {
+    const m = NAME_RE.exec(p) || MANIFEST_RE.exec(p);
+    if (m) ids.set(m[1] + "-" + m[2], [...(ids.get(m[1] + "-" + m[2]) || []), p]);
+  }
+  const complete = [...ids]
+    .filter(([, ps]) => ps.length === 2)
+    .map(([id]) => id)
+    .sort()
+    .reverse();
+  const doomed = complete.slice(keep).flatMap((id) => ids.get(id));
+  // backup orfani (dump senza manifest) piu' vecchi di un giorno: scrittura interrotta
+  for (const [id, ps] of ids) {
+    if (
+      ps.length === 1 &&
+      now -
+        Date.parse(
+          id.slice(0, 4) +
+            "-" +
+            id.slice(4, 6) +
+            "-" +
+            id.slice(6, 8) +
+            "T" +
+            id.slice(9, 11) +
+            ":" +
+            id.slice(11, 13) +
+            ":" +
+            id.slice(13, 15) +
+            "Z",
+        ) >
+        864e5
+    )
+      doomed.push(...ps);
+  }
+  if (doomed.length) await del(doomed, { token });
+  return { kept: Math.min(keep, complete.length), deleted: doomed.length };
+}
+
+// Restore SOLO su database effimero: vieta host/db uguali alla sorgente e richiede nome restore_test_*.
+export async function restoreTest({
+  get,
+  token,
+  manifestPath,
+  runner = spawnRunner,
+  target,
+  query,
+  sourceIdentity,
+  env = process.env,
+}) {
+  if (env.DB_RESTORE_TEST_CONFIRM !== "RESTORE_TO_EPHEMERAL_DATABASE")
+    throw new Error("Test restore richiede conferma esplicita");
+  if (!/^restore_test_[a-z0-9_]{1,40}$/.test(target.database))
+    throw new Error("Il database di destinazione deve chiamarsi restore_test_*");
+  if (
+    sourceIdentity &&
+    sourceIdentity.host === target.host &&
+    Number(sourceIdentity.port) === Number(target.port)
+  )
+    throw new Error("Destinazione uguale alla sorgente: ripristino rifiutato");
+  if (!MANIFEST_RE.test(manifestPath)) throw new Error("Percorso manifest non valido");
+  const key = keyFrom(env);
+  const read = async (p) => {
+    const r = await get(p, { access: "private", token });
+    if (!r || r.statusCode !== 200 || !r.stream) throw new Error("Oggetto Blob non leggibile: " + p);
+    const chunks = [];
+    for await (const c of r.stream) chunks.push(Buffer.from(c));
+    return Buffer.concat(chunks);
+  };
+  const manifest = JSON.parse(decryptChunked(await read(manifestPath), key, manifestPath).toString());
+  if (manifest.format !== DB_BACKUP_FORMAT || !NAME_RE.test(manifest.dumpPath))
+    throw new Error("Manifest non valido");
+  const gz = decryptChunked(await read(manifest.dumpPath), key, manifest.dumpPath);
+  if (sha256(gz) !== manifest.gzipSha256) throw new Error("SHA256 archivio compresso non corrisponde");
+  const sql = gunzipSync(gz);
+  if (sha256(sql) !== manifest.sqlSha256 || sql.length !== manifest.sqlBytes)
+    throw new Error("SHA256 dump SQL non corrisponde");
+  const c = clientArgs(target, env);
+  const e = { MYSQL_PWD: target.password };
+  await runner({
+    bin: env.MYSQL_BIN || "mysql",
+    args: [
+      ...c,
+      "-e",
+      "DROP DATABASE IF EXISTS `" +
+        target.database +
+        "`; CREATE DATABASE `" +
+        target.database +
+        "` CHARACTER SET utf8mb4",
+    ],
+    env: e,
+  });
+  await runner({
+    bin: env.MYSQL_BIN || "mysql",
+    args: [...c, "--default-character-set=utf8mb4", target.database],
+    env: e,
+    stdin: sql,
+  });
+  const restored = await fingerprint(query, target.database);
+  const a = JSON.stringify(manifest.fingerprint);
+  if (JSON.stringify(restored) !== a) {
+    const diff = Object.keys({ ...manifest.fingerprint, ...restored }).filter(
+      (t) => JSON.stringify(manifest.fingerprint[t]) !== JSON.stringify(restored[t]),
+    );
+    throw new Error("Schema/dati ripristinati diversi dal backup: " + diff.join(", "));
+  }
+  return {
+    ok: true,
+    sqlSha256: manifest.sqlSha256,
+    tables: Object.keys(restored).length,
+    rows: Object.values(restored).reduce((s, t) => s + t.rows, 0),
+  };
+}

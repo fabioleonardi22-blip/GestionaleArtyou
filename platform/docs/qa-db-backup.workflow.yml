@@ -1,0 +1,31 @@
+name: QA DB backup
+# Da copiare in .github/workflows/ da chi ha il permesso "workflow". Solo QA (environment "qa").
+on:
+  workflow_dispatch:
+  schedule: [{ cron: "17 2 * * *" }]
+permissions:
+  contents: read
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    environment: qa
+    defaults: { run: { working-directory: platform } }
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: beta-operativa }
+      - uses: actions/setup-node@v4
+        with: { node-version: "22", cache: npm, cache-dependency-path: platform/package-lock.json }
+      - run: npm ci
+      - run: node --test tests/db-backup.test.js
+      - name: Client MySQL 8.4
+        run: |
+          docker run --rm -v /usr/local/bin:/out mysql:8.4 sh -c 'cp /usr/bin/mysqldump /usr/bin/mysql /out/' || true
+          mysqldump --version
+      - run: node scripts/db-backup-qa.mjs
+        env:
+          ARTYOU_ENV: beta
+          DB_BACKUP_CONFIRM: BACKUP_QA_DATABASE_TO_EXTERNAL_BLOB
+          DATABASE_URL: ${{ secrets.QA_DATABASE_URL }}
+          MYSQL_SSL: ${{ vars.QA_MYSQL_SSL }}
+          BACKUP_ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
+          BLOB_DB_BACKUP_RW_TOKEN: ${{ secrets.BLOB_DB_BACKUP_RW_TOKEN }}
