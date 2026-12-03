@@ -55,3 +55,7 @@ jobs:
         run: npm run test:db
         env:
           TEST_DATABASE_URL: mysql://root:root@127.0.0.1:3306/ag_test
+      - name: Test payment reminders on the same disposable MySQL
+        run: node --test --test-concurrency=1 tests/payment-reminders.db.test.js
+        env:
+          TEST_DATABASE_URL: mysql://root:root@127.0.0.1:3306/ag_test
