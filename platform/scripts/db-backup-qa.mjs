@@ -20,7 +20,12 @@ if (process.env.DB_BACKUP_WORKER === "1") {
   );
   process.exit((await selftest({ script: worker })) ? 0 : 1);
 } else {
-  const mode = process.env.DB_BACKUP_DIAGNOSE === "1" ? "diagnose" : "backup";
+  const mode =
+    process.env.DB_BACKUP_DIAGNOSE === "1"
+      ? "diagnose"
+      : process.env.DB_BACKUP_VERIFY === "1"
+        ? "verify"
+        : "backup";
   const timeoutMs = watchdogMs();
   console.log(
     withMessage(
