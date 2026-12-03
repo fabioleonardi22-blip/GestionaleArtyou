@@ -193,7 +193,7 @@ function table(rows) {
     )
       button("Modifica", () => editor(ui.section, r), actions);
   }
-  if (!rows.length) el("p", "Nessun dato disponibile.", wrap);
+  if (!rows.length) el("p", "Nessun dato disponibile.", wrap).className = "table-empty";
 }
 
 async function write(path, body) {

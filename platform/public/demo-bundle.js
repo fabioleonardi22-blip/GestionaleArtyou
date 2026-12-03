@@ -10873,6 +10873,20 @@ var init_class_filters = __esm({
   }
 });
 
+// public/profile-subject.js
+function profileSubject(actor, users) {
+  const record = (users || []).find((u) => u.id === actor?.id);
+  if (record) return { me: record, readOnly: false };
+  return {
+    me: { id: actor?.id, nome: actor?.nome, ruolo: actor?.ruolo, email: actor?.email },
+    readOnly: true
+  };
+}
+var init_profile_subject = __esm({
+  "public/profile-subject.js"() {
+  }
+});
+
 // public/ui/content.js
 function renderContent() {
   $("view").classList.remove(
@@ -10890,7 +10904,7 @@ function renderContent() {
   document.body.dataset.role = ui.snapshot.actor.ruolo;
   $("title").hidden = false;
   renderAdminShell();
-  $("title").textContent = ui.section === "guide" ? "Tutorial della piattaforma" : ui.snapshot.actor.ruolo === "Amministratore" ? "Gestione " + names[ui.section] : names[ui.section];
+  $("title").textContent = ui.section === "guide" ? "Tutorial della piattaforma" : ui.snapshot.actor.ruolo === "Amministratore" && ui.section !== "profile" ? "Gestione " + names[ui.section] : names[ui.section];
   $("view").replaceChildren();
   $("toolbar").replaceChildren();
   for (const a of $("nav").querySelectorAll("a"))
@@ -11090,9 +11104,8 @@ function renderContent() {
     return;
   }
   if (ui.section === "profile") {
-    const me = ui.snapshot.state.users.find((u) => u.id === ui.snapshot.actor.id);
-    if (!me) return;
-    detailProfile(me);
+    const { me, readOnly } = profileSubject(ui.snapshot.actor, ui.snapshot.state.users);
+    detailProfile(me, $("view"), { readOnly });
     return;
   }
   if (ui.section === "dues") {
@@ -11469,6 +11482,7 @@ var init_content = __esm({
     init_teacher_cash_report();
     init_payments();
     init_class_filters();
+    init_profile_subject();
   }
 });
 
@@ -11883,7 +11897,7 @@ function adminUsersTable(rows) {
     docs.setAttribute("aria-label", "Apri gestione documenti");
     docs.title = "Documenti";
   }
-  if (!rows.length) el("p", "Nessun utente trovato.", wrap);
+  if (!rows.length) el("p", "Nessun utente trovato.", wrap).className = "table-empty";
 }
 var names, adminIcons;
 var init_nav = __esm({
@@ -12019,7 +12033,7 @@ function editor(kind, row = {}) {
   };
   $("detail").showModal();
 }
-function detailProfile(me, parent = $("view")) {
+function detailProfile(me, parent = $("view"), { readOnly = false } = {}) {
   const admin = ui.snapshot?.actor?.ruolo === "Amministratore" && parent === $("view");
   const teacher = ui.snapshot?.actor?.ruolo === "Docente" && parent === $("view");
   if (admin || teacher) {
@@ -12048,9 +12062,16 @@ function detailProfile(me, parent = $("view")) {
     el("h3", "Dati personali", head);
     el(
       "p",
-      ui.snapshot.capabilities?.consultation ? "Dati importati dalla scuola · modifiche sospese in modalità consultazione." : "Aggiorna le informazioni di contatto e la taglia associata al profilo.",
+      readOnly ? "Questo account non ha una scheda anagrafica collegata: telefono e taglia non sono modificabili." : ui.snapshot.capabilities?.consultation ? "Dati importati dalla scuola · modifiche sospese in modalità consultazione." : "Aggiorna le informazioni di contatto e la taglia associata al profilo.",
       head
     );
+    if (readOnly) {
+      const meta2 = el("div", void 0, card);
+      meta2.className = "admin-profile-meta";
+      el("span", "Ruolo", meta2);
+      el("strong", me.ruolo || "Amministratore", meta2);
+      return;
+    }
     const form2 = el("form", void 0, card);
     form2.className = "admin-profile-form";
     const phoneLabel2 = el("label", void 0, form2);
@@ -12841,7 +12862,7 @@ function table(rows) {
     if (editable[ui.section] && (ui.snapshot.actor.ruolo === "Amministratore" || ui.section === "lessons" && ui.snapshot.actor.ruolo === "Docente") && (ui.section !== "users" || ui.snapshot.capabilities?.registryEdit === true))
       button("Modifica", () => editor(ui.section, r), actions);
   }
-  if (!rows.length) el("p", "Nessun dato disponibile.", wrap);
+  if (!rows.length) el("p", "Nessun dato disponibile.", wrap).className = "table-empty";
 }
 async function write(path, body) {
   await api(path, { ...body, revision: ui.snapshot.revision });
