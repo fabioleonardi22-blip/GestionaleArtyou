@@ -58,7 +58,6 @@ jobs:
       ADMIN_EMAIL: qa-admin@example.test
       PASSWORD: password-di-prova-123
       BASE: http://127.0.0.1:4002
-      VERIFY_SQL: mysql -h 127.0.0.1 -uroot -proot ag_e2e -e "UPDATE ag_auth_user SET emailVerified=1 WHERE email IN ({emails})"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
