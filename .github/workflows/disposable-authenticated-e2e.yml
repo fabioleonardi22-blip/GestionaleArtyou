@@ -1,0 +1,95 @@
+name: Disposable Authenticated E2E
+
+on:
+  push:
+    branches:
+      - beta-operativa
+    paths:
+      - "platform/scripts/seed-e2e-admin.mjs"
+      - "platform/tests/e2e/links-scenario.mjs"
+      - "platform/tests/e2e/reminders-scenario.mjs"
+      - ".github/workflows/disposable-authenticated-e2e.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  authenticated-e2e:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: ag_e2e
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=15
+    defaults:
+      run:
+        working-directory: platform
+    env:
+      NODE_ENV: test
+      ARTYOU_ENV: beta
+      E2E_DISPOSABLE_DB: "true"
+      DATABASE_URL: mysql://root:root@127.0.0.1:3306/ag_e2e
+      MYSQL_SSL: "false"
+      APP_ORIGIN: http://127.0.0.1:4002
+      ADDITIONAL_APP_ORIGINS: http://localhost:4002
+      BETTER_AUTH_SECRET: e2e-only-secret-not-for-any-deployment-2026
+      BOOTSTRAP_ADMIN_EMAILS: qa-admin@example.test
+      BOOTSTRAP_SIGNUP_OPEN: "false"
+      EMAIL_DELIVERY_ENABLED: "false"
+      PAYMENT_REMINDERS_ENABLED: "false"
+      PAYMENT_REMINDERS_MODE: dry-run
+      PAYMENT_REMINDERS_DEFAULT_ENABLED: "false"
+      STRIPE_SECRET_KEY: ""
+      STRIPE_WEBHOOK_SECRET: ""
+      BLOB_READ_WRITE_TOKEN: ""
+      BACKUP_ENCRYPTION_KEY: ""
+      E2E_ADMIN_PASSWORD: password-di-prova-123
+      PORT: "4002"
+      ADMIN_EMAIL: qa-admin@example.test
+      PASSWORD: password-di-prova-123
+      BASE: http://127.0.0.1:4002
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: platform/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: Create schema on disposable MySQL
+        run: npm run migrate
+      - name: Seed isolated synthetic administrator
+        run: node scripts/seed-e2e-admin.mjs
+      - name: Start local application
+        run: |
+          node server.js > /tmp/artyou-e2e-server.log 2>&1 &
+          echo $! > /tmp/artyou-e2e-server.pid
+          for i in $(seq 1 45); do
+            if curl -fsS http://127.0.0.1:4002/health >/tmp/artyou-e2e-health.json; then
+              cat /tmp/artyou-e2e-health.json
+              exit 0
+            fi
+            sleep 2
+          done
+          cat /tmp/artyou-e2e-server.log
+          exit 1
+      - name: Authenticated role and workflow scenario
+        run: node tests/e2e/links-scenario.mjs
+      - name: Payment reminder permissions and dry-run scenario
+        run: node tests/e2e/reminders-scenario.mjs
+      - name: Stop local application
+        if: always()
+        run: |
+          if [ -f /tmp/artyou-e2e-server.pid ]; then kill "$(cat /tmp/artyou-e2e-server.pid)" || true; fi
+          if [ -f /tmp/artyou-e2e-server.log ]; then tail -n 80 /tmp/artyou-e2e-server.log; fi
