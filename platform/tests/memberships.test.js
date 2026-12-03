@@ -237,10 +237,19 @@ test("Restore rejects new membership receipts; preview blocks real checkout", ()
   assert.equal(engine.perform("state", undefined, "Membro").state.membershipPayments.length, 1);
 });
 
-
 test("A campaign request by one member does not block other members", () => {
   const s = demoSeed();
   // Il seed contiene già tessere per entrambi: isoliamo due nuove richieste.
+  // Prima si verifica che il vincolo "una tessera per socio e campagna" valga davvero sul seed.
+  assert.throws(
+    () =>
+      membership(
+        s,
+        s.users.find((u) => u.id === "m2"),
+        { campagna: "ca1" },
+      ),
+    /Tessera già assegnata/,
+  );
   s.memberships = s.memberships.filter((card) => card.campagna !== "ca1");
   const first = s.users.find((u) => u.id === "m2");
   const second = s.users.find((u) => u.id === "m1");
