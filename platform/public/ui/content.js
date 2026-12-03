@@ -28,6 +28,7 @@ import { renderLive } from "./live.js";
 import { renderTeacherCashReport } from "./teacher-cash-report.js";
 import { paymentOverview } from "./payments.js";
 import { applyClassFilters } from "./class-filters.js";
+import { profileSubject } from "../profile-subject.js";
 
 function renderContent() {
   $("view").classList.remove(
@@ -48,7 +49,7 @@ function renderContent() {
   $("title").textContent =
     ui.section === "guide"
       ? "Tutorial della piattaforma"
-      : ui.snapshot.actor.ruolo === "Amministratore"
+      : ui.snapshot.actor.ruolo === "Amministratore" && ui.section !== "profile"
         ? "Gestione " + names[ui.section]
         : names[ui.section];
   $("view").replaceChildren();
@@ -262,9 +263,8 @@ function renderContent() {
     return;
   }
   if (ui.section === "profile") {
-    const me = ui.snapshot.state.users.find((u) => u.id === ui.snapshot.actor.id);
-    if (!me) return;
-    detailProfile(me);
+    const { me, readOnly } = profileSubject(ui.snapshot.actor, ui.snapshot.state.users);
+    detailProfile(me, $("view"), { readOnly });
     return;
   }
   if (ui.section === "dues") {

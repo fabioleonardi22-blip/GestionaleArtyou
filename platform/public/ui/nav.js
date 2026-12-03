@@ -383,7 +383,7 @@ function adminUsersTable(rows) {
     docs.setAttribute("aria-label", "Apri gestione documenti");
     docs.title = "Documenti";
   }
-  if (!rows.length) el("p", "Nessun utente trovato.", wrap);
+  if (!rows.length) el("p", "Nessun utente trovato.", wrap).className = "table-empty";
 }
 
 export {

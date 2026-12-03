@@ -3077,3 +3077,12 @@ dialog#detail.outgoing-dialog .outgoing-form-actions .outgoing-submit.danger{bac
 .payment-course-head h2{margin:0!important}
 .payment-course-teacher{display:inline-block;padding:5px 12px;border-radius:20px;background:#edf4fc;border:1px solid #c9dcef;color:#31597d;font-size:13px;font-weight:700;overflow-wrap:anywhere}
 .payment-course-teacher.unassigned{background:#fff5e7;border-color:#f0c77a;color:#865c25}
+
+/* Fix QA: scheda "Uscite" del menu amministratore e stato vuoto delle tabelle. */
+/* Ogni voce principale riceve --topic-ink/--topic-soft; i fallback evitano testo bianco su sfondo trasparente se ne manca una. */
+#workspace #nav a[href="#outgoings"],#view[data-section="outgoings"]{--topic-ink:#a3332f;--topic-soft:#fdeeee}
+.admin-screen #nav a[href="#outgoings"].primary-admin-tab{background:#fdeeee;border-color:#ecc7c5;color:#a3332f}
+#workspace #nav a.primary-admin-tab{background:var(--topic-soft,#eef2f6)!important;color:var(--topic-ink,#26313a)!important;border:1px solid color-mix(in srgb,var(--topic-ink,#26313a) 25%,white)!important}
+#workspace #nav a.primary-admin-tab[aria-current=page]{background:var(--topic-ink,#13181d)!important;color:#fff!important;border-color:var(--topic-ink,#13181d)!important}
+#workspace #nav a.primary-admin-tab:focus-visible{outline:3px solid var(--topic-ink,#0a62c2);outline-offset:2px}
+.table>p.table-empty{margin:0;padding:18px 20px;color:#4a5560;font-size:14px;line-height:1.5;text-align:left}

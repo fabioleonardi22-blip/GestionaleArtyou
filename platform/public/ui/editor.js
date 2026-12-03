@@ -128,7 +128,7 @@ function editor(kind, row = {}) {
   $("detail").showModal();
 }
 
-function detailProfile(me, parent = $("view")) {
+function detailProfile(me, parent = $("view"), { readOnly = false } = {}) {
   const admin = ui.snapshot?.actor?.ruolo === "Amministratore" && parent === $("view");
   const teacher = ui.snapshot?.actor?.ruolo === "Docente" && parent === $("view");
   if (admin || teacher) {
@@ -164,11 +164,20 @@ function detailProfile(me, parent = $("view")) {
     el("h3", "Dati personali", head);
     el(
       "p",
-      ui.snapshot.capabilities?.consultation
+      readOnly
+        ? "Questo account non ha una scheda anagrafica collegata: telefono e taglia non sono modificabili."
+        : ui.snapshot.capabilities?.consultation
         ? "Dati importati dalla scuola · modifiche sospese in modalità consultazione."
         : "Aggiorna le informazioni di contatto e la taglia associata al profilo.",
       head,
     );
+    if (readOnly) {
+      const meta = el("div", undefined, card);
+      meta.className = "admin-profile-meta";
+      el("span", "Ruolo", meta);
+      el("strong", me.ruolo || "Amministratore", meta);
+      return;
+    }
     const form = el("form", undefined, card);
     form.className = "admin-profile-form";
     const phoneLabel = el("label", undefined, form);
