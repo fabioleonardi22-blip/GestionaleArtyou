@@ -28,3 +28,9 @@ Solo `beta-operativa` / ambiente QA. Mai Main/Production, mai dati reali nei tes
 - `npm run test:db-backup-e2e`: due container MySQL 8.4 sintetici, Blob in memoria.
 ## Limiti
 Dump tenuto in memoria (limite 1 GiB). Se la sorgente e' scritta durante il dump, l'impronta puo' differire (falso negativo del confronto): rieseguire. La cifratura usa una sola chiave, senza rotazione.
+
+## Cron Railway (immagine dedicata)
+`Dockerfile.db-backup` (Node 22 bookworm + `mysql`/`mysqldump` 8.4 copiati da `mysql:8.4`, `npm ci --omit=dev` dal package-lock). Nel servizio cron, rootDirectory `platform`: impostare `RAILWAY_DOCKERFILE_PATH=Dockerfile.db-backup` (il file non si chiama `Dockerfile` per non essere rilevato da altri servizi con la stessa root). Lo startCommand `node scripts/db-backup-qa.mjs` coincide con il CMD.
+
+## Diagnostica
+Un errore stampa una sola riga su stderr, es. `{"ok":false,"phase":"connect","code":"ER_ACCESS_DENIED_ERROR"}`, exit 1. Fasi: `config`, `preflight` (binario mysqldump), `connect`, `dump`, `fingerprint`, `upload`, `retention`, `unexpected`. Codici: `MISSING_ENV_<n>` (i nomi assenti sono su stderr), `BINARY_NOT_FOUND`, `CLIENT_EXIT_<n>[_MYSQL_<errno>]`, codici mysql2/Node. Mai messaggi originali, host, utenti, URL.

@@ -106,16 +106,23 @@ export function spawnRunner({ bin, args, env, stdin }) {
       else out.push(d);
     });
     p.stderr.on("data", (d) => err.push(d));
-    p.on("error", reject);
-    p.on("close", (code) =>
-      code === 0
-        ? resolve(Buffer.concat(out))
-        : reject(
-            new Error(
-              bin + " terminato con codice " + code + ": " + Buffer.concat(err).toString().slice(0, 500),
-            ),
-          ),
+    p.on("error", (e) =>
+      reject(
+        Object.assign(new Error("avvio " + bin + " non riuscito"), {
+          code: e.code === "ENOENT" ? "BINARY_NOT_FOUND" : "SPAWN_" + (e.code || "ERROR"),
+        }),
+      ),
     );
+    p.on("close", (code) => {
+      if (code === 0) return resolve(Buffer.concat(out));
+      // lo stderr dei client puo' contenere host o utente: se ne estrae solo il numero di errore MySQL
+      const errno = /ERROR (\d{3,5})/.exec(Buffer.concat(err).toString())?.[1];
+      reject(
+        Object.assign(new Error(bin + " terminato con codice " + code), {
+          code: "CLIENT_EXIT_" + code + (errno ? "_MYSQL_" + errno : ""),
+        }),
+      );
+    });
     p.stdin.on("error", () => {});
     p.stdin.end(stdin);
   });
@@ -155,9 +162,9 @@ export async function createDatabaseBackup({
   now = new Date(),
 }) {
   if (env.ARTYOU_ENV !== "beta" || env.DB_BACKUP_CONFIRM !== "BACKUP_QA_DATABASE_TO_EXTERNAL_BLOB")
-    throw new Error("Backup DB consentito soltanto da procedura QA confermata esplicitamente");
-  if (!token) throw new Error("Token Blob di destinazione assente");
-  const key = keyFrom(env);
+    throw new PhaseError("config", { code: "CONFIRMATION_MISSING" });
+  if (!token) throw new PhaseError("config", { code: "BLOB_TOKEN_MISSING" });
+  const key = await phase("config", async () => keyFrom(env));
   const args = [
     ...clientArgs(source, env),
     "--single-transaction",
@@ -170,13 +177,15 @@ export async function createDatabaseBackup({
     "--default-character-set=utf8mb4",
     source.database,
   ];
-  const sql = await runner({
-    bin: env.MYSQLDUMP_BIN || "mysqldump",
-    args,
-    env: { MYSQL_PWD: source.password },
-  });
+  const sql = await phase("dump", () =>
+    runner({
+      bin: env.MYSQLDUMP_BIN || "mysqldump",
+      args,
+      env: { MYSQL_PWD: source.password },
+    }),
+  );
   if (!/-- Dump completed/.test(sql.subarray(-200).toString()) || !sql.includes("CREATE TABLE"))
-    throw new Error("Dump incompleto: backup interrotto");
+    throw new PhaseError("dump", { code: "DUMP_INCOMPLETE" });
   const gz = gzipSync(sql, { level: 9 });
   const dumpSha = sha256(sql);
   const id = stamp(now) + "-" + dumpSha.slice(0, 16);
@@ -190,7 +199,7 @@ export async function createDatabaseBackup({
     sqlSha256: dumpSha,
     sqlBytes: sql.length,
     gzipSha256: sha256(gz),
-    fingerprint: await fingerprint(query, source.database),
+    fingerprint: await phase("fingerprint", () => fingerprint(query, source.database)),
   };
   const opts = {
     access: "private",
@@ -200,9 +209,11 @@ export async function createDatabaseBackup({
     cacheControlMaxAge: 0,
   };
   const encDump = encryptChunked(gz, key, dumpPath);
-  await put(dumpPath, encDump, opts);
+  await phase("upload", () => put(dumpPath, encDump, opts));
   // il manifest si scrive per ultimo: un backup senza manifest e' considerato incompleto
-  await put(manifestPath, encryptChunked(Buffer.from(JSON.stringify(manifest)), key, manifestPath), opts);
+  await phase("upload", () =>
+    put(manifestPath, encryptChunked(Buffer.from(JSON.stringify(manifest)), key, manifestPath), opts),
+  );
   return {
     manifestPath,
     dumpPath,
@@ -335,3 +346,26 @@ export async function restoreTest({
     rows: Object.values(restored).reduce((s, t) => s + t.rows, 0),
   };
 }
+
+// Diagnostica non sensibile: fase + codice. Mai il messaggio originale (puo' contenere host, utenti o URL).
+export class PhaseError extends Error {
+  constructor(phase, cause) {
+    super("fase " + phase);
+    this.phase = phase;
+    const raw = cause?.code ?? cause?.errno ?? cause?.name ?? "UNKNOWN";
+    this.diagCode = /^[A-Za-z0-9_]{1,60}$/.test(String(raw)) ? String(raw) : "UNKNOWN";
+  }
+}
+export async function phase(name, fn) {
+  try {
+    return await fn();
+  } catch (e) {
+    throw e instanceof PhaseError ? e : new PhaseError(name, e);
+  }
+}
+export const diagnosticLine = (e) =>
+  JSON.stringify({
+    ok: false,
+    phase: e instanceof PhaseError ? e.phase : "unexpected",
+    code: e instanceof PhaseError ? e.diagCode : "UNKNOWN",
+  });

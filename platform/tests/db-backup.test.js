@@ -72,7 +72,7 @@ test("backup e restore rifiutano ambienti non confermati e dump incompleti", asy
   const src = { host: "h", port: 3306, user: "u", password: "SEGRETO", database: "d" };
   await assert.rejects(
     createDatabaseBackup({ put() {}, token: "t", query() {}, source: src, env: {} }),
-    /QA confermata/,
+    (e) => e.phase === "config" && e.diagCode === "CONFIRMATION_MISSING",
   );
   await assert.rejects(
     createDatabaseBackup({
@@ -83,7 +83,7 @@ test("backup e restore rifiutano ambienti non confermati e dump incompleti", asy
       env,
       runner: async () => Buffer.from("CREATE TABLE x"),
     }),
-    /incompleto/,
+    (e) => e.phase === "dump" && e.diagCode === "DUMP_INCOMPLETE",
   );
   let seen;
   await assert.rejects(
@@ -126,5 +126,22 @@ test("parseDatabaseUrl decodifica le credenziali", () => {
     user: "us@r",
     password: "p:w",
     database: "app",
+  });
+});
+
+test("diagnostica: solo fase e codice, mai host/utente/password", async () => {
+  const { PhaseError, diagnosticLine, phase } = await import("../lib/db-backup.js");
+  const leaky = Object.assign(new Error("Access denied for user 'root'@'10.1.2.3' mysql://u:SEGRETO@h/db"), {
+    code: "ER_ACCESS_DENIED_ERROR",
+  });
+  const e = await phase("connect", () => Promise.reject(leaky)).catch((x) => x);
+  const line = diagnosticLine(e);
+  assert.deepEqual(JSON.parse(line), { ok: false, phase: "connect", code: "ER_ACCESS_DENIED_ERROR" });
+  assert.ok(!/SEGRETO|10\.1\.2\.3|root/.test(line));
+  assert.equal(new PhaseError("x", { code: "bad code with host=h" }).diagCode, "UNKNOWN");
+  assert.deepEqual(JSON.parse(diagnosticLine(new Error("mysql://u:p@h"))), {
+    ok: false,
+    phase: "unexpected",
+    code: "UNKNOWN",
   });
 });
