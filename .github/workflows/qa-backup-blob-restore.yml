@@ -9,6 +9,7 @@ on:
       - ".github/workflows/qa-backup-blob-restore.yml"
       - "platform/scripts/db-backup-worker.mjs"
       - "platform/lib/db-backup-verify.js"
+      - "platform/lib/db-backup.js"
       - "platform/Dockerfile.db-backup"
 
 permissions:
