@@ -41,7 +41,6 @@ await mutate(undefined, (state) => {
     anno: "",
     telefono: "",
     taglia: "",
-    testAccount: true,
   });
 });
 console.log("Account amministratore sintetico creato su MySQL effimero.");
