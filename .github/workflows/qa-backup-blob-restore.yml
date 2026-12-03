@@ -62,4 +62,8 @@ jobs:
             -e ARTYOU_ENV=beta \
             -e BLOB_DB_BACKUP_RW_TOKEN \
             -e BACKUP_ENCRYPTION_KEY \
+            -e DB_BACKUP_VERIFY_MYSQL_HOST=127.0.0.1 \
+            -e DB_BACKUP_VERIFY_MYSQL_PORT=3306 \
+            -e DB_BACKUP_VERIFY_MYSQL_USER=root \
+            -e DB_BACKUP_VERIFY_MYSQL_PASSWORD=qa-restore-only \
             artyou-backup-restore-qa
