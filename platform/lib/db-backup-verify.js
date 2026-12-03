@@ -6,7 +6,7 @@
 // Non scrive nulla sullo store, non tocca la sorgente. Mai stampati host, utenti, password, chiavi, token.
 import { spawn } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync } from "node:fs";
-import { DB_BACKUP_PREFIX, restoreTest, spawnRunner } from "./db-backup.js";
+import { DB_BACKUP_PREFIX, PhaseError, restoreTest, spawnRunner } from "./db-backup.js";
 
 const MANIFEST_RE = /^artyou\/db-backups\/(\d{8}T\d{6}Z)-([a-f0-9]{16})\.manifest\.enc$/;
 const DUMP_RE = /^artyou\/db-backups\/(\d{8}T\d{6}Z)-([a-f0-9]{16})\.sql\.gz\.enc$/;
