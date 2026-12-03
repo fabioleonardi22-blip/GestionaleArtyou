@@ -139,7 +139,6 @@ export async function verifyLatestBackup({
     })),
   };
   const latest = latestComplete(objects);
-  const urlByPath = new Map(objects.filter((o) => o.url).map((o) => [o.pathname, o.url]));
   if (!latest) return { ok: false, code: "NO_COMPLETE_BACKUP", store };
   onStep("ephemeral_mysql", "start");
   let eph;
@@ -165,11 +164,8 @@ export async function verifyLatestBackup({
     onStep("restore_compare", "start");
     const query = async (sql, p) => (await eph.conn.query(sql, p))[0];
     const result = await restoreTest({
-      get: (pathname, options) => {
-        const url = urlByPath.get(pathname);
-        if (!url) throw Object.assign(new Error("URL Blob mancante per oggetto elencato"), { code: "BLOB_URL_MISSING" });
-        return get(url, options);
-      },
+      // Il SDK 2.3.0 supporta direttamente il pathname anche per gli store privati.
+      get: (pathname, options) => get(pathname, options),
       token,
       manifestPath: latest.manifestPath,
       target: { ...eph.target, database: "restore_test_verify" },
