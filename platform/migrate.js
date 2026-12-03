@@ -49,6 +49,13 @@ try {
 } catch (error) {
   console.error("Account docente di collaudo non creato:", error?.code || error?.message);
 }
+// Primo amministratore QA: solo con BETA_FIRST_ADMIN_MODE=dry-run|create e tutti i guard (vedi lib/beta-first-admin.js).
+try {
+  const { provisionFirstAdmin } = await import("./lib/beta-first-admin.js");
+  await provisionFirstAdmin();
+} catch (error) {
+  console.error("Primo amministratore non creato:", error?.code || error?.message);
+}
 // Collaudo allegati su store Blob QA con dati sintetici: solo con ATTACHMENT_QA_SELFTEST=CONFIRM_QA_SYNTHETIC_ONLY (vedi lib/attachment-qa-selftest.js).
 try {
   const { selftestRequested, runAttachmentQaSelftest } = await import("./lib/attachment-qa-selftest.js");

@@ -1,0 +1,46 @@
+name: QA First Admin PR Audit
+# Lockfile remediation is committed and revalidated on the branch.
+
+on:
+  push:
+    branches:
+      - qa/first-admin-bootstrap
+    paths:
+      - 'platform/**'
+      - '.github/workflows/qa-first-admin-check.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: platform
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: platform/package-lock.json
+      - run: npm ci
+      # Apply only non-breaking, lockfile-compatible security updates.
+      - run: npm audit fix --package-lock-only
+      - run: npm ci
+      - run: npm run check
+      - run: npm test
+      - run: npm audit --omit=dev --audit-level=high
+      - name: Commit patched lockfile when changed
+        working-directory: .
+        run: |
+          if ! git diff --quiet -- platform/package-lock.json; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add platform/package-lock.json
+            git commit -m "fix: update vulnerable platform dependencies"
+            git push
+          fi
