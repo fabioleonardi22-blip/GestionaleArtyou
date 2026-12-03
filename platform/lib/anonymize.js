@@ -21,6 +21,7 @@ const DROP = new Set([
   "outbox",
   "audit",
   "webhookEvents",
+  "stripeAnomalies",
   "checkouts",
   "activationCodes",
   "testAccess",

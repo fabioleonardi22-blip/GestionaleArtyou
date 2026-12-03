@@ -34,3 +34,13 @@ Dump tenuto in memoria (limite 1 GiB). Se la sorgente e' scritta durante il dump
 
 ## Diagnostica
 Un errore stampa una sola riga su stderr, es. `{"ok":false,"phase":"connect","code":"ER_ACCESS_DENIED_ERROR"}`, exit 1. Fasi: `config`, `preflight` (binario mysqldump), `connect`, `dump`, `fingerprint`, `upload`, `retention`, `unexpected`. Codici: `MISSING_ENV_<n>` (i nomi assenti sono su stderr), `BINARY_NOT_FOUND`, `CLIENT_EXIT_<n>[_MYSQL_<errno>]`, codici mysql2/Node. Mai messaggi originali, host, utenti, URL.
+
+## Recuperare la causa di un CRASHED senza leggere segreti
+Ogni esecuzione stampa come primo output `{"event":"boot",...}` e, in caso di errore, una riga `{"ok":false,"phase":...,"code":...}` con exit 1 (Railway mostra qualsiasi exit diverso da 0 come CRASHED). Nei deployment log del servizio cron:
+1. **Nessuna riga `boot`**: il processo non e' partito. Verificare `RAILWAY_DOCKERFILE_PATH=Dockerfile.db-backup`, rootDirectory `platform`, che l'immagine sia quella del Dockerfile (non Railpack) e che lo startCommand sia `node scripts/db-backup-qa.mjs`.
+2. **`phase:startup_import`** (es. `ERR_MODULE_NOT_FOUND`): file o dipendenza mancante nell'immagine.
+3. **`phase:config`, `MISSING_ENV_<n>`**: i nomi delle variabili assenti sono su stderr nella riga precedente.
+4. **`preflight` / `BINARY_NOT_FOUND`**: `mysqldump` non nell'immagine in uso. **`connect`**, **`dump`**, **`upload`**: vedi codici in "Diagnostica".
+5. Per un quadro completo senza eseguire il backup: impostare sul servizio `DB_BACKUP_DIAGNOSE=1` e rilanciare (poi rimuoverla). Stampa una riga `{"event":"diagnose","ok":...,"checks":[...]}` con un controllo per voce: versione Node, presenza (solo nomi) e formato delle variabili, versioni `mysqldump`/`mysql` (devono essere 8.4), forma di `DATABASE_URL`, connessione e presenza di tabelle, raggiungibilita' dello store Blob. Non stampa host, utente, password, URL, token, chiavi. Esce con 1 se un solo controllo fallisce; non esegue mai un backup.
+Lo stesso report si ottiene in locale: `docker build -f Dockerfile.db-backup -t db-backup . && docker run --rm -e DB_BACKUP_DIAGNOSE=1 --env-file <file con le variabili> db-backup`.
+Non esiste alcun fallback: senza tutti i prerequisiti il job esce sempre con errore.

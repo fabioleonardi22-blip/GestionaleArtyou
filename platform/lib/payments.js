@@ -114,7 +114,32 @@ export function assertStripeEventMode(event, env = process.env) {
   if (event.livemode === true && !expectLive) fail(400, "Evento Stripe live rifiutato: ambiente di test");
   if (event.livemode !== true && expectLive) fail(400, "Evento Stripe test rifiutato: ambiente live");
 }
-export function recordStripeEvent(state, event, env = process.env) {
+// Anomalie del webhook: pagamenti confermati da Stripe che non si riconducono a nessuna prenotazione.
+// Solo identificativi tecnici e importo, nessun dato personale. Idempotenti per id evento, massimo MAX_ANOMALIES.
+export const MAX_ANOMALIES = 200;
+const SESSION_ID = /^cs_[A-Za-z0-9_]{1,200}$/;
+export function recordStripeAnomaly(state, event, reason) {
+  const session = event.data?.object || {};
+  state.stripeAnomalies ??= [];
+  if (state.stripeAnomalies.some((a) => a.eventId === event.id)) return null;
+  const anomaly = {
+    id: randomUUID(),
+    eventId: String(event.id).slice(0, 80),
+    eventType: String(event.type).slice(0, 80),
+    sessionId: SESSION_ID.test(session.id || "") ? session.id : null,
+    amountTotal: Number.isInteger(session.amount_total) ? session.amount_total : null,
+    currency: /^[a-z]{3}$/.test(session.currency || "") ? session.currency : null,
+    reason,
+    status: "Da verificare",
+    createdAt: new Date().toISOString(),
+  };
+  state.stripeAnomalies.push(anomaly);
+  if (state.stripeAnomalies.length > MAX_ANOMALIES)
+    state.stripeAnomalies.splice(0, state.stripeAnomalies.length - MAX_ANOMALIES);
+  return anomaly;
+}
+// `onAnomaly` e' invocata solo la prima volta che l'anomalia viene registrata (per la notifica interna).
+export function recordStripeEvent(state, event, env = process.env, { onAnomaly } = {}) {
   state.webhookEvents ??= [];
   if (state.webhookEvents.includes(event.id)) return false;
   assertStripeEventMode(event, env);
@@ -159,7 +184,18 @@ export function recordStripeEvent(state, event, env = process.env) {
       pending.stripeSession = session.id;
     }
   }
-  if (!pending) return false;
+  if (!pending) {
+    // Un pagamento confermato senza prenotazione non deve sparire in silenzio: si lascia traccia, la risposta resta 200.
+    if (session.payment_status === "paid" && event.type !== "checkout.session.expired") {
+      const anomaly = recordStripeAnomaly(
+        state,
+        event,
+        "Sessione di pagamento senza prenotazione riconducibile",
+      );
+      if (anomaly) onAnomaly?.(anomaly);
+    }
+    return false;
+  }
   if (event.type === "checkout.session.expired") {
     if (!pending.paid) pending.closed = true;
     state.webhookEvents.push(event.id);

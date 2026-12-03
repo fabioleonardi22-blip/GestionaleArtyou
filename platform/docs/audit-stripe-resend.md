@@ -26,3 +26,7 @@ Solo test: `STRIPE_API_BASE_URL` (accettato solo `http://127.0.0.1|localhost`, a
 - Sessione Checkout reale su Stripe sandbox e consegna del webhook da Stripe: servono `STRIPE_SECRET_KEY` (sk_test_) e `STRIPE_WEBHOOK_SECRET` reali e un endpoint pubblico della beta (o `stripe listen`). Non verificato.
 - Invio reale Resend e dominio mittente verificato: serve `RESEND_API_KEY`/`EMAIL_FROM` reali; l'invio reale e' escluso per vincolo del task.
 - Le route `/api/checkout` autenticate non sono esercitate via HTTP (richiedono sessione better-auth); sono coperte a livello di funzioni di libreria con lo stesso flusso.
+
+## Correzioni ai rilievi 2 e 4
+- **Rilievo 2 (sessione pagata senza prenotazione)**: `recordStripeEvent` registra ora in `state.stripeAnomalies` (idempotente per `event.id`, max 200) solo id evento, tipo, id sessione, importo, valuta, motivo, stato "Da verificare". Nessuna PII (email e dettagli cliente della sessione non vengono copiati). Una volta sola emette il log `[stripe-webhook] ANOMALY unmatched_paid_session` (cercabile nei log). Risposta webhook sempre 200 `{received:true}`, `webhookEvents` e contratto di pagamento invariati; l'evento puo' essere riconciliato a mano. Le anomalie sopravvivono al ripristino backup.
+- **Rilievo 4 (log Resend)**: il log contiene solo stato HTTP, codice tecnico (`name` Resend, solo se `^[a-z0-9_]{1,50}$`), descrizione fissa e id bozza; mai corpo del provider, destinatario, oggetto o chiave. L'errore lanciato espone `providerStatus` e `providerCode`.

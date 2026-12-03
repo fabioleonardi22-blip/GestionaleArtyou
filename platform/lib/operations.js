@@ -129,7 +129,7 @@ export function prepareRestore(current, envelope, session) {
       "Pagamenti o movimenti sono cambiati: ripristino bloccato per preservare lo storico finanziario",
     );
   // External effects and deduplication must never roll back with an archive.
-  for (const k of ["outbox", "checkouts", "webhookEvents"]) restored[k] = structuredClone(current[k] || []);
+  for (const k of ["outbox", "checkouts", "webhookEvents", "stripeAnomalies"]) restored[k] = structuredClone(current[k] || []);
   for (const checkout of restored.checkouts)
     if (
       checkout.membership

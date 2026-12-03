@@ -169,11 +169,40 @@ test(
   },
 );
 
-test("evento per una sessione sconosciuta: 200 senza effetti", { skip }, async () => {
-  const payload = JSON.stringify(event("evt_unknown", "cs_test_other"));
-  assert.equal((await post(payload, sign(payload))).status, 200);
-  assert.equal((await payments()).length, 1);
-});
+test(
+  "sessione pagata sconosciuta: 200, anomalia registrata una sola volta, log interno senza dati personali",
+  { skip },
+  async () => {
+    const logs = [];
+    const saved = console.error;
+    console.error = (...a) =>
+      logs.push(a.map((x) => (typeof x === "string" ? x : JSON.stringify(x))).join(" "));
+    try {
+      const payload = JSON.stringify(
+        event("evt_unknown", "cs_test_other", {
+          customer_email: "privata@example.test",
+          customer_details: { name: "Mario Rossi" },
+        }),
+      );
+      for (let i = 0; i < 2; i++) {
+        const res = await post(payload, sign(payload));
+        assert.equal(res.status, 200);
+        assert.deepEqual(await res.json(), { received: true });
+      }
+    } finally {
+      console.error = saved;
+    }
+    assert.equal((await payments()).length, 1);
+    const { state } = await store.readState();
+    assert.equal(state.stripeAnomalies.length, 1);
+    assert.equal(state.stripeAnomalies[0].sessionId, "cs_test_other");
+    assert.ok(!/privata|Rossi/.test(JSON.stringify(state.stripeAnomalies)));
+    const alerts = logs.filter((l) => l.includes("ANOMALY"));
+    assert.equal(alerts.length, 1);
+    assert.match(alerts[0], /cs_test_other/);
+    assert.ok(!/privata|Rossi/.test(logs.join("\n")));
+  },
+);
 
 test("senza STRIPE_WEBHOOK_SECRET il webhook risponde 503 e non registra nulla", { skip }, async () => {
   const saved = process.env.STRIPE_WEBHOOK_SECRET;

@@ -358,9 +358,21 @@ app.post(
       eventType = event.type;
       phase = "database_mutation";
       // Il pagamento e l'annullamento dei promemoria aperti stanno nella stessa transazione.
+      let anomaly;
       const outcome = await mutate(undefined, (state, { connection }) =>
-        recordStripeEventAndCancelReminders(state, event, connection),
+        recordStripeEventAndCancelReminders(state, event, connection, {
+          onAnomaly: (a) => (anomaly = a),
+        }),
       );
+      // Notifica interna (log del servizio, ricercabile): solo identificativi tecnici, mai dati personali.
+      if (anomaly)
+        console.error("[stripe-webhook] ANOMALY unmatched_paid_session", {
+          eventId: anomaly.eventId,
+          eventType: anomaly.eventType,
+          sessionId: anomaly.sessionId,
+          amountTotal: anomaly.amountTotal,
+          currency: anomaly.currency,
+        });
       console.info("[stripe-webhook] processed", {
         eventType,
         eventId: event.id,

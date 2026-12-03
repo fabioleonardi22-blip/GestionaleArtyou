@@ -10,6 +10,22 @@ let instance;
 export function emailEnabled(env = process.env) {
   return !consultationMode && env.EMAIL_DELIVERY_ENABLED === "true";
 }
+// Codice tecnico del rifiuto (campo "name" di Resend, es. validation_error), solo se ha la forma attesa.
+async function providerErrorCode(response) {
+  try {
+    const name = (await response.json())?.name;
+    return typeof name === "string" && /^[a-z0-9_]{1,50}$/.test(name) ? name : "unknown";
+  } catch {
+    return "unparsed";
+  }
+}
+function resendHint(status) {
+  if (status === 401 || status === 403) return "credenziali o permessi del provider rifiutati";
+  if (status === 422 || status === 400) return "richiesta non valida (mittente, destinatario o contenuto)";
+  if (status === 429) return "limite di invii del provider raggiunto";
+  if (status >= 500) return "errore del provider, esito incerto";
+  return "rifiuto del provider";
+}
 export async function sendEmail({ to, subject, text, id }) {
   if (!emailEnabled()) {
     const error = new Error("Invio email sospeso dall’amministratore");
@@ -32,11 +48,19 @@ export async function sendEmail({ to, subject, text, id }) {
     body: JSON.stringify({ from: process.env.EMAIL_FROM, to: [to], subject, text }),
   });
   if (!response.ok) {
-    // Il motivo del rifiuto (es. dominio mittente non verificato su Resend) finisce nei log di Railway.
-    const detail = (await response.text().catch(() => "")).slice(0, 300);
-    console.error("Resend ha rifiutato l’email (" + response.status + "): " + detail);
+    // Nessun corpo del provider nei log (puo' contenere indirizzi): solo stato, codice tecnico e descrizione fissa.
+    const code = await providerErrorCode(response);
+    console.error("Resend ha rifiutato l'email", {
+      status: response.status,
+      code,
+      hint: resendHint(response.status),
+      ref: typeof id === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(id) ? id : undefined,
+    });
     // Lo stato HTTP distingue un rifiuto definitivo (4xx) da un esito incerto (5xx): vedi lib/payment-reminders.js.
-    throw Object.assign(new Error("Invio email fallito"), { providerStatus: response.status });
+    throw Object.assign(new Error("Invio email fallito"), {
+      providerStatus: response.status,
+      providerCode: code,
+    });
   }
   const result = await response.json();
   if (typeof result.id !== "string" || !result.id) throw new Error("Esito email non verificabile");
@@ -86,7 +110,8 @@ export function auth() {
             before: async (user) => ((await signupBlocked(user?.email)) ? false : undefined),
             after: async (user) => {
               const registration = registrationContext.getStore();
-              if (registration) await mutate(undefined, state => recordRegistration(state, user, registration));
+              if (registration)
+                await mutate(undefined, (state) => recordRegistration(state, user, registration));
             },
           },
         },

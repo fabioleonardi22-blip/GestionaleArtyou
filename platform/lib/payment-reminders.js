@@ -308,8 +308,8 @@ export async function cancelReminders(exec, enrollmentId, { reason, actor, sourc
 
 // Webhook Stripe: registra il pagamento (idempotente, lib/payments.js) e, solo se è stato davvero registrato,
 // annulla i promemoria aperti dell'iscrizione. Con `connection` di mutate() i due passaggi sono una sola transazione.
-export async function recordStripeEventAndCancelReminders(state, event, exec) {
-  const recorded = recordStripeEvent(state, event);
+export async function recordStripeEventAndCancelReminders(state, event, exec, hooks = {}) {
+  const recorded = recordStripeEvent(state, event, process.env, hooks);
   if (recorded) {
     const checkout = (state.checkouts || []).find((c) => c.stripeSession === event.data.object.id);
     if (checkout?.enrollment)
