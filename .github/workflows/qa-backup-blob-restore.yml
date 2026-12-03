@@ -1,0 +1,51 @@
+name: QA backup Blob restore verification
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - beta-operativa
+    paths:
+      - ".github/workflows/qa-backup-blob-restore.yml"
+      - "platform/scripts/db-backup-worker.mjs"
+      - "platform/lib/db-backup-verify.js"
+      - "platform/Dockerfile.db-backup"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qa-backup-blob-restore
+  cancel-in-progress: false
+
+jobs:
+  restore-verification:
+    runs-on: ubuntu-24.04
+    environment: qa
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+      - name: Verifica presenza credenziali (senza stamparle)
+        env:
+          BLOB_TOKEN: ${{ secrets.BLOB_DB_BACKUP_RW_TOKEN }}
+          ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
+        run: |
+          test -n "$BLOB_TOKEN" || { echo "::error::Manca il secret BLOB_DB_BACKUP_RW_TOKEN nell'environment GitHub qa"; exit 1; }
+          test -n "$ENCRYPTION_KEY" || { echo "::error::Manca il secret BACKUP_ENCRYPTION_KEY nell'environment GitHub qa"; exit 1; }
+      - name: Build immagine isolata con MySQL 8.4
+        working-directory: platform
+        run: docker build --pull -f Dockerfile.db-backup -t artyou-backup-restore-qa .
+      - name: Scarica, decifra e ripristina su MySQL effimero
+        working-directory: platform
+        env:
+          BLOB_DB_BACKUP_RW_TOKEN: ${{ secrets.BLOB_DB_BACKUP_RW_TOKEN }}
+          BACKUP_ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
+        run: |
+          docker run --rm \
+            -e DB_BACKUP_VERIFY=1 \
+            -e ARTYOU_ENV=beta \
+            -e BLOB_DB_BACKUP_RW_TOKEN \
+            -e BACKUP_ENCRYPTION_KEY \
+            artyou-backup-restore-qa
