@@ -378,17 +378,26 @@ export async function restoreTest({
     for await (const c of r.stream) chunks.push(Buffer.from(c));
     return Buffer.concat(chunks);
   };
-  const manifest = JSON.parse(decryptChunked(await read(manifestPath), key, manifestPath).toString());
+  let manifest;
+  try {
+    manifest = JSON.parse(decryptChunked(await read(manifestPath), key, manifestPath).toString());
+  } catch (e) { throw new PhaseError("restore_manifest", e); }
   if (manifest.format !== DB_BACKUP_FORMAT || !NAME_RE.test(manifest.dumpPath))
-    throw new Error("Manifest non valido");
-  const gz = decryptChunked(await read(manifest.dumpPath), key, manifest.dumpPath);
-  if (sha256(gz) !== manifest.gzipSha256) throw new Error("SHA256 archivio compresso non corrisponde");
-  const sql = gunzipSync(gz);
-  if (sha256(sql) !== manifest.sqlSha256 || sql.length !== manifest.sqlBytes)
-    throw new Error("SHA256 dump SQL non corrisponde");
+    throw new PhaseError("restore_manifest", { code: "MANIFEST_INVALID" });
+  let gz;
+  try {
+    gz = decryptChunked(await read(manifest.dumpPath), key, manifest.dumpPath);
+    if (sha256(gz) !== manifest.gzipSha256) throw Object.assign(new Error("hash"), { code: "GZIP_SHA_MISMATCH" });
+  } catch (e) { throw new PhaseError("restore_dump", e); }
+  let sql;
+  try {
+    sql = gunzipSync(gz);
+    if (sha256(sql) !== manifest.sqlSha256 || sql.length !== manifest.sqlBytes)
+      throw Object.assign(new Error("hash"), { code: "SQL_SHA_MISMATCH" });
+  } catch (e) { throw new PhaseError("restore_decompress", e); }
   const c = clientArgs(target, env);
   const e = { MYSQL_PWD: target.password };
-  await runner({
+  try { await runner({
     bin: env.MYSQL_BIN || "mysql",
     args: [
       ...c,
@@ -400,20 +409,24 @@ export async function restoreTest({
         "` CHARACTER SET utf8mb4",
     ],
     env: e,
-  });
-  await runner({
-    bin: env.MYSQL_BIN || "mysql",
-    args: [...c, "--default-character-set=utf8mb4", target.database],
-    env: e,
-    stdin: sql,
-  });
-  const restored = await fingerprint(query, target.database);
+  }); } catch (err) { throw new PhaseError("restore_create_database", err); }
+  try {
+    await runner({
+      bin: env.MYSQL_BIN || "mysql",
+      args: [...c, "--default-character-set=utf8mb4", target.database],
+      env: e,
+      stdin: sql,
+    });
+  } catch (err) { throw new PhaseError("restore_import_sql", err); }
+  let restored;
+  try { restored = await fingerprint(query, target.database); }
+  catch (err) { throw new PhaseError("restore_fingerprint", err); }
   const a = JSON.stringify(manifest.fingerprint);
   if (JSON.stringify(restored) !== a) {
     const diff = Object.keys({ ...manifest.fingerprint, ...restored }).filter(
       (t) => JSON.stringify(manifest.fingerprint[t]) !== JSON.stringify(restored[t]),
     );
-    throw new Error("Schema/dati ripristinati diversi dal backup: " + diff.join(", "));
+    throw new PhaseError("restore_compare", { code: "FINGERPRINT_MISMATCH" });
   }
   return {
     ok: true,
