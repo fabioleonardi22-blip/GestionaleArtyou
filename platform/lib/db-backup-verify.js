@@ -103,7 +103,11 @@ export async function startEphemeralMysql({
           : /unknown variable|unknown option/i.test(log) ? "EPHEMERAL_BAD_OPTION"
           : /Address already in use|Bind on TCP\/IP port/i.test(log) ? "EPHEMERAL_PORT_BUSY"
           : /ready for connections/i.test(log) ? "EPHEMERAL_CONNECT_FAILED"
-          : exited ? "EPHEMERAL_SERVER_EXITED" : "EPHEMERAL_START_TIMEOUT";
+          : /Can't.*(create|open|write)|OS errno 2|No such file or directory/i.test(log) ? "EPHEMERAL_PATH"
+          : /InnoDB.*(error|fatal)|[Ff]atal error/i.test(log) ? "EPHEMERAL_ENGINE"
+          : /lower_case_table_names/i.test(log) ? "EPHEMERAL_CASE_MODE"
+          : !log ? "EPHEMERAL_LOG_EMPTY"
+          : exited ? "EPHEMERAL_SERVER_EXITED_LOGGED" : "EPHEMERAL_START_TIMEOUT";
         stop();
         throw Object.assign(new Error("mysqld effimero non pronto: " + code), { code });
       }
