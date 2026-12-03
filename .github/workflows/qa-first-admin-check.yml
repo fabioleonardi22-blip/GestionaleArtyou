@@ -1,4 +1,5 @@
 name: QA First Admin PR Audit
+# Lockfile remediation is committed and revalidated on the branch.
 
 on:
   push:
