@@ -4,9 +4,7 @@
 const TIMEOUT_MS = 8000;
 
 export function siteIntegrationConfig(env = process.env) {
-  const origin = String(env.ARTYOU_SITE_ORIGIN || "")
-    .trim()
-    .replace(/\/+$/, "");
+  const origin = String(env.ARTYOU_SITE_ORIGIN || "").trim().replace(/\/+$/, "");
   const secret = String(env.ARTYOU_INTEGRATION_SECRET || "");
   let valid = false;
   try {
@@ -39,9 +37,7 @@ export function sanitizeBookings(raw) {
 
 export async function fetchSiteBookings(email, { env = process.env, fetchImpl = fetch } = {}) {
   const config = siteIntegrationConfig(env);
-  const normalized = String(email || "")
-    .trim()
-    .toLowerCase();
+  const normalized = String(email || "").trim().toLowerCase();
   if (!config) return { available: false, reason: "Collegamento con il sito non configurato", bookings: [] };
   if (!normalized) return { available: false, reason: "Email dell'account mancante", bookings: [] };
   let response;

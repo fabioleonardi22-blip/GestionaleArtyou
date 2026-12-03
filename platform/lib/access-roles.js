@@ -8,11 +8,14 @@ export function changeAccessRole(state, actor, input) {
   const row = state.users.find((user) => user.id === input.userId);
   if (!row) fail(404, "Utente non trovato");
   if (!accessRoles.includes(input.ruolo)) fail(400, "Ruolo non valido");
-  if (row.id === actor.id) fail(409, "Usa un altro amministratore per cambiare i tuoi accessi");
+  if (row.id === actor.id)
+    fail(409, "Usa un altro amministratore per cambiare i tuoi accessi");
   if (
     rolesFor(row).includes("Amministratore") &&
     !rolesFor({ ruolo: input.ruolo }).includes("Amministratore") &&
-    !state.users.some((user) => user.id !== row.id && rolesFor(user).includes("Amministratore"))
+    !state.users.some(
+      (user) => user.id !== row.id && rolesFor(user).includes("Amministratore"),
+    )
   )
     fail(409, "Deve restare almeno un amministratore");
   const previous = row.ruolo;

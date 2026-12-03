@@ -24,13 +24,9 @@ export function actorFor(state, session) {
         ? "Conferma la tua email con il link che ti abbiamo inviato, poi accedi"
         : "Account in attesa di attivazione: chiedi all’amministrazione il codice e inseriscilo in «Ho ricevuto un codice di attivazione».",
     );
-  const matching = state.users.filter((u) => u.email?.trim().toLowerCase() === email);
-  if (betaBootstrap && matching.length === 1 && matching[0].ruolo === "Amministratore + Docente") {
-    try {
-      return selectActor(matching[0], session.requestedRole);
-    } catch (error) {
-      fail(403, error.message);
-    }
+  const matching = state.users.filter(u => u.email?.trim().toLowerCase() === email);
+  if(betaBootstrap && matching.length === 1 && matching[0].ruolo === 'Amministratore + Docente') {
+    try { return selectActor(matching[0], session.requestedRole); } catch(error) { fail(403,error.message); }
   }
   if (betaBootstrap)
     return {
@@ -46,8 +42,11 @@ export function actorFor(state, session) {
       email: session.user.email,
       ruolo: "Amministratore",
     };
-  const users = state.users.filter((u) => u.email?.trim().toLowerCase() === email);
-  if (users.length !== 1) fail(403, "Account non presente o ambiguo nell’anagrafica");
+  const users = state.users.filter(
+    (u) => u.email?.trim().toLowerCase() === email,
+  );
+  if (users.length !== 1)
+    fail(403, "Account non presente o ambiguo nell’anagrafica");
   try {
     return selectActor(users[0], session.requestedRole);
   } catch (error) {
@@ -55,7 +54,8 @@ export function actorFor(state, session) {
   }
 }
 export function allowed(actor, roles) {
-  if (!roles.includes(actor.ruolo)) fail(403, "Operazione non consentita per questo ruolo");
+  if (!roles.includes(actor.ruolo))
+    fail(403, "Operazione non consentita per questo ruolo");
 }
 export function visibleState(state, actor) {
   if (actor.ruolo === "Amministratore") {
@@ -63,7 +63,9 @@ export function visibleState(state, actor) {
     const { activationCodes, ...rest } = state;
     return rest;
   }
-  const ownCourses = new Set(state.enrollments.filter((e) => e.utente === actor.id).map((e) => e.corso));
+  const ownCourses = new Set(
+    state.enrollments.filter((e) => e.utente === actor.id).map((e) => e.corso),
+  );
   const courses = state.courses
     .filter((c) =>
       actor.ruolo === "Docente"
@@ -73,18 +75,30 @@ export function visibleState(state, actor) {
     .map((c) => {
       const projected = {
         ...c,
-        docenteNome: state.users.find((u) => u.id === c.docente)?.nome || c.docenteFonte || "",
+        docenteNome:
+          state.users.find((u) => u.id === c.docente)?.nome ||
+          c.docenteFonte ||
+          "",
       };
-      if (c.readOnly && Number.isInteger(c.postiRimanentiFonte) && c.postiRimanentiFonte >= 0)
+      if (
+        c.readOnly &&
+        Number.isInteger(c.postiRimanentiFonte) &&
+        c.postiRimanentiFonte >= 0
+      )
         projected.disponibilita = {
           rimanenti: c.postiRimanentiFonte,
           fonte: "Export InfinityMundi",
         };
-      else if (!state.importMetadata || state.importMetadata.iscrizioniComplete === true)
+      else if (
+        !state.importMetadata ||
+        state.importMetadata.iscrizioniComplete === true
+      )
         projected.disponibilita = {
           rimanenti: Math.max(
             0,
-            Number(c.posti) - state.enrollments.filter((e) => e.corso === c.id && !e.sospesa).length,
+            Number(c.posti) -
+              state.enrollments.filter((e) => e.corso === c.id && !e.sospesa)
+                .length,
           ),
           fonte: "Archivio verificato",
         };
@@ -106,11 +120,15 @@ export function visibleState(state, actor) {
   return {
     sourceCoverage: {
       updatedAt: state.importMetadata?.ultimoAggiornamento || null,
-      enrollmentsComplete: !state.importMetadata || state.importMetadata.iscrizioniComplete === true,
+      enrollmentsComplete:
+        !state.importMetadata ||
+        state.importMetadata.iscrizioniComplete === true,
       attendanceComplete: state.importMetadata?.presenzeComplete === true,
     },
     membershipPayments: (state.membershipPayments || []).filter((p) =>
-      state.memberships.some((m) => m.id === p.tessera && m.utente === actor.id),
+      state.memberships.some(
+        (m) => m.id === p.tessera && m.utente === actor.id,
+      ),
     ),
     users: state.users
       .filter((u) => studentIds.has(u.id))
@@ -129,25 +147,40 @@ export function visibleState(state, actor) {
     courses,
     enrollments,
     lessons,
-    attendance: state.attendance.filter((a) => lessonIds.has(a.lezione) && enrollmentIds.has(a.iscrizione)),
+    attendance: state.attendance.filter(
+      (a) => lessonIds.has(a.lezione) && enrollmentIds.has(a.iscrizione),
+    ),
     payments: state.payments.filter((p) => enrollmentIds.has(p.iscrizione)),
     memberships: state.memberships.filter((m) => m.utente === actor.id),
     campaigns: state.campaigns.filter(
       (c) =>
         c.stato === "Pubblicata" ||
-        state.memberships.some((m) => m.utente === actor.id && m.campagna === c.id),
+        state.memberships.some(
+          (m) => m.utente === actor.id && m.campagna === c.id,
+        ),
     ),
-    documentRequirements: (state.documentRequirements || []).filter((r) => r.attivo !== false),
-    documents: (state.documents || []).filter((d) => d.utente === actor.id).map(({ blobPath, ...d }) => d),
+    documentRequirements: (state.documentRequirements || []).filter(
+      (r) => r.attivo !== false,
+    ),
+    documents: (state.documents || [])
+      .filter((d) => d.utente === actor.id)
+      .map(({ blobPath, ...d }) => d),
   };
 }
 export function checkTeacherCourse(state, actor, courseId) {
   allowed(actor, ["Docente", "Amministratore"]);
-  if (actor.ruolo === "Docente" && !state.courses.some((c) => c.id === courseId && c.docente === actor.id))
+  if (
+    actor.ruolo === "Docente" &&
+    !state.courses.some((c) => c.id === courseId && c.docente === actor.id)
+  )
     fail(403, "Corso non assegnato al docente");
 }
 export function applicationOrigins(env = process.env) {
-  const values = [env.APP_ORIGIN, portalOriginFor(env), ...(env.ADDITIONAL_APP_ORIGINS || "").split(",")]
+  const values = [
+    env.APP_ORIGIN,
+    portalOriginFor(env),
+    ...(env.ADDITIONAL_APP_ORIGINS || "").split(","),
+  ]
     .filter(Boolean)
     .map((v) => v.trim())
     .filter(Boolean);
@@ -163,7 +196,8 @@ export function applicationOrigins(env = process.env) {
       url.origin !== value ||
       !(
         url.protocol === "https:" ||
-        (url.protocol === "http:" && ["localhost", "127.0.0.1"].includes(url.hostname))
+        (url.protocol === "http:" &&
+          ["localhost", "127.0.0.1"].includes(url.hostname))
       )
     )
       fail(503, "Origini applicazione non valide");

@@ -31,13 +31,8 @@ export function guard(env = process.env) {
   if (env.BETA_SHARED_DB === "true") return "database beta condiviso: nessuna azione";
   if (env.BOOTSTRAP_SIGNUP_OPEN === "true") return "registrazione pubblica aperta: nessuna azione";
   if (env.EMAIL_DELIVERY_ENABLED === "true") return "invio email attivo: nessuna azione";
-  if (String(env.STRIPE_SECRET_KEY || "").startsWith("sk_live_"))
-    return "chiave Stripe live presente: nessuna azione";
-  if (
-    String(env.BETA_FIRST_ADMIN_EMAIL || "")
-      .trim()
-      .toLowerCase() !== FIRST_ADMIN_EMAIL
-  )
+  if (String(env.STRIPE_SECRET_KEY || "").startsWith("sk_live_")) return "chiave Stripe live presente: nessuna azione";
+  if (String(env.BETA_FIRST_ADMIN_EMAIL || "").trim().toLowerCase() !== FIRST_ADMIN_EMAIL)
     return "BETA_FIRST_ADMIN_EMAIL diversa dall'indirizzo ammesso";
   const configuredBootstrapAdmins = bootstrapAdminEmails(env);
   if (!configuredBootstrapAdmins.includes(FIRST_ADMIN_EMAIL))
@@ -51,9 +46,7 @@ export function guard(env = process.env) {
   const id = dbIdentity(env.DATABASE_URL);
   if (!id.host || !id.database) return "DATABASE_URL non leggibile";
   if (!id.host.endsWith(".railway.internal")) return "host database non interno a Railway";
-  const expectedHost = String(env.BETA_FIRST_ADMIN_DB_HOST || "")
-    .trim()
-    .toLowerCase();
+  const expectedHost = String(env.BETA_FIRST_ADMIN_DB_HOST || "").trim().toLowerCase();
   const expectedName = String(env.BETA_FIRST_ADMIN_DB_NAME || "").trim();
   if (!expectedHost || !expectedName) return "allowlist host/database mancante";
   if (id.host !== expectedHost || id.database !== expectedName) return "host o database non in allowlist";
@@ -72,10 +65,7 @@ export async function inspect({ db, table, readState }, run = db()) {
     [FIRST_ADMIN_EMAIL],
   );
   const { state } = await readState();
-  const lower = (v) =>
-    String(v || "")
-      .trim()
-      .toLowerCase();
+  const lower = (v) => String(v || "").trim().toLowerCase();
   return {
     authUsers: Number(totals.n),
     authUserWithEmail: Number(same.n),
@@ -98,8 +88,7 @@ export async function provisionFirstAdmin({ env = process.env, log = console.log
   const id = dbIdentity(env.DATABASE_URL);
   // Verifica sulla connessione reale (non solo sull'URL) che il database sia quello in allowlist.
   const [[actual]] = await db().execute("SELECT DATABASE() AS name");
-  if (actual?.name !== id.database)
-    return { skipped: true, reason: "database connesso diverso da quello in allowlist" };
+  if (actual?.name !== id.database) return { skipped: true, reason: "database connesso diverso da quello in allowlist" };
   log("Primo amministratore: host/db verificati (" + id.host + "/" + id.database + ")");
   const decide = (seen) => {
     if (seen.authUserWithEmail > 0) return "account già presente (idempotente)";
@@ -164,35 +153,20 @@ const REASON_CODES = [
   [/^ARTYOU_ENV/, "not_beta_env"],
   [/^ambiente Railway/, "not_qa_environment"],
   [/^database connesso diverso/, "connected_db_mismatch"],
-  [
-    /^host o database non in allowlist|^host database non interno|^DATABASE_URL non leggibile|^allowlist/,
-    "db_guard",
-  ],
+  [/^host o database non in allowlist|^host database non interno|^DATABASE_URL non leggibile|^allowlist/, "db_guard"],
   [/^BETA_FIRST_ADMIN_EMAIL|bootstrap/, "email_guard"],
   [/^database beta condiviso|^registrazione pubblica|^invio email|^chiave Stripe/, "unsafe_environment"],
 ];
-export const reasonCode = (reason) =>
-  REASON_CODES.find(([re]) => re.test(String(reason || "")))?.[1] || "other";
-const safeToken = (v) =>
-  v == null
-    ? undefined
-    : String(v)
-        .replace(/[^A-Za-z0-9_.-]/g, "")
-        .slice(0, 60) || undefined;
-export const safeError = (error) => ({
-  type: safeToken(error?.name) || "Error",
-  code: safeToken(error?.code),
-});
+export const reasonCode = (reason) => REASON_CODES.find(([re]) => re.test(String(reason || "")))?.[1] || "other";
+const safeToken = (v) => (v == null ? undefined : String(v).replace(/[^A-Za-z0-9_.-]/g, "").slice(0, 60) || undefined);
+export const safeError = (error) => ({ type: safeToken(error?.name) || "Error", code: safeToken(error?.code) });
 const COUNT_KEYS = ["authUsers", "authUserWithEmail", "stateUsers", "stateAdminsOtherEmail"];
 export const safeCounts = (seen) =>
-  seen
-    ? Object.fromEntries(COUNT_KEYS.map((k) => [k, Number.isFinite(seen[k]) ? Number(seen[k]) : null]))
-    : undefined;
+  seen ? Object.fromEntries(COUNT_KEYS.map((k) => [k, Number.isFinite(seen[k]) ? Number(seen[k]) : null])) : undefined;
 
 // Riepilogo strutturato e sicuro del risultato di provisionFirstAdmin.
 export function safeSummary(result) {
-  const status =
-    result.skipped === false ? "created" : result.seen && "wouldCreate" in result ? "dry-run" : "skipped";
+  const status = result.skipped === false ? "created" : result.seen && "wouldCreate" in result ? "dry-run" : "skipped";
   const out = { status, reasonCode: reasonCode(result.reason || (status === "created" ? "created" : "")) };
   if (status === "created") out.reasonCode = "created";
   if (status === "dry-run") out.wouldCreate = Boolean(result.wouldCreate);
@@ -202,12 +176,7 @@ export function safeSummary(result) {
 }
 
 // Usato da migrate.js: un errore non blocca l'avvio, ma non viene mai ignorato: esito strutturato in una riga di log.
-export async function runFirstAdminBootstrap({
-  env = process.env,
-  log = console.log,
-  logError = console.error,
-  provision = provisionFirstAdmin,
-} = {}) {
+export async function runFirstAdminBootstrap({ env = process.env, log = console.log, logError = console.error, provision = provisionFirstAdmin } = {}) {
   const mode = env.BETA_FIRST_ADMIN_MODE || "";
   let summary;
   try {

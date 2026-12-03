@@ -14,10 +14,7 @@ export function activationTarget(state, actor, account, input) {
   if (users.length !== 1 || users[0].id !== input.userId)
     throw new HttpError(409, "Anagrafica assente, ambigua o cambiata");
   if (!ACTIVATABLE_ROLES.includes(users[0].ruolo) || users[0].testAccount)
-    throw new HttpError(
-      403,
-      "Attivazione disponibile soltanto per docenti, membri e amministratori-docenti reali",
-    );
+    throw new HttpError(403, "Attivazione disponibile soltanto per docenti, membri e amministratori-docenti reali");
   const note = String(input.note || "").trim();
   if (note.length < 15 || note.length > 500)
     throw new HttpError(400, "Inserisci una nota di verifica da 15 a 500 caratteri");
