@@ -23,6 +23,19 @@ jobs:
     runs-on: ubuntu-24.04
     environment: qa
     timeout-minutes: 55
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: qa-restore-only
+          MYSQL_DATABASE: restore_test_verify
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -pqa-restore-only"
+          --health-interval=5s
+          --health-timeout=3s
+          --health-retries=30
     steps:
       - uses: actions/checkout@v4
         with:
@@ -42,8 +55,9 @@ jobs:
         env:
           BLOB_DB_BACKUP_RW_TOKEN: ${{ secrets.BLOB_QA_RW_TOKEN }}
           BACKUP_ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
+          VERIFY_MYSQL_PASSWORD: qa-restore-only
         run: |
-          docker run --rm \
+          docker run --rm --network host \
             -e DB_BACKUP_VERIFY=1 \
             -e ARTYOU_ENV=beta \
             -e BLOB_DB_BACKUP_RW_TOKEN \
