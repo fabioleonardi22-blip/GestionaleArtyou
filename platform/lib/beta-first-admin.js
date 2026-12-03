@@ -4,7 +4,7 @@
 // La password arriva da BETA_FIRST_ADMIN_PASSWORD e non viene mai scritta nei log.
 import { randomUUID } from "node:crypto";
 import { checkNewPassword } from "./activation-codes.js";
-import { isBootstrapAdminEmail } from "./bootstrap-admins.js";
+import { bootstrapAdminEmails, isBootstrapAdminEmail } from "./bootstrap-admins.js";
 
 export const FIRST_ADMIN_EMAIL = "fabioleonardi22@gmail.com";
 export const FIRST_ADMIN_CONFIRM = "CREATE_FIRST_QA_ADMIN";
@@ -34,8 +34,14 @@ export function guard(env = process.env) {
   if (String(env.STRIPE_SECRET_KEY || "").startsWith("sk_live_")) return "chiave Stripe live presente: nessuna azione";
   if (String(env.BETA_FIRST_ADMIN_EMAIL || "").trim().toLowerCase() !== FIRST_ADMIN_EMAIL)
     return "BETA_FIRST_ADMIN_EMAIL diversa dall'indirizzo ammesso";
-  if (!isBootstrapAdminEmail(FIRST_ADMIN_EMAIL, env))
+  const configuredBootstrapAdmins = bootstrapAdminEmails(env);
+  if (!configuredBootstrapAdmins.includes(FIRST_ADMIN_EMAIL))
     return "l'indirizzo non è tra gli amministratori bootstrap: non diventerebbe admin";
+  // In beta ogni email nell'allowlist è amministratore anche senza una riga in anagrafica.
+  // Creare il primo admin mentre esistono altri indirizzi bootstrap darebbe accesso admin
+  // anche a quegli account: perciò il bootstrap è ammesso solo con allowlist esattamente singola.
+  if (configuredBootstrapAdmins.length !== 1)
+    return "sono configurati altri amministratori bootstrap: nessuna azione";
   if (env.RAILWAY_ENVIRONMENT_ID !== QA_ENVIRONMENT_ID) return "ambiente Railway diverso da QA";
   const id = dbIdentity(env.DATABASE_URL);
   if (!id.host || !id.database) return "DATABASE_URL non leggibile";
