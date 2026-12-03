@@ -33,6 +33,9 @@ test("guard: ogni condizione mancante blocca", () => {
   bad({ STRIPE_SECRET_KEY: "sk_live_x" });
   bad({ BETA_FIRST_ADMIN_EMAIL: "altro@example.test" });
   bad({ BOOTSTRAP_ADMIN_EMAIL: "info@example.test" });
+  bad({ BOOTSTRAP_ADMIN_EMAILS: "fabioleonardi22@gmail.com,secondo@example.test" });
+  bad({ BOOTSTRAP_ADMIN_EMAILS: "secondo@example.test,fABIOLEONARDI22@gmail.com" });
+  bad({ BOOTSTRAP_ADMIN_EMAILS: "secondo@example.test", BOOTSTRAP_ADMIN_EMAIL: FIRST_ADMIN_EMAIL });
   bad({ DATABASE_URL: "mysql://u:p@db.example.com:3306/railway", BETA_FIRST_ADMIN_DB_HOST: "db.example.com" });
   bad({ DATABASE_URL: "mysql://u:p@other.railway.internal:3306/railway" });
   bad({ DATABASE_URL: "mysql://u:p@mysql.railway.internal:3306/prod" });
