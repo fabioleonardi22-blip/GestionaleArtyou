@@ -17,6 +17,43 @@ const killGroup = (pid, signal = "SIGKILL") => {
   }
 };
 
+// Railway tratta come log strutturato ogni riga JSON e mostra solo il campo "message": una riga senza "message"
+// compare VUOTA nei log (e nell'API/MCP dei log). Si aggiunge quindi un "message" leggibile (solo chiavi/valori gia' redatti).
+export function withMessage(line) {
+  if (!line.startsWith("{")) return line;
+  try {
+    const o = JSON.parse(line);
+    if (!o || typeof o !== "object" || Array.isArray(o) || o.message !== undefined) return line;
+    const text = Object.entries(o)
+      .map(([k, v]) => k + "=" + (v !== null && typeof v === "object" ? JSON.stringify(v) : v))
+      .join(" ");
+    return JSON.stringify({ message: text, ...o });
+  } catch {
+    return line;
+  }
+}
+// Scrittore per righe complete: inoltra a `sink` le righe arricchite con withMessage.
+const lineWriter = (sink) => {
+  let b = "";
+  const write = (d) => {
+    b += d.toString();
+    let i;
+    while ((i = b.indexOf("\n")) >= 0) {
+      sink.write(withMessage(b.slice(0, i)) + "\n");
+      b = b.slice(i + 1);
+    }
+    if (b.length > 65536) {
+      sink.write(b + "\n");
+      b = "";
+    }
+  };
+  write.flush = () => {
+    if (b) sink.write(withMessage(b) + "\n");
+    b = "";
+  };
+  return write;
+};
+
 export function superviseWorker({
   script,
   args = [],
@@ -37,8 +74,10 @@ export function superviseWorker({
     let sawOk = false;
     let timedOut = false;
     let buf = "";
+    const outLines = lineWriter(out);
+    const errLines = lineWriter(err);
     const onOut = (d) => {
-      out.write(d);
+      outLines(d);
       buf += d.toString();
       let i;
       while ((i = buf.indexOf("\n")) >= 0) {
@@ -51,7 +90,7 @@ export function superviseWorker({
       if (buf.length > 65536) buf = "";
     };
     child.stdout.on("data", onOut);
-    child.stderr.on("data", (d) => err.write(d));
+    child.stderr.on("data", errLines);
     child.stdout.on("error", () => {});
     child.stderr.on("error", () => {});
     const forward = (sig) => () => {
@@ -71,6 +110,8 @@ export function superviseWorker({
       settled = true;
       clearTimeout(timer);
       for (const [s, h] of handlers) process.removeListener(s, h);
+      outLines.flush();
+      errLines.flush();
       killGroup(child.pid, "SIGKILL"); // nipoti rimasti (es. mysqldump) non devono sopravvivere al job
       child.stdout.destroy();
       child.stderr.destroy();
@@ -146,7 +187,7 @@ export async function selftest({ script, out = process.stdout }) {
   x = await run("silent", 5000);
   add("rejects_exit0_without_result", verdict(x.r).line?.code === "WORKER_NO_RESULT");
   const ok = checks.every((c) => c.ok);
-  out.write(JSON.stringify({ event: "selftest", ok, checks }) + "\n");
+  out.write(withMessage(JSON.stringify({ event: "selftest", ok, checks })) + "\n");
   return ok;
 }
 

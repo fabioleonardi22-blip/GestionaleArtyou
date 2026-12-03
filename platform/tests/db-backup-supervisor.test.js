@@ -165,3 +165,20 @@ test("retention: cursori sempre nuovi si fermano al tetto di pagine", async () =
   assert.equal(e.diagCode, "RETENTION_PAGINATION_LIMIT");
   assert.equal(n, 100);
 });
+
+test("ogni riga JSON del worker esce con un campo message leggibile (Railway mostra le righe senza message come vuote)", async () => {
+  const { withMessage } = await import("../lib/db-backup-supervisor.js");
+  const o = JSON.parse(withMessage('{"event":"phase","phase":"dump","state":"start"}'));
+  assert.equal(o.message, "event=phase phase=dump state=start");
+  assert.equal(o.phase, "dump");
+  assert.equal(withMessage("testo semplice"), "testo semplice");
+  assert.equal(withMessage('{"message":"gia"}'), '{"message":"gia"}');
+  const { seen } = await sup("ok", 5000);
+  assert.ok(
+    seen
+      .trim()
+      .split("\n")
+      .every((l) => JSON.parse(l).message),
+    "riga senza message: " + seen,
+  );
+});
