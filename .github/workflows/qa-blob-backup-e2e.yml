@@ -1,0 +1,36 @@
+name: QA Blob backup E2E (manual)
+
+# Solo manuale. Usa esclusivamente secrets dell'environment GitHub "qa" (due store Blob QA vuoti, dati sintetici).
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    environment: qa
+    defaults:
+      run:
+        working-directory: platform
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: beta-operativa
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: platform/package-lock.json
+      - run: npm ci
+      - run: node --test tests/attachment-backup.test.js
+      - run: node scripts/qa-blob-e2e.mjs --memory
+      - name: E2E su due store Blob QA (sintetico, con cleanup)
+        run: node scripts/qa-blob-e2e.mjs
+        env:
+          BLOB_QA_SOURCE_RW_TOKEN: ${{ secrets.BLOB_QA_SOURCE_RW_TOKEN }}
+          BLOB_QA_RW_TOKEN: ${{ secrets.BLOB_QA_RW_TOKEN }}
+          BLOB_QA_SOURCE_STORE_ID: ${{ secrets.BLOB_QA_SOURCE_STORE_ID }}
+          BLOB_QA_STORE_ID: ${{ secrets.BLOB_QA_STORE_ID }}
+          BACKUP_ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
