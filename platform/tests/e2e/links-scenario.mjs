@@ -2,10 +2,9 @@
 // Gira contro un server di PROVA (mai la produzione): crea utenti, corso, iscrizione, lezioni,
 // presenze e pagamenti fittizi e controlla che ogni ruolo veda e possa fare solo ciò che deve.
 //   BASE=http://localhost:4002 ADMIN_EMAIL=a@example.test PASSWORD=... node tests/e2e/links-scenario.mjs
-// Gli account docente/allievo nuovi vanno verificati: lo script stampa le email da segnare come verificate
-// e attende il comando VERIFY_SQL (eseguito dal chiamante) se impostato.
+// Gli account sintetici vengono attivati tramite il flusso applicativo con codice monouso.
+// e completa il flusso di attivazione amministrativa in ambiente isolato.
 // L'amministratore di prova crea utenti: sul server di prova impostare ANAGRAFICHE_EDITORS con il suo nome.
-import { execSync } from "node:child_process";
 
 const BASE = process.env.BASE || "http://localhost:4002";
 const PASSWORD = process.env.PASSWORD || "password-di-prova-123";
@@ -133,10 +132,37 @@ await admin.call("records/courses", {
   record: { ...course, id: "corso2-" + tag, nome: "Altro Corso " + tag, docente: otherTeacher.id },
 });
 
-// Account di accesso per docente e allievo (in prova la verifica email si marca dal database).
-await signup(t.email, t.nome);
-await signup(s.email, s.nome);
-if (process.env.VERIFY_SQL) execSync(process.env.VERIFY_SQL.replace("{emails}", `'${t.email}','${s.email}'`));
+// Registrazione e attivazione: riproduce il flusso reale con codici monouso,
+// usando esclusivamente account sintetici e il database usa-e-getta della CI.
+async function registerAndActivate(user) {
+  await signup(user.email, user.nome);
+  const pending = await admin.call("pending-access");
+  if (pending.status !== 200) throw Error("pending-access: HTTP " + pending.status);
+  const account = pending.data.rows?.find((row) => row.email === user.email);
+  if (!account) throw Error("account sintetico non presente tra quelli in attesa di attivazione: " + user.email);
+  const issued = await admin.call("activate-access", {
+    accountId: account.accountId,
+    userId: user.id,
+    note: "Verifica identità sintetica per collaudo automatizzato",
+  });
+  if (issued.status !== 200 || !issued.data.code)
+    throw Error("activate-access " + user.email + ": HTTP " + issued.status + " · " + (issued.data.error || "codice non generato"));
+  const redeemed = await fetch(BASE + "/api/redeem-activation", {
+    method: "POST",
+    headers: { Origin: BASE, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      email: user.email,
+      code: issued.data.code,
+      newPassword: PASSWORD,
+      confirmPassword: PASSWORD,
+    }),
+  });
+  const result = await redeemed.json().catch(() => ({}));
+  if (!redeemed.ok || !result.activated)
+    throw Error("redeem-activation " + user.email + ": HTTP " + redeemed.status + " · " + (result.error || "attivazione non completata"));
+}
+await registerAndActivate(t);
+await registerAndActivate(s);
 const teacher = await session(t.email);
 const student = await session(s.email);
 
