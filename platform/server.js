@@ -88,6 +88,7 @@ import { Readable } from "node:stream";
 import { sendEmail } from "./lib/auth.js";
 import { fetchSiteBookings } from "./lib/site-bookings.js";
 import { fileURLToPath } from "node:url";
+import { DIAGNOSTIC_PATH, diagnosticHandler } from "./lib/beta-first-admin-diagnostic.js";
 import {
   readiness,
   encryptBackup,
@@ -284,6 +285,8 @@ app.get("/health", async (_req, res) => {
     res.status(503).json({ ok: false, configured: true, database: false });
   }
 });
+// Diagnostica QA read-only (404 salvo QA + dry-run + segreto dedicato); prima di ogni altro accesso allo store.
+app.get(DIAGNOSTIC_PATH, diagnosticHandler());
 app.use(async (req, res, next) => {
   try {
     await ensureBetaStorage();

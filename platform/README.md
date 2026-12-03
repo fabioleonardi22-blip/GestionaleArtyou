@@ -128,3 +128,17 @@ Il calendario socio dispone di filtro per corso, ritorno al mese corrente e down
 per `create` anche `BETA_FIRST_ADMIN_CONFIRM=CREATE_FIRST_QA_ADMIN` e `BETA_FIRST_ADMIN_PASSWORD` (minimo 12 caratteri, mai loggata).
 Con `ARTYOU_ENV` diverso da `beta`, `BETA_SHARED_DB`, `BOOTSTRAP_SIGNUP_OPEN=true`, email attive o Stripe live non fa nulla. È idempotente e non crea nulla se esiste già l'account o un altro amministratore.
 Il `dry-run` stampa solo conteggi. Dopo la creazione rimuovere le variabili `BETA_FIRST_ADMIN_*`.
+
+### Lettura del dry-run senza accesso ai log (solo QA, sola lettura)
+
+`migrate.js` scrive una riga `FIRST_ADMIN_BOOTSTRAP {json}` con esito sicuro (stato, `reasonCode`, `wouldCreate`, conteggi; in caso di errore solo tipo e codice).
+In alternativa, `GET /internal/beta-first-admin-dry-run` ripete il dry-run (solo SELECT) e risponde con quello stesso JSON. L'endpoint risponde **404** se non sono veri tutti:
+`ARTYOU_ENV=beta`, `RAILWAY_ENVIRONMENT_ID` = ambiente QA, `BETA_FIRST_ADMIN_MODE=dry-run`, `BETA_DIAGNOSTIC_SECRET` impostato (almeno 32 caratteri casuali, es. `openssl rand -base64 36`). In Production non è mai raggiungibile.
+Il segreto va solo nell'header, mai nell'URL: senza `Authorization: Bearer` corretto risponde 401. Non restituisce email, password, host o messaggi d'errore.
+Dopo l'uso rimuovere `BETA_DIAGNOSTIC_SECRET` (l'endpoint torna 404).
+
+```powershell
+$s = Read-Host "BETA_DIAGNOSTIC_SECRET" -AsSecureString
+$t = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($s))
+Invoke-RestMethod -Uri "https://<dominio-QA>/internal/beta-first-admin-dry-run" -Headers @{ Authorization = "Bearer $t" }
+```
