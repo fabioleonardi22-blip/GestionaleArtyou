@@ -52,8 +52,13 @@ export async function startEphemeralMysql({
   connect,
   waitMs = 90_000,
 }) {
-  rmSync(dir, { recursive: true, force: true });
-  mkdirSync(dir, { recursive: true });
+  try {
+    rmSync(dir, { recursive: true, force: true });
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    mkdirSync(dir + "/data", { recursive: true, mode: 0o700 });
+  } catch (e) {
+    throw new PhaseError("ephemeral_filesystem", e);
+  }
   const common = ["--no-defaults", "--datadir=" + dir + "/data", "--log-error=" + dir + "/mysqld.log"];
   try {
     await spawnRunner({ bin: mysqld, args: [...common, "--initialize-insecure"], env: {}, timeoutMs: 120_000 });
