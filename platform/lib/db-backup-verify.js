@@ -136,7 +136,12 @@ export async function verifyLatestBackup({
   const latest = latestComplete(objects);
   if (!latest) return { ok: false, code: "NO_COMPLETE_BACKUP", store };
   onStep("ephemeral_mysql", "start");
-  const eph = await startEphemeralMysql({ connect });
+  let eph;
+  try {
+    eph = await startEphemeralMysql({ connect });
+  } catch (e) {
+    throw e instanceof PhaseError ? e : new PhaseError("ephemeral_mysql", e);
+  }
   onStep("ephemeral_mysql", "end");
   try {
     onStep("restore_compare", "start");
