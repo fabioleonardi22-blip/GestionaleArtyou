@@ -50,3 +50,9 @@ Non esiste alcun fallback: senza tutti i prerequisiti il job esce sempre con err
 - Watchdog globale `DB_BACKUP_TIMEOUT_MS` (default 45 min): stampa `{"ok":false,"phase":"watchdog","code":"GLOBAL_TIMEOUT","lastPhase":"..."}` ed esce con codice 124.
 - Il log mostra una riga `{"event":"phase","phase":...,"state":"start|end"}` per fase: l'ultima `start` senza `end` indica dove si e' bloccato.
 - A fine job il processo esce esplicitamente (anche con socket residui). Nessun percorso stampa `ok:true` se una fase e' fallita o scaduta.
+
+## Supervisore e preflight rapido
+- `scripts/db-backup-qa.mjs` parte come processo padre minimo che esegue il lavoro in un figlio e lo uccide con SIGKILL a `DB_BACKUP_TIMEOUT_MS` + 10 s (`{"phase":"supervisor","code":"HARD_TIMEOUT"}`, exit 124). Il watchdog interno e' un `setTimeout` e non scatta se il figlio e' bloccato in codice sincrono o nativo: il padre non puo' bloccarsi.
+- gzip del dump ora asincrono (fase `compress`, 10 min, `DB_BACKUP_TIMEOUT_COMPRESS_MS`); un dump oltre 1 GiB da' `DUMP_TOO_LARGE` subito.
+- Preflight: `DB_BACKUP_DIAGNOSE=1` termina entro 30 s (`DB_BACKUP_DIAGNOSE_TIMEOUT_MS`); ogni controllo ha 5 s (`DB_BACKUP_DIAGNOSE_CHECK_TIMEOUT_MS`) e scade con `CHECK_TIMEOUT`. Prima del report stampa `{"event":"diagnose_step","check":...,"state":"start|end"}`: l'ultimo `start` senza `end` e' il punto bloccato.
+- Test: `node --test tests/db-backup-hangs.test.js`.

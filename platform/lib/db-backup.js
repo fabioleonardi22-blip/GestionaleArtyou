@@ -2,7 +2,9 @@
 // Nessuna credenziale compare in argomenti di processo, log o manifest: la password passa solo da MYSQL_PWD.
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 import { spawn } from "node:child_process";
-import { gzipSync, gunzipSync } from "node:zlib";
+import { gzip, gunzipSync } from "node:zlib";
+import { promisify } from "node:util";
+const gzipAsync = promisify(gzip);
 import { keyFrom } from "./attachment-backup.js";
 
 export const DB_BACKUP_FORMAT = "artyou-db-backup-v1";
@@ -113,8 +115,11 @@ export function spawnRunner({ bin, args, env, stdin, timeoutMs = 20 * 60 * 1000 
     let size = 0;
     p.stdout.on("data", (d) => {
       size += d.length;
-      if (size > MAX_DUMP_BYTES) p.kill();
-      else out.push(d);
+      if (size > MAX_DUMP_BYTES) {
+        p.kill("SIGKILL");
+        out.length = 0;
+        reject(Object.assign(new Error("output troppo grande"), { code: "DUMP_TOO_LARGE" }));
+      } else out.push(d);
     });
     p.stderr.on("data", (d) => err.push(d));
     p.on("error", (e) =>
@@ -201,7 +206,8 @@ export async function createDatabaseBackup({
   );
   if (!/-- Dump completed/.test(sql.subarray(-200).toString()) || !sql.includes("CREATE TABLE"))
     throw new PhaseError("dump", { code: "DUMP_INCOMPLETE" });
-  const gz = gzipSync(sql, { level: 9 });
+  // gzip nel threadpool (non blocca l'event loop: timer e watchdog restano vivi) e con tempo massimo
+  const gz = await phase("compress", () => gzipAsync(sql, { level: 9 }), timeoutFor("compress", env));
   const dumpSha = sha256(sql);
   const id = stamp(now) + "-" + dumpSha.slice(0, 16);
   const dumpPath = DB_BACKUP_PREFIX + id + ".sql.gz.enc";
@@ -382,6 +388,7 @@ export const PHASE_TIMEOUTS = {
   preflight: 30_000,
   connect: 30_000,
   dump: 20 * 60_000,
+  compress: 10 * 60_000,
   fingerprint: 5 * 60_000,
   upload: 10 * 60_000,
   retention: 5 * 60_000,

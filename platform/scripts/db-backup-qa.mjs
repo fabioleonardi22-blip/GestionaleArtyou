@@ -4,6 +4,18 @@
 // DB_BACKUP_DIAGNOSE=1: solo controlli di sola lettura (vedi docs/backup-db-qa.md), nessun backup.
 // In caso di errore stampa solo {ok:false, phase, code}: mai host, utente, password, URL o messaggi del client.
 // Il primo output e' sempre una riga "boot": se nei log non compare, il processo non e' partito (immagine/avvio).
+// Processo padre: supervisiona il figlio (che esegue il lavoro) con un limite rigido che non dipende dal suo event loop.
+if (!process.env.DB_BACKUP_CHILD) {
+  const { superviseChild, watchdogMs } = await import("../lib/db-backup-supervisor.js");
+  const base = watchdogMs();
+  // margine sul watchdog interno, cosi' il messaggio strutturato del figlio (con lastPhase) ha la precedenza
+  superviseChild({
+    args: [new URL(import.meta.url).pathname],
+    env: { ...process.env, DB_BACKUP_CHILD: "1" },
+    hardTimeoutMs: base + 10_000,
+  });
+  await new Promise(() => {}); // il padre termina solo tramite superviseChild
+}
 console.log(
   JSON.stringify({
     event: "boot",
@@ -13,8 +25,8 @@ console.log(
 );
 
 // Watchdog globale: qualunque cosa resti appesa, il job termina con errore (mai un "running" infinito, mai un successo fittizio).
-const WATCHDOG_MS =
-  Number(process.env.DB_BACKUP_TIMEOUT_MS) > 0 ? Number(process.env.DB_BACKUP_TIMEOUT_MS) : 45 * 60 * 1000;
+const { watchdogMs } = await import("../lib/db-backup-supervisor.js");
+const WATCHDOG_MS = watchdogMs();
 let currentPhase = "boot";
 setTimeout(() => {
   console.error(
@@ -79,6 +91,7 @@ if (process.env.DB_BACKUP_DIAGNOSE === "1") {
   const report = await runDiagnostics({
     connect: (s) => mysql.createConnection({ ...s, ssl: sslOf(), connectTimeout }),
     listBlobs: list,
+    onStep: (check, state) => console.log(JSON.stringify({ event: "diagnose_step", check, state })),
   });
   console.log(JSON.stringify({ event: "diagnose", ...report }));
   process.exit(report.ok ? 0 : 1);

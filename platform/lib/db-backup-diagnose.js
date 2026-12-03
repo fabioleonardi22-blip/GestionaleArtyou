@@ -8,6 +8,16 @@ const safeCode = (e) => {
   const raw = e?.code ?? e?.name ?? "UNKNOWN";
   return /^[A-Za-z0-9_]{1,60}$/.test(String(raw)) ? String(raw) : "UNKNOWN";
 };
+// Ogni controllo ha un tempo massimo breve: un hang diventa ko(check, "CHECK_TIMEOUT") invece di bloccare il job.
+const bounded = (fn, ms) => {
+  let t;
+  return Promise.race([
+    Promise.resolve().then(fn),
+    new Promise((_, rej) => {
+      t = setTimeout(() => rej({ code: "CHECK_TIMEOUT" }), ms);
+    }),
+  ]).finally(() => clearTimeout(t));
+};
 const ok = (check, extra = {}) => ({ check, ok: true, ...extra });
 const ko = (check, code) => ({ check, ok: false, code });
 
@@ -17,8 +27,20 @@ export async function runDiagnostics({
   connect,
   listBlobs,
   nodeVersion = process.version,
+  onStep = () => {},
+  checkTimeoutMs = Number(env.DB_BACKUP_DIAGNOSE_CHECK_TIMEOUT_MS) > 0
+    ? Number(env.DB_BACKUP_DIAGNOSE_CHECK_TIMEOUT_MS)
+    : 5000,
 }) {
   const out = [];
+  const step = async (check, fn) => {
+    onStep(check, "start");
+    try {
+      return await bounded(fn, checkTimeoutMs);
+    } finally {
+      onStep(check, "end");
+    }
+  };
   const major = Number(/^v(\d+)/.exec(nodeVersion)?.[1]);
   out.push(major >= 20 ? ok("node", { version: nodeVersion }) : ko("node", "NODE_TOO_OLD"));
 
@@ -54,7 +76,9 @@ export async function runDiagnostics({
   for (const bin of [env.MYSQLDUMP_BIN || "mysqldump", "mysql"]) {
     const check = "binary_" + (bin.split("/").pop() || "bin");
     try {
-      const v = (await runner({ bin, args: ["--version"], env: {} })).toString();
+      const v = (
+        await step(check, () => runner({ bin, args: ["--version"], env: {}, timeoutMs: checkTimeoutMs }))
+      ).toString();
       const version = /Ver (\d+\.\d+\.\d+)/.exec(v)?.[1];
       out.push(version?.startsWith("8.4.") ? ok(check, { version }) : ko(check, "VERSION_NOT_8_4"));
     } catch (e) {
@@ -75,13 +99,14 @@ export async function runDiagnostics({
   }
   if (source) {
     try {
-      const conn = await connect(source);
+      const conn = await step("database_connect", () => connect(source));
       try {
-        await conn.query("SELECT 1");
+        await step("database_query", () => conn.query("SELECT 1"));
         out.push(ok("database_connect"));
-        const [rows] = await conn.query(
-          "SELECT COUNT(*) AS n FROM information_schema.TABLES WHERE TABLE_SCHEMA = ?",
-          [source.database],
+        const [rows] = await step("database_tables", () =>
+          conn.query("SELECT COUNT(*) AS n FROM information_schema.TABLES WHERE TABLE_SCHEMA = ?", [
+            source.database,
+          ]),
         );
         out.push(
           Number(rows[0].n) > 0
@@ -89,7 +114,8 @@ export async function runDiagnostics({
             : ko("database_has_tables", "DATABASE_EMPTY"),
         );
       } finally {
-        await conn.end?.().catch(() => {});
+        // chiusura limitata; se appesa si abbandona il socket (il processo esce comunque)
+        await bounded(() => conn.end?.(), 1000).catch(() => conn.destroy?.());
       }
     } catch (e) {
       out.push(ko("database_connect", safeCode(e)));
@@ -97,11 +123,9 @@ export async function runDiagnostics({
   }
   if (env.BLOB_DB_BACKUP_RW_TOKEN) {
     try {
-      const page = await listBlobs({
-        prefix: "artyou/db-backups/",
-        limit: 1,
-        token: env.BLOB_DB_BACKUP_RW_TOKEN,
-      });
+      const page = await step("blob_list", () =>
+        listBlobs({ prefix: "artyou/db-backups/", limit: 1, token: env.BLOB_DB_BACKUP_RW_TOKEN }),
+      );
       out.push(ok("blob_list", { reachable: Array.isArray(page?.blobs) }));
     } catch (e) {
       out.push(ko("blob_list", safeCode(e)));
