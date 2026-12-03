@@ -45,6 +45,7 @@ async function signup(email, name) {
     headers: { Origin: BASE, "Content-Type": "application/json" },
     body: JSON.stringify({ email, password: PASSWORD, name }),
   });
+  if (!res.ok) throw Error("signup " + email + ": " + res.status + " · " + (await res.text()).slice(0, 180));
 }
 
 const tag = Date.now().toString(36);
