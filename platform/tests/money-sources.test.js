@@ -34,7 +34,7 @@ function scenario() {
       importo: 500,
       utente: "m3",
       corso: "c3",
-      origin: "archivio legacy",
+      origin: "archivio storico",
     },
   ];
   s.payments.push(
@@ -61,7 +61,7 @@ function scenario() {
 const sum = (s) =>
   s.payments.filter((p) => !isReferencePayment(p)).reduce((n, p) => n + Math.round(p.importo * 100), 0);
 
-test("Copie archivio legacy riconosciute, pagamenti del gestionale no", () => {
+test("Copie archivio storico riconosciute, pagamenti del gestionale no", () => {
   assert.equal(isReferencePayment({ id: "archive-pay-x" }), false);
   assert.equal(isReferencePayment({ id: "abc", fonte: "Archivio storico · copia" }), true);
   assert.equal(isReferencePayment({ id: "abc", registratoDa: "t1", metodo: "Contanti" }), false);
@@ -74,7 +74,7 @@ test("Le entrate della scuola sommano solo i pagamenti del gestionale", () => {
   assert.equal(
     report.pending.length,
     0,
-    "nessun pagamento resta in attesa per somiglianza con archivio legacy",
+    "nessun pagamento resta in attesa per somiglianza con archivio storico",
   );
   assert.ok(report.rows.every((r) => r.origin === "Nuovo pagamento"));
 });
@@ -105,7 +105,7 @@ test("Allievo e docente non vedono le copie archivio storico", () => {
   }
 });
 
-test("Le scadenze dell'allievo ignorano le copie archivio legacy", () => {
+test("Le scadenze dell'allievo ignorano le copie archivio storico", () => {
   const s = scenario();
   const e = s.enrollments.find((e) => e.id === "e2");
   const withCopies = enrollmentDues(s, e, "2027-12-31");
