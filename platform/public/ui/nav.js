@@ -409,7 +409,7 @@ function adminUsersTable(rows) {
       authorization.disabled = authorized || !access.registered;
     }
   }
-  if (!rows.length) el("p", "Nessun utente trovato.", wrap);
+  if (!rows.length) el("p", "Nessun utente trovato.", wrap).className = "table-empty";
 }
 
 export {
