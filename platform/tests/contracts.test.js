@@ -1,7 +1,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { contractAmounts, annualLimitWarning } from "../public/contracts.js";
-import { saveContract, cancelContract, contractPdf } from "../lib/contracts.js";
+import {
+  saveContract,
+  cancelContract,
+  contractPdf,
+  fillContract,
+  payContract,
+  saveAssociation,
+  associationProfile,
+} from "../lib/contracts.js";
+import { cashMovements } from "../public/rendiconto.js";
 import { visibleState } from "../lib/access.js";
 
 const admin = { id: "a1", ruolo: "Amministratore" };
@@ -22,6 +31,9 @@ const baseState = () => ({
   campaigns: [],
   audit: [],
   contracts: [],
+  transfers: [],
+  expenses: [],
+  refunds: [],
 });
 const input = (docente, extra = {}) => ({
   docente,
@@ -79,7 +91,6 @@ test("Solo l'amministratore registra contratti; dati non validi sono rifiutati",
   assert.throws(() => saveContract(state, admin, input("d1", { compensoLordo: 0 })), /maggiore di zero/);
   assert.throws(() => saveContract(state, admin, input("d1", { compensoLordo: 10.005 })), /maggiore di zero/);
   assert.throws(() => saveContract(state, admin, input("d1", { periodoAl: "2026-09-01" })), /antecedente/);
-  assert.throws(() => saveContract(state, admin, input("d1", { codiceFiscale: "ABC" })), /16 caratteri/);
   assert.equal(state.contracts.length, 0);
 });
 
@@ -117,29 +128,105 @@ test("Avviso oltre i 5.000 € annui (non blocca)", () => {
   );
 });
 
-test("Il PDF ha due pagine: contratto e ricevuta con le stesse cifre", () => {
+const association = {
+  denominazione: "Artyou Roma APS",
+  sedeLegale: "Via Esempio 1, 00100 Roma",
+  codiceFiscale: "12345678901",
+  rappresentante: "Fabio Leonardi",
+};
+const personal = {
+  luogoNascita: "Roma (RM)",
+  dataNascita: "1985-03-12",
+  residenza: "Roma (RM) via Appia 10",
+  codiceFiscale: "rssmra85c12h501x",
+};
+
+test("Il docente compila il modulo dei propri dati; solo il proprio contratto", () => {
   const state = baseState();
-  const c = saveContract(
-    state,
-    admin,
-    input("d1", { progetto: "Festival", luogoNascita: "Roma (RM)", codiceFiscale: "rssmra80a01h501u" }),
+  const c = saveContract(state, admin, input("d1"));
+  assert.equal(c.stato, "Da compilare");
+  assert.throws(
+    () => fillContract(state, { id: "d2", ruolo: "Docente" }, { id: c.id, ...personal }),
+    /non trovato/,
   );
-  const pdf = contractPdf(c, state.users[1], {
-    ARTYOU_LEGAL_NAME: "Associazione ARTYOU",
-    ARTYOU_ADDRESS: "Via Roma 1, Roma",
-  });
-  const text = pdf.toString("latin1");
+  assert.throws(
+    () =>
+      fillContract(state, { id: "d1", ruolo: "Docente" }, { id: c.id, ...personal, codiceFiscale: "ABC" }),
+    /16 caratteri/,
+  );
+  const done = fillContract(state, { id: "d1", ruolo: "Docente" }, { id: c.id, ...personal });
+  assert.equal(done.stato, "Compilato");
+  assert.equal(done.codiceFiscale, "RSSMRA85C12H501X");
+  assert.equal(visibleState(state, { id: "d1", ruolo: "Docente" }).contracts[0].luogoNascita, "Roma (RM)");
+});
+
+test("Dati dell'associazione obbligatori; il PDF ha due pagine con le stesse cifre", () => {
+  const state = baseState();
+  const c = saveContract(state, admin, input("d1", { progetto: "Festival" }));
+  fillContract(state, { id: "d1", ruolo: "Docente" }, { id: c.id, ...personal });
+  assert.throws(
+    () => contractPdf(state.contracts[0], state.users[1], associationProfile(state, {})),
+    /dati dell'associazione/,
+  );
+  assert.throws(() => saveAssociation(state, admin, { ...association, rappresentante: "" }), /Mancano/);
+  assert.throws(() => saveAssociation(state, { id: "d1", ruolo: "Docente" }, association), /non consentita/);
+  saveAssociation(state, admin, association);
+  const text = contractPdf(state.contracts[0], state.users[1], associationProfile(state, {})).toString(
+    "latin1",
+  );
   assert.equal(text.slice(0, 5), "%PDF-");
   assert.equal((text.match(/\/Type \/Page /g) || []).length, 2);
-  assert.match(text, /\/Count 2/);
   for (const needle of [
     "800,00",
     "160,00",
     "640,00",
     "RIT-2026-001",
-    "COLLABORAZIONE SALTUARIA ED OCCASIONALE",
+    "Artyou Roma APS",
+    "12345678901",
+    "Fabio Leonardi",
+    "RSSMRA85C12H501X",
     "Mario Rossi",
-    "RSSMRA80A01H501U",
   ])
     assert.ok(text.includes(needle), "manca " + needle);
+});
+
+test("Senza modulo compilato il PDF non si genera", () => {
+  const state = baseState();
+  saveAssociation(state, admin, association);
+  const c = saveContract(state, admin, input("d1"));
+  assert.throws(() => contractPdf(c, state.users[1], associationProfile(state, {})), /compilare il modulo/);
+});
+
+test("Il pagamento confluisce nei compensi docenti (U.A2.2) del rendiconto", () => {
+  const state = baseState();
+  const c = saveContract(state, admin, input("d1"));
+  assert.throws(
+    () => payContract(state, admin, { id: c.id, data: "2026-12-21", metodo: "Bonifico" }),
+    /compilare il modulo/,
+  );
+  fillContract(state, { id: "d1", ruolo: "Docente" }, { id: c.id, ...personal });
+  assert.throws(
+    () => payContract(state, admin, { id: c.id, data: "2026-12-21", metodo: "Assegno" }),
+    /Metodo/,
+  );
+  const paid = payContract(state, admin, { id: c.id, data: "2026-12-21", metodo: "Bonifico" });
+  assert.equal(paid.stato, "Pagato");
+  assert.equal(state.transfers.length, 1);
+  assert.equal(state.transfers[0].importo, 800);
+  assert.equal(state.transfers[0].docente, "d1");
+  assert.match(state.transfers[0].nome, /RIT-2026-001/);
+  const row = cashMovements(state).rows.find((r) => r.source === "transfers");
+  assert.equal(row?.voce, "U.A2.2");
+  assert.equal(row?.amount, 80000);
+  assert.equal(row?.direction, "out");
+  assert.throws(
+    () => payContract(state, admin, { id: c.id, data: "2026-12-21", metodo: "Bonifico" }),
+    /già pagato/,
+  );
+  assert.throws(() => cancelContract(state, admin, { id: c.id, motivo: "errore" }), /già pagato/);
+  assert.throws(() => saveContract(state, admin, { ...input("d1"), id: c.id }), /già pagato/);
+  assert.throws(
+    () => fillContract(state, { id: "d1", ruolo: "Docente" }, { id: c.id, ...personal }),
+    /già stato pagato/,
+  );
 });

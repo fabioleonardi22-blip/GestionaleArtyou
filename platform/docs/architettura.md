@@ -55,15 +55,20 @@ Scritture solo amministratori con `POST /api/rendiconto`. Excel generato nel bro
 
 ## Contratti docenti e ricevute con ritenuta d'acconto
 
-Collezione `contracts` (tabella `ag_rec_contracts`). L'amministrazione registra il contratto di collaborazione
-occasionale (sezione «Contratti e ricevute», `POST /api/contracts`, solo amministratori) e il server genera in
-automatico UNA ricevuta per contratto, quindi una per docente: `ricevuta = { numero RIT-AAAA-NNN, lordoCent,
-ritenutaCent (20%), nettoCent }`, sempre derivata dal `compensoLordo` del contratto e mai inserita a mano, così
-le cifre coincidono. Il numero non viene riusato dopo un annullamento. Il docente vede solo i propri contratti
-(`visibleState`) nella sezione «Contratti e ricevute» e nel proprio profilo; `GET /api/contracts/:id.pdf` produce il PDF
-a due pagine (contratto + ricevuta) per amministratori e per il docente interessato. Regole condivise in
-`public/contracts.js`, salvataggio e PDF in `lib/contracts.js` e `lib/simple-pdf.js`. Dati dell'associazione dalle
-variabili `ARTYOU_LEGAL_NAME`, `ARTYOU_ADDRESS`, `ARTYOU_FISCAL_CODE` e dal rappresentante legale del rendiconto.
+Collezione `contracts` (tabella `ag_rec_contracts`) e chiave `association` (dati dell'associazione: denominazione,
+sede legale, codice fiscale, partita IVA, legale rappresentante; si inseriscono dalla sezione «Contratti e ricevute»,
+senza di essi nessun PDF viene generato). Flusso (`POST /api/contracts`, azioni `save`, `fill`, `pay`, `cancel`,
+`association`):
+
+1. L'amministrazione registra le condizioni (docente, periodo, attività, compenso lordo). Il server genera UNA ricevuta
+   per contratto (`RIT-AAAA-NNN`, lordo/ritenuta 20%/netto derivati dal compenso, mai inseriti a mano). Stato «Da compilare».
+2. Il docente compila il modulo con i propri dati anagrafici nella sua pagina («Compila il modulo»): stato «Compilato»,
+   scarica il PDF a due pagine (contratto + ricevuta); la copia resta nella sua scheda (`visibleState`: solo i propri).
+3. L'amministrazione registra il pagamento: stato «Pagato» e creazione di un compenso docente in `transfers` (importo
+   lordo, descrizione con ritenuta e netto), che il rendiconto per cassa conta nella voce U.A2.2 (sezione commercialista).
+   Un contratto pagato non si modifica né si annulla da qui.
+
+Regole condivise in `public/contracts.js`; salvataggio, pagamento e PDF in `lib/contracts.js` e `lib/simple-pdf.js`.
 
 ## Comandi
 

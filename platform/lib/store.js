@@ -375,6 +375,7 @@ export function importState(raw) {
   }
   if (raw.contracts !== undefined && !Array.isArray(raw.contracts))
     throw new HttpError(400, "Formato contratti non valido");
+  if (raw.association !== undefined) state.association = structuredClone(raw.association);
   state.contracts = structuredClone(raw.contracts || []);
   const contractIds = new Set();
   for (const c of state.contracts) {

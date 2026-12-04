@@ -3487,10 +3487,10 @@ function showEnrollmentDetail(enrollment, payments) {
     return dd;
   };
   fact("Metodo Pagamento", enrollment.piano || "Da verificare");
-  const statusBadge = document.createElement("span");
-  statusBadge.textContent = status.label;
-  statusBadge.className = "pay-badge pay-badge-" + status.tone;
-  fact("Stato Pagamento", statusBadge);
+  const statusBadge2 = document.createElement("span");
+  statusBadge2.textContent = status.label;
+  statusBadge2.className = "pay-badge pay-badge-" + status.tone;
+  fact("Stato Pagamento", statusBadge2);
   fact("Importo", summary.amount === null ? "—" : money(summary.amount)).className = "pay-detail-amount";
   fact("Iscritto a partire da", monthYear(enrollment.inizio));
   fact("Prossima Scadenza Pagamento", summary.next ? longDate(summary.next.data) : "Nessuna");
@@ -8203,7 +8203,7 @@ function annualLimitWarning(state, input) {
   const total = yearTotalCents(state, input) + other + toCents(input.compensoLordo);
   return total > ANNUAL_OCCASIONAL_LIMIT_CENTS ? "Con questo contratto il docente supera i 5.000 € di compensi occasionali nell'anno solare." : "";
 }
-var WITHHOLDING_RATE, ANNUAL_OCCASIONAL_LIMIT_CENTS, toCents, validAmount, activeContracts, contractsFor;
+var WITHHOLDING_RATE, ANNUAL_OCCASIONAL_LIMIT_CENTS, toCents, validAmount, ASSOCIATION_FIELDS, associationMissing, activeContracts, contractsFor;
 var init_contracts = __esm({
   "public/contracts.js"() {
     init_access_roles();
@@ -8215,6 +8215,13 @@ var init_contracts = __esm({
       const amount = Number(value), cents2 = amount * 100;
       return value !== "" && value !== null && Number.isFinite(amount) && (allowZero ? amount >= 0 : amount > 0) && Number.isSafeInteger(Math.round(cents2)) && Math.abs(cents2 - Math.round(cents2)) <= 1e-7;
     };
+    ASSOCIATION_FIELDS = [
+      ["denominazione", "Denominazione completa"],
+      ["sedeLegale", "Sede legale"],
+      ["codiceFiscale", "Codice fiscale"],
+      ["rappresentante", "Legale rappresentante"]
+    ];
+    associationMissing = (profile) => ASSOCIATION_FIELDS.filter(([key2]) => !String(profile?.[key2] || "").trim()).map(([, label2]) => label2);
     activeContracts = (state) => (state?.contracts || []).filter((c) => c.stato !== "Annullato");
     contractsFor = (state, actor) => (state?.contracts || []).filter((c) => actor.ruolo === "Amministratore" || c.docente === actor.id).slice().sort((a, b) => String(b.periodoDal).localeCompare(String(a.periodoDal)));
   }
@@ -8225,7 +8232,10 @@ async function downloadContract(contract) {
   const response = await fetch("/api/contracts/" + encodeURIComponent(contract.id) + ".pdf", {
     headers: ui.activeRole ? { "X-Artyou-Role": ui.activeRole } : {}
   });
-  if (!response.ok) throw Error("Download non riuscito");
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({}));
+    throw Error(body.error || body.message || "Download non riuscito");
+  }
   const url = URL.createObjectURL(await response.blob());
   const link = el("a");
   link.href = url;
@@ -8235,6 +8245,11 @@ async function downloadContract(contract) {
 }
 function teacherName(id) {
   return ui.snapshot.state.users.find((u) => u.id === id)?.nome || "Docente";
+}
+function statusBadge(c, parent) {
+  const badge2 = el("span", c.stato, parent);
+  badge2.className = "finance-badge" + (c.stato === "Annullato" ? " outgoing-void" : "");
+  return badge2;
 }
 function receiptSummary(contract, parent) {
   const box = el("div", void 0, parent);
@@ -8251,7 +8266,7 @@ function renderContracts() {
   root.className = "finance-page outgoings-page contracts-page";
   el(
     "p",
-    admin ? "Registra il contratto di collaborazione occasionale. La ricevuta con ritenuta d'acconto del 20% viene creata in automatico per ogni docente, con la stessa cifra del contratto, e compare nella sua scheda." : "Qui trovi i tuoi contratti di collaborazione occasionale e le ricevute con la ritenuta d'acconto, con gli stessi importi del contratto.",
+    admin ? "Registra le condizioni del contratto di collaborazione occasionale: il docente compila il modulo con i propri dati e lo scarica, una copia resta nella sua pagina. La ricevuta con ritenuta d'acconto del 20% è generata in automatico con la stessa cifra. Quando registri il pagamento, il compenso confluisce nei compensi docenti del rendiconto (sezione commercialista)." : "Qui trovi i tuoi contratti di collaborazione occasionale: compila il modulo con i tuoi dati e scarica contratto e ricevuta. Una copia resta sempre in questa pagina.",
     root
   ).className = "finance-caption";
   if (admin && !consultation) {
@@ -8262,6 +8277,7 @@ function renderContracts() {
     el("strong", "Nuovo contratto docente", card);
     el("small", "Contratto + ricevuta con ritenuta d'acconto, generata in automatico.", card);
   }
+  if (admin) associationPanel(root, consultation);
   const rows = contractsFor(ui.snapshot.state, actor);
   const panel = el("section", void 0, root);
   panel.className = "finance-panel green";
@@ -8286,6 +8302,7 @@ function renderContracts() {
     "Ritenuta 20%",
     "Netto",
     "Ricevuta",
+    "Stato",
     "Azioni"
   ];
   const h = el("tr", void 0, t);
@@ -8306,7 +8323,6 @@ function renderContracts() {
     el("span", c.attivita, what);
     if (c.progetto) el("small", "Progetto: " + c.progetto, what).className = "outgoing-sub";
     if (cancelled) {
-      el("span", "Annullato", what).className = "finance-badge outgoing-void";
       if (c.motivoAnnullamento)
         el("small", "Motivo: " + c.motivoAnnullamento, what).className = "outgoing-sub";
     }
@@ -8316,13 +8332,15 @@ function renderContracts() {
       td.className = "finance-money";
     }
     cells[i++].textContent = c.ricevuta.numero;
+    const state = cells[i++];
+    statusBadge(c, state);
+    if (c.pagamento)
+      el("small", "Pagato il " + itDate(c.pagamento.data) + " · " + c.pagamento.metodo, state).className = "outgoing-sub";
     const act = cells[i];
-    button(
-      "Scarica PDF",
-      () => downloadContract(c).catch((e) => $("status").textContent = e.message),
-      act
-    ).className = "finance-detail-button";
-    if (admin && !cancelled && !consultation) {
+    if (canDownload(c)) downloadButton(c, act, "Scarica PDF");
+    if (admin && !consultation && !["Annullato", "Pagato"].includes(c.stato)) {
+      if (c.stato === "Compilato")
+        button("Registra pagamento", () => payDialog(c), act).className = "finance-detail-button";
       button("Modifica", () => contractEditor(c), act).className = "finance-detail-button";
       button("Annulla", () => cancelContract(c), act).className = "finance-detail-button outgoing-void-button";
     }
@@ -8342,14 +8360,195 @@ function renderTeacherContractsCard(parent) {
     item.className = "contract-item";
     el("strong", c.attivita, item);
     el("small", itDate(c.periodoDal) + " – " + itDate(c.periodoAl), item).className = "outgoing-sub";
+    statusBadge(c, item);
     receiptSummary(c, item);
-    button(
-      "Scarica contratto e ricevuta (PDF)",
-      () => downloadContract(c).catch((e) => $("status").textContent = e.message),
-      item
-    ).className = "finance-detail-button";
+    if (c.pagamento)
+      el("small", "Pagato il " + itDate(c.pagamento.data) + " · " + c.pagamento.metodo, item).className = "outgoing-sub";
+    const actions = el("div", void 0, item);
+    actions.className = "contract-actions";
+    if (c.stato !== "Pagato")
+      button(
+        c.stato === "Da compilare" ? "Compila il modulo" : "Modifica i miei dati",
+        () => teacherForm(c),
+        actions
+      ).className = "finance-detail-button";
+    if (canDownload(c)) downloadButton(c, actions, "Scarica contratto e ricevuta (PDF)");
+    else
+      el("small", "Compila il modulo per scaricare contratto e ricevuta.", actions).className = "outgoing-sub";
   }
   return card;
+}
+function downloadButton(contract, parent, label2) {
+  return Object.assign(
+    button(
+      label2,
+      () => downloadContract(contract).catch((e) => $("status").textContent = e.message),
+      parent
+    ),
+    { className: "finance-detail-button" }
+  );
+}
+function associationPanel(root, consultation) {
+  const data = ui.snapshot.state.association || {};
+  const missing = associationMissing(data);
+  const panel = el("section", void 0, root);
+  panel.className = "finance-panel purple";
+  el("h3", "Dati dell'associazione", panel);
+  if (missing.length)
+    el(
+      "p",
+      "Inserisci i dati dell'associazione (" + missing.join(", ") + "): compaiono nel contratto e nella ricevuta, e i docenti non possono scaricare i documenti finché mancano.",
+      panel
+    ).className = "finance-warning";
+  else
+    el(
+      "p",
+      data.denominazione + " · " + data.sedeLegale + " · C.F. " + data.codiceFiscale + (data.partitaIva ? " · P.IVA " + data.partitaIva : "") + " · Legale rappresentante: " + data.rappresentante,
+      panel
+    ).className = "finance-caption";
+  if (!consultation)
+    button(
+      missing.length ? "Inserisci i dati" : "Modifica i dati",
+      () => associationEditor(data),
+      panel
+    ).className = "finance-detail-button";
+}
+function associationEditor(data) {
+  $("detail-title").textContent = "Dati dell'associazione";
+  $("detail-body").replaceChildren();
+  const form = el("form", void 0, $("detail-body"));
+  form.className = "outgoing-form";
+  const inputs = {};
+  for (const [key2, label2] of ASSOCIATION_FIELDS)
+    inputs[key2] = field(form, label2, "text", data[key2], { wide: key2 !== "codiceFiscale", max: 160 });
+  inputs.partitaIva = field(form, "Partita IVA (se presente)", "text", data.partitaIva, {
+    required: false,
+    max: 11
+  });
+  inputs.luogo = field(form, "Città dei documenti", "text", data.luogo || "Roma", { max: 80 });
+  const error = el("p", void 0, form);
+  error.setAttribute("role", "alert");
+  error.className = "outgoing-error wide";
+  const actions = el("div", void 0, form);
+  actions.className = "outgoing-form-actions wide";
+  const cancel = el("button", "Annulla", actions);
+  cancel.type = "button";
+  cancel.className = "outgoing-cancel";
+  cancel.onclick = () => $("detail").close();
+  const submit = el("button", "Salva", actions);
+  submit.type = "submit";
+  submit.className = "outgoing-submit";
+  form.onsubmit = async (ev) => {
+    ev.preventDefault();
+    submit.disabled = true;
+    try {
+      await write("contracts", {
+        action: "association",
+        record: Object.fromEntries(Object.entries(inputs).map(([k, v]) => [k, v.value]))
+      });
+      $("detail").close();
+    } catch (err) {
+      error.textContent = err.message;
+      submit.disabled = false;
+    }
+  };
+  openDialog2();
+}
+function teacherForm(contract) {
+  $("detail-title").textContent = "Modulo di collaborazione occasionale";
+  $("detail-body").replaceChildren();
+  el(
+    "p",
+    contract.attivita + " · " + itDate(contract.periodoDal) + " – " + itDate(contract.periodoAl) + " · compenso lordo " + money(contract.ricevuta.lordoCent) + " (ritenuta 20% " + money(contract.ricevuta.ritenutaCent) + ", netto " + money(contract.ricevuta.nettoCent) + ")",
+    $("detail-body")
+  ).className = "finance-caption";
+  const form = el("form", void 0, $("detail-body"));
+  form.className = "outgoing-form";
+  const birthPlace = field(form, "Nato/a a (luogo e provincia)", "text", contract.luogoNascita, { max: 160 });
+  const birthDate = field(form, "Data di nascita", "date", contract.dataNascita);
+  const residence = field(form, "Residente a (città, via e numero)", "text", contract.residenza, {
+    wide: true,
+    max: 160
+  });
+  const fiscal = field(form, "Codice fiscale", "text", contract.codiceFiscale, { max: 16 });
+  fiscal.minLength = 16;
+  const error = el("p", void 0, form);
+  error.setAttribute("role", "alert");
+  error.className = "outgoing-error wide";
+  const actions = el("div", void 0, form);
+  actions.className = "outgoing-form-actions wide";
+  const cancel = el("button", "Annulla", actions);
+  cancel.type = "button";
+  cancel.className = "outgoing-cancel";
+  cancel.onclick = () => $("detail").close();
+  const submit = el("button", "Salva il modulo", actions);
+  submit.type = "submit";
+  submit.className = "outgoing-submit";
+  form.onsubmit = async (ev) => {
+    ev.preventDefault();
+    submit.disabled = true;
+    try {
+      await write("contracts", {
+        action: "fill",
+        record: {
+          id: contract.id,
+          luogoNascita: birthPlace.value,
+          dataNascita: birthDate.value,
+          residenza: residence.value,
+          codiceFiscale: fiscal.value
+        }
+      });
+      $("detail").close();
+    } catch (err) {
+      error.textContent = err.message;
+      submit.disabled = false;
+    }
+  };
+  openDialog2();
+}
+function payDialog(contract) {
+  $("detail-title").textContent = "Registra pagamento";
+  $("detail-body").replaceChildren();
+  const r = contract.ricevuta;
+  el(
+    "p",
+    teacherName(contract.docente) + " · " + r.numero + " · lordo " + money(r.lordoCent) + " · ritenuta " + money(r.ritenutaCent) + " · netto " + money(r.nettoCent),
+    $("detail-body")
+  ).className = "finance-caption";
+  el(
+    "p",
+    "Il compenso lordo di " + money(r.lordoCent) + " viene registrato tra le uscite (Compensi docenti) e confluisce nella voce A2.2 del rendiconto per cassa. La ritenuta di " + money(r.ritenutaCent) + " è indicata nella descrizione, da versare all'erario.",
+    $("detail-body")
+  );
+  const form = el("form", void 0, $("detail-body"));
+  form.className = "outgoing-form";
+  const date = field(form, "Data del pagamento", "date", today3());
+  const method = el("select", void 0, el("label", "Metodo", form));
+  for (const m of ["Bonifico", "Contanti", "Carta"]) el("option", m, method).value = m;
+  const error = el("p", void 0, form);
+  error.setAttribute("role", "alert");
+  error.className = "outgoing-error wide";
+  const actions = el("div", void 0, form);
+  actions.className = "outgoing-form-actions wide";
+  const cancel = el("button", "Indietro", actions);
+  cancel.type = "button";
+  cancel.className = "outgoing-cancel";
+  cancel.onclick = () => $("detail").close();
+  const submit = el("button", "Registra pagamento", actions);
+  submit.type = "submit";
+  submit.className = "outgoing-submit";
+  form.onsubmit = async (ev) => {
+    ev.preventDefault();
+    submit.disabled = true;
+    try {
+      await write("contracts", { action: "pay", id: contract.id, data: date.value, metodo: method.value });
+      $("detail").close();
+    } catch (err) {
+      error.textContent = err.message;
+      submit.disabled = false;
+    }
+  };
+  openDialog2();
 }
 function openDialog2() {
   const dialog = $("detail");
@@ -8371,7 +8570,7 @@ function contractEditor(existing) {
   $("detail-body").replaceChildren();
   el(
     "p",
-    "Compila i dati del contratto. Ritenuta e netto della ricevuta sono calcolati dal compenso lordo e non si inseriscono a mano.",
+    "Indica le condizioni concordate. I dati anagrafici li compila il docente. Ritenuta e netto della ricevuta sono calcolati dal compenso lordo e non si inseriscono a mano.",
     $("detail-body")
   ).className = "finance-caption";
   const form = el("form", void 0, $("detail-body"));
@@ -8383,17 +8582,6 @@ function contractEditor(existing) {
     el("option", u.nome, teacher).value = u.id;
   teacher.value = existing?.docente || "";
   if (existing) teacher.disabled = true;
-  const birthPlace = field(form, "Nato a (luogo e provincia)", "text", existing?.luogoNascita, {
-    required: false,
-    max: 160
-  });
-  const birthDate = field(form, "Data di nascita", "date", existing?.dataNascita, { required: false });
-  const residence = field(form, "Residente a (città, via e numero)", "text", existing?.residenza, {
-    required: false,
-    wide: true,
-    max: 160
-  });
-  const fiscal = field(form, "Codice fiscale", "text", existing?.codiceFiscale, { required: false, max: 16 });
   const activity = field(form, "Attività svolta", "text", existing?.attivita, { wide: true, max: 300 });
   activity.placeholder = "Es. conduzione del corso di improvvisazione teatrale";
   const project = field(form, "Progetto da rendicontare (facoltativo)", "text", existing?.progetto, {
@@ -8465,10 +8653,6 @@ function contractEditor(existing) {
         record: {
           ...existing ? { id: existing.id } : {},
           docente: teacher.value,
-          luogoNascita: birthPlace.value,
-          dataNascita: birthDate.value,
-          residenza: residence.value,
-          codiceFiscale: fiscal.value,
           attivita: activity.value,
           progetto: project.value,
           periodoDal: from.value,
@@ -8534,7 +8718,7 @@ function cancelContract(contract) {
   };
   openDialog2();
 }
-var today3, itDate;
+var today3, itDate, canDownload;
 var init_contracts2 = __esm({
   "public/ui/contracts.js"() {
     init_access_roles();
@@ -8543,6 +8727,7 @@ var init_contracts2 = __esm({
     init_core();
     today3 = () => (/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
     itDate = (iso) => /^\d{4}-\d{2}-\d{2}$/.test(iso || "") ? iso.split("-").reverse().join("/") : iso || "—";
+    canDownload = (c) => ["Compilato", "Pagato"].includes(c.stato);
   }
 });
 

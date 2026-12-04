@@ -78,7 +78,15 @@ import {
 import { Readable } from "node:stream";
 import { sendEmail } from "./lib/auth.js";
 import { createPaymentReceipt, paymentReceiptPdf, receiptEmail } from "./lib/payment-receipts.js";
-import { saveContract, cancelContract, contractPdf } from "./lib/contracts.js";
+import {
+  saveContract,
+  cancelContract,
+  contractPdf,
+  fillContract,
+  payContract,
+  saveAssociation,
+  associationProfile,
+} from "./lib/contracts.js";
 import { fetchSiteBookings, fetchSiteShowReceipts } from "./lib/site-bookings.js";
 import { fileURLToPath } from "node:url";
 import {
@@ -1411,9 +1419,12 @@ app.post("/api/contracts", async (req, res, next) => {
   try {
     const result = await mutate(req.body.revision, (state) => {
       const actor = actorFor(state, req.session);
-      return req.body.action === "cancel"
-        ? cancelContract(state, actor, req.body)
-        : saveContract(state, actor, req.body.record || {});
+      const action = req.body.action || "save";
+      if (action === "cancel") return cancelContract(state, actor, req.body);
+      if (action === "fill") return fillContract(state, actor, req.body.record || req.body);
+      if (action === "pay") return payContract(state, actor, req.body);
+      if (action === "association") return saveAssociation(state, actor, req.body.record || {});
+      return saveContract(state, actor, req.body.record || {});
     });
     res.json(result);
   } catch (e) {
@@ -1432,7 +1443,7 @@ app.get("/api/contracts/:id.pdf", async (req, res, next) => {
     res
       .type("application/pdf")
       .attachment("Contratto e ricevuta " + contract.ricevuta.numero + ".pdf")
-      .send(contractPdf(contract, teacher, process.env, state.rendicontoSettings?.rappresentante));
+      .send(contractPdf(contract, teacher, associationProfile(state)));
   } catch (e) {
     next(e);
   }

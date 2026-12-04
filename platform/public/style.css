@@ -3116,3 +3116,4 @@ dialog#detail.outgoing-dialog .outgoing-form-actions .outgoing-submit.danger{bac
 #workspace #view .contract-preview{margin:0;padding:10px 12px;border-radius:10px;background:#edf7f0;color:#266d46;font-size:13px;font-weight:600}
 #workspace #view .contract-preview:empty{display:none}
 #workspace #view .teacher-contracts-card{margin-top:18px!important}
+#workspace #view .contract-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:6px}

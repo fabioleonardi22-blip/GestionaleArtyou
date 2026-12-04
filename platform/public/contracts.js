@@ -28,6 +28,26 @@ export function contractAmounts(grossEuro) {
   return { gross, withholding, net: gross - withholding };
 }
 
+// Dati anagrafici del prestatore: li compila il docente sul modulo.
+export function personalDataProblem(data) {
+  if (!String(data?.luogoNascita || "").trim()) return "Indica il luogo di nascita";
+  if (!validDate(data?.dataNascita)) return "Indica la data di nascita";
+  if (!String(data?.residenza || "").trim()) return "Indica la residenza";
+  if (!/^[A-Za-z0-9]{16}$/.test(String(data?.codiceFiscale || "").trim()))
+    return "Il codice fiscale deve avere 16 caratteri";
+  return "";
+}
+
+// Dati dell'associazione necessari a contratto e ricevuta.
+export const ASSOCIATION_FIELDS = [
+  ["denominazione", "Denominazione completa"],
+  ["sedeLegale", "Sede legale"],
+  ["codiceFiscale", "Codice fiscale"],
+  ["rappresentante", "Legale rappresentante"],
+];
+export const associationMissing = (profile) =>
+  ASSOCIATION_FIELDS.filter(([key]) => !String(profile?.[key] || "").trim()).map(([, label]) => label);
+
 export const activeContracts = (state) => (state?.contracts || []).filter((c) => c.stato !== "Annullato");
 
 // Compenso già concordato con lo stesso docente nell'anno del contratto (esclusi contratto corrente e annullati).
@@ -54,11 +74,7 @@ export function contractProblem(state, input) {
     return "Dichiarazione su altri rapporti non valida";
   if (input.altriRapporti === "si" && !validAmount(input.altriRapportiImporto, true))
     return "Indica l'importo degli altri rapporti di collaborazione";
-  const fiscal = String(input.codiceFiscale || "").trim();
-  if (fiscal && !/^[A-Za-z0-9]{16}$/.test(fiscal)) return "Il codice fiscale deve avere 16 caratteri";
-  for (const key of ["luogoNascita", "residenza", "luogoContratto"])
-    if (String(input[key] || "").length > 160) return "Testo troppo lungo: " + key;
-  if (input.dataNascita && !validDate(input.dataNascita)) return "Data di nascita non valida";
+  if (String(input.luogoContratto || "").length > 160) return "Luogo del contratto troppo lungo";
   return "";
 }
 

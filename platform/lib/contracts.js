@@ -1,7 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { allowed, fail } from "./access.js";
-import { contractAmounts, contractProblem } from "../public/contracts.js";
+import {
+  associationMissing,
+  contractAmounts,
+  contractProblem,
+  personalDataProblem,
+} from "../public/contracts.js";
 import { makePdf } from "./simple-pdf.js";
+import Model from "./model.cjs";
+import { outgoingProblem } from "../public/money-sources.js";
 
 const clean = (value, max) =>
   String(value ?? "")
@@ -20,7 +27,14 @@ function nextReceiptNumber(state, year) {
   return "RIT-" + year + "-" + String(highest + 1).padStart(3, "0");
 }
 
-// Crea o modifica un contratto. La ricevuta (lordo, ritenuta 20%, netto) è sempre derivata dal
+const personalOf = (c) => ({
+  luogoNascita: c?.luogoNascita || "",
+  dataNascita: c?.dataNascita || "",
+  residenza: c?.residenza || "",
+  codiceFiscale: c?.codiceFiscale || "",
+});
+
+// Crea o modifica un contratto (condizioni concordate: docente, periodo, attività, compenso). La ricevuta (lordo, ritenuta 20%, netto) è sempre derivata dal
 // compenso del contratto: non si inserisce a mano, quindi le due cifre non possono divergere.
 export function saveContract(state, actor, input) {
   allowed(actor, ["Amministratore"]);
@@ -28,12 +42,9 @@ export function saveContract(state, actor, input) {
   const existing = input.id ? state.contracts.find((c) => c.id === input.id) : null;
   if (input.id && !existing) fail(404, "Contratto non trovato");
   if (existing?.stato === "Annullato") fail(409, "Un contratto annullato non si modifica");
+  if (existing?.stato === "Pagato") fail(409, "Un contratto già pagato non si modifica");
   const record = {
     docente: String(input.docente || ""),
-    luogoNascita: clean(input.luogoNascita, 160),
-    dataNascita: clean(input.dataNascita, 10),
-    residenza: clean(input.residenza, 160),
-    codiceFiscale: clean(input.codiceFiscale, 16).toUpperCase(),
     attivita: clean(input.attivita, 300),
     progetto: clean(input.progetto, 300),
     periodoDal: clean(input.periodoDal, 10),
@@ -44,7 +55,7 @@ export function saveContract(state, actor, input) {
     luogoContratto: clean(input.luogoContratto || "Roma", 160),
     dataContratto: clean(input.dataContratto, 10),
   };
-  const problem = contractProblem(state, record);
+  const problem = contractProblem(state, { ...record, ...personalOf(existing) });
   if (problem) fail(400, problem);
   const amounts = contractAmounts(record.compensoLordo);
   const now = new Date().toISOString();
@@ -58,7 +69,7 @@ export function saveContract(state, actor, input) {
     ...(existing || {}),
     ...record,
     id,
-    stato: "Attivo",
+    stato: personalDataProblem(existing || {}) ? "Da compilare" : "Compilato",
     creazione: existing?.creazione || now,
     modifica: now,
     ricevuta: {
@@ -83,10 +94,138 @@ export function saveContract(state, actor, input) {
   return row;
 }
 
+// Dati dell'associazione che compaiono nel contratto e nella ricevuta. Si inseriscono una volta sola
+// dall'amministrazione; in mancanza si usano le variabili d'ambiente.
+export function saveAssociation(state, actor, input) {
+  allowed(actor, ["Amministratore"]);
+  const record = {
+    denominazione: clean(input.denominazione, 120),
+    sedeLegale: clean(input.sedeLegale, 160),
+    codiceFiscale: clean(input.codiceFiscale, 16).toUpperCase(),
+    partitaIva: clean(input.partitaIva, 11),
+    rappresentante: clean(input.rappresentante, 120),
+    luogo: clean(input.luogo || "Roma", 80),
+  };
+  const missing = associationMissing(record);
+  if (missing.length) fail(400, "Mancano: " + missing.join(", "));
+  if (!/^(\d{11}|[A-Z0-9]{16})$/.test(record.codiceFiscale))
+    fail(400, "Il codice fiscale dell'associazione deve avere 11 cifre o 16 caratteri");
+  if (record.partitaIva && !/^\d{11}$/.test(record.partitaIva))
+    fail(400, "La partita IVA deve avere 11 cifre");
+  state.association = record;
+  state.audit ??= [];
+  state.audit.push({
+    data: new Date().toISOString(),
+    azione: "modifica",
+    tipo: "association",
+    id: "association",
+    attore: actor.id,
+  });
+  return record;
+}
+
+export function associationProfile(state, env = process.env) {
+  const saved = state.association || {};
+  return {
+    denominazione: saved.denominazione || clean(env.ARTYOU_LEGAL_NAME, 120),
+    sedeLegale: saved.sedeLegale || clean(env.ARTYOU_ADDRESS, 160),
+    codiceFiscale: saved.codiceFiscale || clean(env.ARTYOU_FISCAL_CODE, 16),
+    partitaIva: saved.partitaIva || "",
+    rappresentante:
+      saved.rappresentante ||
+      state.rendicontoSettings?.rappresentante ||
+      clean(env.ARTYOU_LEGAL_REPRESENTATIVE, 120),
+    luogo: saved.luogo || "Roma",
+  };
+}
+
+// Il docente compila i propri dati anagrafici sul modulo: restano nella sua scheda e si scarica il PDF.
+export function fillContract(state, actor, input) {
+  allowed(actor, ["Docente"]);
+  const row = (state.contracts || []).find((c) => c.id === input.id && c.docente === actor.id);
+  if (!row) fail(404, "Contratto non trovato");
+  if (row.stato === "Annullato") fail(409, "Il contratto è stato annullato");
+  if (row.stato === "Pagato") fail(409, "Il contratto è già stato pagato e non si modifica");
+  const data = {
+    luogoNascita: clean(input.luogoNascita, 160),
+    dataNascita: clean(input.dataNascita, 10),
+    residenza: clean(input.residenza, 160),
+    codiceFiscale: clean(input.codiceFiscale, 16).toUpperCase(),
+  };
+  const problem = personalDataProblem(data);
+  if (problem) fail(400, problem);
+  Object.assign(row, data, { stato: "Compilato", compilazione: new Date().toISOString() });
+  state.audit ??= [];
+  state.audit.push({
+    data: row.compilazione,
+    azione: "compilazione",
+    tipo: "contracts",
+    id: row.id,
+    attore: actor.id,
+  });
+  return row;
+}
+
+// Registra il pagamento: il compenso LORDO entra tra i compensi docenti (voce U.A2.2 del rendiconto
+// per cassa, sezione commercialista); la ritenuta resta indicata nella descrizione come da versare.
+export function payContract(state, actor, input) {
+  allowed(actor, ["Amministratore"]);
+  const row = (state.contracts || []).find((c) => c.id === input.id);
+  if (!row) fail(404, "Contratto non trovato");
+  if (row.stato === "Annullato") fail(409, "Il contratto è annullato");
+  if (row.stato === "Pagato") fail(409, "Il contratto risulta già pagato");
+  if (row.stato !== "Compilato") fail(409, "Il docente deve prima compilare il modulo");
+  const date = clean(input.data, 10),
+    method = String(input.metodo || "");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) fail(400, "Data del pagamento non valida");
+  if (!["Contanti", "Bonifico", "Carta"].includes(method)) fail(400, "Metodo di pagamento non valido");
+  const r = row.ricevuta;
+  const transfer = modelSave(state, "transfers", {
+    docente: row.docente,
+    importo: r.lordoCent / 100,
+    data: date,
+    metodo: method,
+    direzione: "Associazione → Docente",
+    nome:
+      "Contratto " +
+      r.numero +
+      " · lordo " +
+      eur(r.lordoCent) +
+      ", ritenuta 20% " +
+      eur(r.ritenutaCent) +
+      ", netto " +
+      eur(r.nettoCent),
+    contratto: row.id,
+    registratoDa: actor.id,
+  });
+  row.stato = "Pagato";
+  row.pagamento = { data: date, metodo: method, compensoId: transfer.id };
+  state.audit ??= [];
+  state.audit.push({
+    data: new Date().toISOString(),
+    azione: "pagamento",
+    tipo: "contracts",
+    id: row.id,
+    attore: actor.id,
+  });
+  return row;
+}
+
+function modelSave(state, kind, record) {
+  const problem = outgoingProblem(state, kind, record);
+  if (problem) fail(400, problem);
+  try {
+    return Model.save(state, kind, record);
+  } catch (error) {
+    fail(409, error?.message || "Dati non validi");
+  }
+}
+
 export function cancelContract(state, actor, input) {
   allowed(actor, ["Amministratore"]);
   const row = (state.contracts || []).find((c) => c.id === input.id);
   if (!row) fail(404, "Contratto non trovato");
+  if (row.stato === "Pagato") fail(409, "Il contratto è già pagato: annulla prima il compenso in Uscite");
   const reason = clean(input.motivo, 500);
   if (reason.length < 4) fail(400, "Scrivi il motivo dell'annullamento");
   row.stato = "Annullato";
@@ -110,11 +249,18 @@ const itDate = (iso) =>
 const blank = (value, fallback = "____________________") => (value ? value : fallback);
 
 // PDF a due pagine, come il modello Word: 1) contratto, 2) ricevuta con ritenuta d'acconto.
-export function contractPdf(contract, teacher, env = process.env, legalRepresentative = "") {
-  const org = clean(env.ARTYOU_LEGAL_NAME || "Associazione ARTYOU", 120),
-    address = clean(env.ARTYOU_ADDRESS || "sede legale: dati da configurare", 160),
-    fiscal = clean(env.ARTYOU_FISCAL_CODE || "dati da configurare", 40),
-    legalRep = clean(legalRepresentative || env.ARTYOU_LEGAL_REPRESENTATIVE || "____________________", 120);
+export function contractPdf(contract, teacher, profile) {
+  const missing = associationMissing(profile);
+  if (missing.length)
+    fail(
+      409,
+      "Completa i dati dell'associazione (" + missing.join(", ") + ") prima di generare il documento",
+    );
+  if (personalDataProblem(contract)) fail(409, "Il docente deve prima compilare il modulo con i propri dati");
+  const org = clean(profile.denominazione, 120),
+    address = clean(profile.sedeLegale, 160),
+    fiscal = clean(profile.codiceFiscale + (profile.partitaIva ? " - P.IVA " + profile.partitaIva : ""), 60),
+    legalRep = clean(profile.rappresentante, 120);
   const name = teacher?.nome || "____________________";
   const person =
     "il/la sig. " +
@@ -130,7 +276,7 @@ export function contractPdf(contract, teacher, env = process.env, legalRepresent
   const period = "dal " + itDate(contract.periodoDal) + " al " + itDate(contract.periodoAl);
   const days = Math.round((Date.parse(contract.periodoAl) - Date.parse(contract.periodoDal)) / 86400000) + 1;
   const { lordoCent, ritenutaCent, nettoCent, numero } = contract.ricevuta;
-  const place = contract.luogoContratto || "Roma";
+  const place = contract.luogoContratto || profile.luogo || "Roma";
 
   const page1 = [
     { text: "COLLABORAZIONE SALTUARIA ED OCCASIONALE", bold: true, size: 14, gap: 14 },
