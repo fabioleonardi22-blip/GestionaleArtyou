@@ -373,7 +373,9 @@ export async function restoreTest({
   const key = keyFrom(env);
   const read = async (p) => {
     const r = await get(p, { access: "private", token });
-    if (!r || r.statusCode !== 200 || !r.stream) throw new Error("Oggetto Blob non leggibile: " + p);
+    if (!r) throw Object.assign(new Error("Blob assente o non accessibile"), { code: "BLOB_GET_EMPTY" });
+    if (r.statusCode !== 200) throw Object.assign(new Error("Risposta Blob inattesa"), { code: "BLOB_HTTP_" + String(r.statusCode || "UNKNOWN") });
+    if (!r.stream) throw Object.assign(new Error("Stream Blob assente"), { code: "BLOB_STREAM_MISSING" });
     const chunks = [];
     for await (const c of r.stream) chunks.push(Buffer.from(c));
     return Buffer.concat(chunks);
