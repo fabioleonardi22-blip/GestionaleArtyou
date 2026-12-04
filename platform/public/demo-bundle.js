@@ -10521,7 +10521,9 @@ function renderContent() {
     amount.placeholder = "Importo €";
     const method = el("select", void 0, form);
     method.setAttribute("aria-label", "Metodo di pagamento");
-    ["Contanti", "Bonifico"].forEach((m) => el("option", m, method));
+    (ui.snapshot.actor.ruolo === "Docente" ? ["Contanti"] : ["Contanti", "Bonifico"]).forEach(
+      (m) => el("option", m, method)
+    );
     el("button", "Registra pagamento", form).type = "submit";
     let requestId = crypto.randomUUID();
     form.onsubmit = (e) => {
