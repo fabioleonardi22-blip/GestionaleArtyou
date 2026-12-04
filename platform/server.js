@@ -78,6 +78,7 @@ import {
 import { Readable } from "node:stream";
 import { sendEmail } from "./lib/auth.js";
 import { createPaymentReceipt, paymentReceiptPdf, receiptEmail } from "./lib/payment-receipts.js";
+import { saveContract, cancelContract, contractPdf } from "./lib/contracts.js";
 import { fetchSiteBookings, fetchSiteShowReceipts } from "./lib/site-bookings.js";
 import { fileURLToPath } from "node:url";
 import {
@@ -1400,6 +1401,38 @@ app.post("/api/records/:kind", async (req, res, next) => {
       { perRecord: true },
     );
     res.json(result);
+  } catch (e) {
+    next(e);
+  }
+});
+// Contratti di collaborazione occasionale: li registra solo l'amministrazione; la ricevuta con
+// ritenuta d'acconto viene generata in automatico, con lo stesso importo, per ogni contratto.
+app.post("/api/contracts", async (req, res, next) => {
+  try {
+    const result = await mutate(req.body.revision, (state) => {
+      const actor = actorFor(state, req.session);
+      return req.body.action === "cancel"
+        ? cancelContract(state, actor, req.body)
+        : saveContract(state, actor, req.body.record || {});
+    });
+    res.json(result);
+  } catch (e) {
+    next(e);
+  }
+});
+app.get("/api/contracts/:id.pdf", async (req, res, next) => {
+  try {
+    const state = (await readState()).state,
+      actor = actorFor(state, req.session);
+    const contract = (state.contracts || []).find((c) => c.id === req.params.id);
+    // Il docente scarica solo il proprio documento; per gli altri la risposta è identica a "non trovato".
+    if (!contract || (actor.ruolo !== "Amministratore" && !(actor.ruolo === "Docente" && contract.docente === actor.id)))
+      throw new HttpError(404, "Contratto non trovato");
+    const teacher = state.users.find((u) => u.id === contract.docente);
+    res
+      .type("application/pdf")
+      .attachment("Contratto e ricevuta " + contract.ricevuta.numero + ".pdf")
+      .send(contractPdf(contract, teacher, process.env, state.rendicontoSettings?.rappresentante));
   } catch (e) {
     next(e);
   }

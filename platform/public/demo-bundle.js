@@ -871,11 +871,11 @@ function openingBalances(state, targetYear, movements = cashMovements(state).row
   const saldi = state?.rendicontoSettings?.saldi || {};
   const years = Object.keys(saldi).map(Number).filter((y) => Number.isInteger(y) && y <= targetYear).sort((a, b) => b - a);
   const base = years[0];
-  const toCents = (v) => Math.round(Number(v || 0) * 100);
+  const toCents2 = (v) => Math.round(Number(v || 0) * 100);
   const result = {
-    cassa: base ? toCents(saldi[base].cassa) : 0,
-    banca: base ? toCents(saldi[base].banca) : 0,
-    prestitiSoci: base ? toCents(saldi[base].prestitiSoci) : 0,
+    cassa: base ? toCents2(saldi[base].cassa) : 0,
+    banca: base ? toCents2(saldi[base].banca) : 0,
+    prestitiSoci: base ? toCents2(saldi[base].prestitiSoci) : 0,
     source: base === targetYear ? "inserito" : base ? "calcolato dal " + base : "non impostato"
   };
   if (!base) return result;
@@ -887,13 +887,13 @@ function openingBalances(state, targetYear, movements = cashMovements(state).row
   return result;
 }
 function applyBalance(b, r) {
-  const field = (account) => account === "Cassa" ? "cassa" : "banca";
+  const field2 = (account) => account === "Cassa" ? "cassa" : "banca";
   if (r.direction === "move") {
-    b[field(r.account)] -= r.amount;
-    b[field(r.to)] += r.amount;
+    b[field2(r.account)] -= r.amount;
+    b[field2(r.to)] += r.amount;
     return;
   }
-  b[field(r.account)] += r.direction === "in" ? r.amount : -r.amount;
+  b[field2(r.account)] += r.direction === "in" ? r.amount : -r.amount;
   if (r.voce === "E.P4.1") b.prestitiSoci += r.amount;
   if (r.voce === "U.P4.1") b.prestitiSoci -= r.amount;
 }
@@ -3793,10 +3793,10 @@ function renderCalendar() {
   for (let i = 1; i <= count; i++) {
     const key2 = ui.calendarMonth + "-" + String(i).padStart(2, "0"), cell = el("div", void 0, grid);
     cell.className = "calendar-day";
-    const today5 = (/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
-    cell.classList.toggle("is-today", key2 === today5);
+    const today6 = (/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
+    cell.classList.toggle("is-today", key2 === today6);
     cell.classList.toggle("is-weekend", (/* @__PURE__ */ new Date(key2 + "T12:00:00Z")).getUTCDay() % 6 === 0);
-    if (key2 === today5) cell.setAttribute("aria-label", "Oggi, " + i);
+    if (key2 === today6) cell.setAttribute("aria-label", "Oggi, " + i);
     el("strong", String(i), cell);
     for (const l of calendarLessons.filter((l2) => l2.data === key2)) {
       const b = button(
@@ -6523,7 +6523,7 @@ function renderImportedFinance() {
   choices.className = "finance-filter-row";
   movements.insertBefore(choices, list);
   const makeChoice = (label2, entries) => {
-    const field = el("label", label2, choices), input = el("select", void 0, field);
+    const field2 = el("label", label2, choices), input = el("select", void 0, field2);
     input.setAttribute("aria-label", label2);
     for (const [value, name] of entries) el("option", name, input).value = value;
     return input;
@@ -6635,7 +6635,7 @@ function renderImportedFinance() {
     if (!rows.length) el("p", "Nessun movimento nel filtro.", list).className = "finance-empty";
   };
   search.oninput = draw;
-  for (const field of [typeFilter, methodFilter, linkFilter, order]) field.onchange = draw;
+  for (const field2 of [typeFilter, methodFilter, linkFilter, order]) field2.onchange = draw;
   button(
     "Azzera filtri",
     () => {
@@ -8186,6 +8186,366 @@ var init_outgoings = __esm({
   }
 });
 
+// public/contracts.js
+function contractAmounts(grossEuro) {
+  const gross = toCents(grossEuro), withholding = Math.round(gross * WITHHOLDING_RATE);
+  return { gross, withholding, net: gross - withholding };
+}
+function yearTotalCents(state, contract) {
+  const year2 = String(contract.periodoDal || "").slice(0, 4);
+  return activeContracts(state).filter(
+    (c) => c.id !== contract.id && c.docente === contract.docente && String(c.periodoDal).startsWith(year2)
+  ).reduce((sum, c) => sum + toCents(c.compensoLordo), 0);
+}
+function annualLimitWarning(state, input) {
+  if (!validAmount(input.compensoLordo)) return "";
+  const other = input.altriRapporti === "si" && validAmount(input.altriRapportiImporto, true) ? toCents(input.altriRapportiImporto) : 0;
+  const total = yearTotalCents(state, input) + other + toCents(input.compensoLordo);
+  return total > ANNUAL_OCCASIONAL_LIMIT_CENTS ? "Con questo contratto il docente supera i 5.000 € di compensi occasionali nell'anno solare." : "";
+}
+var WITHHOLDING_RATE, ANNUAL_OCCASIONAL_LIMIT_CENTS, toCents, validAmount, activeContracts, contractsFor;
+var init_contracts = __esm({
+  "public/contracts.js"() {
+    init_access_roles();
+    init_dues();
+    WITHHOLDING_RATE = 0.2;
+    ANNUAL_OCCASIONAL_LIMIT_CENTS = 5e5;
+    toCents = (value) => Math.round(Number(value) * 100);
+    validAmount = (value, allowZero = false) => {
+      const amount = Number(value), cents2 = amount * 100;
+      return value !== "" && value !== null && Number.isFinite(amount) && (allowZero ? amount >= 0 : amount > 0) && Number.isSafeInteger(Math.round(cents2)) && Math.abs(cents2 - Math.round(cents2)) <= 1e-7;
+    };
+    activeContracts = (state) => (state?.contracts || []).filter((c) => c.stato !== "Annullato");
+    contractsFor = (state, actor) => (state?.contracts || []).filter((c) => actor.ruolo === "Amministratore" || c.docente === actor.id).slice().sort((a, b) => String(b.periodoDal).localeCompare(String(a.periodoDal)));
+  }
+});
+
+// public/ui/contracts.js
+async function downloadContract(contract) {
+  const response = await fetch("/api/contracts/" + encodeURIComponent(contract.id) + ".pdf", {
+    headers: ui.activeRole ? { "X-Artyou-Role": ui.activeRole } : {}
+  });
+  if (!response.ok) throw Error("Download non riuscito");
+  const url = URL.createObjectURL(await response.blob());
+  const link = el("a");
+  link.href = url;
+  link.download = "Contratto e ricevuta " + contract.ricevuta.numero + ".pdf";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1e3);
+}
+function teacherName(id) {
+  return ui.snapshot.state.users.find((u) => u.id === id)?.nome || "Docente";
+}
+function receiptSummary(contract, parent) {
+  const box = el("div", void 0, parent);
+  box.className = "contract-receipt";
+  const r = contract.ricevuta;
+  el("strong", "Ricevuta " + r.numero, box);
+  el("span", "Lordo " + money(r.lordoCent) + " · Ritenuta 20% " + money(r.ritenutaCent), box);
+  el("strong", "Netto " + money(r.nettoCent), box);
+  return box;
+}
+function renderContracts() {
+  const actor = ui.snapshot.actor, admin = actor.ruolo === "Amministratore", consultation = Boolean(ui.snapshot.capabilities?.consultation);
+  const root = el("div", void 0, $("view"));
+  root.className = "finance-page outgoings-page contracts-page";
+  el(
+    "p",
+    admin ? "Registra il contratto di collaborazione occasionale. La ricevuta con ritenuta d'acconto del 20% viene creata in automatico per ogni docente, con la stessa cifra del contratto, e compare nella sua scheda." : "Qui trovi i tuoi contratti di collaborazione occasionale e le ricevute con la ritenuta d'acconto, con gli stessi importi del contratto.",
+    root
+  ).className = "finance-caption";
+  if (admin && !consultation) {
+    const actions = el("div", void 0, root);
+    actions.className = "outgoing-actions";
+    const card = button("", () => contractEditor(), actions);
+    card.className = "outgoing-action outgoing-transfer";
+    el("strong", "Nuovo contratto docente", card);
+    el("small", "Contratto + ricevuta con ritenuta d'acconto, generata in automatico.", card);
+  }
+  const rows = contractsFor(ui.snapshot.state, actor);
+  const panel = el("section", void 0, root);
+  panel.className = "finance-panel green";
+  el("h3", admin ? "Contratti registrati" : "I miei contratti e ricevute", panel);
+  if (!rows.length) {
+    el(
+      "p",
+      admin ? "Nessun contratto registrato." : "Non ci sono ancora contratti a tuo nome.",
+      panel
+    ).className = "finance-caption";
+    return;
+  }
+  const wrap = el("div", void 0, panel);
+  wrap.className = "table finance-ledger-wrap";
+  const t = el("table", void 0, wrap);
+  t.className = "finance-ledger outgoings-table";
+  const titles = [
+    ...admin ? ["Docente"] : [],
+    "Periodo",
+    "Attività",
+    "Lordo",
+    "Ritenuta 20%",
+    "Netto",
+    "Ricevuta",
+    "Azioni"
+  ];
+  const h = el("tr", void 0, t);
+  for (const x of titles) el("th", x, h);
+  for (const c of rows) {
+    const tr = el("tr", void 0, t);
+    const cancelled = c.stato === "Annullato";
+    if (cancelled) tr.className = "outgoing-cancelled";
+    const cells = titles.map((x) => {
+      const td = el("td", void 0, tr);
+      td.dataset.label = x;
+      return td;
+    });
+    let i = 0;
+    if (admin) cells[i++].textContent = teacherName(c.docente);
+    cells[i++].textContent = itDate(c.periodoDal) + " – " + itDate(c.periodoAl);
+    const what = cells[i++];
+    el("span", c.attivita, what);
+    if (c.progetto) el("small", "Progetto: " + c.progetto, what).className = "outgoing-sub";
+    if (cancelled) {
+      el("span", "Annullato", what).className = "finance-badge outgoing-void";
+      if (c.motivoAnnullamento)
+        el("small", "Motivo: " + c.motivoAnnullamento, what).className = "outgoing-sub";
+    }
+    for (const key2 of ["lordoCent", "ritenutaCent", "nettoCent"]) {
+      const td = cells[i++];
+      td.textContent = money(c.ricevuta[key2]);
+      td.className = "finance-money";
+    }
+    cells[i++].textContent = c.ricevuta.numero;
+    const act = cells[i];
+    button(
+      "Scarica PDF",
+      () => downloadContract(c).catch((e) => $("status").textContent = e.message),
+      act
+    ).className = "finance-detail-button";
+    if (admin && !cancelled && !consultation) {
+      button("Modifica", () => contractEditor(c), act).className = "finance-detail-button";
+      button("Annulla", () => cancelContract(c), act).className = "finance-detail-button outgoing-void-button";
+    }
+  }
+}
+function renderTeacherContractsCard(parent) {
+  const rows = contractsFor(ui.snapshot.state, ui.snapshot.actor).filter((c) => c.stato !== "Annullato");
+  const card = el("section", void 0, parent);
+  card.className = "finance-panel green teacher-contracts-card";
+  el("h3", "I miei contratti e ricevute", card);
+  if (!rows.length) {
+    el("p", "Non ci sono ancora contratti a tuo nome.", card).className = "finance-caption";
+    return card;
+  }
+  for (const c of rows) {
+    const item = el("article", void 0, card);
+    item.className = "contract-item";
+    el("strong", c.attivita, item);
+    el("small", itDate(c.periodoDal) + " – " + itDate(c.periodoAl), item).className = "outgoing-sub";
+    receiptSummary(c, item);
+    button(
+      "Scarica contratto e ricevuta (PDF)",
+      () => downloadContract(c).catch((e) => $("status").textContent = e.message),
+      item
+    ).className = "finance-detail-button";
+  }
+  return card;
+}
+function openDialog2() {
+  const dialog = $("detail");
+  dialog.classList.add("outgoing-dialog");
+  dialog.addEventListener("close", () => dialog.classList.remove("outgoing-dialog"), { once: true });
+  if (!dialog.open) dialog.showModal();
+}
+function field(form, label2, type, value, { required = true, wide: wide2 = false, max } = {}) {
+  const l = el("label", label2, form), input = el(type === "textarea" ? "textarea" : "input", void 0, l);
+  if (type !== "textarea") input.type = type;
+  input.value = value ?? "";
+  input.required = required;
+  if (max) input.maxLength = max;
+  if (wide2) l.classList.add("wide");
+  return input;
+}
+function contractEditor(existing) {
+  $("detail-title").textContent = existing ? "Modifica contratto docente" : "Nuovo contratto docente";
+  $("detail-body").replaceChildren();
+  el(
+    "p",
+    "Compila i dati del contratto. Ritenuta e netto della ricevuta sono calcolati dal compenso lordo e non si inseriscono a mano.",
+    $("detail-body")
+  ).className = "finance-caption";
+  const form = el("form", void 0, $("detail-body"));
+  form.className = "outgoing-form";
+  const teacher = el("select", void 0, el("label", "Docente", form));
+  teacher.required = true;
+  el("option", "Scegli il docente", teacher).value = "";
+  for (const u of ui.snapshot.state.users.filter((u2) => rolesFor(u2).includes("Docente")))
+    el("option", u.nome, teacher).value = u.id;
+  teacher.value = existing?.docente || "";
+  if (existing) teacher.disabled = true;
+  const birthPlace = field(form, "Nato a (luogo e provincia)", "text", existing?.luogoNascita, {
+    required: false,
+    max: 160
+  });
+  const birthDate = field(form, "Data di nascita", "date", existing?.dataNascita, { required: false });
+  const residence = field(form, "Residente a (città, via e numero)", "text", existing?.residenza, {
+    required: false,
+    wide: true,
+    max: 160
+  });
+  const fiscal = field(form, "Codice fiscale", "text", existing?.codiceFiscale, { required: false, max: 16 });
+  const activity = field(form, "Attività svolta", "text", existing?.attivita, { wide: true, max: 300 });
+  activity.placeholder = "Es. conduzione del corso di improvvisazione teatrale";
+  const project = field(form, "Progetto da rendicontare (facoltativo)", "text", existing?.progetto, {
+    required: false,
+    wide: true,
+    max: 300
+  });
+  const from = field(form, "Dal", "date", existing?.periodoDal);
+  const to = field(form, "Al", "date", existing?.periodoAl);
+  const gross = field(form, "Compenso lordo (€)", "number", existing?.compensoLordo);
+  gross.min = "0.01";
+  gross.step = "0.01";
+  const preview = el("p", void 0, form);
+  preview.className = "contract-preview wide";
+  preview.setAttribute("aria-live", "polite");
+  const others = el("select", void 0, el("label", "Altri rapporti di collaborazione nell'anno", form));
+  el("option", "Nessuno oltre 5.000 €", others).value = "no";
+  el("option", "Altri rapporti per un totale di…", others).value = "si";
+  others.value = existing?.altriRapporti || "no";
+  const othersAmount = field(
+    form,
+    "Totale altri rapporti (€)",
+    "number",
+    existing?.altriRapportiImporto || "",
+    { required: false }
+  );
+  othersAmount.min = "0";
+  othersAmount.step = "0.01";
+  const place = field(form, "Luogo", "text", existing?.luogoContratto || "Roma", { max: 160 });
+  const date = field(form, "Data del contratto", "date", existing?.dataContratto || today3());
+  const warning = el("p", void 0, form);
+  warning.className = "finance-warning wide";
+  const error = el("p", void 0, form);
+  error.setAttribute("role", "alert");
+  error.className = "outgoing-error wide";
+  const refresh2 = () => {
+    othersAmount.closest("label").hidden = others.value !== "si";
+    const value = Number(gross.value);
+    if (Number.isFinite(value) && value > 0) {
+      const a = contractAmounts(value);
+      preview.textContent = "Ricevuta automatica: lordo " + money(a.gross) + " · ritenuta 20% " + money(a.withholding) + " · netto " + money(a.net);
+    } else preview.textContent = "";
+    warning.textContent = annualLimitWarning(ui.snapshot.state, {
+      id: existing?.id,
+      docente: teacher.value,
+      periodoDal: from.value,
+      compensoLordo: gross.value,
+      altriRapporti: others.value,
+      altriRapportiImporto: othersAmount.value
+    });
+  };
+  for (const input of [teacher, gross, from, others, othersAmount]) input.addEventListener("input", refresh2);
+  refresh2();
+  const actions = el("div", void 0, form);
+  actions.className = "outgoing-form-actions wide";
+  const cancel = el("button", "Annulla", actions);
+  cancel.type = "button";
+  cancel.className = "outgoing-cancel";
+  cancel.onclick = () => $("detail").close();
+  const submit = el("button", existing ? "Salva modifiche" : "Crea contratto e ricevuta", actions);
+  submit.type = "submit";
+  submit.className = "outgoing-submit";
+  form.onsubmit = async (ev) => {
+    ev.preventDefault();
+    submit.disabled = true;
+    error.textContent = "";
+    try {
+      await write("contracts", {
+        record: {
+          ...existing ? { id: existing.id } : {},
+          docente: teacher.value,
+          luogoNascita: birthPlace.value,
+          dataNascita: birthDate.value,
+          residenza: residence.value,
+          codiceFiscale: fiscal.value,
+          attivita: activity.value,
+          progetto: project.value,
+          periodoDal: from.value,
+          periodoAl: to.value,
+          compensoLordo: Number(gross.value),
+          altriRapporti: others.value,
+          altriRapportiImporto: others.value === "si" ? Number(othersAmount.value || 0) : 0,
+          luogoContratto: place.value,
+          dataContratto: date.value
+        }
+      });
+      $("detail").close();
+    } catch (err) {
+      error.textContent = err.message;
+      submit.disabled = false;
+    }
+  };
+  openDialog2();
+}
+function cancelContract(contract) {
+  $("detail-title").textContent = "Annulla contratto";
+  $("detail-body").replaceChildren();
+  el(
+    "p",
+    teacherName(contract.docente) + " · " + contract.ricevuta.numero + " · lordo " + money(contract.ricevuta.lordoCent),
+    $("detail-body")
+  ).className = "finance-caption";
+  el(
+    "p",
+    "Il contratto e la sua ricevuta restano nell'elenco come annullati. Il numero della ricevuta non viene riutilizzato.",
+    $("detail-body")
+  );
+  const form = el("form", void 0, $("detail-body"));
+  form.className = "outgoing-form";
+  const reason = el("textarea", void 0, el("label", "Motivo dell'annullamento", form));
+  reason.rows = 2;
+  reason.required = true;
+  reason.minLength = 4;
+  reason.maxLength = 500;
+  reason.closest("label").classList.add("wide");
+  const error = el("p", void 0, form);
+  error.setAttribute("role", "alert");
+  error.className = "outgoing-error wide";
+  const actions = el("div", void 0, form);
+  actions.className = "outgoing-form-actions wide";
+  const back = el("button", "Indietro", actions);
+  back.type = "button";
+  back.className = "outgoing-cancel";
+  back.onclick = () => $("detail").close();
+  const confirm2 = el("button", "Annulla contratto", actions);
+  confirm2.type = "submit";
+  confirm2.className = "outgoing-submit danger";
+  form.onsubmit = async (ev) => {
+    ev.preventDefault();
+    confirm2.disabled = true;
+    try {
+      await write("contracts", { action: "cancel", id: contract.id, motivo: reason.value.trim() });
+      $("detail").close();
+    } catch (err) {
+      error.textContent = err.message;
+      confirm2.disabled = false;
+    }
+  };
+  openDialog2();
+}
+var today3, itDate;
+var init_contracts2 = __esm({
+  "public/ui/contracts.js"() {
+    init_access_roles();
+    init_contracts();
+    init_state();
+    init_core();
+    today3 = () => (/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
+    itDate = (iso) => /^\d{4}-\d{2}-\d{2}$/.test(iso || "") ? iso.split("-").reverse().join("/") : iso || "—";
+  }
+});
+
 // public/xlsx-writer.js
 function crc32(bytes) {
   let c = 4294967295;
@@ -8304,7 +8664,7 @@ var init_xlsx_writer = __esm({
 // public/ui/accountant.js
 function selectedYear() {
   const years = movementYears(ui.snapshot.state);
-  if (!years.includes(ui.accountantYear)) ui.accountantYear = Number(today3().slice(0, 4));
+  if (!years.includes(ui.accountantYear)) ui.accountantYear = Number(today4().slice(0, 4));
   return { year: ui.accountantYear, years };
 }
 function renderAccountant() {
@@ -8379,7 +8739,7 @@ function renderAccountant() {
   const source = el("p", void 0, root);
   source.className = "accountant-source";
   source.append(
-    "Fino al " + itDate(report.switchDate) + " fanno fede i movimenti importati da InfinityMundi; dal " + dayAfter(report.switchDate) + " quelli registrati nel gestionale. Le uscite vengono sempre dal gestionale."
+    "Fino al " + itDate2(report.switchDate) + " fanno fede i movimenti importati da InfinityMundi; dal " + dayAfter(report.switchDate) + " quelli registrati nel gestionale. Le uscite vengono sempre dal gestionale."
   );
   if (report.excludedBeforeSwitch.length) {
     const n = report.excludedBeforeSwitch.length;
@@ -8417,7 +8777,7 @@ function renderAccountant() {
     list
   );
   el("dt", "Data di passaggio", list);
-  el("dd", "InfinityMundi fino al " + itDate(report.switchDate) + ", poi gestionale", list);
+  el("dd", "InfinityMundi fino al " + itDate2(report.switchDate) + ", poi gestionale", list);
   el("dt", "Rappresentante legale", list);
   el("dd", report.rappresentante || "Non indicato", list);
   el("dt", "Voci delle categorie di spesa", list);
@@ -8452,7 +8812,7 @@ function renderSources(root, state, current) {
       "Storico InfinityMundi (quote e tessere)",
       sum.ledger.total,
       sum.ledger.counted,
-      (years ? "Per anno " + years + ". " : "") + "Conta fino al " + itDate(sum.cutoff) + (sum.ledger.badDate ? ". " + sum.ledger.badDate + " con data non leggibile" : "")
+      (years ? "Per anno " + years + ". " : "") + "Conta fino al " + itDate2(sum.cutoff) + (sum.ledger.badDate ? ". " + sum.ledger.badDate + " con data non leggibile" : "")
     ],
     [
       "Pagamenti corsi registrati nel gestionale",
@@ -8701,7 +9061,7 @@ function movementEditor(existing) {
     ],
     existing?.tipo || "Entrata"
   );
-  const date = formInput(form, "Data", "date", existing?.data || today3());
+  const date = formInput(form, "Data", "date", existing?.data || today4());
   const amount = formInput(form, "Importo (€)", "number", existing?.importo ?? "");
   amount.min = "0.01";
   amount.step = "0.01";
@@ -8859,7 +9219,7 @@ function printRendiconto(report) {
   root.id = "print-area";
   root.className = "rc-print";
   el("h1", "Artyou · Rendiconto per cassa " + c.year, root);
-  el("p", "Confronto con il " + p.year + " · generato dal gestionale il " + today3(), root).className = "rc-print-meta";
+  el("p", "Confronto con il " + p.year + " · generato dal gestionale il " + today4(), root).className = "rc-print-meta";
   const grid = el("div", void 0, root);
   grid.className = "rc-print-grid";
   const yearHead = (tr, label2) => {
@@ -8928,7 +9288,7 @@ function downloadExcel(report, state) {
   const money2 = (cents2, s = S.euro) => cell(Math.round(cents2) / 100, s);
   const rows = [
     [cell("Artyou · Rendiconto per cassa " + c.year, S.title)],
-    [cell("Confronto con il " + p.year + " · generato dal gestionale il " + today3(), S.text)],
+    [cell("Confronto con il " + p.year + " · generato dal gestionale il " + today4(), S.text)],
     [],
     [
       cell("", S.header),
@@ -9007,7 +9367,7 @@ function downloadExcel(report, state) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1e3);
 }
-var today3, euro2, SOURCE_LABEL, itDate, dayAfter, select;
+var today4, euro2, SOURCE_LABEL, itDate2, dayAfter, select;
 var init_accountant = __esm({
   "public/ui/accountant.js"() {
     init_rendiconto();
@@ -9016,7 +9376,7 @@ var init_accountant = __esm({
     init_core();
     init_finance();
     init_render();
-    today3 = () => (/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
+    today4 = () => (/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
     euro2 = (c) => c ? money(c) : "€ -";
     SOURCE_LABEL = {
       payments: "Pagamenti corsi",
@@ -9027,7 +9387,7 @@ var init_accountant = __esm({
       otherMovements: "Altri movimenti",
       ledger: "Storico InfinityMundi"
     };
-    itDate = (d) => (/* @__PURE__ */ new Date(d + "T12:00:00")).toLocaleDateString("it-IT");
+    itDate2 = (d) => (/* @__PURE__ */ new Date(d + "T12:00:00")).toLocaleDateString("it-IT");
     dayAfter = (d) => {
       const x = /* @__PURE__ */ new Date(d + "T12:00:00");
       x.setDate(x.getDate() + 1);
@@ -9100,7 +9460,7 @@ function renderLive() {
   const stamp = el("p", "Ultimo controllo " + (/* @__PURE__ */ new Date()).toLocaleTimeString("it-IT"), title);
   stamp.id = "live-stamp";
   stamp.className = "live-stamp";
-  const day = today4();
+  const day = today5();
   const ofDay = feed.filter((r) => r.data === day);
   const year2 = Number(day.slice(0, 4));
   const now = rendiconto(state, year2).current.closing;
@@ -9178,7 +9538,7 @@ function renderLive() {
     el("p", "Mostrate le ultime 150 operazioni.", root).className = "finance-caption";
   firstPaint = false;
 }
-var LIVE_INTERVAL, FILTERS, SOURCE_LABEL2, dayOf, timeOf, today4, timer, seen, firstPaint;
+var LIVE_INTERVAL, FILTERS, SOURCE_LABEL2, dayOf, timeOf, today5, timer, seen, firstPaint;
 var init_live = __esm({
   "public/ui/live.js"() {
     init_rendiconto();
@@ -9205,7 +9565,7 @@ var init_live = __esm({
     };
     dayOf = (iso) => new Date(iso).toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
     timeOf = (iso) => new Date(iso).toLocaleTimeString("it-IT", { timeZone: "Europe/Rome", hour: "2-digit", minute: "2-digit" });
-    today4 = () => (/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
+    today5 = () => (/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
     timer = null;
     seen = /* @__PURE__ */ new Set();
     firstPaint = true;
@@ -9615,6 +9975,11 @@ function renderContent() {
     const me = ui.snapshot.state.users.find((u) => u.id === ui.snapshot.actor.id);
     if (!me) return;
     detailProfile(me);
+    if (ui.snapshot.actor.ruolo === "Docente") renderTeacherContractsCard($("view"));
+    return;
+  }
+  if (ui.section === "contracts" && ["Amministratore", "Docente"].includes(ui.snapshot.actor.ruolo)) {
+    renderContracts();
     return;
   }
   if (ui.section === "dues") {
@@ -9716,14 +10081,14 @@ function renderContent() {
         "Nuove iscrizioni temporaneamente disattivate in modalità consultazione.",
         $("view")
       ).className = "notice";
-    const today5 = (/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
+    const today6 = (/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
     for (const c of ui.snapshot.state.courses) {
       const card = el("article", void 0, $("view"));
       card.className = "student-course-card";
       el("h3", c.nome, card);
       el("p", [c.sede, c.giorni, c.orario].filter(Boolean).join(" · "), card);
       const existing = ui.snapshot.state.enrollments.some((e) => e.corso === c.id);
-      const start = today5 < c.inizio ? c.inizio : today5;
+      const start = today6 < c.inizio ? c.inizio : today6;
       const hasCard = !c.tessera || ui.snapshot.state.memberships.some(
         (m) => m.stato === "Attiva" && ui.snapshot.state.campaigns.some(
           (cp) => cp.id === m.campagna && cp.inizio <= start && cp.fine >= start
@@ -9958,6 +10323,7 @@ var init_content = __esm({
     init_render();
     init_reports2();
     init_outgoings();
+    init_contracts2();
     init_accountant();
     init_live();
     init_class_filters();
@@ -10091,6 +10457,7 @@ function renderNav() {
     "reports",
     "dues",
     "documents",
+    "contracts",
     "cardCheck",
     "profile",
     "guide"
@@ -10282,6 +10649,7 @@ function renderAdminShell() {
       ["reports", "Reportistica", null, "olive"],
       ["operations", "Avanzate", null, "orange"],
       ["outgoings", "Uscite", null, "red"],
+      ["contracts", "Contratti docenti", null, "forest"],
       ["accountant", "Commercialista", null, "olive"],
       ["live", "Live operazioni", null, "orange"]
     ]) {
@@ -10300,6 +10668,7 @@ function renderAdminShell() {
       "courses",
       "payments",
       "outgoings",
+      "contracts",
       "accountant",
       "live",
       "profile"
@@ -10427,6 +10796,7 @@ var init_nav = __esm({
       reports: "Report operativi",
       finance: "Finanza",
       outgoings: "Uscite",
+      contracts: "Contratti e ricevute",
       accountant: "Commercialista",
       live: "Live",
       communications: "Comunicazioni",
@@ -10451,6 +10821,7 @@ var init_nav = __esm({
       reports: "M3 3h18v18H3zM7 16v-5M12 16V7M17 16v-3",
       operations: "M3 6h18M3 12h18M3 18h18M8 3v6M16 9v6M10 15v6",
       outgoings: "M3 7h15v13H3zM18 10h3v7h-3M7 3h11v4M15 13.5h.01M12 2l-3 3 3 3",
+      contracts: "M6 2h9l3 3v17H6zM14 2v4h4M9 9h6M9 13h6M9 17h4",
       accountant: "M6 2h9l3 3v17H6zM14 2v4h4M9 10h6M9 14h6M9 18h3",
       live: "M2 12h4l3-8 4 16 3-8h6"
     };
@@ -11116,8 +11487,8 @@ function adminCoursesTable(rows) {
     courseLink.setAttribute("aria-label", "Apri scheda corso " + (row.nome || ""));
     if (row.fonte) el("small", row.fonte, name);
     const teacher = el("td", void 0, tr);
-    const teacherName = row.docente ? ref("users", row.docente) : "Da assegnare";
-    const teacherBadge = el("span", teacherName, teacher);
+    const teacherName2 = row.docente ? ref("users", row.docente) : "Da assegnare";
+    const teacherBadge = el("span", teacherName2, teacher);
     teacherBadge.className = "course-teacher-badge" + (row.docente ? "" : " unassigned");
     el("td", row.sede || "—", tr);
     el("td", row.fine || "—", tr);
@@ -11154,9 +11525,9 @@ function memberCourseAction(course, parent) {
     note.className = "course-status";
     return;
   }
-  const today5 = (/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" }), existing = ui.snapshot.state.enrollments.some(
+  const today6 = (/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" }), existing = ui.snapshot.state.enrollments.some(
     (e) => e.corso === course.id && e.utente === ui.snapshot.actor.id
-  ), start = today5 < course.inizio ? course.inizio : today5, hasCard = !course.tessera || ui.snapshot.state.memberships.some(
+  ), start = today6 < course.inizio ? course.inizio : today6, hasCard = !course.tessera || ui.snapshot.state.memberships.some(
     (m) => m.stato === "Attiva" && ui.snapshot.state.campaigns.some(
       (cp) => cp.id === m.campagna && cp.inizio <= start && cp.fine >= start
     )
@@ -11169,7 +11540,7 @@ function memberCourseAction(course, parent) {
     ["Annuale (1 rata)", course.annuale]
   ])
     if (Number(value) > 0) el("option", label2 + " · " + money(Math.round(value * 100)), select3).value = label2;
-  const full = course.disponibilita?.rimanenti === 0, closed = course.fine < today5;
+  const full = course.disponibilita?.rimanenti === 0, closed = course.fine < today6;
   const join = button(
     existing ? "Già iscritto" : !hasCard ? "Tessera richiesta" : full ? "Corso completo" : closed ? "Corso terminato" : "Iscriviti",
     () => write("enroll", { corso: course.id, piano: select3.value }),
@@ -11622,9 +11993,9 @@ function syncPasswordConfirmation() {
   const studentSignup = ui.signup && !bootstrapOnly && !accountantSignup;
   registrationReady = accountantSignup ? accountantRegistrationAvailable : studentRegistrationReady;
   $("register").hidden = !ui.signup && !(publicRegistrationAvailable || ui.activeRole === "Commercialista" && accountantRegistrationAvailable);
-  document.querySelectorAll("#registration-fields input, #registration-fields select").forEach((field) => {
-    field.disabled = !studentSignup;
-    field.required = studentSignup && field.dataset.required === "true";
+  document.querySelectorAll("#registration-fields input, #registration-fields select").forEach((field2) => {
+    field2.disabled = !studentSignup;
+    field2.required = studentSignup && field2.dataset.required === "true";
   });
   $("registration-fields").hidden = !studentSignup;
   const emailLabel = $("auth-form").elements.email.closest("label");
@@ -12054,7 +12425,7 @@ var ReplicaModel = /* @__PURE__ */ (() => {
     }
     return out;
   }
-  function paymentReport(s, e, today5) {
+  function paymentReport(s, e, today6) {
     let budget = s.payments.filter((p) => p.iscrizione === e.id).reduce((a, p) => a + cents2(p.importo), 0);
     const rows = schedule(s, e).map((r) => {
       const due = cents2(r.importo);
@@ -12065,7 +12436,7 @@ var ReplicaModel = /* @__PURE__ */ (() => {
     return {
       paid: rows.filter((r) => r.paid).length,
       total: rows.length,
-      late: rows.filter((r) => !r.paid && r.data < today5).length,
+      late: rows.filter((r) => !r.paid && r.data < today6).length,
       next: rows.find((r) => !r.paid)?.data || "Completato"
     };
   }
@@ -12120,10 +12491,10 @@ var ReplicaModel = /* @__PURE__ */ (() => {
       }
     }
     const exists = (k, id) => next[k].some((x) => x.id === id);
-    const relation = (rows, field, kind, optional = false) => {
+    const relation = (rows, field2, kind, optional = false) => {
       for (const r of next[rows])
-        if (!(optional && !r[field]) && !exists(kind, r[field]))
-          throw Error("Collegamento mancante: " + rows + "." + field);
+        if (!(optional && !r[field2]) && !exists(kind, r[field2]))
+          throw Error("Collegamento mancante: " + rows + "." + field2);
     };
     relation("courses", "docente", "users", true);
     relation("memberships", "utente", "users");
