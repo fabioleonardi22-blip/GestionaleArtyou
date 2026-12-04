@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { cashPayment } from "../lib/workflows.js";
+import { createPaymentReceipt } from "../lib/payment-receipts.js";
 
 const state = () => ({
   users: [
@@ -72,4 +73,18 @@ test("Permessi invariati: l'allievo non registra, il docente solo contanti", () 
   assert.throws(() => pay(s, "m", {}));
   assert.throws(() => pay(s, "t", { metodo: "Bonifico" }));
   assert.equal(s.payments.length, 0);
+});
+
+test("Idempotenza e ricevute: un invio ripetuto non duplica la ricevuta né il numero progressivo", () => {
+  const s = state();
+  const user = s.users.find((u) => u.id === "m");
+  const course = s.courses[0];
+  // Stesso percorso della route /api/payment: pagamento, poi ricevuta.
+  const first = pay(s, "t", { requestId: "req-12345678" });
+  const r1 = createPaymentReceipt(s, first, user, course);
+  const again = pay(s, "t", { requestId: "req-12345678" });
+  const r2 = createPaymentReceipt(s, again, user, course);
+  assert.equal(r2.id, r1.id);
+  assert.equal(s.receipts.length, 1);
+  assert.equal(s.receiptSequence, 1);
 });
