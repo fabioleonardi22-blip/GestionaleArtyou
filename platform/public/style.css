@@ -2458,11 +2458,8 @@ body #view .admin-course-table .course-name-link:hover{text-decoration:underline
 #workspace #nav a[href="#courses"]{--topic-ink:#176c83;--topic-soft:#eaf6fa}
 #workspace #nav a[href="#payments"]{--topic-ink:#9c365e;--topic-soft:#fceef3}
 #workspace #nav a[href="#profile"]{--topic-ink:#416783;--topic-soft:#edf3f8}
-#workspace #nav a[href="#outgoings"]{--topic-ink:#a3332f;--topic-soft:#fdeeee}
-#workspace #nav a[href="#accountant"]{--topic-ink:#55715c;--topic-soft:#edf5ee}
-#workspace #nav a[href="#live"]{--topic-ink:#8a5a18;--topic-soft:#fff5e5}
-#workspace #nav a.primary-admin-tab{background:var(--topic-soft,#eef2f6)!important;color:var(--topic-ink,#26313a)!important;border:1px solid color-mix(in srgb,var(--topic-ink,#26313a) 25%,white)!important;box-shadow:none}
-#workspace #nav a.primary-admin-tab[aria-current=page]{background:var(--topic-ink,#13181d)!important;color:white!important;border-color:var(--topic-ink,#13181d)!important}
+#workspace #nav a.primary-admin-tab{background:var(--topic-soft)!important;color:var(--topic-ink)!important;border:1px solid color-mix(in srgb,var(--topic-ink) 25%,white)!important;box-shadow:none}
+#workspace #nav a.primary-admin-tab[aria-current=page]{background:var(--topic-ink)!important;color:white!important;border-color:var(--topic-ink)!important}
 
 
 
@@ -3084,6 +3081,3 @@ dialog#detail.outgoing-dialog .outgoing-form-actions .outgoing-submit.danger{bac
   outline: 3px solid #f0b429;
   outline-offset: 2px;
 }
-
-/* Stato vuoto uniforme nelle tabelle, senza alterare dati o azioni. */
-.table>p.table-empty{margin:0;padding:18px 20px;color:#4a5560;font-size:14px;line-height:1.5;text-align:left}

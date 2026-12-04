@@ -7,13 +7,13 @@ const core=readFileSync(new URL("../public/ui/core.js",import.meta.url),"utf8");
 
 test("tutte le voci principali hanno colori e fallback leggibili",()=>{
  for(const name of ["users","memberships","campaigns","courses","payments","profile","outgoings","accountant","live"]){
-  assert.match(css,new RegExp('#workspace #nav a\\[href="#'+name+'"\\]\\{--topic-ink:'));
+  assert.ok(css.includes('#workspace #nav a[href="#'+name+'"]{--topic-ink:'),name);
  }
- assert.match(css,/--topic-soft,#eef2f6/);
- assert.match(css,/--topic-ink,#13181d/);
+ assert.ok(css.includes("--topic-soft,#eef2f6"));
+ assert.ok(css.includes("--topic-ink,#13181d"));
 });
 test("gli stati vuoti delle tabelle amministrative hanno classe dedicata",()=>{
- assert.match(core,/Nessun dato disponibile\\.\", wrap\\)\\.className = \"table-empty\"/);
- assert.match(nav,/Nessun utente trovato\\.\", wrap\\)\\.className = \"table-empty\"/);
- assert.match(css,/\\.table>p\\.table-empty\\{[^}]*padding:18px 20px/);
+ assert.ok(core.includes('"Nessun dato disponibile.", wrap).className = "table-empty"'));
+ assert.ok(nav.includes('"Nessun utente trovato.", wrap).className = "table-empty"'));
+ assert.ok(css.includes(".table>p.table-empty{margin:0;padding:18px 20px"));
 });
