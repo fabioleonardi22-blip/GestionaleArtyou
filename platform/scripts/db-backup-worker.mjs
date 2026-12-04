@@ -64,13 +64,13 @@ process.on("unhandledRejection", (e) => fatal("unhandled_rejection", e));
 
 let mods;
 try {
-  const [mysql, blob, backup, diag] = await Promise.all([
+  const [mysql, blob, backup, diag, simple] = await Promise.all([
     import("mysql2/promise"),
     import("@vercel/blob"),
     import("../lib/db-backup.js"),
-    import("../lib/db-backup-diagnose.js"),
+    import("../lib/db-backup-diagnose.js"),\n    import("../lib/db-backup-simple.js"),
   ]);
-  mods = { mysql: mysql.default, ...blob, ...backup, ...diag };
+  mods = { mysql: mysql.default, ...blob, ...backup, ...diag, ...simple };
 } catch (e) {
   fatal("startup_import", e); // es. ERR_MODULE_NOT_FOUND: dipendenza o file mancante nell'immagine
 }
@@ -79,7 +79,7 @@ const {
   put,
   list,
   del,
-  createDatabaseBackup,
+  createSimpleDatabaseBackup,
   applyRetention,
   parseDatabaseUrl,
   spawnRunner,
@@ -163,7 +163,7 @@ try {
   );
   const query = async (sql, p) => (await conn.query(sql, p))[0];
   const token = process.env.BLOB_DB_BACKUP_RW_TOKEN;
-  const result = await createDatabaseBackup({
+  const result = await createSimpleDatabaseBackup({
     put,
     token,
     query,
