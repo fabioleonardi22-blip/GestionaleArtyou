@@ -191,6 +191,8 @@ export function showPaymentForm(enrollment) {
   save.type = "submit";
   save.className = "pay-primary-button";
   if (ui.snapshot?.capabilities?.consultation) save.disabled = true;
+  // Stesso identificativo per tutti i tentativi di questo modulo: un nuovo invio non duplica il movimento.
+  const requestId = crypto.randomUUID();
   form.onsubmit = async (ev) => {
     ev.preventDefault();
     const value = Number(amount.value);
@@ -206,6 +208,7 @@ export function showPaymentForm(enrollment) {
         importo: value,
         metodo: "Contanti",
         note: note.value.trim(),
+        requestId,
       });
       $("detail").close();
     } catch (err) {

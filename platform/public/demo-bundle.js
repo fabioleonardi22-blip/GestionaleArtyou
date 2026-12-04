@@ -100,8 +100,8 @@ function validDate(value) {
 }
 function euroCents(value) {
   if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) return null;
-  const result = Math.round(value * 100);
-  return Number.isSafeInteger(result) && result > 0 && result <= 1e12 ? result : null;
+  const scaled = value * 100, result = Math.round(scaled);
+  return Number.isSafeInteger(result) && result > 0 && result <= 1e12 && Math.abs(scaled - result) <= 1e-7 ? result : null;
 }
 function isReferencePayment(p) {
   const tag = String(p?.fonte || "") + " " + String(p?.origin || "");
@@ -477,6 +477,7 @@ var init_access_roles = __esm({
     accessRoles = [
       "Membro",
       "Docente",
+      "Commercialista",
       "Amministratore",
       "Amministratore + Docente"
     ];
@@ -528,6 +529,58 @@ function outgoingsReport(state, { from = "", to = "" } = {}) {
     cancelled: rows.filter((r) => !r.active).length
   };
 }
+function addShowReceipts(report, source, filter = {}) {
+  const feed = source?.showReceipts;
+  report.showReceiptsAvailable = feed?.available === true;
+  report.showReceiptsUnavailableReason = feed?.available === false ? String(feed.reason || "Fonte non disponibile") : "";
+  report.showReceiptsCount = 0;
+  report.showReceiptsDuplicates = 0;
+  if (!report.showReceiptsAvailable || !Array.isArray(feed.receipts)) return report;
+  const inPeriod = (d) => (!filter.from || d >= filter.from) && (!filter.to || d <= filter.to);
+  const existingRefs = new Set((source.ledger || []).map((r) => String(r.stripeID || "")).filter(Boolean));
+  const existingIds = new Set((source.ledger || []).map((r) => String(r.id || "")));
+  const seen2 = /* @__PURE__ */ new Set();
+  const monthly = new Map(report.monthly.map((r) => [r.month, { ...r }]));
+  let added = 0;
+  for (const receipt of feed.receipts) {
+    const id = String(receipt.id || ""), reference = String(receipt.reference || "");
+    if (!id || seen2.has(id) || existingIds.has(id) || reference && existingRefs.has(reference)) {
+      report.showReceiptsDuplicates++;
+      continue;
+    }
+    seen2.add(id);
+    if (!inPeriod(receipt.date)) continue;
+    const cents2 = Math.round(Number(receipt.amount) * 100);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(receipt.date) || !Number.isSafeInteger(cents2) || cents2 <= 0 || receipt.currency !== "EUR") continue;
+    const row = {
+      id,
+      tipo: "incasso spettacolo",
+      nome: String(receipt.event || "Spettacolo"),
+      data: receipt.date,
+      metodo: String(receipt.method || "Pagamento online"),
+      importo: cents2 / 100,
+      amount: cents2,
+      origin: "Sito Artyou · spettacoli",
+      linked: false,
+      utente: "",
+      corso: "",
+      registratoDa: "Feed aggregato sito",
+      paymentStatus: receipt.status
+    };
+    report.rows.push(row);
+    const key2 = receipt.date.slice(0, 7);
+    if (!monthly.has(key2)) monthly.set(key2, { month: key2, incoming: 0, outgoing: 0, net: 0 });
+    monthly.get(key2).incoming += cents2;
+    report.incoming += cents2;
+    report.newIncoming += cents2;
+    added++;
+  }
+  report.monthly = [...monthly.values()].sort((a, b) => b.month.localeCompare(a.month)).map((r) => ({ ...r, net: r.incoming - r.outgoing }));
+  report.net = report.incoming - report.outgoing;
+  report.showReceiptsCount = added;
+  report.rows.sort((a, b) => String(b.data).localeCompare(String(a.data)));
+  return report;
+}
 function schoolFinance(state, filter = {}) {
   const report = importedFinance(
     {
@@ -535,15 +588,18 @@ function schoolFinance(state, filter = {}) {
       ...activeOutgoings(state),
       ledger: [],
       financialDecisions: [],
-      payments: operationalPayments(state)
+      payments: operationalPayments(state).filter((p) => p.metodo !== "Stripe test")
     },
     filter
   );
-  report.source = "Pagamenti registrati nel gestionale";
-  return report;
+  report.source = "Pagamenti registrati nel gestionale e incassi spettacoli";
+  return addShowReceipts(report, state, filter);
 }
 function referenceFinance(state, filter = {}) {
-  const report = importedFinance({ ...state, payments: [], membershipPayments: [] }, filter);
+  const report = importedFinance(
+    { ...state, ...activeOutgoings(state), payments: [], membershipPayments: [] },
+    filter
+  );
   report.source = "InfinityMundi · solo confronto";
   return report;
 }
@@ -575,6 +631,9 @@ function outgoingProblem(state, kind, input) {
   if (!validDate(input?.data)) return "Data dell'uscita non valida";
   const amount = Number(input.importo);
   if (!Number.isFinite(amount) || amount <= 0) return "Importo deve essere positivo";
+  const cents2 = amount * 100;
+  if (!Number.isSafeInteger(Math.round(cents2)) || Math.abs(cents2 - Math.round(cents2)) > 1e-7)
+    return "Importo non valido: inserire un valore positivo con massimo due decimali";
   if (input.nome !== void 0 && String(input.nome).length > 200) return "Descrizione troppo lunga";
   if (input.metodo !== void 0 && !["Contanti", "Bonifico", "Carta"].includes(input.metodo))
     return "Metodo di pagamento non valido";
@@ -2322,6 +2381,14 @@ var init_offline_finance = __esm({
   }
 });
 
+// public/portal-origin.js
+var PORTAL_ORIGIN;
+var init_portal_origin = __esm({
+  "public/portal-origin.js"() {
+    PORTAL_ORIGIN = "https://gestionaleartyou.vercel.app";
+  }
+});
+
 // public/consultation.js
 function consultationRequestAllowed(method, path) {
   const verb = String(method).toUpperCase();
@@ -2330,11 +2397,12 @@ function consultationRequestAllowed(method, path) {
     return verb === "GET" && path === "/api/auth/get-session" || verb === "POST" && permittedPosts.has(path);
   return ["GET", "HEAD", "OPTIONS"].includes(verb) || verb === "POST" && permittedPosts.has(path);
 }
-var serverBeta, browserBeta, consultationMessage, permittedPosts;
+var serverWritable, browserBeta, consultationMessage, permittedPosts;
 var init_consultation = __esm({
   "public/consultation.js"() {
-    serverBeta = typeof process !== "undefined" && process?.env?.ARTYOU_ENV === "beta";
-    browserBeta = typeof window !== "undefined" && (/beta-operativa/.test(window.location.hostname) || /^gestionaleartyou-beta(?:-|\.)/.test(window.location.hostname));
+    init_portal_origin();
+    serverWritable = typeof process !== "undefined" && ["beta", "production"].includes(process?.env?.ARTYOU_ENV);
+    browserBeta = typeof window !== "undefined" && (window.location.origin === PORTAL_ORIGIN || /beta-operativa/.test(window.location.hostname) || /^gestionaleartyou-beta(?:-|\\.)/.test(window.location.hostname));
     consultationMessage = "Modalità consultazione: i dati si aggiornano tramite importazione. Modifiche, pagamenti e invio email sono disattivati.";
     permittedPosts = /* @__PURE__ */ new Set([
       "/api/access-role",
@@ -2589,7 +2657,7 @@ function memberPaymentRows(state, actorId) {
 }
 function renderMemberPage(snapshot, section, ctx) {
   if (snapshot.actor.ruolo !== "Membro") return false;
-  const { view, toolbar, el: el2, button: button2, goTo: goTo2, money: money2, courseAction, editProfile, loadShowBookings } = ctx, state = snapshot.state, actor = snapshot.actor, date = (/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" }), me = state.users.find((u) => u.id === actor.id);
+  const { view, toolbar, el: el2, button: button2, goTo: goTo2, money: money2, api: api2, courseAction, editProfile, loadShowBookings } = ctx, state = snapshot.state, actor = snapshot.actor, date = (/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" }), me = state.users.find((u) => u.id === actor.id);
   const own = memberEnrollments(state, actor.id, { date }), cardValid = state.memberships.find(
     (m) => m.utente === actor.id && membershipSummary(state, m, date).valid
   );
@@ -2646,7 +2714,6 @@ function renderMemberPage(snapshot, section, ctx) {
   };
   if (!["overview", "courses", "enrollments", "profile", "trials", "payments"].includes(section))
     return false;
-  if (section === "payments" && !snapshot.capabilities?.consultation) return false;
   view.classList.add("member-page");
   if (snapshot.capabilities?.consultation) {
     const coverage = state.sourceCoverage;
@@ -2936,6 +3003,58 @@ function renderMemberPage(snapshot, section, ctx) {
       info(dl, "Metodo", p.metodo);
       if (/test|demo/i.test(p.metodo || "")) badge2("Pagamento di prova", box);
       if (p.data > date) badge2("Data futura", box);
+    }
+    el2("h2", "Le mie ricevute", view);
+    const receipts = (state.receipts || []).slice().sort((a, b) => String(b.paymentDate || "").localeCompare(String(a.paymentDate || "")));
+    const receiptList = el2("div", void 0, view);
+    receiptList.className = "member-payment-grid";
+    if (!receipts.length) empty(
+      "Nessuna ricevuta disponibile",
+      "Le ricevute dei pagamenti registrati compariranno qui dopo la conferma.",
+      receiptList
+    );
+    for (const receipt of receipts) {
+      const card = el2("article", void 0, receiptList);
+      card.className = "member-panel member-receipt";
+      el2("h3", receipt.courseName || "Pagamento", card);
+      const dl = el2("dl", void 0, card);
+      dl.className = "member-info";
+      info(dl, "Numero ricevuta", receipt.number);
+      info(dl, "Data pagamento", receipt.paymentDate);
+      info(dl, "Importo", money2(receipt.amountCents));
+      const statusLabel = receipt.emailStatus === "sent" ? "Email inviata" : receipt.emailStatus === "failed" ? "Invio email non riuscito" : "Email in attesa";
+      const emailBadge = badge2(statusLabel, card, receipt.emailStatus === "sent" ? "green" : "");
+      const actions = el2("div", void 0, card);
+      actions.className = "actions";
+      const download2 = button2("Scarica PDF", async () => {
+        const response = await fetch("/api/my-receipts/" + encodeURIComponent(receipt.id) + ".pdf");
+        if (!response.ok) throw Error("Download ricevuta non riuscito");
+        const blob = await response.blob();
+        const url = URL.createObjectURL(blob);
+        const link = el2("a");
+        link.href = url;
+        link.download = receipt.number + ".pdf";
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1e3);
+      }, actions);
+      download2.className = "comm-btn-secondary";
+      if (!receipt.emailAvailable) {
+        el2("p", "Email non disponibile: aggiorna l’indirizzo nell’anagrafica per ricevere la ricevuta.", card);
+      }
+      if (receipt.emailStatus !== "sent" && receipt.emailAvailable && !snapshot.capabilities?.consultation) {
+        const retry = button2("Invia / riprova email", async () => {
+          const result = await api2("my-receipts/" + encodeURIComponent(receipt.id) + "/send", {});
+          if (!result.ok) throw Error("Invio non completato: " + result.status);
+          await api2("state").then((latest) => {
+            const current = latest.state.receipts?.find((r) => r.id === receipt.id);
+            if (current) receipt.emailStatus = current.emailStatus;
+          });
+          emailBadge.textContent = "Email inviata";
+          emailBadge.className = "member-badge green";
+          retry.remove();
+        }, actions);
+        retry.className = "comm-btn-primary";
+      }
     }
     el2("h2", "Rate e saldi dei miei corsi", view);
     if (!own.length) el2("p", "Nessuna iscrizione personale importata.", view);
@@ -3456,26 +3575,12 @@ function showPaymentForm(enrollment) {
   amount.required = true;
   amount.inputMode = "decimal";
   if (report.available && report.next?.remaining) amount.value = (report.next.remaining / 100).toFixed(2);
-  const cashLabel = el("label", void 0, form);
-  cashLabel.className = "pay-form-check";
-  const cash = el("input", void 0, cashLabel);
-  cash.type = "checkbox";
-  cash.checked = true;
-  cashLabel.append("Pagamento in contanti");
-  const methodLabel = el("label", "Altro metodo", form);
-  methodLabel.className = "pay-form-method";
-  const method = el("select", void 0, methodLabel);
-  for (const [value, text2] of [
-    ["Bonifico", "Bonifico"],
-    ["Carta", "Carta (POS)"]
-  ])
-    el("option", text2, method).value = value;
-  const syncMethod = () => {
-    methodLabel.hidden = cash.checked;
-    method.disabled = cash.checked;
-  };
-  cash.onchange = syncMethod;
-  syncMethod();
+  const methodNotice = el(
+    "p",
+    "Il Docente può registrare manualmente soltanto pagamenti in contanti. Bonifici, carta e PayPal non sono registrabili da questa schermata.",
+    form
+  );
+  methodNotice.className = "pay-form-method";
   const noteLabel = el("label", "Note", form);
   const note = el("textarea", void 0, noteLabel);
   note.maxLength = 2e3;
@@ -3494,6 +3599,7 @@ function showPaymentForm(enrollment) {
   save.type = "submit";
   save.className = "pay-primary-button";
   if (ui.snapshot?.capabilities?.consultation) save.disabled = true;
+  const requestId = crypto.randomUUID();
   form.onsubmit = async (ev) => {
     ev.preventDefault();
     const value = Number(amount.value);
@@ -3507,8 +3613,9 @@ function showPaymentForm(enrollment) {
       await write("payment", {
         iscrizione: enrollment.id,
         importo: value,
-        metodo: cash.checked ? "Contanti" : method.value,
-        note: note.value.trim()
+        metodo: "Contanti",
+        note: note.value.trim(),
+        requestId
       });
       $("detail").close();
     } catch (err) {
@@ -6279,7 +6386,12 @@ function financeStat(parent, label2, value, tone, icon2) {
   el("strong", value, text2);
 }
 function renderImportedFinance(ledgerOnly = false) {
+  const legacyMirror = ui.snapshot.capabilities?.legacyMirror === true;
   const root = el("div", void 0, $("view"));
+  if (ledgerOnly && !legacyMirror) {
+    el("p", "I movimenti importati sono disattivati in questa installazione.", root);
+    return;
+  }
   root.className = "finance-page";
   const top = el("div", void 0, root);
   top.className = "finance-heading";
@@ -6288,7 +6400,7 @@ function renderImportedFinance(ledgerOnly = false) {
   el("h2", ledgerOnly ? "Movimenti InfinityMundi" : "Finanze della scuola", title);
   el(
     "p",
-    ledgerOnly ? "Solo confronto: questi movimenti non entrano nelle entrate del gestionale." : "Incassi registrati nel gestionale, bilanci e confronto con InfinityMundi.",
+    ledgerOnly ? "Solo confronto: questi movimenti non entrano nelle entrate del gestionale." : legacyMirror ? "Incassi registrati nel gestionale, bilanci e confronto con la fonte esterna." : "Incassi e uscite registrati direttamente nel gestionale Artyou.",
     title
   );
   const filters = el("div", void 0, root);
@@ -6329,10 +6441,14 @@ function renderImportedFinance(ledgerOnly = false) {
   financeStat(stats, "Movimenti nel periodo", String(report.rows.length), "purple", "card");
   const source = el(
     "p",
-    ledgerOnly ? "Fonte: copia dei movimenti InfinityMundi. Serve solo a verificare che il gestionale funzioni: nessun importo viene sommato alle entrate della scuola." : "Fonte: pagamenti registrati nel gestionale (quote corsi e tessere). I movimenti InfinityMundi non sono sommati: li trovi nel confronto in fondo alla pagina.",
+    ledgerOnly ? "Fonte: copia dei movimenti InfinityMundi. Serve solo a verificare che il gestionale funzioni: nessun importo viene sommato alle entrate della scuola." : legacyMirror ? "Fonte: pagamenti del gestionale e incassi aggregati degli spettacoli dal sito Artyou. Le fonti esterne restano separate." : "Fonte: pagamenti e movimenti registrati direttamente nel gestionale Artyou.",
     root
   );
   source.className = "finance-source";
+  if (!ledgerOnly && report.showReceiptsAvailable === false)
+    el("p", "Incassi spettacoli non aggiornati: " + (report.showReceiptsUnavailableReason || "fonte non disponibile") + ". Gli altri totali restano consultabili.", root).className = "finance-warning";
+  else if (!ledgerOnly && report.showReceiptsCount)
+    el("p", report.showReceiptsCount + " incassi spettacoli aggregati inclusi nel totale; " + (report.showReceiptsDuplicates || 0) + " duplicati esclusi.", root).className = "finance-caption";
   if (report.testPayments)
     el("p", report.testPayments + " pagamenti Stripe test esclusi dalla contabilità reale.", root).className = "finance-caption";
   if (report.pending.length)
@@ -6426,7 +6542,7 @@ function renderImportedFinance(ledgerOnly = false) {
       report.issues.length + " movimenti esclusi per dati invalidi, duplicati o tipo da classificare.",
       root
     ).className = "notice";
-  if (report.importedWarnings.length) {
+  if (legacyMirror && report.importedWarnings.length) {
     const warnings = section("Incassi importati da verificare", "search", "orange");
     el(
       "p",
@@ -6592,7 +6708,7 @@ function renderImportedFinance(ledgerOnly = false) {
   ).className = "finance-reset";
   draw();
   if (!ledgerOnly) {
-    renderReferenceComparison(root, section);
+    if (legacyMirror) renderReferenceComparison(root, section);
     return;
   }
   const reconcile = section("Associazione dei movimenti InfinityMundi ai corsi", "course", "purple");
@@ -7080,7 +7196,9 @@ function renderMemberships() {
       el("h2", c.nome, root);
       el("p", c.inizio + " – " + c.fine + " · " + c.importo + " €", root);
       const request = button("Richiedi tessera", () => write("membership", { campagna: c.id }), root);
-      request.disabled = ui.snapshot.state.memberships.some((m) => m.campagna === c.id) || date < c.inizio || date > c.fine || c.importo == null;
+      request.disabled = ui.snapshot.state.memberships.some(
+        (m) => m.utente === ui.snapshot.actor.id && m.campagna === c.id
+      ) || date < c.inizio || date > c.fine || c.importo == null;
     }
   applySearch();
 }
@@ -7856,35 +7974,6 @@ var init_reports2 = __esm({
 });
 
 // public/ui/sync.js
-function parseMirrorCsv(text2) {
-  const rows = [];
-  let row = [], cell = "", quoted = false;
-  for (let i = 0; i < text2.length; i++) {
-    const ch = text2[i];
-    if (ch === '"') {
-      if (quoted && text2[i + 1] === '"') {
-        cell += '"';
-        i++;
-      } else quoted = !quoted;
-    } else if (ch === "," && !quoted) {
-      row.push(cell);
-      cell = "";
-    } else if ((ch === "\n" || ch === "\r") && !quoted) {
-      if (ch === "\r" && text2[i + 1] === "\n") i++;
-      row.push(cell);
-      cell = "";
-      if (row.some((v) => v !== "")) rows.push(row);
-      row = [];
-    } else cell += ch;
-  }
-  if (cell !== "" || row.length) {
-    row.push(cell);
-    if (row.some((v) => v !== "")) rows.push(row);
-  }
-  if (!rows.length) return [];
-  const headers = rows.shift().map((v, i) => i === 0 ? v.replace(/^\uFEFF/, "").trim() : v.trim());
-  return rows.map((cols) => Object.fromEntries(headers.map((h, i) => [h, String(cols[i] ?? "").trim()])));
-}
 function openRosterReconciliation(course) {
   const dialog = $("detail");
   dialog.replaceChildren();
@@ -8493,132 +8582,6 @@ function renderSyncDashboard() {
       );
   }
 }
-function renderMirrorImport() {
-  const view = $("view");
-  const card = el("article", void 0, view);
-  card.className = "mirror-import-card";
-  el("h2", "Specchio InfinityMundi", card);
-  el(
-    "p",
-    "Importa utenti, corsi e movimenti economici come dati di sola lettura. Controlla l’anteprima prima di salvare. Le autorizzazioni esistenti vengono conservate.",
-    card
-  );
-  const grid = el("div", void 0, card);
-  grid.className = "mirror-import-grid";
-  const usersBox = el("label", void 0, grid);
-  el("strong", "CSV Utenti", usersBox);
-  el("span", "Aggiorna anagrafiche e aggiunge utenti senza duplicare i collegamenti.", usersBox);
-  const usersInput = el("input", void 0, usersBox);
-  usersInput.type = "file";
-  usersInput.accept = ".csv,text/csv";
-  usersInput.setAttribute("aria-label", "CSV Utenti");
-  if (ui.snapshot.capabilities?.registryEdit !== true) {
-    usersInput.disabled = true;
-    el("span", "Riservato agli amministratori autorizzati a modificare le anagrafiche.", usersBox);
-  }
-  const courseBox = el("label", void 0, grid);
-  el("strong", "CSV Corsi", courseBox);
-  el("span", "Esporta l’elenco corsi da InfinityMundi.", courseBox);
-  const coursesInput = el("input", void 0, courseBox);
-  coursesInput.type = "file";
-  coursesInput.accept = ".csv,text/csv";
-  const financeBox = el("label", void 0, grid);
-  el("strong", "CSV Finanze", financeBox);
-  el("span", "Esporta movimenti, pagamenti e tesseramenti.", financeBox);
-  const financeInput = el("input", void 0, financeBox);
-  financeInput.type = "file";
-  financeInput.accept = ".csv,text/csv";
-  const result = el("div", void 0, card);
-  result.className = "mirror-import-result";
-  let prepared = null;
-  const readFiles = async () => {
-    for (const input of [usersInput, coursesInput, financeInput])
-      if (input.files[0]?.size > 10 * 1024 * 1024) throw Error("CSV oltre 10 MB");
-    const users = usersInput.files[0] ? parseMirrorCsv(await usersInput.files[0].text()) : [], courses = coursesInput.files[0] ? parseMirrorCsv(await coursesInput.files[0].text()) : [], finance = financeInput.files[0] ? parseMirrorCsv(await financeInput.files[0].text()) : [];
-    return { users, usersFilename: usersInput.files[0]?.name, courses, finance };
-  };
-  const preview = el("button", "Analizza importazione", card);
-  preview.type = "button";
-  preview.onclick = async () => {
-    preview.disabled = true;
-    try {
-      prepared = await readFiles();
-      const r = await api("mirror-import", { ...prepared, preview: true });
-      result.replaceChildren();
-      const stats = el("div", void 0, result);
-      stats.className = "mirror-import-stats";
-      for (const [label2, value] of [
-        ["Corsi nuovi", r.stats.coursesCreated],
-        ["Corsi aggiornati", r.stats.coursesUpdated],
-        ["Nuovi utenti", r.stats.usersCreated],
-        ["Utenti aggiornati", r.stats.usersUpdated || 0],
-        ["Utenti invariati", r.stats.usersUnchanged || 0],
-        ["Utenti esclusi", r.stats.usersExcluded || 0],
-        ["Iscrizioni ricostruite", r.stats.enrollmentsCreated],
-        ["Pagamenti collegati", r.stats.paymentsImported],
-        ["Movimenti importati", r.stats.ledgerImported],
-        ["Pagamenti ambigui", r.stats.ambiguousCoursePayments]
-      ]) {
-        const box = el("div", void 0, stats);
-        el("strong", String(value), box);
-        el("span", label2, box);
-      }
-      const delta = el("div", void 0, result);
-      delta.className = "mirror-import-delta";
-      for (const [label2, key2] of [
-        ["Corsi", "courses"],
-        ["Iscrizioni", "enrollments"],
-        ["Pagamenti", "payments"],
-        ["Movimenti", "ledger"],
-        ["Ambigui", "ambiguous"]
-      ]) {
-        const d = Number(r.delta?.[key2] || 0), box = el("span", (d > 0 ? "+" : "") + d + " " + label2, delta);
-        box.className = d === 0 ? "neutral" : d > 0 ? "up" : "down";
-      }
-      if (r.stats.reconciliationsReused)
-        el(
-          "p",
-          "Saranno riutilizzate automaticamente " + r.stats.reconciliationsReused + " riconciliazioni già approvate.",
-          result
-        ).className = "notice success";
-      if (r.issueCount) {
-        el("h3", "Da riconciliare: " + r.issueCount, result);
-        const list = el("ul", void 0, result);
-        r.issues.slice(0, 20).forEach((x) => el("li", x, list));
-      }
-      apply.hidden = false;
-      apply.disabled = false;
-    } catch (e) {
-      result.textContent = e.message;
-      prepared = null;
-    } finally {
-      preview.disabled = false;
-    }
-  };
-  const apply = el("button", "Importa specchio InfinityMundi", card);
-  apply.type = "button";
-  apply.hidden = true;
-  apply.disabled = true;
-  apply.onclick = async () => {
-    if (!prepared) return;
-    apply.disabled = true;
-    try {
-      const r = await api("mirror-import", { ...prepared, preview: false, revision: ui.snapshot.revision });
-      $("status").textContent = "Specchio aggiornato: " + (r.stats.usersUpdated || 0) + " utenti aggiornati, " + r.stats.usersCreated + " nuovi utenti, " + r.stats.enrollmentsCreated + " iscrizioni ricostruite, " + r.issueCount + " elementi da riconciliare.";
-      await load();
-    } catch (e) {
-      $("status").textContent = e.message;
-      apply.disabled = false;
-    }
-  };
-  for (const input of [usersInput, coursesInput, financeInput])
-    input.onchange = () => {
-      prepared = null;
-      apply.hidden = true;
-      apply.disabled = true;
-      result.replaceChildren();
-    };
-}
 var init_sync = __esm({
   "public/ui/sync.js"() {
     init_state();
@@ -9160,7 +9123,7 @@ function renderAccountant() {
   const state = ui.snapshot.state;
   const { year: year2, years } = selectedYear();
   const report = rendiconto(state, year2);
-  const consultation = Boolean(ui.snapshot.capabilities?.consultation);
+  const readOnly = ui.snapshot.actor.ruolo === "Commercialista" || Boolean(ui.snapshot.capabilities?.consultation);
   const root = el("div", void 0, $("view"));
   root.className = "finance-page accountant-page";
   const top = el("div", void 0, root);
@@ -9187,7 +9150,7 @@ function renderAccountant() {
   button("Scarica Excel", () => downloadExcel(report, state), bar).className = "accountant-secondary";
   const add = button("Registra altro movimento", () => movementEditor(), bar);
   add.className = "accountant-secondary";
-  add.disabled = consultation;
+  add.disabled = readOnly;
   const c = report.current;
   const stats = el("div", void 0, root);
   stats.className = "finance-stats";
@@ -9222,7 +9185,7 @@ function renderAccountant() {
       el("span", text2, row);
       const b = button(label2, fn, row);
       b.className = "finance-detail-button";
-      b.disabled = consultation && label2 !== "Vedi elenco";
+      b.disabled = readOnly && label2 !== "Vedi elenco";
     }
   }
   const source = el("p", void 0, root);
@@ -9249,7 +9212,7 @@ function renderAccountant() {
     "Entrate e uscite che non passano da Pagamenti o Uscite: erogazioni liberali, 5 per mille, contributi, raccolte fondi, prestiti dei soci, versamenti dei contanti in banca.",
     movementsPanel
   ).className = "finance-caption";
-  renderOtherMovements(movementsPanel, year2, consultation);
+  renderOtherMovements(movementsPanel, year2, readOnly);
   const settings = el("section", void 0, root);
   settings.className = "finance-panel";
   const sh = el("div", void 0, settings);
@@ -9283,7 +9246,7 @@ function renderAccountant() {
   ]) {
     const b = button(label2, fn, actions);
     b.className = "accountant-secondary";
-    b.disabled = consultation;
+    b.disabled = readOnly;
   }
 }
 function renderSources(root, state, current) {
@@ -10171,6 +10134,7 @@ function renderContent() {
       button,
       goTo,
       money,
+      api,
       courseAction: memberCourseAction,
       editProfile: (me, parent) => detailProfile(me, parent),
       loadShowBookings: () => api("my-show-bookings")
@@ -10280,11 +10244,9 @@ function renderContent() {
       renderOfflineStorage();
       return;
     }
-    renderMirrorImport();
-    el("hr", void 0, $("view")).className = "mirror-import-separator";
     el(
       "p",
-      "Backup completo JSON: prima dell’importazione vedrai le quantità e potrai salvare una copia dell’archivio attuale.",
+      "Backup e ripristino dell’archivio Artyou. Importa esclusivamente backup generati da questa piattaforma.",
       $("view")
     );
     const file = el("input", void 0, $("view"));
@@ -10374,7 +10336,7 @@ function renderContent() {
     renderOutgoings();
     return;
   }
-  if (ui.section === "accountant" && ui.snapshot.actor.ruolo === "Amministratore") {
+  if (ui.section === "accountant" && ["Amministratore", "Commercialista"].includes(ui.snapshot.actor.ruolo)) {
     renderAccountant();
     return;
   }
@@ -10561,11 +10523,10 @@ function renderContent() {
     method.setAttribute("aria-label", "Metodo di pagamento");
     ["Contanti", "Bonifico"].forEach((m) => el("option", m, method));
     el("button", "Registra pagamento", form).type = "submit";
+    let requestId = crypto.randomUUID();
     form.onsubmit = (e) => {
       e.preventDefault();
-      write("payment", { iscrizione: en.value, importo: Number(amount.value), metodo: method.value }).catch(
-        (e2) => $("status").textContent = e2.message
-      );
+      write("payment", { iscrizione: en.value, importo: Number(amount.value), metodo: method.value, requestId }).then(() => requestId = crypto.randomUUID()).catch((e2) => $("status").textContent = e2.message);
     };
     return;
   }
@@ -10756,6 +10717,10 @@ var init_render = __esm({
 // public/ui/session.js
 async function load() {
   ui.snapshot = await api("state");
+  if (ui.snapshot.actor.id === "bootstrap") {
+    await api("bootstrap-profile", { revision: ui.snapshot.revision });
+    ui.snapshot = await api("state");
+  }
   lastLoad = Date.now();
   if (ui.activeRole && ui.snapshot.actor.ruolo !== ui.activeRole) {
     ui.snapshot = void 0;
@@ -10812,7 +10777,7 @@ var init_session = __esm({
 // public/ui/nav.js
 function renderNav() {
   $("nav").replaceChildren();
-  const role2 = ui.snapshot.actor.ruolo, allowed2 = role2 === "Amministratore" ? Object.keys(names) : role2 === "Docente" ? [
+  const role2 = ui.snapshot.actor.ruolo, allowed2 = role2 === "Commercialista" ? ["accountant"] : role2 === "Amministratore" ? Object.keys(names) : role2 === "Docente" ? [
     "overview",
     "courses",
     "enrollments",
@@ -10839,7 +10804,7 @@ function renderNav() {
     "trials",
     "guide"
   ];
-  if (!allowed2.includes(ui.section)) ui.section = "overview";
+  if (!allowed2.includes(ui.section)) ui.section = role2 === "Commercialista" ? "accountant" : "overview";
   const primary = role2 === "Docente" ? ["overview", "courses", "lessons", "attendance", "payments", "profile"] : role2 === "Membro" ? ["overview", "courses", "enrollments", "lessons", "memberships", "profile"] : allowed2;
   for (const kind of allowed2) {
     const memberNames = {
@@ -11011,7 +10976,6 @@ function renderAdminShell() {
       ["finance", "Gestione Finanziaria", null, "forest"],
       ["communications", "Comunicazioni", null, "red"],
       ["reports", "Reportistica", null, "olive"],
-      ["sync", "Sincronizzazione", null, "forest"],
       ["operations", "Avanzate", null, "orange"],
       ["outgoings", "Uscite", null, "red"],
       ["accountant", "Commercialista", null, "olive"],
@@ -11110,6 +11074,27 @@ function adminUsersTable(rows) {
     const docs = button("⌕", () => goTo("documents"), actions);
     docs.setAttribute("aria-label", "Apri gestione documenti");
     docs.title = "Documenti";
+    if (row.ruolo === "Commercialista" && String(row.email || "").trim().toLowerCase() === "chianeseagn@yahoo.it") {
+      const access = ui.snapshot.state.commercialistaAuthorization || {};
+      const authorized = access.authorized === true;
+      const authorization = button(
+        authorized ? "✓" : "!",
+        async () => {
+          if (authorized) return;
+          if (!access.registered) throw new Error("Registrazione della commercialista non trovata.");
+          if (!confirm("Autorizzare l'accesso di sola lettura per chianeseagn@yahoo.it?")) return;
+          await write("authorize-commercialista", { email: row.email });
+        },
+        actions
+      );
+      authorization.className = "commercialista-authorization-button " + (authorized ? "is-authorized" : "is-pending");
+      authorization.title = authorized ? "Accesso autorizzato" : access.registered ? "Non autorizzato — clicca per autorizzare" : "Registrazione non trovata";
+      authorization.setAttribute(
+        "aria-label",
+        authorized ? "Accesso Commercialista autorizzato" : "Autorizza accesso Commercialista"
+      );
+      authorization.disabled = authorized || !access.registered;
+    }
   }
   if (!rows.length) el("p", "Nessun utente trovato.", wrap);
 }
@@ -11135,9 +11120,7 @@ var init_nav = __esm({
       payments: "Pagamenti",
       dues: "Scadenziario e saldi",
       documents: "Documenti",
-      ledger: "Movimenti InfinityMundi",
       reports: "Report operativi",
-      teacherReports: "Report docenti importati",
       finance: "Finanza",
       outgoings: "Uscite",
       accountant: "Commercialista",
@@ -11145,10 +11128,8 @@ var init_nav = __esm({
       communications: "Comunicazioni",
       operations: "Servizi e ripristino",
       beta: "Collaudo Beta",
-      sync: "Confronto InfinityMundi",
       quality: "Controlli archivio",
-      reconcile: "Da riconciliare",
-      data: "Importazione e backup",
+      data: "Backup e ripristino",
       cardCheck: "Verifica tessera",
       guide: "Tutorial",
       profile: "Il mio profilo",
@@ -11173,11 +11154,12 @@ var init_nav = __esm({
 });
 
 // public/ui/editor.js
-function editor(kind, row) {
+function editor(kind, row = {}) {
   $("detail-body").replaceChildren();
   $("detail-title").textContent = (row.id ? "Modifica" : "Aggiungi") + " · " + names[kind];
   const form = el("form", void 0, $("detail-body"));
   const values = {};
+  const controlTypes = {};
   const error = el("p");
   error.setAttribute("role", "alert");
   for (const key2 of editable[kind]) {
@@ -11186,11 +11168,9 @@ function editor(kind, row) {
     if (key2 === "stato")
       opts = kind === "courses" ? ["Bozza", "Pubblicato", "Chiuso"] : kind === "campaigns" ? ["Bozza", "Pubblicata", "Chiusa"] : ["In attesa", "Attiva", "Sospesa"];
     const related = relationKinds[key2] ? referenceOptions(ui.snapshot.state, key2) : null;
-    const input = el(
-      opts || related ? "select" : key2 === "descrizione" ? "textarea" : "input",
-      void 0,
-      label2
-    );
+    const tag = opts || related ? "select" : key2 === "descrizione" ? "textarea" : "input";
+    const input = el(tag, void 0, label2);
+    let controlType = tag === "input" ? "text" : tag;
     if (opts || related) {
       const entries = related || opts.map((value) => ({ value, label: value || "Non specificato" }));
       if (related) {
@@ -11201,15 +11181,16 @@ function editor(kind, row) {
         const o = el("option", entry.label, input);
         o.value = entry.value;
       }
-    } else {
-      input.type = ["tessera", "sospesa"].includes(key2) ? "checkbox" : ["posti", "mensile", "treRate", "annuale", "importo"].includes(key2) ? "number" : ["inizio", "fine", "data"].includes(key2) ? "date" : key2 === "orario" ? "time" : key2 === "email" ? "email" : key2 === "telefono" ? "tel" : "text";
-      if (input.type === "number") {
+    } else if (tag === "input") {
+      controlType = ["tessera", "sospesa"].includes(key2) ? "checkbox" : ["posti", "mensile", "treRate", "annuale", "importo"].includes(key2) ? "number" : ["inizio", "fine", "data"].includes(key2) ? "date" : key2 === "orario" ? "time" : key2 === "email" ? "email" : key2 === "telefono" ? "tel" : "text";
+      input.type = controlType;
+      if (controlType === "number") {
         input.min = "0";
         input.step = key2 === "posti" ? "1" : "0.01";
       }
     }
     input.value = row[key2] ?? (key2 === "ruolo" ? "Membro" : key2 === "valuta" ? "EUR" : "");
-    if (input.type === "checkbox") input.checked = Boolean(row[key2]);
+    if (controlType === "checkbox") input.checked = Boolean(row[key2]);
     input.required = ![
       "docente",
       "anno",
@@ -11225,6 +11206,7 @@ function editor(kind, row) {
       "giorni"
     ].includes(key2);
     values[key2] = input;
+    controlTypes[key2] = controlType;
   }
   form.append(error);
   const save = el("button", "Salva", form);
@@ -11234,7 +11216,7 @@ function editor(kind, row) {
     save.disabled = true;
     const record = { ...row };
     for (const [key2, input] of Object.entries(values))
-      record[key2] = input.type === "checkbox" ? input.checked : input.type === "number" ? input.value === "" ? null : Number(input.value) : input.value;
+      record[key2] = controlTypes[key2] === "checkbox" ? input.checked : controlTypes[key2] === "number" ? input.value === "" ? null : Number(input.value) : input.value;
     try {
       await write("records/" + kind, { record });
       $("detail").close();
@@ -11573,6 +11555,7 @@ function registerCoursePayment(course, e, due) {
   button("Annulla", () => $("detail").close(), actions).className = "participant-cancel";
   const save = el("button", "€  Registra Pagamento", actions);
   save.type = "submit";
+  const requestId = crypto.randomUUID();
   form.onsubmit = async (ev) => {
     ev.preventDefault();
     save.disabled = true;
@@ -11581,7 +11564,8 @@ function registerCoursePayment(course, e, due) {
         iscrizione: e.id,
         importo: Number(custom.checked ? amount.value : defaultAmount),
         metodo: method.value,
-        note: note.value
+        note: note.value,
+        requestId
       });
       $("detail").close();
     } catch (err) {
@@ -11851,7 +11835,10 @@ function adminCoursesTable(rows) {
     );
     courseActionButton("trash", "Cestina corso", () => courseTrash(row), actions);
   }
-  if (!rows.length) el("p", "Nessun corso disponibile.", wrap);
+  if (!rows.length) {
+    const empty = el("p", "Nessun corso disponibile.", wrap);
+    empty.style.paddingLeft = "8px";
+  }
 }
 function memberCourseAction(course, parent) {
   if (ui.snapshot.capabilities?.consultation) {
@@ -12327,14 +12314,18 @@ var init_core = __esm({
 // public/app.js
 var app_exports = {};
 function syncPasswordConfirmation() {
+  const accountantSignup = ui.signup && ui.activeRole === "Commercialista";
+  const studentSignup = ui.signup && !bootstrapOnly && !accountantSignup;
+  registrationReady = accountantSignup ? accountantRegistrationAvailable : studentRegistrationReady;
+  $("register").hidden = !ui.signup && !(publicRegistrationAvailable || ui.activeRole === "Commercialista" && accountantRegistrationAvailable);
   document.querySelectorAll("#registration-fields input, #registration-fields select").forEach((field) => {
-    field.disabled = !ui.signup;
-    field.required = ui.signup && field.dataset.required === "true";
+    field.disabled = !studentSignup;
+    field.required = studentSignup && field.dataset.required === "true";
   });
-  $("registration-fields").hidden = !ui.signup;
+  $("registration-fields").hidden = !studentSignup;
   const emailLabel = $("auth-form").elements.email.closest("label");
   const passwordLabel = $("auth-form").elements.password.closest("label");
-  if (ui.signup) {
+  if (studentSignup) {
     const grid = document.querySelector(".registration-grid");
     grid.children[1].after(emailLabel);
     grid.after(passwordLabel);
@@ -12345,9 +12336,9 @@ function syncPasswordConfirmation() {
     passwordLabel.after(passwordConfirmLabel);
   }
   const photoField = $("auth-form").elements.photo;
-  photoField.disabled = !ui.signup || !photoReleaseReady;
+  photoField.disabled = !studentSignup || !photoReleaseReady;
   if (!photoReleaseReady) photoField.checked = false;
-  $("auth-form").querySelector('button[type="submit"]').disabled = ui.signup && !registrationReady;
+  $("auth-form").querySelector('button[type="submit"]').disabled = ui.signup && !registrationReady && !accountantSignup;
   $("auth-form").elements.email.disabled = false;
   $("auth-form").elements.email.required = !resetToken;
   $("auth-form").elements.password.disabled = false;
@@ -12382,7 +12373,7 @@ function showAuthNextStep(label2) {
   }
   link.textContent = label2;
 }
-var requestedArea, areaRoles, passwordConfirmLabel, passwordConfirmInput, registrationReady, photoReleaseReady, activationBox, consultationNotice, consultationObserver;
+var requestedArea, areaRoles, passwordConfirmLabel, passwordConfirmInput, registrationReady, photoReleaseReady, bootstrapOnly, publicRegistrationAvailable, accountantRegistrationAvailable, studentRegistrationReady, activationBox, consultationNotice, consultationObserver;
 var init_app = __esm({
   "public/app.js"() {
     init_consultation();
@@ -12392,7 +12383,7 @@ var init_app = __esm({
     init_render();
     init_session();
     requestedArea = new URLSearchParams(location.search).get("area");
-    areaRoles = { amministratore: "Amministratore", docenti: "Docente", allievi: "Membro" };
+    areaRoles = { amministratore: "Amministratore", commercialista: "Commercialista", docenti: "Docente", allievi: "Membro" };
     if (areaRoles[requestedArea]) ui.activeRole = areaRoles[requestedArea];
     $("access-area").value = requestedArea in areaRoles ? requestedArea : "";
     $("access-area").onchange = () => {
@@ -12402,6 +12393,7 @@ var init_app = __esm({
         return;
       }
       ui.activeRole = areaRoles[area] || "";
+      syncPasswordConfirmation();
       const url = new URL(location.href);
       if (area) url.searchParams.set("area", area);
       else url.searchParams.delete("area");
@@ -12419,6 +12411,10 @@ var init_app = __esm({
     $("auth-form").elements.password.closest("label").after(passwordConfirmLabel);
     registrationReady = false;
     photoReleaseReady = false;
+    bootstrapOnly = false;
+    publicRegistrationAvailable = false;
+    accountantRegistrationAvailable = false;
+    studentRegistrationReady = false;
     syncPasswordConfirmation();
     activationBox = $("activation-box");
     if (activationBox) {
@@ -12452,7 +12448,7 @@ var init_app = __esm({
     $("auth-form").onsubmit = async (e) => {
       e.preventDefault();
       const f = new FormData(e.currentTarget);
-      if (!ui.signup && !resetToken && !ui.activeRole) {
+      if (!resetToken && !ui.activeRole) {
         authFeedback("Scegli l'area di accesso.", "error");
         $("access-area").focus();
         return;
@@ -12496,6 +12492,18 @@ var init_app = __esm({
           callbackURL: location.origin
         });
         if (ui.signup) {
+          if (bootstrapOnly) {
+            ui.signup = false;
+            syncPasswordConfirmation();
+            $("auth-form").querySelector("button").textContent = "Accedi";
+            $("register").textContent = "Registrati";
+            $("auth-form").elements.password.value = "";
+            authFeedback(
+              "Account amministratore creato e verificato. Accedi con le credenziali appena impostate.",
+              "success"
+            );
+            return;
+          }
           if (ui.betaEnvironment && !ui.emailDelivery) {
             ui.signup = false;
             syncPasswordConfirmation();
@@ -12546,15 +12554,21 @@ var init_app = __esm({
       }
     };
     api("access-settings").then((settings) => {
-      registrationReady = Boolean(settings.regulationsURL && settings.photoReleaseURL);
+      publicRegistrationAvailable = settings.registrationEnabled === true || settings.bootstrapEnabled === true;
+      accountantRegistrationAvailable = settings.accountantRegistrationEnabled === true;
+      const signupAvailable = publicRegistrationAvailable || accountantRegistrationAvailable;
+      bootstrapOnly = settings.bootstrapEnabled === true && settings.registrationEnabled !== true;
+      studentRegistrationReady = publicRegistrationAvailable && (bootstrapOnly || Boolean(settings.regulationsURL && settings.photoReleaseURL));
+      registrationReady = ui.activeRole === "Commercialista" ? accountantRegistrationAvailable : studentRegistrationReady;
       photoReleaseReady = Boolean(settings.photoReleaseURL);
+      if (!signupAvailable && ui.signup) ui.signup = false;
       for (const [id, url] of [["regulations-link", settings.regulationsURL], ["photo-release-link", settings.photoReleaseURL]]) {
         if (url) {
           $(id).href = url;
           $(id).removeAttribute("aria-disabled");
         }
       }
-      $("registration-readiness").hidden = registrationReady;
+      $("registration-readiness").hidden = registrationReady || !publicRegistrationAvailable || ui.activeRole === "Commercialista";
       $("registration-readiness").textContent = !settings.regulationsURL ? "Scheda in preparazione: il regolamento deve essere collegato dall’amministrazione prima di inviare la registrazione." : "Scheda in preparazione: la liberatoria foto obbligatoria deve essere collegata dall’amministrazione prima di inviare la registrazione.";
       syncPasswordConfirmation();
       ui.emailDelivery = settings.emailEnabled === true;
@@ -12562,7 +12576,11 @@ var init_app = __esm({
       $("consultation-notice").hidden = settings.consultation !== true;
       $("reset").disabled = !ui.emailDelivery;
       $("register").disabled = false;
-      if (ui.betaEnvironment && ui.emailDelivery) {
+      $("register").hidden = !ui.signup && !(publicRegistrationAvailable || ui.activeRole === "Commercialista" && accountantRegistrationAvailable);
+      if (bootstrapOnly) {
+        $("auth-notice").textContent = "Primo accesso amministratore: usa l'indirizzo configurato. Le registrazioni studenti restano chiuse.";
+        $("register").title = "Primo accesso amministratore";
+      } else if (ui.betaEnvironment && ui.emailDelivery) {
         $("auth-notice").textContent = "Crea il tuo account: riceverai un’email con il link per attivarlo. Pagamenti reali disattivati.";
         $("register").title = "Crea account";
       } else if (ui.betaEnvironment) {
