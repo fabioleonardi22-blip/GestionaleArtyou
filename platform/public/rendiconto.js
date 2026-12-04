@@ -90,6 +90,9 @@ export const FIXED_SOURCES = {
   payments: "E.A3.1",
   transfers: "U.A2.2",
   refunds: "U.A4.2",
+  // PROVVISORIA: biglietti di spettacoli e workshop dal sito. Da confermare con la commercialista;
+  // si cambia qui (o con rendicontoSettings.voceBiglietti, se valorizzata con una voce di entrata).
+  showReceipts: "E.A7.1",
 };
 
 // Scelta dell'associazione (12 ottobre 2026): l'archivio storico fa fede per tutto l'anno fino a oggi.
@@ -343,6 +346,37 @@ export function cashMovements(state) {
         registeredBy: name(r.registratoDa) || r.registratoDa || "",
       });
     }
+  // Biglietti di spettacoli e workshop (feed aggregato del sito). Solo importi verificati: online
+  // in Banca, contanti in Cassa. Niente doppi conteggi: si salta ciò che l'archivio storico ha già.
+  const feed = state?.showReceipts;
+  if (feed?.available === true && Array.isArray(feed.receipts)) {
+    const ledgerIds = new Set((state?.ledger || []).map((r) => String(r?.id || "")).filter(Boolean));
+    const ledgerRefs = new Set((state?.ledger || []).map((r) => String(r?.stripeID || "")).filter(Boolean));
+    const chosen = state?.rendicontoSettings?.voceBiglietti;
+    const voce = VOCI.entrate.some(([k]) => k === chosen) ? chosen : FIXED_SOURCES.showReceipts;
+    const seen = new Set();
+    for (const r of feed.receipts) {
+      const id = String(r?.id || ""),
+        ref = String(r?.reference || "");
+      if (!id || seen.has(id) || ledgerIds.has(id) || (ref && ledgerRefs.has(ref))) continue;
+      seen.add(id);
+      if (r.currency !== "EUR") continue;
+      push({
+        key: "showReceipts:" + id,
+        source: "showReceipts",
+        sourceId: id,
+        data: isoDate(r.date) || r.date,
+        direction: "in",
+        voce,
+        amount: cents(r.amount),
+        account: r.provider === "cash" ? "Cassa" : "Banca",
+        method: r.method || "",
+        description: "Biglietti · " + (r.event || "Spettacolo"),
+        who: "",
+        registeredBy: "Feed aggregato sito",
+      });
+    }
+  }
   for (const r of state?.otherMovements || []) {
     if (!r || r.annullata === true) continue;
     const move = r.tipo === "Giroconto";
@@ -762,6 +796,7 @@ export function sourceSummary(state) {
       counted: counted("transfers") + counted("refunds"),
     },
     otherMovements: { total: (state?.otherMovements || []).length, counted: counted("otherMovements") },
+    showReceipts: { total: (state?.showReceipts?.receipts || []).length, counted: counted("showReceipts") },
     excluded: excluded.length,
     warnings: warnings.length,
   };
