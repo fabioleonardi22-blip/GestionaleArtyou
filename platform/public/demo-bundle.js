@@ -817,6 +817,34 @@ function cashMovements(state) {
         registeredBy: name(r.registratoDa) || r.registratoDa || ""
       });
     }
+  const feed = state?.showReceipts;
+  if (feed?.available === true && Array.isArray(feed.receipts)) {
+    const ledgerIds = new Set((state?.ledger || []).map((r) => String(r?.id || "")).filter(Boolean));
+    const ledgerRefs = new Set((state?.ledger || []).map((r) => String(r?.stripeID || "")).filter(Boolean));
+    const chosen = state?.rendicontoSettings?.voceBiglietti;
+    const voce = VOCI.entrate.some(([k]) => k === chosen) ? chosen : FIXED_SOURCES.showReceipts;
+    const seen2 = /* @__PURE__ */ new Set();
+    for (const r of feed.receipts) {
+      const id = String(r?.id || ""), ref2 = String(r?.reference || "");
+      if (!id || seen2.has(id) || ledgerIds.has(id) || ref2 && ledgerRefs.has(ref2)) continue;
+      seen2.add(id);
+      if (r.currency !== "EUR") continue;
+      push({
+        key: "showReceipts:" + id,
+        source: "showReceipts",
+        sourceId: id,
+        data: isoDate(r.date) || r.date,
+        direction: "in",
+        voce,
+        amount: cents(r.amount),
+        account: r.provider === "cash" ? "Cassa" : "Banca",
+        method: r.method || "",
+        description: "Biglietti · " + (r.event || "Spettacolo"),
+        who: "",
+        registeredBy: "Feed aggregato sito"
+      });
+    }
+  }
   for (const r of state?.otherMovements || []) {
     if (!r || r.annullata === true) continue;
     const move = r.tipo === "Giroconto";
@@ -1077,6 +1105,7 @@ function sourceSummary(state) {
       counted: counted("transfers") + counted("refunds")
     },
     otherMovements: { total: (state?.otherMovements || []).length, counted: counted("otherMovements") },
+    showReceipts: { total: (state?.showReceipts?.receipts || []).length, counted: counted("showReceipts") },
     excluded: excluded.length,
     warnings: warnings.length
   };
@@ -1155,7 +1184,10 @@ var init_rendiconto = __esm({
       membershipPayments: "E.A1.1",
       payments: "E.A3.1",
       transfers: "U.A2.2",
-      refunds: "U.A4.2"
+      refunds: "U.A4.2",
+      // PROVVISORIA: biglietti di spettacoli e workshop dal sito. Da confermare con la commercialista;
+      // si cambia qui (o con rendicontoSettings.voceBiglietti, se valorizzata con una voce di entrata).
+      showReceipts: "E.A7.1"
     };
     DEFAULT_SWITCH_DATE = "2026-10-12";
     cents = (v) => {
