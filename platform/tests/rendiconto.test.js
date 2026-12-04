@@ -22,7 +22,7 @@ const base = () => ({
     { id: "p1", iscrizione: "e1", importo: 100, data: "2026-02-10", metodo: "Contanti" },
     { id: "p2", iscrizione: "e1", importo: 150, data: "2026-03-10", metodo: "Bonifico" },
     { id: "p3", iscrizione: "e1", importo: 80, data: "2025-11-10", metodo: "Carta" },
-    { id: "im-pay-1", iscrizione: "e1", importo: 999, data: "2026-03-10", metodo: "Bonifico" },
+    { id: "archive-pay-1", iscrizione: "e1", importo: 999, data: "2026-03-10", metodo: "Bonifico", archived: true },
     { id: "p4", iscrizione: "e1", importo: 70, data: "2026-03-11", metodo: "Stripe test" },
   ],
   membershipPayments: [{ id: "mp1", tessera: "m1", importo: 30, data: "2026-01-15", metodo: "Contanti" }],
@@ -95,7 +95,7 @@ const base = () => ({
   },
 });
 
-test("rendiconto: voci dalle fonti del gestionale, esclusi InfinityMundi, Stripe test e annullati", () => {
+test("rendiconto: voci dalle fonti del gestionale, esclusi archivi, Stripe test e annullati", () => {
   const r = rendiconto(base(), 2026).current;
   assert.equal(r.voci["E.A3.1"], 25000, "quote corsi");
   assert.equal(r.voci["E.A1.1"], 3000, "quote associative");
@@ -241,7 +241,7 @@ test("foglio del rendiconto e file Excel", async () => {
   assert.ok(cashMovements(base()).rows.every((r) => r.amount > 0));
 });
 
-test("storico InfinityMundi fino alla data di passaggio, poi solo il gestionale", () => {
+test("movimenti storici archiviati fino alla data di passaggio, poi solo il gestionale", () => {
   const s = base();
   s.rendicontoSettings = { dataPassaggio: "2026-02-28" };
   s.ledger = [
