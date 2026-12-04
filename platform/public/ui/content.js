@@ -356,7 +356,7 @@ function renderContent() {
     if (!ui.snapshot.capabilities.newEnrollments)
       el(
         "p",
-        "Nuove iscrizioni sospese fino alla riconciliazione delle iscrizioni importate.",
+        "Nuove iscrizioni temporaneamente disattivate in modalità consultazione.",
         $("view"),
       ).className = "notice";
     const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
