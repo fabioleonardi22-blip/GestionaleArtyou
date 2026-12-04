@@ -79,7 +79,7 @@ const {
   put,
   list,
   del,
-  createSimpleDatabaseBackup,
+  createSimpleDatabaseBackup,\n  verifyAndRestoreSimpleBackup,
   applyRetention,
   parseDatabaseUrl,
   spawnRunner,
