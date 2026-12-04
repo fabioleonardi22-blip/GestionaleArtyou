@@ -57,10 +57,10 @@ test("attachment backup accepts numeric hexadecimal key bytes and requires disti
     list: noFiles, get: async () => null, put: async () => {},
     sourceToken: "source-token", destinationToken: "destination-token",
     sourceStoreId: "same-store", destinationStoreId: "same-store", env,
-  }), /ID verificati e distinti/);
+  }), /ID dichiarati distinti/);
   await assert.rejects(() => createEncryptedAttachmentBackup({
     list: noFiles, get: async () => null, put: async () => {},
     sourceToken: "source-token", destinationToken: "destination-token",
     sourceStoreId: "store-source", destinationStoreId: "", env,
-  }), /ID verificati e distinti/);
+  }), /ID dichiarati distinti/);
 });
