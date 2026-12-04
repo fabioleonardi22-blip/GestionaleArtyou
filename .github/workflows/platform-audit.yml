@@ -12,6 +12,7 @@ on:
   push:
     branches:
       - integration/fresh-install-main-2026-11-25
+      - release/main-clean-2026-12-04
     paths:
       - 'platform/**'
       - '.github/workflows/platform-audit.yml'

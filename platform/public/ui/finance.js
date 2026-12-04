@@ -1,7 +1,7 @@
 import { rolesFor } from "../access-roles.js";
 // Finanza: movimenti importati, contabilità offline e riconciliazione.
-import { importedFinanceCSV } from "../imported-finance.js?v=20261008-import-review-v1";
-import { schoolFinance, referenceFinance, compareWithReference } from "../money-sources.js";
+import { importedFinanceCSV } from "../imported-finance.js";
+import { schoolFinance } from "../money-sources.js";
 import { offlineFinanceCSV } from "../offline-finance.js";
 import { ui } from "./state.js";
 import {
@@ -371,28 +371,15 @@ function financeStat(parent, label, value, tone, icon) {
   el("strong", value, text);
 }
 
-function renderImportedFinance(ledgerOnly = false) {
-  const legacyMirror = ui.snapshot.capabilities?.legacyMirror === true;
+function renderImportedFinance() {
   const root = el("div", undefined, $("view"));
-  if (ledgerOnly && !legacyMirror) {
-    el("p", "I movimenti importati sono disattivati in questa installazione.", root);
-    return;
-  }
   root.className = "finance-page";
   const top = el("div", undefined, root);
   top.className = "finance-heading";
   financeIcon("balance", top);
   const title = el("div", undefined, top);
-  el("h2", ledgerOnly ? "Movimenti InfinityMundi" : "Finanze della scuola", title);
-  el(
-    "p",
-    ledgerOnly
-      ? "Solo confronto: questi movimenti non entrano nelle entrate del gestionale."
-      : legacyMirror
-        ? "Incassi registrati nel gestionale, bilanci e confronto con la fonte esterna."
-        : "Incassi e uscite registrati direttamente nel gestionale Artyou.",
-    title,
-  );
+  el("h2", "Finanze della scuola", title);
+  el("p", "Incassi e uscite registrati direttamente nel gestionale Artyou.", title);
   const filters = el("div", undefined, root);
   filters.className = "finance-toolbar";
   const from = formInput(filters, "Dal", "date", ui.importedFrom),
@@ -415,13 +402,11 @@ function renderImportedFinance(ledgerOnly = false) {
     },
     filters,
   ).className = "finance-reset";
-  if (!ledgerOnly) button("Registra un'uscita", () => goTo("outgoings"), filters).className = "finance-out-link";
+  button("Registra un'uscita", () => goTo("outgoings"), filters).className = "finance-out-link";
   let report;
   try {
     const period = { from: ui.importedFrom, to: ui.importedTo };
-    report = ledgerOnly
-      ? referenceFinance(ui.snapshot.state, period)
-      : schoolFinance(ui.snapshot.state, period);
+    report = schoolFinance(ui.snapshot.state, period);
   } catch (error) {
     el("p", error.message, root).setAttribute("role", "alert");
     return;
@@ -432,19 +417,11 @@ function renderImportedFinance(ledgerOnly = false) {
   financeStat(stats, "Uscite registrate", money(report.outgoing), "red", "expense");
   financeStat(stats, "Bilancio complessivo", money(report.net), "blue", "balance");
   financeStat(stats, "Movimenti nel periodo", String(report.rows.length), "purple", "card");
-  const source = el(
-    "p",
-    ledgerOnly
-      ? "Fonte: copia dei movimenti InfinityMundi. Serve solo a verificare che il gestionale funzioni: nessun importo viene sommato alle entrate della scuola."
-      : legacyMirror
-        ? "Fonte: pagamenti del gestionale e incassi aggregati degli spettacoli dal sito Artyou. Le fonti esterne restano separate."
-        : "Fonte: pagamenti e movimenti registrati direttamente nel gestionale Artyou.",
-    root,
-  );
+  const source = el("p", "Fonte: pagamenti e movimenti registrati direttamente nel gestionale Artyou.", root);
   source.className = "finance-source";
-  if (!ledgerOnly && report.showReceiptsAvailable === false)
+  if (report.showReceiptsAvailable === false)
     el("p", "Incassi spettacoli non aggiornati: " + (report.showReceiptsUnavailableReason || "fonte non disponibile") + ". Gli altri totali restano consultabili.", root).className = "finance-warning";
-  else if (!ledgerOnly && report.showReceiptsCount)
+  else if (report.showReceiptsCount)
     el("p", report.showReceiptsCount + " incassi spettacoli aggregati inclusi nel totale; " + (report.showReceiptsDuplicates || 0) + " duplicati esclusi.", root).className = "finance-caption";
   if (report.testPayments)
     el("p", report.testPayments + " pagamenti Stripe test esclusi dalla contabilità reale.", root).className =
@@ -472,7 +449,7 @@ function renderImportedFinance(ledgerOnly = false) {
     el("h3", name, header);
     return box;
   };
-  if (!ledgerOnly) {
+  {
     const monthly = section("Bilancio mensile", "calendar", "blue");
     el(
       "p",
@@ -548,7 +525,7 @@ function renderImportedFinance(ledgerOnly = false) {
       report.issues.length + " movimenti esclusi per dati invalidi, duplicati o tipo da classificare.",
       root,
     ).className = "notice";
-  if (legacyMirror && report.importedWarnings.length) {
+  if (report.importedWarnings?.length) {
     const warnings = section("Incassi importati da verificare", "search", "orange");
     el(
       "p",
@@ -584,7 +561,7 @@ function renderImportedFinance(ledgerOnly = false) {
         ).className = "finance-detail-button";
     }
   }
-  const movements = section(ledgerOnly ? "Movimenti InfinityMundi" : "Incassi registrati", "card", "green");
+  const movements = section("Incassi registrati", "card", "green");
   const toolbar = el("div", undefined, movements);
   toolbar.className = "finance-movement-toolbar";
   const searchBox = el("div", undefined, toolbar);
@@ -662,7 +639,7 @@ function renderImportedFinance(ledgerOnly = false) {
     () =>
       downloadText(
         importedFinanceCSV({ ...report, rows: filtered() }),
-        ledgerOnly ? "infinitymundi-movimenti-confronto.csv" : "artyou-incassi.csv",
+        "artyou-incassi.csv",
         "text/csv;charset=utf-8",
       ),
     toolbar,
@@ -762,163 +739,6 @@ function renderImportedFinance(ledgerOnly = false) {
     choices,
   ).className = "finance-reset";
   draw();
-  if (!ledgerOnly) {
-    if (legacyMirror) renderReferenceComparison(root, section);
-    return;
-  }
-  const reconcile = section("Associazione dei movimenti InfinityMundi ai corsi", "course", "purple");
-  el(
-    "p",
-    "Serve solo a rendere confrontabili i totali per corso. I collegamenti si salvano con una nota di verifica e non modificano incassi, iscrizioni o rate del gestionale.",
-    reconcile,
-  ).className = "finance-caption";
-  if (!report.unlinked.length && !report.pending.length)
-    el("p", "Nessun movimento da riconciliare nel periodo.", reconcile);
-  for (const row of report.unlinked) {
-    const box = el("div", undefined, reconcile);
-    box.className = "finance-reconcile-row";
-    el(
-      "span",
-      row.data +
-        " · " +
-        row.nome +
-        " · " +
-        (row.nomeUtente || ref("users", row.utente)) +
-        " · " +
-        money(row.amount),
-      box,
-    );
-    button("Associa corso", () => financeReconciliationDialog("course", row), box).className =
-      "finance-detail-button";
-  }
-  for (const pending of report.pending) {
-    const box = el("div", undefined, reconcile);
-    box.className = "finance-reconcile-row";
-    el(
-      "span",
-      pending.row.data +
-        " · " +
-        pending.row.nomeUtente +
-        " · " +
-        money(Math.round(pending.row.importo * 100)) +
-        " · Possibile duplicato",
-      box,
-    );
-    button("Verifica pagamento", () => financeReconciliationDialog("payment", pending), box).className =
-      "finance-detail-button";
-  }
-}
-
-// Confronto con InfinityMundi: verifica, non contabilità. Le differenze indicano cosa controllare.
-function renderReferenceComparison(root, section) {
-  let cmp;
-  try {
-    cmp = compareWithReference(ui.snapshot.state, { from: ui.importedFrom, to: ui.importedTo });
-  } catch {
-    return;
-  }
-  const box = section("Confronto con InfinityMundi", "search", "orange");
-  el(
-    "p",
-    "Solo verifica: i due sistemi lavorano in parallelo e InfinityMundi non viene mai modificato. Una differenza indica un pagamento da controllare, non un errore da correggere in automatico.",
-    box,
-  ).className = "finance-caption";
-  const stats = el("div", undefined, box);
-  stats.className = "finance-stats";
-  financeStat(stats, "Gestionale", money(cmp.gestionale), "green", "income");
-  financeStat(stats, "InfinityMundi", money(cmp.infinityMundi), "purple", "income");
-  financeStat(stats, "Differenza", money(cmp.differenza), cmp.differenza ? "red" : "blue", "balance");
-  if (cmp.referenceUnlinked)
-    el(
-      "p",
-      cmp.referenceUnlinked +
-        " movimenti InfinityMundi (" +
-        money(cmp.referenceUnlinkedAmount) +
-        ") non sono associati a un corso: compaiono solo nel totale InfinityMundi.",
-      box,
-    ).className = "finance-warning";
-  const rows = cmp.courses.filter((r) => r.differenza);
-  if (!rows.length) {
-    el("p", "Nessuna differenza per corso nel periodo.", box).className = "finance-caption";
-    return;
-  }
-  const wrap = el("div", undefined, box);
-  wrap.className = "table finance-months";
-  const t = el("table", undefined, wrap),
-    head = el("tr", undefined, t);
-  for (const label of ["Corso", "Gestionale", "InfinityMundi", "Differenza"]) el("th", label, head);
-  for (const r of rows) {
-    const tr = el("tr", undefined, t);
-    el("td", r.nome, tr);
-    for (const v of [r.gestionale, r.infinityMundi, r.differenza])
-      el("td", money(v), tr).className = "finance-money";
-  }
-}
-
-function financeReconciliationDialog(kind, row) {
-  $("detail-title").textContent =
-    kind === "course" ? "Verifica il corso del movimento" : "Verifica il collegamento del pagamento";
-  const body = $("detail-body");
-  body.replaceChildren();
-  const form = el("form", undefined, body);
-  el(
-    "p",
-    "Salva soltanto dopo aver verificato la registrazione originale. La nota verrà conservata nel registro modifiche.",
-    form,
-  ).className = "finance-warning";
-  const selector = el(
-    "select",
-    undefined,
-    el("label", kind === "course" ? "Corso verificato" : "Trattamento pagamento", form),
-  );
-  selector.required = true;
-  el("option", "Seleziona…", selector).value = "";
-  if (kind === "course")
-    for (const c of ui.snapshot.state.courses) el("option", c.nome + " · " + c.sede, selector).value = c.id;
-  else {
-    for (const id of row.candidates) {
-      const receipt = ui.snapshot.state.ledger.find((r) => r.id === id);
-      el(
-        "option",
-        "Già nello storico · " + receipt.data + " · " + receipt.nome + " · " + id,
-        selector,
-      ).value = id;
-    }
-    el("option", "Incasso aggiuntivo verificato, distinto dallo storico", selector).value = "additional";
-  }
-  const note = el("textarea", undefined, el("label", "Nota e fonte della verifica", form));
-  note.required = true;
-  note.minLength = 8;
-  note.maxLength = 1000;
-  note.placeholder = "Es. verificato sul registro del corso, data e riferimento…";
-  const error = el("p", undefined, form);
-  error.setAttribute("role", "alert");
-  const save = el("button", "Salva riconciliazione", form);
-  save.type = "submit";
-  form.onsubmit = async (event) => {
-    event.preventDefault();
-    save.disabled = true;
-    try {
-      await write(
-        "finance-action",
-        kind === "course"
-          ? { action: "course", id: row.id, courseId: selector.value, note: note.value }
-          : {
-              action: "payment",
-              id: row.key,
-              mode: selector.value === "additional" ? "additional" : "linked",
-              ledgerId: selector.value === "additional" ? undefined : selector.value,
-              note: note.value,
-            },
-      );
-      $("detail").close();
-    } catch (e) {
-      error.textContent = e.message;
-    } finally {
-      save.disabled = false;
-    }
-  };
-  $("detail").showModal();
 }
 
 export {
@@ -929,5 +749,4 @@ export {
   financeIcon,
   financeStat,
   renderImportedFinance,
-  financeReconciliationDialog,
 };

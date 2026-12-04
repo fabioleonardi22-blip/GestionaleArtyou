@@ -1,7 +1,6 @@
 import {accessRoles, rolesFor} from "./access-roles.js";
 import { OperationError } from "./actions.js";
 import { validDate, euroCents } from "./dues.js";
-import { mirrorComparison } from "./mirror-comparison.js";
 export function archiveQuality(state, actor) {
   if (actor.ruolo !== "Amministratore")
     throw new OperationError(403, "Controlli archivio riservati all’amministratore");
@@ -230,15 +229,6 @@ export function archiveQuality(state, actor) {
         "Iscrizioni oltre la capienza",
         "Non eliminare iscrizioni: verificare capienza e sospensioni originali.",
       );
-    if (Number.isInteger(row.postiOccupatiFonte) && active !== row.postiOccupatiFonte)
-      add(
-        "Da verificare",
-        "courses",
-        row,
-        "mirror-occupancy",
-        "Iscritti diversi da InfinityMundi",
-        active + " iscritti ricostruiti nel mirror, " + row.postiOccupatiFonte + " dichiarati dalla fonte.",
-      );
   }
   duplicates(
     "enrollments",
@@ -383,7 +373,6 @@ export function archiveQuality(state, actor) {
   }
   return {
     generatedAt: new Date().toISOString(),
-    comparison: mirrorComparison(state),
     counts,
     total,
     truncated: total > issues.length,

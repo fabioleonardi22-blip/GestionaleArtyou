@@ -7,17 +7,15 @@ import {
   isReferencePayment,
   operationalState,
   schoolFinance,
-  referenceFinance,
-  compareWithReference,
 } from "../public/money-sources.js";
 
-// Scenario: il gestionale registra i suoi pagamenti; InfinityMundi ha i propri movimenti e,
-// tramite il mirror, copie dei pagamenti dentro l'archivio. Le copie non devono mai contare.
+// Scenario: il gestionale registra i propri pagamenti; le copie conservate nell'archivio storico
+// non devono mai alterare i saldi operativi.
 function scenario() {
   const s = demoSeed();
   s.ledger = [
     {
-      id: "im-ledger-a",
+      id: "archive-ledger-a",
       tipo: "rinnovo corso",
       nome: "X",
       data: "2026-10-10",
@@ -25,10 +23,10 @@ function scenario() {
       importo: 75,
       utente: "m2",
       corso: "c1",
-      origin: "InfinityMundi",
+      origin: "archivio storico",
     },
     {
-      id: "im-ledger-b",
+      id: "archive-ledger-b",
       tipo: "nuovo corso",
       nome: "Y",
       data: "2026-10-11",
@@ -36,26 +34,26 @@ function scenario() {
       importo: 500,
       utente: "m3",
       corso: "c3",
-      origin: "InfinityMundi",
+      origin: "archivio storico",
     },
   ];
   s.payments.push(
     {
-      id: "im-pay-1",
+      id: "archive-pay-1",
       iscrizione: "e2",
       importo: 75,
       data: "2026-10-10",
       metodo: "Contanti",
-      fonte: "InfinityMundi · mirror",
+      fonte: "Archivio storico · copia",
       readOnly: true,
     },
     {
-      id: "im-pay-2",
+      id: "archive-pay-2",
       iscrizione: "e3",
       importo: 500,
       data: "2026-10-11",
       metodo: "Bonifico",
-      fonte: "InfinityMundi · riconciliazione manuale",
+      fonte: "Archivio storico · verifica manuale",
     },
   );
   return s;
@@ -63,10 +61,32 @@ function scenario() {
 const sum = (s) =>
   s.payments.filter((p) => !isReferencePayment(p)).reduce((n, p) => n + Math.round(p.importo * 100), 0);
 
-test("Copie InfinityMundi riconosciute, pagamenti del gestionale no", () => {
-  assert.equal(isReferencePayment({ id: "im-pay-x" }), true);
-  assert.equal(isReferencePayment({ id: "abc", fonte: "InfinityMundi · mirror" }), true);
+test("Copie archivio storico riconosciute, pagamenti del gestionale no", () => {
+  assert.equal(isReferencePayment({ id: "archive-pay-x" }), false);
+  assert.equal(isReferencePayment({ id: "abc", fonte: "Archivio storico · copia" }), true);
   assert.equal(isReferencePayment({ id: "abc", registratoDa: "t1", metodo: "Contanti" }), false);
+});
+
+test("Pagamenti già salvati con i vecchi marcatori restano esclusi dai saldi", () => {
+  // Record scritti nel database prima della rimozione dell'importazione legacy:
+  // id "im-pay-…" e/o fonte con la vecchia dicitura, senza i nuovi flag.
+  assert.equal(isReferencePayment({ id: "im-pay-ch_123", importo: 75 }), true);
+  assert.equal(isReferencePayment({ id: "x1", fonte: "InfinityMundi · mirror" }), true);
+  assert.equal(isReferencePayment({ id: "x2", fonte: "Infinity Mundi · ricostruito da finanze" }), true);
+  assert.equal(isReferencePayment({ id: "x3", origin: "InfinityMundi" }), true);
+  // Un pagamento del gestionale con un id simile ma non uguale non viene escluso per errore.
+  assert.equal(isReferencePayment({ id: "pay-im-pay-1", metodo: "Contanti" }), false);
+
+  const s = scenario();
+  const beforeCount = operationalState(s).payments.length;
+  const before = schoolFinance(operationalState(s)).incoming;
+  s.payments.push(
+    { id: "im-pay-ch_999", iscrizione: "e2", importo: 120, data: "2026-10-05", metodo: "Stripe", fonte: "InfinityMundi · mirror" },
+    { id: "im-pay-abc", iscrizione: "e3", importo: 60, data: "2026-10-06", metodo: "Contanti" },
+  );
+  assert.equal(operationalState(s).payments.length, beforeCount, "i vecchi record non diventano operativi");
+  assert.equal(schoolFinance(operationalState(s)).incoming, before, "i vecchi record non alterano le entrate");
+  assert.equal(schoolFinance(s).incoming, sum(s), "anche leggendo lo stato completo contano solo i pagamenti del gestionale");
 });
 
 test("Le entrate della scuola sommano solo i pagamenti del gestionale", () => {
@@ -76,7 +96,7 @@ test("Le entrate della scuola sommano solo i pagamenti del gestionale", () => {
   assert.equal(
     report.pending.length,
     0,
-    "nessun pagamento resta in attesa per somiglianza con InfinityMundi",
+    "nessun pagamento resta in attesa per somiglianza con archivio storico",
   );
   assert.ok(report.rows.every((r) => r.origin === "Nuovo pagamento"));
 });
@@ -96,7 +116,7 @@ test("Totale per corso in amministrazione = pagamenti visti dal docente", () => 
   }
 });
 
-test("Allievo e docente non vedono le copie InfinityMundi", () => {
+test("Allievo e docente non vedono le copie archivio storico", () => {
   const s = scenario();
   for (const actor of s.users.filter((u) => u.ruolo !== "Amministratore")) {
     const view = visibleState(operationalState(s), actor);
@@ -107,7 +127,7 @@ test("Allievo e docente non vedono le copie InfinityMundi", () => {
   }
 });
 
-test("Le scadenze dell'allievo ignorano le copie InfinityMundi", () => {
+test("Le scadenze dell'allievo ignorano le copie archivio storico", () => {
   const s = scenario();
   const e = s.enrollments.find((e) => e.id === "e2");
   const withCopies = enrollmentDues(s, e, "2027-12-31");
@@ -143,16 +163,6 @@ test("Un nuovo pagamento compare subito in tutte e tre le viste con lo stesso im
     visibleState(operationalState(s), teacher).payments.some((p) => p.id === "new-1"),
     "vista docente",
   );
-});
-
-test("Il confronto con InfinityMundi mostra le differenze senza toccare i totali", () => {
-  const s = scenario();
-  const cmp = compareWithReference(s);
-  assert.equal(cmp.gestionale, schoolFinance(s).incoming);
-  assert.equal(cmp.infinityMundi, referenceFinance(s).incoming);
-  assert.equal(cmp.infinityMundi, 57500);
-  assert.equal(cmp.differenza, cmp.gestionale - cmp.infinityMundi);
-  assert.ok(cmp.courses.some((r) => r.differenza !== 0));
 });
 
 test("Uscite: annullate e versamenti del docente non entrano nei totali", async () => {
@@ -247,21 +257,6 @@ test("Uscite: magliette, assicurazioni e materiali spettacolo hanno totali propr
 });
 
 
-test("Il confronto InfinityMundi esclude uscite annullate e trasferimenti in entrata all'associazione", () => {
-  const s = scenario();
-  s.expenses = [
-    { id: "x1", tipo: "Generale", nome: "Affitto", importo: 300, data: "2026-10-05" },
-    { id: "x2", tipo: "Per Corso", corsi: ["c1"], nome: "Materiali", importo: 40, data: "2026-10-06" },
-    { id: "x3", tipo: "Generale", nome: "Annullata", importo: 300, data: "2026-10-05", annullata: true, motivoAnnullamento: "doppia" },
-  ];
-  s.transfers = [
-    { id: "t1", docente: "t1", direzione: "Associazione → Docente", importo: 200, data: "2026-10-10" },
-    { id: "t2", docente: "t1", direzione: "Docente → Associazione", importo: 110, data: "2026-10-10" },
-  ];
-  s.refunds = [{ id: "r1", docente: "t1", importo: 15, data: "2026-10-11" }];
-  assert.equal(referenceFinance(s).outgoing, 55500);
-});
-
 test("Stripe test payments are excluded consistently from school finance and teacher state", () => {
   const s = scenario();
   s.payments.push({ id: "stripe-test-course", iscrizione: "e1", importo: 75, data: "2026-10-12", metodo: "Stripe test" });
@@ -273,7 +268,7 @@ test("Stripe test payments are excluded consistently from school finance and tea
 });
 
 
-test("Incassi spettacoli aggregati entrano una volta sola e restano separati da InfinityMundi", () => {
+test("Incassi spettacoli aggregati entrano una volta sola e restano separati dai pagamenti del gestionale", () => {
   const s = scenario();
   s.showReceipts = {
     available: true,
@@ -290,7 +285,6 @@ test("Incassi spettacoli aggregati entrano una volta sola e restano separati da 
   assert.equal(report.showReceiptsDuplicates, 2);
   assert.equal(report.rows.filter((r) => r.origin === "Sito Artyou · spettacoli").length, 2);
   assert.equal(report.incoming, importedFinanceExpected(s) + 4500);
-  assert.equal(referenceFinance(s).incoming, 57500);
   assert.equal(schoolFinance(s, { from: "2026-10-13" }).showReceiptsCount, 1);
 });
 function importedFinanceExpected(state) {

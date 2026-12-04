@@ -19,14 +19,23 @@ export function euroCents(value) {
     : null;
 }
 const unavailable = (reason) => ({ available: false, reason, rows: [] });
-// Pagamento copiato da InfinityMundi (mirror o riconciliazione manuale): resta in archivio solo
-// per confronto e non conta mai nei saldi del gestionale. Vedi money-sources.js.
+// Pagamenti conservati in archivi storici: non alterano i saldi operativi.
+// Riconosce anche i marcatori dei record già salvati nel database prima della rimozione
+// dell'importazione legacy (id "im-pay-…" e dicitura nella fonte): senza questi controlli i
+// vecchi pagamenti verrebbero contati nei saldi e nel flusso di cassa insieme ai nuovi.
+const LEGACY_ARCHIVE_ID = /^im-pay-/;
+const LEGACY_ARCHIVE_SOURCE = /infinity\s*mundi/i;
 export function isReferencePayment(p) {
   const tag = String(p?.fonte || "") + " " + String(p?.origin || "");
-  return String(p?.id || "").startsWith("im-pay-") || /infinity\s*mundi/i.test(tag);
+  return (
+    p?.readOnly === true ||
+    p?.archived === true ||
+    /archivio\s*storico/i.test(tag) ||
+    LEGACY_ARCHIVE_ID.test(String(p?.id || "")) ||
+    LEGACY_ARCHIVE_SOURCE.test(tag)
+  );
 }
-// Le scadenze dipendono solo dai dati del gestionale: lo stato delle importazioni InfinityMundi
-// non blocca più il calcolo dei saldi.
+// Le scadenze dipendono esclusivamente dai dati operativi del gestionale.
 export function installmentSchedule(state, enrollment) {
   if (enrollment.sospesa)
     return unavailable("Iscrizione sospesa: verificare le quote prima di calcolare il saldo.");
