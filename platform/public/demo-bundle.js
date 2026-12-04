@@ -105,7 +105,7 @@ function euroCents(value) {
 }
 function isReferencePayment(p) {
   const tag = String(p?.fonte || "") + " " + String(p?.origin || "");
-  return p?.readOnly === true || p?.archived === true || /archivio\s*storico/i.test(tag) || LEGACY_ARCHIVE_ID.test(String(p?.id || "")) || LEGACY_ARCHIVE_SOURCE.test(tag);
+  return String(p?.id || "").startsWith("im-pay-") || /infinity\s*mundi/i.test(tag);
 }
 function installmentSchedule(state, enrollment) {
   if (enrollment.sospesa)
@@ -185,12 +185,10 @@ function enrollmentDues(state, enrollment, asOf) {
     next: rows.find((r) => r.remaining > 0) || null
   };
 }
-var unavailable, LEGACY_ARCHIVE_ID, LEGACY_ARCHIVE_SOURCE;
+var unavailable;
 var init_dues = __esm({
   "public/dues.js"() {
     unavailable = (reason) => ({ available: false, reason, rows: [] });
-    LEGACY_ARCHIVE_ID = /^im-pay-/;
-    LEGACY_ARCHIVE_SOURCE = /infinity\s*mundi/i;
   }
 });
 
@@ -597,6 +595,37 @@ function schoolFinance(state, filter = {}) {
   report.source = "Pagamenti registrati nel gestionale e incassi spettacoli";
   return addShowReceipts(report, state, filter);
 }
+function referenceFinance(state, filter = {}) {
+  const report = importedFinance(
+    { ...state, ...activeOutgoings(state), payments: [], membershipPayments: [] },
+    filter
+  );
+  report.source = "InfinityMundi · solo confronto";
+  return report;
+}
+function compareWithReference(state, filter = {}) {
+  const ours = schoolFinance(state, filter), ref2 = referenceFinance(state, filter);
+  const refByCourse = new Map(ref2.courses.map((c) => [c.id, c.incoming]));
+  const courses = ours.courses.map((c) => {
+    const course = (state.courses || []).find((x) => x.id === c.id);
+    const reference = refByCourse.get(c.id) || 0;
+    return {
+      id: c.id,
+      nome: course?.nome || c.id,
+      gestionale: c.incoming,
+      infinityMundi: reference,
+      differenza: c.incoming - reference
+    };
+  }).filter((r) => r.gestionale || r.infinityMundi);
+  return {
+    gestionale: ours.incoming,
+    infinityMundi: ref2.incoming,
+    differenza: ours.incoming - ref2.incoming,
+    courses,
+    referenceUnlinked: ref2.unlinked.length,
+    referenceUnlinkedAmount: ref2.unlinked.reduce((n, r) => n + r.amount, 0)
+  };
+}
 function outgoingProblem(state, kind, input) {
   if (!OUTGOING_KINDS.includes(kind)) return "Tipo di uscita non valido";
   if (!validDate(input?.data)) return "Data dell'uscita non valida";
@@ -673,12 +702,12 @@ function cashMovements(state) {
   const enrollments = new Map((state?.enrollments || []).map((e) => [e.id, e]));
   const memberships = new Map((state?.memberships || []).map((m) => [m.id, m]));
   const name = (id) => users.get(id)?.nome || "";
-  const rows = [], warnings = [], excluded = [];
+  const rows = [], warnings = [], excluded2 = [];
   const cutoff = switchDate(state);
   const beforeSwitch = (p, key2, description) => {
     const d = isoDate(p.data);
     if (d && d <= cutoff) {
-      excluded.push({ key: key2, data: d, amount: cents(p.importo), description });
+      excluded2.push({ key: key2, data: d, amount: cents(p.importo), description });
       return true;
     }
     return false;
@@ -759,7 +788,7 @@ function cashMovements(state) {
       warnings.push({
         key: "ledger:" + r.id,
         data: isoDate(r.data) || r.data,
-        reason: "Movimento storico di tipo «" + (r.tipo || "?") + "» da classificare: non conteggiato",
+        reason: "Movimento InfinityMundi di tipo «" + (r.tipo || "?") + "» da classificare: non conteggiato",
         description: description + " · " + r.data
       });
       continue;
@@ -837,7 +866,7 @@ function cashMovements(state) {
     });
   }
   rows.sort((a, b) => String(a.data).localeCompare(String(b.data)) || a.key.localeCompare(b.key));
-  return { rows, warnings, excluded, cutoff };
+  return { rows, warnings, excluded: excluded2, cutoff };
 }
 function openingBalances(state, targetYear, movements = cashMovements(state).rows) {
   const saldi = state?.rendicontoSettings?.saldi || {};
@@ -912,7 +941,7 @@ function yearReport(state, targetYear, movements) {
   };
 }
 function rendiconto(state, targetYear) {
-  const { rows, warnings, excluded, cutoff } = cashMovements(state);
+  const { rows, warnings, excluded: excluded2, cutoff } = cashMovements(state);
   const y = Number(targetYear);
   const inYears = (d) => [y, y - 1].includes(year(d));
   return {
@@ -920,7 +949,7 @@ function rendiconto(state, targetYear) {
     previous: yearReport(state, y - 1, rows),
     warnings: warnings.filter((w) => year(w.data) === null || inYears(w.data)),
     switchDate: cutoff,
-    excludedBeforeSwitch: excluded.filter((e) => inYears(e.data)),
+    excludedBeforeSwitch: excluded2.filter((e) => inYears(e.data)),
     rappresentante: state?.rendicontoSettings?.rappresentante || "",
     categoryMap: categoryMap(state)
   };
@@ -1048,7 +1077,7 @@ function blockValue(row, yearReport2) {
   return null;
 }
 function sourceSummary(state) {
-  const { rows, warnings, excluded, cutoff } = cashMovements(state);
+  const { rows, warnings, excluded: excluded2, cutoff } = cashMovements(state);
   const counted = (src) => rows.filter((r) => r.source === src).length;
   const ledger = state?.ledger || [];
   const ledgerYears = {};
@@ -1077,7 +1106,7 @@ function sourceSummary(state) {
       counted: counted("transfers") + counted("refunds")
     },
     otherMovements: { total: (state?.otherMovements || []).length, counted: counted("otherMovements") },
-    excluded: excluded.length,
+    excluded: excluded2.length,
     warnings: warnings.length
   };
 }
@@ -1726,6 +1755,82 @@ var init_reports = __esm({
   }
 });
 
+// public/mirror-comparison.js
+function mirrorComparison(state) {
+  const exports = state.sourceExports || {}, list = Object.entries(exports).filter(([, rows]) => Array.isArray(rows));
+  const latest = (pattern) => list.filter(([name]) => pattern.test(name)).sort(([a], [b]) => b.localeCompare(a))[0];
+  const userExport = exports[state.importMetadata?.exportUtenti] ? [state.importMetadata.exportUtenti, exports[state.importMetadata.exportUtenti]] : latest(/^utenti/);
+  const courseExport = latest(/^corsi/), cardExport = latest(/^tesserati/);
+  const users = state.users || [], courses = state.courses || [], enrollments = state.enrollments || [];
+  const row = (label2, source, copied, note) => ({
+    label: label2,
+    source,
+    copied,
+    difference: source === null ? null : copied - source,
+    note
+  });
+  const occupancy = courses.filter((c) => Number.isInteger(c.postiOccupatiFonte));
+  const comparedIds = new Set(occupancy.map((c) => c.id));
+  const comparisons = [
+    row(
+      "Utenti",
+      userExport ? new Set(
+        userExport[1].filter((r) => !excluded(r.Email)).map((r) => r.ID || String(r.Email).toLowerCase())
+      ).size : null,
+      users.length,
+      userExport ? "CSV " + userExport[0] + " · account escluso omesso" : "CSV utenti non disponibile"
+    ),
+    row(
+      "Corsi",
+      courseExport ? courseExport[1].length : null,
+      courses.length,
+      courseExport ? "Ultimo CSV archiviato: " + courseExport[0] + "; può precedere importazioni successive" : "CSV corsi non disponibile"
+    ),
+    row(
+      "Tesserati",
+      cardExport ? cardExport[1].length : null,
+      (state.memberships || []).length,
+      cardExport ? "CSV " + cardExport[0] : "CSV tesserati non disponibile"
+    ),
+    row(
+      "Iscrizioni nei corsi confrontabili",
+      occupancy.length ? occupancy.reduce((n, c) => n + c.postiOccupatiFonte, 0) : null,
+      enrollments.filter((e) => comparedIds.has(e.corso) && !e.sospesa).length,
+      "Posti occupati dichiarati dalla fonte; iscrizioni ricostruite da pagamenti non certificano la classe completa"
+    ),
+    row(
+      "Pagamenti collegati alle iscrizioni",
+      null,
+      (state.payments || []).length,
+      "Un pagamento collegato e un movimento finanziario sono entità diverse; serve l’export dello stesso tipo per confrontarli"
+    ),
+    row(
+      "Movimenti economici archiviati",
+      null,
+      (state.ledger || []).length,
+      "Archivio cumulativo importato; non equivale al numero dei pagamenti dei corsi"
+    )
+  ];
+  return {
+    comparisons,
+    courseCoverage: occupancy.map((c) => ({
+      id: c.id,
+      nome: c.nome,
+      sede: c.sede || "",
+      source: c.postiOccupatiFonte,
+      copied: enrollments.filter((e) => e.corso === c.id && !e.sospesa).length
+    })),
+    lastUsersUpdate: state.importMetadata?.ultimoAggiornamentoUtenti || null,
+    completeCertified: false
+  };
+}
+var excluded;
+var init_mirror_comparison = __esm({
+  "public/mirror-comparison.js"() {
+    excluded = (email) => String(email || "").trim().toLowerCase() === "giggioz@gmail.com";
+  }
+});
+
 // public/quality.js
 function archiveQuality(state, actor) {
   if (actor.ruolo !== "Amministratore")
@@ -1948,6 +2053,15 @@ function archiveQuality(state, actor) {
         "Iscrizioni oltre la capienza",
         "Non eliminare iscrizioni: verificare capienza e sospensioni originali."
       );
+    if (Number.isInteger(row.postiOccupatiFonte) && active !== row.postiOccupatiFonte)
+      add(
+        "Da verificare",
+        "courses",
+        row,
+        "mirror-occupancy",
+        "Iscritti diversi da InfinityMundi",
+        active + " iscritti ricostruiti nel mirror, " + row.postiOccupatiFonte + " dichiarati dalla fonte."
+      );
   }
   duplicates(
     "enrollments",
@@ -2073,6 +2187,7 @@ function archiveQuality(state, actor) {
   }
   return {
     generatedAt: (/* @__PURE__ */ new Date()).toISOString(),
+    comparison: mirrorComparison(state),
     counts,
     total,
     truncated: total > issues.length,
@@ -2103,6 +2218,7 @@ var init_quality = __esm({
     init_access_roles();
     init_actions();
     init_dues();
+    init_mirror_comparison();
   }
 });
 
@@ -2295,6 +2411,9 @@ var init_consultation = __esm({
       "/api/register",
       "/api/auth/sign-out",
       "/api/import",
+      "/api/mirror-import",
+      "/api/mirror-reconcile",
+      "/api/mirror-roster",
       "/api/student-test-access",
       "/api/activate-access",
       "/api/redeem-activation",
@@ -2963,8 +3082,13 @@ function renderMemberPage(snapshot, section, ctx) {
   if (section === "trials") {
     empty(
       "Lezioni di Prova",
-      "Le lezioni di prova gratuite non richiedono tessera associativa. Per le date delle prove scrivi o chiedi alla segreteria dell'associazione."
+      "Le lezioni di prova gratuite non richiedono tessera associativa. Il calendario delle prove non è incluso negli export importati: consulta le disponibilità sulla piattaforma originale."
     );
+    const link = el2("a", "Consulta le lezioni di prova su InfinityMundi", view);
+    link.href = "https://artyou.infinitymundi.it/trial-lessons";
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.className = "member-original-link";
     return true;
   }
   return false;
@@ -3137,6 +3261,53 @@ function paymentMethodLabel(method) {
   if (/^(carta|card|pos)\b/i.test(value)) return "Carta";
   if (/^paypal/i.test(value)) return "PayPal";
   return value ? value.charAt(0).toUpperCase() + value.slice(1) : "Da verificare";
+}
+function manualCashRows(state, teacherId) {
+  const courses = new Map((state?.courses || []).map((course) => [course.id, course]));
+  const enrollmentCourse = new Map(
+    (state?.enrollments || []).filter((enrollment) => courses.has(enrollment.corso)).map((enrollment) => [enrollment.id, enrollment.corso])
+  );
+  const seen2 = /* @__PURE__ */ new Set();
+  const rows = [];
+  for (const payment of state?.payments || []) {
+    if (!teacherId || payment.registratoDa !== teacherId || !/^contanti$/i.test(String(payment.metodo || "").trim()) || isReferencePayment(payment) || payment.testOnly === true || payment.annullata === true || /\b(test|collaudo|sandbox)\b/i.test([payment.fonte, payment.origin, payment.note].join(" ")) || !validDate(payment.data) || payment.id && seen2.has(payment.id))
+      continue;
+    const courseId = enrollmentCourse.get(payment.iscrizione);
+    const amount = Math.round(Number(payment.importo) * 100);
+    if (!courseId || !Number.isSafeInteger(amount) || amount <= 0) continue;
+    if (payment.id) seen2.add(payment.id);
+    rows.push({ month: payment.data.slice(0, 7), courseId, course: courses.get(courseId).nome || courseId, amount });
+  }
+  return rows;
+}
+function monthlyCash(rows) {
+  const byMonth = /* @__PURE__ */ new Map();
+  for (const { month, courseId, amount } of rows) {
+    const row = byMonth.get(month) || { month, amount: 0, count: 0, courses: /* @__PURE__ */ new Set() };
+    row.amount += amount;
+    row.count += 1;
+    row.courses.add(courseId);
+    byMonth.set(month, row);
+  }
+  const months = [...byMonth.values()].sort((a, b) => a.month.localeCompare(b.month)).map(({ courses, ...row }) => ({ ...row, courses: courses.size }));
+  return {
+    total: months.reduce((sum, row) => sum + row.amount, 0),
+    count: months.reduce((sum, row) => sum + row.count, 0),
+    months
+  };
+}
+function teacherManualCashReport(state, teacherId) {
+  return monthlyCash(manualCashRows(state, teacherId));
+}
+function teacherManualCashByCourse(state, teacherId) {
+  const byCourse = /* @__PURE__ */ new Map();
+  for (const { courseId, course, amount } of manualCashRows(state, teacherId)) {
+    const row = byCourse.get(courseId) || { id: courseId, course, amount: 0, count: 0 };
+    row.amount += amount;
+    row.count += 1;
+    byCourse.set(courseId, row);
+  }
+  return [...byCourse.values()].sort((a, b) => b.amount - a.amount);
 }
 var init_teacher_view = __esm({
   "public/teacher-view.js"() {
@@ -3343,18 +3514,18 @@ var init_dues2 = __esm({
 
 // public/ui/course-payments.js
 function icon(name, parent) {
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  const svg2 = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   for (const [k, v] of Object.entries({
     viewBox: "0 0 24 24",
     "aria-hidden": "true",
     focusable: "false"
   }))
-    svg.setAttribute(k, v);
-  svg.classList.add("pay-action-icon", "pay-action-icon-" + name);
-  const path = document.createElementNS(svg.namespaceURI, "path");
+    svg2.setAttribute(k, v);
+  svg2.classList.add("pay-action-icon", "pay-action-icon-" + name);
+  const path = document.createElementNS(svg2.namespaceURI, "path");
   path.setAttribute("d", icons[name]);
-  svg.append(path);
-  parent.replaceChildren(svg);
+  svg2.append(path);
+  parent.replaceChildren(svg2);
 }
 function badge(text2, tone, parent) {
   const b = el("span", text2, parent);
@@ -6237,19 +6408,19 @@ function financeIcon(kind, parent) {
     calendar: "M4 5h16v16H4zM8 3v4m8-4v4M4 11h16",
     card: "M3 5h18v14H3zM3 9h18M7 15h4"
   };
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("viewBox", "0 0 24 24");
-  svg.setAttribute("fill", "none");
-  svg.setAttribute("stroke", "currentColor");
-  svg.setAttribute("stroke-width", "1.8");
-  svg.setAttribute("stroke-linecap", "round");
-  svg.setAttribute("stroke-linejoin", "round");
-  svg.setAttribute("aria-hidden", "true");
-  const path = document.createElementNS(svg.namespaceURI, "path");
+  const svg2 = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg2.setAttribute("viewBox", "0 0 24 24");
+  svg2.setAttribute("fill", "none");
+  svg2.setAttribute("stroke", "currentColor");
+  svg2.setAttribute("stroke-width", "1.8");
+  svg2.setAttribute("stroke-linecap", "round");
+  svg2.setAttribute("stroke-linejoin", "round");
+  svg2.setAttribute("aria-hidden", "true");
+  const path = document.createElementNS(svg2.namespaceURI, "path");
   path.setAttribute("d", paths[kind] || paths.balance);
-  svg.append(path);
-  parent.append(svg);
-  return svg;
+  svg2.append(path);
+  parent.append(svg2);
+  return svg2;
 }
 function financeStat(parent, label2, value, tone, icon2) {
   const box = el("div", void 0, parent);
@@ -6259,15 +6430,24 @@ function financeStat(parent, label2, value, tone, icon2) {
   el("span", label2, text2);
   el("strong", value, text2);
 }
-function renderImportedFinance() {
+function renderImportedFinance(ledgerOnly = false) {
+  const legacyMirror = ui.snapshot.capabilities?.legacyMirror === true;
   const root = el("div", void 0, $("view"));
+  if (ledgerOnly && !legacyMirror) {
+    el("p", "I movimenti importati sono disattivati in questa installazione.", root);
+    return;
+  }
   root.className = "finance-page";
   const top = el("div", void 0, root);
   top.className = "finance-heading";
   financeIcon("balance", top);
   const title = el("div", void 0, top);
-  el("h2", "Finanze della scuola", title);
-  el("p", "Incassi e uscite registrati direttamente nel gestionale Artyou.", title);
+  el("h2", ledgerOnly ? "Movimenti InfinityMundi" : "Finanze della scuola", title);
+  el(
+    "p",
+    ledgerOnly ? "Solo confronto: questi movimenti non entrano nelle entrate del gestionale." : legacyMirror ? "Incassi registrati nel gestionale, bilanci e confronto con la fonte esterna." : "Incassi e uscite registrati direttamente nel gestionale Artyou.",
+    title
+  );
   const filters = el("div", void 0, root);
   filters.className = "finance-toolbar";
   const from = formInput(filters, "Dal", "date", ui.importedFrom), to = formInput(filters, "Al", "date", ui.importedTo);
@@ -6289,11 +6469,11 @@ function renderImportedFinance() {
     },
     filters
   ).className = "finance-reset";
-  button("Registra un'uscita", () => goTo("outgoings"), filters).className = "finance-out-link";
+  if (!ledgerOnly) button("Registra un'uscita", () => goTo("outgoings"), filters).className = "finance-out-link";
   let report;
   try {
     const period = { from: ui.importedFrom, to: ui.importedTo };
-    report = schoolFinance(ui.snapshot.state, period);
+    report = ledgerOnly ? referenceFinance(ui.snapshot.state, period) : schoolFinance(ui.snapshot.state, period);
   } catch (error) {
     el("p", error.message, root).setAttribute("role", "alert");
     return;
@@ -6304,11 +6484,15 @@ function renderImportedFinance() {
   financeStat(stats, "Uscite registrate", money(report.outgoing), "red", "expense");
   financeStat(stats, "Bilancio complessivo", money(report.net), "blue", "balance");
   financeStat(stats, "Movimenti nel periodo", String(report.rows.length), "purple", "card");
-  const source = el("p", "Fonte: pagamenti e movimenti registrati direttamente nel gestionale Artyou.", root);
+  const source = el(
+    "p",
+    ledgerOnly ? "Fonte: copia dei movimenti InfinityMundi. Serve solo a verificare che il gestionale funzioni: nessun importo viene sommato alle entrate della scuola." : legacyMirror ? "Fonte: pagamenti del gestionale e incassi aggregati degli spettacoli dal sito Artyou. Le fonti esterne restano separate." : "Fonte: pagamenti e movimenti registrati direttamente nel gestionale Artyou.",
+    root
+  );
   source.className = "finance-source";
-  if (report.showReceiptsAvailable === false)
+  if (!ledgerOnly && report.showReceiptsAvailable === false)
     el("p", "Incassi spettacoli non aggiornati: " + (report.showReceiptsUnavailableReason || "fonte non disponibile") + ". Gli altri totali restano consultabili.", root).className = "finance-warning";
-  else if (report.showReceiptsCount)
+  else if (!ledgerOnly && report.showReceiptsCount)
     el("p", report.showReceiptsCount + " incassi spettacoli aggregati inclusi nel totale; " + (report.showReceiptsDuplicates || 0) + " duplicati esclusi.", root).className = "finance-caption";
   if (report.testPayments)
     el("p", report.testPayments + " pagamenti Stripe test esclusi dalla contabilità reale.", root).className = "finance-caption";
@@ -6333,7 +6517,7 @@ function renderImportedFinance() {
     el("h3", name, header);
     return box;
   };
-  {
+  if (!ledgerOnly) {
     const monthly = section("Bilancio mensile", "calendar", "blue");
     el(
       "p",
@@ -6403,7 +6587,7 @@ function renderImportedFinance() {
       report.issues.length + " movimenti esclusi per dati invalidi, duplicati o tipo da classificare.",
       root
     ).className = "notice";
-  if (report.importedWarnings?.length) {
+  if (legacyMirror && report.importedWarnings.length) {
     const warnings = section("Incassi importati da verificare", "search", "orange");
     el(
       "p",
@@ -6426,7 +6610,7 @@ function renderImportedFinance() {
         ).className = "finance-detail-button";
     }
   }
-  const movements = section("Incassi registrati", "card", "green");
+  const movements = section(ledgerOnly ? "Movimenti InfinityMundi" : "Incassi registrati", "card", "green");
   const toolbar = el("div", void 0, movements);
   toolbar.className = "finance-movement-toolbar";
   const searchBox = el("div", void 0, toolbar);
@@ -6476,7 +6660,7 @@ function renderImportedFinance() {
     "Esporta CSV",
     () => downloadText(
       importedFinanceCSV({ ...report, rows: filtered() }),
-      "artyou-incassi.csv",
+      ledgerOnly ? "infinitymundi-movimenti-confronto.csv" : "artyou-incassi.csv",
       "text/csv;charset=utf-8"
     ),
     toolbar
@@ -6568,6 +6752,140 @@ function renderImportedFinance() {
     choices
   ).className = "finance-reset";
   draw();
+  if (!ledgerOnly) {
+    if (legacyMirror) renderReferenceComparison(root, section);
+    return;
+  }
+  const reconcile = section("Associazione dei movimenti InfinityMundi ai corsi", "course", "purple");
+  el(
+    "p",
+    "Serve solo a rendere confrontabili i totali per corso. I collegamenti si salvano con una nota di verifica e non modificano incassi, iscrizioni o rate del gestionale.",
+    reconcile
+  ).className = "finance-caption";
+  if (!report.unlinked.length && !report.pending.length)
+    el("p", "Nessun movimento da riconciliare nel periodo.", reconcile);
+  for (const row of report.unlinked) {
+    const box = el("div", void 0, reconcile);
+    box.className = "finance-reconcile-row";
+    el(
+      "span",
+      row.data + " · " + row.nome + " · " + (row.nomeUtente || ref("users", row.utente)) + " · " + money(row.amount),
+      box
+    );
+    button("Associa corso", () => financeReconciliationDialog("course", row), box).className = "finance-detail-button";
+  }
+  for (const pending of report.pending) {
+    const box = el("div", void 0, reconcile);
+    box.className = "finance-reconcile-row";
+    el(
+      "span",
+      pending.row.data + " · " + pending.row.nomeUtente + " · " + money(Math.round(pending.row.importo * 100)) + " · Possibile duplicato",
+      box
+    );
+    button("Verifica pagamento", () => financeReconciliationDialog("payment", pending), box).className = "finance-detail-button";
+  }
+}
+function renderReferenceComparison(root, section) {
+  let cmp;
+  try {
+    cmp = compareWithReference(ui.snapshot.state, { from: ui.importedFrom, to: ui.importedTo });
+  } catch {
+    return;
+  }
+  const box = section("Confronto con InfinityMundi", "search", "orange");
+  el(
+    "p",
+    "Solo verifica: i due sistemi lavorano in parallelo e InfinityMundi non viene mai modificato. Una differenza indica un pagamento da controllare, non un errore da correggere in automatico.",
+    box
+  ).className = "finance-caption";
+  const stats = el("div", void 0, box);
+  stats.className = "finance-stats";
+  financeStat(stats, "Gestionale", money(cmp.gestionale), "green", "income");
+  financeStat(stats, "InfinityMundi", money(cmp.infinityMundi), "purple", "income");
+  financeStat(stats, "Differenza", money(cmp.differenza), cmp.differenza ? "red" : "blue", "balance");
+  if (cmp.referenceUnlinked)
+    el(
+      "p",
+      cmp.referenceUnlinked + " movimenti InfinityMundi (" + money(cmp.referenceUnlinkedAmount) + ") non sono associati a un corso: compaiono solo nel totale InfinityMundi.",
+      box
+    ).className = "finance-warning";
+  const rows = cmp.courses.filter((r) => r.differenza);
+  if (!rows.length) {
+    el("p", "Nessuna differenza per corso nel periodo.", box).className = "finance-caption";
+    return;
+  }
+  const wrap = el("div", void 0, box);
+  wrap.className = "table finance-months";
+  const t = el("table", void 0, wrap), head = el("tr", void 0, t);
+  for (const label2 of ["Corso", "Gestionale", "InfinityMundi", "Differenza"]) el("th", label2, head);
+  for (const r of rows) {
+    const tr = el("tr", void 0, t);
+    el("td", r.nome, tr);
+    for (const v of [r.gestionale, r.infinityMundi, r.differenza])
+      el("td", money(v), tr).className = "finance-money";
+  }
+}
+function financeReconciliationDialog(kind, row) {
+  $("detail-title").textContent = kind === "course" ? "Verifica il corso del movimento" : "Verifica il collegamento del pagamento";
+  const body = $("detail-body");
+  body.replaceChildren();
+  const form = el("form", void 0, body);
+  el(
+    "p",
+    "Salva soltanto dopo aver verificato la registrazione originale. La nota verrà conservata nel registro modifiche.",
+    form
+  ).className = "finance-warning";
+  const selector = el(
+    "select",
+    void 0,
+    el("label", kind === "course" ? "Corso verificato" : "Trattamento pagamento", form)
+  );
+  selector.required = true;
+  el("option", "Seleziona…", selector).value = "";
+  if (kind === "course")
+    for (const c of ui.snapshot.state.courses) el("option", c.nome + " · " + c.sede, selector).value = c.id;
+  else {
+    for (const id of row.candidates) {
+      const receipt = ui.snapshot.state.ledger.find((r) => r.id === id);
+      el(
+        "option",
+        "Già nello storico · " + receipt.data + " · " + receipt.nome + " · " + id,
+        selector
+      ).value = id;
+    }
+    el("option", "Incasso aggiuntivo verificato, distinto dallo storico", selector).value = "additional";
+  }
+  const note = el("textarea", void 0, el("label", "Nota e fonte della verifica", form));
+  note.required = true;
+  note.minLength = 8;
+  note.maxLength = 1e3;
+  note.placeholder = "Es. verificato sul registro del corso, data e riferimento…";
+  const error = el("p", void 0, form);
+  error.setAttribute("role", "alert");
+  const save = el("button", "Salva riconciliazione", form);
+  save.type = "submit";
+  form.onsubmit = async (event) => {
+    event.preventDefault();
+    save.disabled = true;
+    try {
+      await write(
+        "finance-action",
+        kind === "course" ? { action: "course", id: row.id, courseId: selector.value, note: note.value } : {
+          action: "payment",
+          id: row.key,
+          mode: selector.value === "additional" ? "additional" : "linked",
+          ledgerId: selector.value === "additional" ? void 0 : selector.value,
+          note: note.value
+        }
+      );
+      $("detail").close();
+    } catch (e) {
+      error.textContent = e.message;
+    } finally {
+      save.disabled = false;
+    }
+  };
+  $("detail").showModal();
 }
 var init_finance = __esm({
   "public/ui/finance.js"() {
@@ -7697,6 +8015,626 @@ var init_reports2 = __esm({
     init_courses();
     init_nav();
     init_render();
+  }
+});
+
+// public/ui/sync.js
+function openRosterReconciliation(course) {
+  const dialog = $("detail");
+  dialog.replaceChildren();
+  el("h2", "Completa iscritti · " + course.nome, dialog);
+  el(
+    "p",
+    [
+      course.docente ? ref("users", course.docente) : course.docenteFonte || "Docente da verificare",
+      course.sede,
+      course.giorni,
+      course.orario
+    ].filter(Boolean).join(" · "),
+    dialog
+  );
+  const current = (ui.snapshot.state.enrollments || []).filter(
+    (e) => e.corso === course.id && !e.sospesa
+  ).length, expected = Number.isInteger(course.postiOccupatiFonte) ? course.postiOccupatiFonte : null;
+  if (expected !== null)
+    el(
+      "p",
+      "Attualmente " + current + " iscritti ricostruiti su " + expected + " dichiarati da InfinityMundi.",
+      dialog
+    ).className = "notice";
+  const label2 = el("label", void 0, dialog);
+  el("strong", "Nominativi mancanti", label2);
+  el(
+    "span",
+    "Inserisci una persona per riga. Se il nome esiste già, verrà collegato senza duplicarlo.",
+    label2
+  );
+  const area = el("textarea", void 0, label2);
+  area.rows = 9;
+  area.placeholder = "Mario Rossi\nGiulia Bianchi\n...";
+  area.className = "roster-textarea";
+  const hint = el(
+    "small",
+    "I nuovi nominativi restano dati mirror in sola lettura. Email e piano economico restano da verificare finché non arrivano dalla fonte.",
+    dialog
+  );
+  const actions = el("div", void 0, dialog);
+  actions.className = "dialog-actions";
+  button("Annulla", () => dialog.close(), actions);
+  const save = button(
+    "Aggiungi al corso",
+    async () => {
+      const names2 = area.value.split(/\r?\n/).map((v) => v.trim()).filter(Boolean);
+      if (!names2.length) {
+        hint.textContent = "Inserisci almeno un nominativo.";
+        return;
+      }
+      const r = await api("mirror-roster", { courseId: course.id, names: names2, revision: ui.snapshot.revision });
+      dialog.close();
+      $("status").textContent = "Aggiunti " + r.result.linked + " iscritti al mirror" + (r.result.duplicates.length ? " · " + r.result.duplicates.length + " già presenti" : "") + ".";
+      await load();
+      ui.section = "reconcile";
+      location.hash = "reconcile";
+      render();
+    },
+    actions
+  );
+  save.className = "primary";
+  dialog.showModal();
+}
+function renderMirrorReconciliation() {
+  const view = $("view"), normText = (v) => String(v || "").trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+  const intro = el("div", void 0, view);
+  intro.className = "reconcile-intro";
+  el("strong", "Riconciliazione mirror InfinityMundi", intro);
+  el(
+    "span",
+    "Qui compaiono solo i dati che non possono essere assegnati automaticamente. Le scelte modificano esclusivamente il mirror in sola lettura.",
+    intro
+  );
+  const ambiguous = (ui.snapshot.state.ledger || []).filter((r) => r.origin === "InfinityMundi" && !/tesseramento/i.test(String(r.tipo || "")) && !r.corso).map((r) => ({
+    row: r,
+    candidates: (ui.snapshot.state.courses || []).filter((c) => normText(c.nome) === normText(r.nome))
+  })).filter((x) => x.candidates.length > 1);
+  const stats = el("div", void 0, view);
+  stats.className = "reconcile-stats";
+  const incomplete = (ui.snapshot.state.courses || []).map((c) => ({
+    course: c,
+    actual: (ui.snapshot.state.enrollments || []).filter((e) => e.corso === c.id && !e.sospesa).length,
+    expected: Number.isInteger(c.postiOccupatiFonte) ? c.postiOccupatiFonte : null
+  })).filter((x) => x.expected !== null && x.actual !== x.expected);
+  for (const [label2, value] of [
+    ["Movimenti ambigui", ambiguous.length],
+    ["Classi non allineate", incomplete.length],
+    ["Decisioni registrate", (ui.snapshot.state.mirrorDecisions || []).length]
+  ]) {
+    const box = el("div", void 0, stats);
+    el("strong", String(value), box);
+    el("span", label2, box);
+  }
+  const h = el("h2", "Movimenti da associare", view);
+  h.className = "reconcile-heading";
+  if (!ambiguous.length)
+    el("p", "Nessun movimento economico ambiguo da associare.", view).className = "notice success";
+  for (const item of ambiguous) {
+    const card = el("article", void 0, view);
+    card.className = "reconcile-card";
+    const top = el("div", void 0, card);
+    top.className = "reconcile-card-top";
+    const who = el("div", void 0, top);
+    el("strong", item.row.nomeUtente || item.row.emailUtente || "Utente", who);
+    el(
+      "span",
+      [
+        item.row.emailUtente,
+        item.row.data,
+        item.row.importo != null ? money(Math.round(Number(item.row.importo) * 100)) : ""
+      ].filter(Boolean).join(" · "),
+      who
+    );
+    const cause = el("span", item.row.nome || "Corso non identificato", top);
+    cause.className = "reconcile-cause";
+    const choices = el("div", void 0, card);
+    choices.className = "reconcile-options";
+    let selected = item.candidates[0]?.id || "";
+    for (const c of item.candidates) {
+      const label2 = el("label", void 0, choices);
+      label2.className = "reconcile-option";
+      const radio = el("input", void 0, label2);
+      radio.type = "radio";
+      radio.name = "reconcile-" + item.row.id;
+      radio.value = c.id;
+      radio.checked = c.id === selected;
+      radio.onchange = () => selected = radio.value;
+      const body = el("span", void 0, label2);
+      el("strong", c.nome, body);
+      el(
+        "span",
+        [
+          c.docente ? ref("users", c.docente) : c.docenteFonte || "Docente da verificare",
+          c.sede,
+          c.giorni,
+          c.orario
+        ].filter(Boolean).join(" · "),
+        body
+      );
+      if (Number.isInteger(c.postiOccupatiFonte)) {
+        const actual = (ui.snapshot.state.enrollments || []).filter(
+          (e) => e.corso === c.id && !e.sospesa
+        ).length;
+        el("small", actual + " / " + c.postiOccupatiFonte + " iscritti ricostruiti", body);
+      }
+    }
+    const assign = button(
+      "Assegna classe",
+      async () => {
+        await api("mirror-reconcile", {
+          ledgerId: item.row.id,
+          courseId: selected,
+          revision: ui.snapshot.revision
+        });
+        $("status").textContent = "Associazione salvata nel mirror.";
+        await load();
+        ui.section = "reconcile";
+        location.hash = "reconcile";
+        render();
+      },
+      card
+    );
+    assign.className = "reconcile-assign";
+  }
+  el("h2", "Classi da completare", view).className = "reconcile-heading";
+  if (!incomplete.length)
+    el(
+      "p",
+      "Tutte le classi importate coincidono con i posti occupati dichiarati da InfinityMundi.",
+      view
+    ).className = "notice success";
+  const grid = el("div", void 0, view);
+  grid.className = "reconcile-course-grid";
+  for (const x of incomplete) {
+    const card = el("article", void 0, grid);
+    card.className = "reconcile-course-card";
+    const title = el("div", void 0, card);
+    el("strong", x.course.nome, title);
+    el(
+      "span",
+      [
+        x.course.docente ? ref("users", x.course.docente) : x.course.docenteFonte || "Docente da verificare",
+        x.course.sede
+      ].filter(Boolean).join(" · "),
+      title
+    );
+    const count = el("strong", x.actual + " / " + x.expected, card);
+    count.className = x.actual < x.expected ? "reconcile-count missing" : "reconcile-count excess";
+    el(
+      "small",
+      x.actual < x.expected ? "Mancano " + (x.expected - x.actual) + " iscritti" : "Ci sono " + (x.actual - x.expected) + " iscritti in più",
+      card
+    );
+    const actions = el("div", void 0, card);
+    actions.className = "reconcile-course-actions";
+    const fill = button("Completa iscritti", () => openRosterReconciliation(x.course), actions);
+    fill.className = "reconcile-fill";
+    const open = button("Apri corso", () => openAdminCourse(x.course), actions);
+    open.className = "reconcile-open";
+  }
+}
+function openSyncCourseDetail(course) {
+  const dialog = $("detail");
+  dialog.replaceChildren();
+  const state = ui.snapshot.state, enrollments = (state.enrollments || []).filter((e) => e.corso === course.id && !e.sospesa), users = new Map((state.users || []).map((u) => [u.id, u]));
+  const expected = Number.isInteger(course.postiOccupatiFonte) ? course.postiOccupatiFonte : null;
+  el("h2", course.nome, dialog);
+  el(
+    "p",
+    [
+      course.docente ? ref("users", course.docente) : course.docenteFonte || "Docente da verificare",
+      course.sede,
+      course.giorni,
+      course.orario
+    ].filter(Boolean).join(" · "),
+    dialog
+  );
+  const summary = el("div", void 0, dialog);
+  summary.className = "sync-detail-summary";
+  for (const [label2, value] of [
+    ["InfinityMundi", expected === null ? "—" : expected],
+    ["Artyou", enrollments.length],
+    ["Differenza", expected === null ? "—" : enrollments.length - expected]
+  ]) {
+    const box = el("div", void 0, summary);
+    el("span", label2, box);
+    el("strong", String(value), box);
+  }
+  el("h3", "Iscritti già ricostruiti", dialog);
+  const list = el("div", void 0, dialog);
+  list.className = "sync-roster-list";
+  for (const e of enrollments.sort(
+    (a, b) => (users.get(a.utente)?.nome || "").localeCompare(users.get(b.utente)?.nome || "")
+  )) {
+    const u = users.get(e.utente), row = el("div", void 0, list);
+    el("strong", u?.nome || e.utente, row);
+    el(
+      "span",
+      [u?.email || "Email da verificare", e.piano || "Piano da verificare", e.fonte || ""].filter(Boolean).join(" · "),
+      row
+    );
+  }
+  if (!enrollments.length) el("p", "Nessun iscritto ricostruito.", list);
+  const compatible = (state.ledger || []).filter(
+    (r) => r.origin === "InfinityMundi" && !/tesseramento/i.test(String(r.tipo || "")) && !r.corso && String(r.nome || "").trim().toLowerCase() === String(course.nome || "").trim().toLowerCase()
+  );
+  el("h3", "Movimenti non assegnati compatibili", dialog);
+  const moves = el("div", void 0, dialog);
+  moves.className = "sync-compatible-list";
+  if (!compatible.length) el("p", "Nessun movimento non assegnato con lo stesso nome corso.", moves);
+  for (const m of compatible) {
+    const row = el("div", void 0, moves);
+    const info = el("div", void 0, row);
+    el("strong", m.nomeUtente || m.emailUtente || "Utente", info);
+    el(
+      "span",
+      [
+        m.emailUtente,
+        m.data,
+        m.importo != null ? Number(m.importo).toLocaleString("it-IT", { style: "currency", currency: "EUR" }) : ""
+      ].filter(Boolean).join(" · "),
+      info
+    );
+    button(
+      "Assegna a questa classe",
+      async () => {
+        await api("mirror-reconcile", {
+          ledgerId: m.id,
+          courseId: course.id,
+          revision: ui.snapshot.revision
+        });
+        dialog.close();
+        $("status").textContent = "Movimento assegnato alla classe.";
+        await load();
+        ui.section = "sync";
+        location.hash = "sync";
+        render();
+      },
+      row
+    );
+  }
+  const actions = el("div", void 0, dialog);
+  actions.className = "dialog-actions";
+  if (expected !== null && enrollments.length < expected)
+    button(
+      "Completa classe",
+      () => {
+        dialog.close();
+        openRosterReconciliation(course);
+      },
+      actions
+    );
+  button(
+    "Apri corso",
+    () => {
+      dialog.close();
+      openAdminCourse(course);
+    },
+    actions
+  );
+  button("Chiudi", () => dialog.close(), actions);
+  dialog.showModal();
+}
+function renderSyncDashboard() {
+  const view = $("view"), state = ui.snapshot.state, runs = Array.isArray(state.syncRuns) ? state.syncRuns : [], meta = state.importMetadata || {};
+  const courses = (state.courses || []).filter(
+    (c) => String(c.fonte || "").includes("InfinityMundi") || c.sourceId
+  );
+  const activeEnrollments = state.enrollments || [];
+  const rows = courses.map((c) => {
+    const actual = activeEnrollments.filter((e) => e.corso === c.id && !e.sospesa).length, expected = Number.isInteger(c.postiOccupatiFonte) ? c.postiOccupatiFonte : null, diff = expected === null ? null : actual - expected;
+    return { c, actual, expected, diff, aligned: expected !== null && diff === 0 };
+  });
+  const ambiguousRows = (state.ledger || []).filter(
+    (r) => r.origin === "InfinityMundi" && !/tesseramento/i.test(String(r.tipo || "")) && !r.corso
+  ), ambiguous = ambiguousRows.length;
+  const head = el("section", void 0, view);
+  head.className = "sync-hero";
+  const title = el("div", void 0, head);
+  el("span", "Mirror controllato", title).className = "sync-kicker";
+  el("h2", "InfinityMundi ↔ Artyou", title);
+  el(
+    "p",
+    "Il gestionale Artyou e InfinityMundi lavorano in parallelo. InfinityMundi non viene mai modificato: la copia importata serve solo a verificare che il gestionale funzioni correttamente.",
+    title
+  );
+  const badge2 = el(
+    "span",
+    rows.length && rows.every((r) => r.aligned) && ambiguous === 0 ? "Allineato" : "Da verificare",
+    head
+  );
+  badge2.className = "sync-overall " + (rows.length && rows.every((r) => r.aligned) && ambiguous === 0 ? "ok" : "review");
+  const coverage = el("div", void 0, view);
+  coverage.className = "sync-coverage-grid";
+  for (const [label2, status, note, tone] of [
+    ["Amministratore", "Verificabile", "Corsi, utenti, finanze, riconciliazione e sincronizzazione", "ok"],
+    ["Docente", "Verificabile", "Corsi assegnati, iscritti, calendario e presenze", "ok"],
+    [
+      "Studente",
+      "Scenario completo",
+      "Corso, iscrizione, tessera, pagamento e calendario disponibili in test isolato",
+      "ok"
+    ],
+    [
+      "InfinityMundi studente attivo",
+      "Da verificare",
+      "Serve ancora un account reale con iscrizione e tessera attive per il confronto 1:1",
+      "review"
+    ]
+  ]) {
+    const card = el("article", void 0, coverage);
+    card.className = "sync-coverage-card " + tone;
+    const top = el("div", void 0, card);
+    el("strong", label2, top);
+    el("span", status, top);
+    el("p", note, card);
+  }
+  const stripeLedger = (state.ledger || []).filter(
+    (r) => r.origin === "InfinityMundi" || String(r.fonte || "").includes("InfinityMundi") || String(r.id || "").startsWith("export-finanze-")
+  );
+  const stripeLinked = stripeLedger.filter((r) => r.stripeId).length;
+  const stripeMethod = stripeLedger.filter((r) => String(r.metodo || "").toLowerCase() === "stripe").length;
+  const stripeMissingId = stripeLedger.filter(
+    (r) => String(r.metodo || "").toLowerCase() === "stripe" && !r.stripeId
+  );
+  const stripeIdOtherMethod = stripeLedger.filter(
+    (r) => r.stripeId && String(r.metodo || "").toLowerCase() !== "stripe"
+  );
+  const stripeCoverage = el("section", void 0, view);
+  stripeCoverage.className = "stripe-crossing-summary";
+  const stripeTitle = el("div", void 0, stripeCoverage);
+  el("span", "Cross-check pagamenti", stripeTitle).className = "sync-kicker";
+  el("h3", "InfinityMundi ↔ Stripe", stripeTitle);
+  el(
+    "p",
+    "Gli ID Payment Intent importati permettono una verifica diretta dell’incasso senza creare o modificare pagamenti.",
+    stripeTitle
+  );
+  const stripeStats = el("div", void 0, stripeCoverage);
+  stripeStats.className = "stripe-crossing-stats";
+  for (const [label2, value, tone, note] of [
+    [
+      "Movimenti InfinityMundi",
+      stripeLedger.length,
+      "neutral",
+      "Righe economiche disponibili per il confronto"
+    ],
+    ["Con ID Stripe", stripeLinked, "green", "Associabili direttamente a un Payment Intent"],
+    [
+      "Metodo Stripe senza ID",
+      stripeMissingId.length,
+      "orange",
+      "Richiedono confronto per email, data e importo"
+    ],
+    [
+      "ID Stripe / metodo diverso",
+      stripeIdOtherMethod.length,
+      "red",
+      "Possibile discordanza del metodo da verificare"
+    ]
+  ]) {
+    const card = el("article", void 0, stripeStats);
+    card.className = "stripe-crossing-stat " + tone;
+    el("strong", String(value), card);
+    el("span", label2, card);
+    el("small", note, card);
+  }
+  const stripeNote = el(
+    "p",
+    "La presenza dell’ID Stripe indica un collegamento forte ma non equivale da sola alla conferma dell’incasso. La conferma live verifica stato, importo e valuta sul Payment Intent originale.",
+    stripeCoverage
+  );
+  stripeNote.className = "stripe-crossing-note";
+  const stats = el("div", void 0, view);
+  stats.className = "sync-stats";
+  const aligned = rows.filter((r) => r.aligned).length;
+  for (const [label2, value, tone] of [
+    ["Corsi mirror", courses.length, "blue"],
+    ["Classi allineate", aligned, "green"],
+    ["Classi da verificare", rows.filter((r) => !r.aligned).length, "orange"],
+    ["Movimenti ambigui", ambiguous, "red"],
+    ["Decisioni memorizzate", (state.mirrorDecisions || []).length, "purple"]
+  ]) {
+    const card = el("article", void 0, stats);
+    card.className = "sync-stat " + tone;
+    el("strong", String(value), card);
+    el("span", label2, card);
+  }
+  const summary = el("article", void 0, view);
+  summary.className = "sync-summary";
+  const summaryHead = el("div", void 0, summary);
+  el("h3", "Stato della copia", summaryHead);
+  el(
+    "span",
+    meta.ultimoAggiornamento ? "Ultimo aggiornamento " + new Date(meta.ultimoAggiornamento).toLocaleString("it-IT") : "Nessuna sincronizzazione registrata",
+    summaryHead
+  );
+  const bar = el("div", void 0, summary);
+  bar.className = "sync-progress";
+  const fill = el("span", void 0, bar);
+  fill.style.width = (rows.length ? Math.round(aligned / rows.length * 100) : 0) + "%";
+  el(
+    "p",
+    (rows.length ? Math.round(aligned / rows.length * 100) : 0) + "% delle classi coincide con i posti occupati dichiarati dalla fonte.",
+    summary
+  );
+  const actions = el("div", void 0, summary);
+  actions.className = "sync-actions";
+  button("Importa nuovi export", () => goTo("data"), actions);
+  button("Risolvi anomalie", () => goTo("reconcile"), actions);
+  button("Controlli archivio", () => goTo("quality"), actions);
+  el("h2", "Allineamento per corso", view).className = "sync-section-title";
+  const controls = el("div", void 0, view);
+  controls.className = "sync-controls";
+  const onlyLabel = el("label", void 0, controls);
+  const only = el("input", void 0, onlyLabel);
+  only.type = "checkbox";
+  only.checked = true;
+  el("span", "Solo discrepanti", onlyLabel);
+  const sortLabel = el("label", void 0, controls);
+  el("span", "Ordina", sortLabel);
+  const sort = el("select", void 0, sortLabel);
+  for (const [v, l] of [
+    ["gap", "Differenza maggiore"],
+    ["name", "Nome corso"],
+    ["teacher", "Docente"]
+  ]) {
+    const o = el("option", l, sort);
+    o.value = v;
+  }
+  const search = el("input", void 0, controls);
+  search.type = "search";
+  search.placeholder = "Cerca corso, docente o sede";
+  search.setAttribute("aria-label", "Cerca nella sincronizzazione");
+  const resultCount = el("span", void 0, controls);
+  resultCount.className = "sync-result-count";
+  const wrap = el("div", void 0, view);
+  wrap.className = "table sync-course-table";
+  const t = el("table", void 0, wrap), thead = el("thead", void 0, t), hr = el("tr", void 0, thead);
+  for (const h of [
+    "Corso",
+    "Fonte ID",
+    "Docente / sede",
+    "InfinityMundi",
+    "Artyou",
+    "Scarto",
+    "Stato",
+    "Azioni"
+  ])
+    el("th", h, hr);
+  const body = el("tbody", void 0, t);
+  const draw = () => {
+    body.replaceChildren();
+    let data = rows.filter((r) => !only.checked || !r.aligned).filter(
+      (r) => [r.c.nome, r.c.sede, r.c.docente ? ref("users", r.c.docente) : r.c.docenteFonte].join(" ").toLowerCase().includes(search.value.toLowerCase())
+    );
+    if (sort.value === "gap")
+      data.sort(
+        (a, b) => Math.abs(b.diff ?? -999) - Math.abs(a.diff ?? -999) || a.c.nome.localeCompare(b.c.nome)
+      );
+    else if (sort.value === "teacher")
+      data.sort(
+        (a, b) => (a.c.docente ? ref("users", a.c.docente) : a.c.docenteFonte || "").localeCompare(
+          b.c.docente ? ref("users", b.c.docente) : b.c.docenteFonte || ""
+        )
+      );
+    else data.sort((a, b) => a.c.nome.localeCompare(b.c.nome));
+    resultCount.textContent = data.length + " corsi";
+    for (const r of data) {
+      const tr = el("tr", void 0, body);
+      tr.className = r.aligned ? "sync-row-ok" : "sync-row-review";
+      const name = el("td", void 0, tr);
+      el("strong", r.c.nome, name);
+      if (!r.aligned && r.expected !== null) {
+        const small = el(
+          "small",
+          r.diff < 0 ? "Mancano " + Math.abs(r.diff) + " iscritti" : "Ci sono " + r.diff + " iscritti in più",
+          name
+        );
+        small.className = "sync-gap-note";
+      }
+      el("td", r.c.sourceId || "—", tr);
+      el(
+        "td",
+        [r.c.docente ? ref("users", r.c.docente) : r.c.docenteFonte || "Docente da verificare", r.c.sede].filter(Boolean).join(" · "),
+        tr
+      );
+      el("td", r.expected === null ? "—" : String(r.expected), tr);
+      el("td", String(r.actual), tr);
+      const gap = el("td", r.diff === null ? "—" : (r.diff > 0 ? "+" : "") + r.diff, tr);
+      gap.className = r.diff === 0 ? "sync-gap-zero" : "sync-gap-value";
+      const status = el("td", void 0, tr);
+      const pill = el(
+        "span",
+        r.expected === null ? "Fonte incompleta" : r.aligned ? "Allineato" : r.diff < 0 ? "Mancano " + Math.abs(r.diff) : "+" + r.diff + " in più",
+        status
+      );
+      pill.className = "sync-pill " + (r.aligned ? "ok" : "review");
+      const act = el("td", void 0, tr);
+      act.className = "sync-table-actions";
+      button("Dettagli", () => openSyncCourseDetail(r.c), act);
+      if (!r.aligned && r.expected !== null && r.diff < 0)
+        button("Completa classe", () => openRosterReconciliation(r.c), act);
+    }
+    if (!data.length) {
+      const tr = el("tr", void 0, body), td = el("td", only.checked ? "Nessuna discrepanza con questi filtri." : "Nessun corso trovato.", tr);
+      td.colSpan = 8;
+      td.className = "sync-empty";
+    }
+  };
+  for (const input of [only, sort, search]) input.oninput = draw;
+  draw();
+  if (ambiguousRows.length) {
+    el("h2", "Movimenti economici ancora senza classe", view).className = "sync-section-title";
+    const amb = el("div", void 0, view);
+    amb.className = "sync-ambiguous-grid";
+    for (const m of ambiguousRows.slice(0, 20)) {
+      const card = el("article", void 0, amb);
+      const txt = el("div", void 0, card);
+      el("strong", m.nomeUtente || m.emailUtente || "Utente", txt);
+      el(
+        "span",
+        [
+          m.nome,
+          m.data,
+          m.importo != null ? Number(m.importo).toLocaleString("it-IT", { style: "currency", currency: "EUR" }) : ""
+        ].filter(Boolean).join(" · "),
+        txt
+      );
+      button("Riconcilia", () => goTo("reconcile"), card);
+    }
+    if (ambiguousRows.length > 20)
+      el(
+        "p",
+        "Altri " + (ambiguousRows.length - 20) + " movimenti disponibili nella schermata Da riconciliare.",
+        view
+      ).className = "notice";
+  }
+  el("h2", "Storico sincronizzazioni", view).className = "sync-section-title";
+  if (!runs.length) el("p", "Lo storico inizierà dal prossimo import applicato.", view).className = "notice";
+  const history2 = el("div", void 0, view);
+  history2.className = "sync-history";
+  for (const run of runs.slice(0, 12)) {
+    const card = el("article", void 0, history2);
+    card.className = "sync-run";
+    const top = el("div", void 0, card);
+    el("strong", new Date(run.createdAt).toLocaleString("it-IT"), top);
+    el("span", run.issues ? run.issues + " anomalie" : "Nessuna anomalia", top);
+    const deltas = el("div", void 0, card);
+    deltas.className = "sync-run-deltas";
+    for (const [label2, key2] of [
+      ["Corsi", "courses"],
+      ["Iscrizioni", "enrollments"],
+      ["Pagamenti", "payments"],
+      ["Movimenti", "ledger"],
+      ["Ambigui", "ambiguous"]
+    ]) {
+      const d = Number(run.delta?.[key2] || 0), item = el("span", (d > 0 ? "+" : "") + d + " " + label2, deltas);
+      item.className = d === 0 ? "neutral" : d > 0 ? "up" : "down";
+    }
+    if (run.reconciliationsReused)
+      el(
+        "small",
+        "Riusate automaticamente " + run.reconciliationsReused + " riconciliazioni già approvate.",
+        card
+      );
+  }
+}
+var init_sync = __esm({
+  "public/ui/sync.js"() {
+    init_state();
+    init_core();
+    init_courses();
+    init_nav();
+    init_render();
+    init_session();
   }
 });
 
@@ -9199,6 +10137,131 @@ var init_class_filters = __esm({
   }
 });
 
+// public/ui/teacher-cash-report.js
+function svg(tag, attrs, parent) {
+  const node = document.createElementNS(SVG, tag);
+  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+  parent?.append(node);
+  return node;
+}
+function donut(parent, slices, total) {
+  const chart = svg("svg", { viewBox: "0 0 120 120", role: "img", class: "tcr-donut" }, parent);
+  chart.setAttribute("aria-label", "Incassi per corso: " + slices.map((s) => s.course + " " + euro3(s.amount)).join(", "));
+  const r = 44, c = 2 * Math.PI * r;
+  svg("circle", { cx: 60, cy: 60, r, fill: "none", stroke: "#edf1f4", "stroke-width": 18 }, chart);
+  let offset = 0;
+  slices.forEach((s, i) => {
+    const len = s.amount / total * c;
+    svg(
+      "circle",
+      {
+        cx: 60,
+        cy: 60,
+        r,
+        fill: "none",
+        stroke: COLORS[i % COLORS.length],
+        "stroke-width": 18,
+        "stroke-dasharray": len + " " + (c - len),
+        "stroke-dashoffset": -offset,
+        transform: "rotate(-90 60 60)"
+      },
+      chart
+    );
+    offset += len;
+  });
+  const label2 = svg("text", { x: 60, y: 64, "text-anchor": "middle", class: "tcr-donut-total" }, chart);
+  label2.textContent = euro3(total);
+}
+function renderTeacherCashReport(parent = $("view")) {
+  const { state, actor } = ui.snapshot;
+  const report = {
+    ...teacherManualCashReport(state, actor.id),
+    byCourse: teacherManualCashByCourse(state, actor.id)
+  };
+  report.months = [...report.months].reverse();
+  const box = el("section", void 0, parent);
+  box.className = "tcr-box";
+  box.setAttribute("aria-labelledby", "tcr-title");
+  const head = el("div", void 0, box);
+  head.className = "tcr-head";
+  const titles = el("div", void 0, head);
+  const h = el("h2", "Incassi manuali in contanti", titles);
+  h.id = "tcr-title";
+  el(
+    "p",
+    "Solo i pagamenti in contanti che hai registrato tu nei tuoi corsi. Stripe, PayPal, bonifici e altri docenti sono esclusi.",
+    titles
+  );
+  if (report.count === 0) {
+    const empty = el("p", "Non hai ancora registrato incassi in contanti.", box);
+    empty.className = "tcr-empty";
+    empty.setAttribute("role", "note");
+    return box;
+  }
+  const stats = el("div", void 0, box);
+  stats.className = "tcr-stats";
+  const courseCount = report.byCourse.length;
+  for (const [label2, value, tone] of [
+    ["Totale incassato", euro3(report.total), "blue"],
+    ["Registrazioni", String(report.count), "green"],
+    ["Corsi coinvolti", String(courseCount), "sand"]
+  ]) {
+    const card = el("article", void 0, stats);
+    card.className = "tcr-stat " + tone;
+    el("span", label2, card);
+    el("strong", value, card);
+  }
+  const body = el("div", void 0, box);
+  body.className = "tcr-body";
+  const details = el("div", void 0, body);
+  details.className = "tcr-details";
+  el("h3", "Dettagli mensili", details);
+  const wrap = el("div", void 0, details);
+  wrap.className = "table tcr-table-wrap";
+  wrap.tabIndex = 0;
+  wrap.setAttribute("role", "region");
+  wrap.setAttribute("aria-label", "Dettagli mensili incassi in contanti (scorrevole)");
+  const table2 = el("table", void 0, wrap);
+  table2.className = "tcr-table";
+  const tr = el("tr", void 0, el("thead", void 0, table2));
+  for (const t of ["Mese", "Registrazioni", "Corsi", "Importo"]) el("th", t, tr).scope = "col";
+  const tbody = el("tbody", void 0, table2);
+  for (const m of report.months) {
+    const row = el("tr", void 0, tbody);
+    for (const [i, v] of [monthLabel(m.month), String(m.count), String(m.courses), euro3(m.amount)].entries()) {
+      const td = el("td", v, row);
+      td.dataset.label = ["Mese", "Registrazioni", "Corsi", "Importo"][i];
+      if (i === 3) td.className = "tcr-amount";
+    }
+  }
+  const side = el("div", void 0, body);
+  side.className = "tcr-side";
+  el("h3", "Incassi per corso", side);
+  donut(side, report.byCourse, report.total);
+  const legend = el("ul", void 0, side);
+  legend.className = "tcr-legend";
+  report.byCourse.forEach((c, i) => {
+    const li = el("li", void 0, legend);
+    const dot = el("i", void 0, li);
+    dot.style.background = COLORS[i % COLORS.length];
+    dot.setAttribute("aria-hidden", "true");
+    el("span", c.course, li);
+    el("strong", euro3(c.amount) + " · " + Math.round(c.amount / report.total * 100) + "%", li);
+  });
+  return box;
+}
+var euro3, COLORS, SVG;
+var init_teacher_cash_report = __esm({
+  "public/ui/teacher-cash-report.js"() {
+    init_state();
+    init_core();
+    init_teacher_view();
+    euro3 = (cents2) => (cents2 / 100).toLocaleString("it-IT", { style: "currency", currency: "EUR" });
+    COLORS = ["#0a62c2", "#0faf62", "#f09000", "#9b1237", "#6b7f95", "#8a5cc2"];
+    SVG = "http://www.w3.org/2000/svg";
+  }
+});
+
 // public/ui/content.js
 function renderContent() {
   $("view").classList.remove(
@@ -9252,8 +10315,16 @@ function renderContent() {
     renderBetaLab();
     return;
   }
+  if (ui.section === "sync") {
+    renderSyncDashboard();
+    return;
+  }
   if (ui.section === "quality") {
     renderQuality().catch((e) => $("status").textContent = e.message);
+    return;
+  }
+  if (ui.section === "reconcile") {
+    renderMirrorReconciliation();
     return;
   }
   if (ui.section === "reports") {
@@ -9427,6 +10498,10 @@ function renderContent() {
     renderGuide();
     return;
   }
+  if (ui.section === "ledger" && ui.snapshot.actor.ruolo === "Amministratore" && !ui.snapshot.demo) {
+    renderImportedFinance(true);
+    return;
+  }
   if (ui.section === "outgoings" && ui.snapshot.actor.ruolo === "Amministratore") {
     renderOutgoings();
     return;
@@ -9507,7 +10582,7 @@ function renderContent() {
     if (!ui.snapshot.capabilities.newEnrollments)
       el(
         "p",
-        "Nuove iscrizioni temporaneamente disattivate in modalità consultazione.",
+        "Nuove iscrizioni sospese fino alla riconciliazione delle iscrizioni importate.",
         $("view")
       ).className = "notice";
     const today5 = (/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
@@ -9561,6 +10636,7 @@ function renderContent() {
     return;
   }
   if (ui.section === "payments") {
+    if (ui.snapshot.actor.ruolo === "Docente") renderTeacherCashReport();
     if (ui.snapshot.state.payments.length) {
       el("h2", "Storico pagamenti", $("view"));
       table(ui.snapshot.state.payments);
@@ -9749,10 +10825,12 @@ var init_content = __esm({
     init_operations();
     init_render();
     init_reports2();
+    init_sync();
     init_outgoings();
     init_accountant();
     init_live();
     init_class_filters();
+    init_teacher_cash_report();
   }
 });
 
@@ -9942,13 +11020,13 @@ function renderNav() {
   }
 }
 function adminIcon(kind, parent) {
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("viewBox", "0 0 24 24");
-  svg.setAttribute("aria-hidden", "true");
-  const path = document.createElementNS(svg.namespaceURI, "path");
+  const svg2 = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg2.setAttribute("viewBox", "0 0 24 24");
+  svg2.setAttribute("aria-hidden", "true");
+  const path = document.createElementNS(svg2.namespaceURI, "path");
   path.setAttribute("d", adminIcons[kind] || adminIcons.operations);
-  svg.append(path);
-  parent.append(svg);
+  svg2.append(path);
+  parent.append(svg2);
 }
 function goTo(kind) {
   ui.section = kind;
@@ -10840,14 +11918,14 @@ function renderAdminCoursePage(course) {
     eye.setAttribute("aria-label", "Dettaglio iscrizione");
     const consultation = Boolean(ui.snapshot.capabilities?.consultation);
     if (!paid && !consultation) {
-      const euro3 = button("€", () => registerCoursePayment(course, e, due || {}), act);
-      euro3.title = "Registra pagamento";
-      euro3.setAttribute("aria-label", "Registra pagamento di " + ref("users", e.utente));
-      euro3.className = "ifm-euro-action";
+      const euro4 = button("€", () => registerCoursePayment(course, e, due || {}), act);
+      euro4.title = "Registra pagamento";
+      euro4.setAttribute("aria-label", "Registra pagamento di " + ref("users", e.utente));
+      euro4.className = "ifm-euro-action";
     } else {
-      const euro3 = el("span", "€", act);
-      euro3.className = "ifm-euro-action disabled";
-      euro3.title = paid ? "Quote saldate" : "Modalità consultazione: pagamenti disattivati";
+      const euro4 = el("span", "€", act);
+      euro4.className = "ifm-euro-action disabled";
+      euro4.title = paid ? "Quote saldate" : "Modalità consultazione: pagamenti disattivati";
     }
   }
 }
@@ -10857,7 +11935,7 @@ function courseActionButton(kind, label2, fn, parent) {
   action.className = "course-action course-action-" + kind;
   action.setAttribute("aria-label", label2);
   action.title = label2 + (action.disabled ? " · " + consultationMessage : "");
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  const svg2 = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   for (const [name, value] of Object.entries({
     viewBox: "0 0 24 24",
     fill: "none",
@@ -10868,11 +11946,11 @@ function courseActionButton(kind, label2, fn, parent) {
     "aria-hidden": "true",
     focusable: "false"
   }))
-    svg.setAttribute(name, value);
-  const path = document.createElementNS(svg.namespaceURI, "path");
+    svg2.setAttribute(name, value);
+  const path = document.createElementNS(svg2.namespaceURI, "path");
   path.setAttribute("d", courseActionPaths[kind]);
-  svg.append(path);
-  action.append(svg);
+  svg2.append(path);
+  action.append(svg2);
   return action;
 }
 function adminCoursesTable(rows) {
@@ -10988,13 +12066,13 @@ var init_courses = __esm({
 
 // public/ui/payments.js
 function paymentIcon(name, parent) {
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  for (const [key2, value] of Object.entries({ viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "1.8", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true", focusable: "false" })) svg.setAttribute(key2, value);
-  svg.classList.add("payment-icon");
-  const path = document.createElementNS(svg.namespaceURI, "path");
+  const svg2 = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  for (const [key2, value] of Object.entries({ viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "1.8", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true", focusable: "false" })) svg2.setAttribute(key2, value);
+  svg2.classList.add("payment-icon");
+  const path = document.createElementNS(svg2.namespaceURI, "path");
   path.setAttribute("d", paymentIcons[name]);
-  svg.append(path);
-  parent.prepend(svg);
+  svg2.append(path);
+  parent.prepend(svg2);
 }
 function paymentOverview() {
   const state = ui.snapshot.state;
