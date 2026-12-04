@@ -25,6 +25,7 @@ import { renderMirrorImport, renderMirrorReconciliation, renderSyncDashboard } f
 import { renderOutgoings } from "./outgoings.js";
 import { renderAccountant } from "./accountant.js";
 import { renderLive } from "./live.js";
+import { profileSubject } from "../profile-subject.js";
 import { applyClassFilters } from "./class-filters.js";
 
 function renderContent() {
@@ -46,7 +47,7 @@ function renderContent() {
   $("title").textContent =
     ui.section === "guide"
       ? "Tutorial della piattaforma"
-      : ui.snapshot.actor.ruolo === "Amministratore"
+      : ui.snapshot.actor.ruolo === "Amministratore" && ui.section !== "profile"
         ? "Gestione " + names[ui.section]
         : names[ui.section];
   $("view").replaceChildren();
@@ -258,9 +259,8 @@ function renderContent() {
     return;
   }
   if (ui.section === "profile") {
-    const me = ui.snapshot.state.users.find((u) => u.id === ui.snapshot.actor.id);
-    if (!me) return;
-    detailProfile(me);
+    const { me, readOnly } = profileSubject(ui.snapshot.actor, ui.snapshot.state.users);
+    detailProfile(me, $("view"), { readOnly });
     return;
   }
   if (ui.section === "dues") {
