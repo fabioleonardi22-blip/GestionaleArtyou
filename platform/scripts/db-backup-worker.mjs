@@ -68,7 +68,8 @@ try {
     import("mysql2/promise"),
     import("@vercel/blob"),
     import("../lib/db-backup.js"),
-    import("../lib/db-backup-diagnose.js"),\n    import("../lib/db-backup-simple.js"),
+    import("../lib/db-backup-diagnose.js"),
+    import("../lib/db-backup-simple.js"),
   ]);
   mods = { mysql: mysql.default, ...blob, ...backup, ...diag, ...simple };
 } catch (e) {
@@ -79,7 +80,8 @@ const {
   put,
   list,
   del,
-  createSimpleDatabaseBackup,\n  verifyAndRestoreSimpleBackup,
+  createSimpleDatabaseBackup,
+  verifyAndRestoreSimpleBackup,
   applyRetention,
   parseDatabaseUrl,
   spawnRunner,
@@ -111,17 +113,14 @@ if (process.env.DB_BACKUP_DIAGNOSE === "1") {
 }
 
 if (process.env.DB_BACKUP_VERIFY === "1") {
-  // verifica del backup piu' recente + restore su MySQL effimero locale al container (vedi lib/db-backup-verify.js)
   try {
-    const { verifyLatestBackup } = await import("../lib/db-backup-verify.js");
     const { get } = await import("@vercel/blob");
-    const out = await verifyLatestBackup({
+    const out = await verifyAndRestoreSimpleBackup({
       list,
       get,
       token: process.env.BLOB_DB_BACKUP_RW_TOKEN,
       connect: (s) => mysql.createConnection({ ...s, connectTimeout: 5000 }),
       sourceIdentity: process.env.DATABASE_URL ? parseDatabaseUrl(process.env.DATABASE_URL) : undefined,
-      onStep: (check, state) => console.log(JSON.stringify({ event: "verify_step", check, state })),
     });
     console.log(JSON.stringify({ event: "verify", ...out }));
     process.exit(out.ok ? 0 : 1);
@@ -133,7 +132,6 @@ if (process.env.DB_BACKUP_VERIFY === "1") {
 
 const required = [
   "DATABASE_URL",
-  "BACKUP_ENCRYPTION_KEY",
   "BLOB_DB_BACKUP_RW_TOKEN",
   "ARTYOU_ENV",
   "DB_BACKUP_CONFIRM",
