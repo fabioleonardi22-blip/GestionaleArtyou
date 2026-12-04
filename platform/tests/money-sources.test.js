@@ -9,7 +9,7 @@ import {
   schoolFinance,
 } from "../public/money-sources.js";
 
-// Scenario: il gestionale registra i suoi pagamenti; InfinityMundi ha i propri movimenti e,
+// Scenario: il gestionale registra i suoi pagamenti; archivio legacy ha i propri movimenti e,
 // tramite il mirror, copie dei pagamenti dentro l'archivio. Le copie non devono mai contare.
 function scenario() {
   const s = demoSeed();
@@ -23,7 +23,7 @@ function scenario() {
       importo: 75,
       utente: "m2",
       corso: "c1",
-      origin: "InfinityMundi",
+      origin: "archivio legacy",
     },
     {
       id: "im-ledger-b",
@@ -34,7 +34,7 @@ function scenario() {
       importo: 500,
       utente: "m3",
       corso: "c3",
-      origin: "InfinityMundi",
+      origin: "archivio legacy",
     },
   ];
   s.payments.push(
@@ -44,7 +44,7 @@ function scenario() {
       importo: 75,
       data: "2026-10-10",
       metodo: "Contanti",
-      fonte: "InfinityMundi · mirror",
+      fonte: "Archivio legacy · copia",
       readOnly: true,
     },
     {
@@ -53,7 +53,7 @@ function scenario() {
       importo: 500,
       data: "2026-10-11",
       metodo: "Bonifico",
-      fonte: "InfinityMundi · riconciliazione manuale",
+      fonte: "Archivio legacy · verifica manuale",
     },
   );
   return s;
@@ -61,9 +61,9 @@ function scenario() {
 const sum = (s) =>
   s.payments.filter((p) => !isReferencePayment(p)).reduce((n, p) => n + Math.round(p.importo * 100), 0);
 
-test("Copie InfinityMundi riconosciute, pagamenti del gestionale no", () => {
+test("Copie archivio legacy riconosciute, pagamenti del gestionale no", () => {
   assert.equal(isReferencePayment({ id: "im-pay-x" }), true);
-  assert.equal(isReferencePayment({ id: "abc", fonte: "InfinityMundi · mirror" }), true);
+  assert.equal(isReferencePayment({ id: "abc", fonte: "Archivio legacy · copia" }), true);
   assert.equal(isReferencePayment({ id: "abc", registratoDa: "t1", metodo: "Contanti" }), false);
 });
 
@@ -74,7 +74,7 @@ test("Le entrate della scuola sommano solo i pagamenti del gestionale", () => {
   assert.equal(
     report.pending.length,
     0,
-    "nessun pagamento resta in attesa per somiglianza con InfinityMundi",
+    "nessun pagamento resta in attesa per somiglianza con archivio legacy",
   );
   assert.ok(report.rows.every((r) => r.origin === "Nuovo pagamento"));
 });
@@ -94,7 +94,7 @@ test("Totale per corso in amministrazione = pagamenti visti dal docente", () => 
   }
 });
 
-test("Allievo e docente non vedono le copie InfinityMundi", () => {
+test("Allievo e docente non vedono le copie archivio legacy", () => {
   const s = scenario();
   for (const actor of s.users.filter((u) => u.ruolo !== "Amministratore")) {
     const view = visibleState(operationalState(s), actor);
@@ -105,7 +105,7 @@ test("Allievo e docente non vedono le copie InfinityMundi", () => {
   }
 });
 
-test("Le scadenze dell'allievo ignorano le copie InfinityMundi", () => {
+test("Le scadenze dell'allievo ignorano le copie archivio legacy", () => {
   const s = scenario();
   const e = s.enrollments.find((e) => e.id === "e2");
   const withCopies = enrollmentDues(s, e, "2027-12-31");
