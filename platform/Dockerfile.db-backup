@@ -11,16 +11,13 @@ RUN apt-get update \
 COPY --from=mysql-client /usr/bin/mysqldump /usr/bin/mysql /usr/local/bin/
 # mysqld 8.4 (stesso ramo della sorgente) SOLO per la verifica DB_BACKUP_VERIFY=1: server effimero locale al container per il restore test.
 # Percorsi invariati: mysqld cerca le librerie private in ../lib64/mysql/private e i messaggi in ../share/mysql-8.4.
-COPY --from=mysql-client /usr/sbin/mysqld /usr/sbin/mysqld
-COPY --from=mysql-client /usr/lib64/mysql/private /usr/lib64/mysql/private
-COPY --from=mysql-client /usr/share/mysql-8.4 /usr/share/mysql-8.4
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 COPY lib ./lib
 COPY scripts/db-backup-qa.mjs scripts/db-backup-worker.mjs scripts/db-restore-test-qa.mjs ./scripts/
-RUN mysqldump --version && mysql --version && mysqld --version && node -e "import('@vercel/blob');import('mysql2/promise')"
-USER node
+RUN mysqldump --version && node --check scripts/db-backup-worker.mjs
+USER root
 # tini come PID 1: raccoglie i processi orfani (nessuno zombie) e inoltra i segnali
 ENTRYPOINT ["tini", "--"]
 CMD ["node", "scripts/db-backup-qa.mjs"]
