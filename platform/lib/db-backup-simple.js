@@ -76,6 +76,33 @@ export async function simpleLatestComplete(list, token) {
   return { id, manifestPath: pairs.get(id).find((p) => MANIFEST_RE.test(p)), count: ids.length };
 }
 
+
+export async function applySimpleRetention({ list, del, token, keep = 14, now = new Date() }) {
+  const all = [];
+  let cursor;
+  for (let pageNo = 0; pageNo < 20; pageNo++) {
+    const page = await list({ prefix: SIMPLE_PREFIX, limit: 1000, cursor, token });
+    all.push(...(page.blobs || []).map((item) => item.pathname));
+    if (!page.hasMore || !page.cursor) break;
+    cursor = page.cursor;
+  }
+  const groups = new Map();
+  for (const pathname of all) {
+    const match = DUMP_RE.exec(pathname) || MANIFEST_RE.exec(pathname);
+    if (match) groups.set(match[1] + "-" + match[2], [...(groups.get(match[1] + "-" + match[2]) || []), pathname]);
+  }
+  const complete = [...groups].filter(([, paths]) => paths.length === 2).map(([id]) => id).sort().reverse();
+  const remove = complete.slice(Math.max(3, Math.floor(keep))).flatMap((id) => groups.get(id));
+  for (const [id, paths] of groups) {
+    if (paths.length === 1) {
+      const date = id.slice(0, 4) + "-" + id.slice(4, 6) + "-" + id.slice(6, 8) + "T" + id.slice(9, 11) + ":" + id.slice(11, 13) + ":" + id.slice(13, 15) + "Z";
+      if (now.getTime() - Date.parse(date) > 86400000) remove.push(...paths);
+    }
+  }
+  if (remove.length) await del(remove, { token });
+  return { kept: Math.min(Math.max(3, Math.floor(keep)), complete.length), deleted: remove.length };
+}
+
 async function readBlob(get, pathname, token, maxBytes = 1024 * 1024 * 1024) {
   const result = await get(pathname, { access: "private", token });
   if (!result || result.statusCode !== 200 || !result.stream)
