@@ -67,6 +67,28 @@ test("Copie archivio storico riconosciute, pagamenti del gestionale no", () => {
   assert.equal(isReferencePayment({ id: "abc", registratoDa: "t1", metodo: "Contanti" }), false);
 });
 
+test("Pagamenti già salvati con i vecchi marcatori restano esclusi dai saldi", () => {
+  // Record scritti nel database prima della rimozione dell'importazione legacy:
+  // id "im-pay-…" e/o fonte con la vecchia dicitura, senza i nuovi flag.
+  assert.equal(isReferencePayment({ id: "im-pay-ch_123", importo: 75 }), true);
+  assert.equal(isReferencePayment({ id: "x1", fonte: "InfinityMundi · mirror" }), true);
+  assert.equal(isReferencePayment({ id: "x2", fonte: "Infinity Mundi · ricostruito da finanze" }), true);
+  assert.equal(isReferencePayment({ id: "x3", origin: "InfinityMundi" }), true);
+  // Un pagamento del gestionale con un id simile ma non uguale non viene escluso per errore.
+  assert.equal(isReferencePayment({ id: "pay-im-pay-1", metodo: "Contanti" }), false);
+
+  const s = scenario();
+  const beforeCount = operationalState(s).payments.length;
+  const before = schoolFinance(operationalState(s)).incoming;
+  s.payments.push(
+    { id: "im-pay-ch_999", iscrizione: "e2", importo: 120, data: "2026-10-05", metodo: "Stripe", fonte: "InfinityMundi · mirror" },
+    { id: "im-pay-abc", iscrizione: "e3", importo: 60, data: "2026-10-06", metodo: "Contanti" },
+  );
+  assert.equal(operationalState(s).payments.length, beforeCount, "i vecchi record non diventano operativi");
+  assert.equal(schoolFinance(operationalState(s)).incoming, before, "i vecchi record non alterano le entrate");
+  assert.equal(schoolFinance(s).incoming, sum(s), "anche leggendo lo stato completo contano solo i pagamenti del gestionale");
+});
+
 test("Le entrate della scuola sommano solo i pagamenti del gestionale", () => {
   const s = scenario();
   const report = schoolFinance(s);

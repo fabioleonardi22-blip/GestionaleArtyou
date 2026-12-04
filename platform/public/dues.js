@@ -20,9 +20,20 @@ export function euroCents(value) {
 }
 const unavailable = (reason) => ({ available: false, reason, rows: [] });
 // Pagamenti conservati in archivi storici: non alterano i saldi operativi.
+// Riconosce anche i marcatori dei record già salvati nel database prima della rimozione
+// dell'importazione legacy (id "im-pay-…" e dicitura nella fonte): senza questi controlli i
+// vecchi pagamenti verrebbero contati nei saldi e nel flusso di cassa insieme ai nuovi.
+const LEGACY_ARCHIVE_ID = /^im-pay-/;
+const LEGACY_ARCHIVE_SOURCE = /infinity\s*mundi/i;
 export function isReferencePayment(p) {
   const tag = String(p?.fonte || "") + " " + String(p?.origin || "");
-  return p?.readOnly === true || p?.archived === true || /archivio\s*storico/i.test(tag);
+  return (
+    p?.readOnly === true ||
+    p?.archived === true ||
+    /archivio\s*storico/i.test(tag) ||
+    LEGACY_ARCHIVE_ID.test(String(p?.id || "")) ||
+    LEGACY_ARCHIVE_SOURCE.test(tag)
+  );
 }
 // Le scadenze dipendono esclusivamente dai dati operativi del gestionale.
 export function installmentSchedule(state, enrollment) {
