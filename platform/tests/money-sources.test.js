@@ -7,8 +7,6 @@ import {
   isReferencePayment,
   operationalState,
   schoolFinance,
-  referenceFinance,
-  compareWithReference,
 } from "../public/money-sources.js";
 
 // Scenario: il gestionale registra i suoi pagamenti; InfinityMundi ha i propri movimenti e,
@@ -145,16 +143,6 @@ test("Un nuovo pagamento compare subito in tutte e tre le viste con lo stesso im
   );
 });
 
-test("Il confronto con InfinityMundi mostra le differenze senza toccare i totali", () => {
-  const s = scenario();
-  const cmp = compareWithReference(s);
-  assert.equal(cmp.gestionale, schoolFinance(s).incoming);
-  assert.equal(cmp.infinityMundi, referenceFinance(s).incoming);
-  assert.equal(cmp.infinityMundi, 57500);
-  assert.equal(cmp.differenza, cmp.gestionale - cmp.infinityMundi);
-  assert.ok(cmp.courses.some((r) => r.differenza !== 0));
-});
-
 test("Uscite: annullate e versamenti del docente non entrano nei totali", async () => {
   const { outgoingsReport } = await import("../public/money-sources.js");
   const s = scenario();
@@ -247,21 +235,6 @@ test("Uscite: magliette, assicurazioni e materiali spettacolo hanno totali propr
 });
 
 
-test("Il confronto InfinityMundi esclude uscite annullate e trasferimenti in entrata all'associazione", () => {
-  const s = scenario();
-  s.expenses = [
-    { id: "x1", tipo: "Generale", nome: "Affitto", importo: 300, data: "2026-10-05" },
-    { id: "x2", tipo: "Per Corso", corsi: ["c1"], nome: "Materiali", importo: 40, data: "2026-10-06" },
-    { id: "x3", tipo: "Generale", nome: "Annullata", importo: 300, data: "2026-10-05", annullata: true, motivoAnnullamento: "doppia" },
-  ];
-  s.transfers = [
-    { id: "t1", docente: "t1", direzione: "Associazione → Docente", importo: 200, data: "2026-10-10" },
-    { id: "t2", docente: "t1", direzione: "Docente → Associazione", importo: 110, data: "2026-10-10" },
-  ];
-  s.refunds = [{ id: "r1", docente: "t1", importo: 15, data: "2026-10-11" }];
-  assert.equal(referenceFinance(s).outgoing, 55500);
-});
-
 test("Stripe test payments are excluded consistently from school finance and teacher state", () => {
   const s = scenario();
   s.payments.push({ id: "stripe-test-course", iscrizione: "e1", importo: 75, data: "2026-10-12", metodo: "Stripe test" });
@@ -273,7 +246,7 @@ test("Stripe test payments are excluded consistently from school finance and tea
 });
 
 
-test("Incassi spettacoli aggregati entrano una volta sola e restano separati da InfinityMundi", () => {
+test("Incassi spettacoli aggregati entrano una volta sola e restano separati dai pagamenti del gestionale", () => {
   const s = scenario();
   s.showReceipts = {
     available: true,
@@ -290,7 +263,6 @@ test("Incassi spettacoli aggregati entrano una volta sola e restano separati da 
   assert.equal(report.showReceiptsDuplicates, 2);
   assert.equal(report.rows.filter((r) => r.origin === "Sito Artyou · spettacoli").length, 2);
   assert.equal(report.incoming, importedFinanceExpected(s) + 4500);
-  assert.equal(referenceFinance(s).incoming, 57500);
   assert.equal(schoolFinance(s, { from: "2026-10-13" }).showReceiptsCount, 1);
 });
 function importedFinanceExpected(state) {
