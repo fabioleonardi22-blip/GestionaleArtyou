@@ -3599,7 +3599,6 @@ function showPaymentForm(enrollment) {
   save.type = "submit";
   save.className = "pay-primary-button";
   if (ui.snapshot?.capabilities?.consultation) save.disabled = true;
-  const requestId = crypto.randomUUID();
   form.onsubmit = async (ev) => {
     ev.preventDefault();
     const value = Number(amount.value);
@@ -3614,8 +3613,7 @@ function showPaymentForm(enrollment) {
         iscrizione: enrollment.id,
         importo: value,
         metodo: "Contanti",
-        note: note.value.trim(),
-        requestId
+        note: note.value.trim()
       });
       $("detail").close();
     } catch (err) {
@@ -10521,14 +10519,13 @@ function renderContent() {
     amount.placeholder = "Importo €";
     const method = el("select", void 0, form);
     method.setAttribute("aria-label", "Metodo di pagamento");
-    (ui.snapshot.actor.ruolo === "Docente" ? ["Contanti"] : ["Contanti", "Bonifico"]).forEach(
-      (m) => el("option", m, method)
-    );
+    ["Contanti", "Bonifico"].forEach((m) => el("option", m, method));
     el("button", "Registra pagamento", form).type = "submit";
-    let requestId = crypto.randomUUID();
     form.onsubmit = (e) => {
       e.preventDefault();
-      write("payment", { iscrizione: en.value, importo: Number(amount.value), metodo: method.value, requestId }).then(() => requestId = crypto.randomUUID()).catch((e2) => $("status").textContent = e2.message);
+      write("payment", { iscrizione: en.value, importo: Number(amount.value), metodo: method.value }).catch(
+        (e2) => $("status").textContent = e2.message
+      );
     };
     return;
   }
@@ -11557,7 +11554,6 @@ function registerCoursePayment(course, e, due) {
   button("Annulla", () => $("detail").close(), actions).className = "participant-cancel";
   const save = el("button", "€  Registra Pagamento", actions);
   save.type = "submit";
-  const requestId = crypto.randomUUID();
   form.onsubmit = async (ev) => {
     ev.preventDefault();
     save.disabled = true;
@@ -11566,8 +11562,7 @@ function registerCoursePayment(course, e, due) {
         iscrizione: e.id,
         importo: Number(custom.checked ? amount.value : defaultAmount),
         metodo: method.value,
-        note: note.value,
-        requestId
+        note: note.value
       });
       $("detail").close();
     } catch (err) {
