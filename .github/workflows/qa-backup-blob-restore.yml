@@ -10,6 +10,7 @@ on:
       - "platform/scripts/db-backup-worker.mjs"
       - "platform/lib/db-backup-verify.js"
       - "platform/lib/db-backup.js"
+      - "platform/lib/db-backup-simple.js"
       - "platform/Dockerfile.db-backup"
 
 permissions:
@@ -44,10 +45,8 @@ jobs:
       - name: Verifica presenza credenziali (senza stamparle)
         env:
           BLOB_TOKEN: ${{ secrets.BLOB_QA_RW_TOKEN }}
-          ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
         run: |
           test -n "$BLOB_TOKEN" || { echo "::error::Manca il secret BLOB_QA_RW_TOKEN nell'environment GitHub qa"; exit 1; }
-          test -n "$ENCRYPTION_KEY" || { echo "::error::Manca il secret BACKUP_ENCRYPTION_KEY nell'environment GitHub qa"; exit 1; }
       - name: Build immagine isolata con MySQL 8.4
         working-directory: platform
         run: docker build --pull -f Dockerfile.db-backup -t artyou-backup-restore-qa .
@@ -55,7 +54,6 @@ jobs:
         working-directory: platform
         env:
           BLOB_DB_BACKUP_RW_TOKEN: ${{ secrets.BLOB_QA_RW_TOKEN }}
-          BACKUP_ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
           VERIFY_MYSQL_PASSWORD: qa-restore-only
         run: |
           docker run --rm --network host \
