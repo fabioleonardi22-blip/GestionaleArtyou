@@ -26,6 +26,7 @@ import { renderOutgoings } from "./outgoings.js";
 import { renderAccountant } from "./accountant.js";
 import { renderLive } from "./live.js";
 import { applyClassFilters } from "./class-filters.js";
+import { renderTeacherCashReport } from "./teacher-cash-report.js";
 
 function renderContent() {
   $("view").classList.remove(
@@ -429,6 +430,7 @@ function renderContent() {
     return;
   }
   if (ui.section === "payments") {
+    if (ui.snapshot.actor.ruolo === "Docente") renderTeacherCashReport();
     if (ui.snapshot.state.payments.length) {
       el("h2", "Storico pagamenti", $("view"));
       table(ui.snapshot.state.payments);
