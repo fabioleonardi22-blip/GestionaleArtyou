@@ -50,7 +50,7 @@ jobs:
       - name: Build immagine isolata con MySQL 8.4
         working-directory: platform
         run: docker build --pull -f Dockerfile.db-backup -t artyou-backup-restore-qa .
-      - name: Scarica, decifra e ripristina su MySQL effimero
+      - name: Scarica, verifica e ripristina su MySQL effimero
         working-directory: platform
         env:
           BLOB_DB_BACKUP_RW_TOKEN: ${{ secrets.BLOB_QA_RW_TOKEN }}
