@@ -22,7 +22,7 @@ const unavailable = (reason) => ({ available: false, reason, rows: [] });
 // Pagamenti conservati in archivi storici: non alterano i saldi operativi.
 export function isReferencePayment(p) {
   const tag = String(p?.fonte || "") + " " + String(p?.origin || "");
-  return p?.readOnly === true || p?.archived === true || /archivio\s*(storico|legacy)/i.test(tag);
+  return p?.readOnly === true || p?.archived === true || /archivio\s*storico/i.test(tag);
 }
 // Le scadenze dipendono esclusivamente dai dati operativi del gestionale.
 export function installmentSchedule(state, enrollment) {
