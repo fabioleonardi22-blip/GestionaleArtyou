@@ -256,6 +256,8 @@ function registerCoursePayment(course, e, due) {
   button("Annulla", () => $("detail").close(), actions).className = "participant-cancel";
   const save = el("button", "€  Registra Pagamento", actions);
   save.type = "submit";
+  // Stesso identificativo per tutti i tentativi di questo modulo: un nuovo invio non duplica il movimento.
+  const requestId = crypto.randomUUID();
   form.onsubmit = async (ev) => {
     ev.preventDefault();
     save.disabled = true;
@@ -265,6 +267,7 @@ function registerCoursePayment(course, e, due) {
         importo: Number(custom.checked ? amount.value : defaultAmount),
         metodo: method.value,
         note: note.value,
+        requestId,
       });
       $("detail").close();
     } catch (err) {

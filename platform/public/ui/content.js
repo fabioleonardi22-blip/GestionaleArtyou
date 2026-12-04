@@ -21,11 +21,11 @@ import { betaEmptyImportCta, goTo, names, renderAdminShell } from "./nav.js";
 import { renderBetaLab, renderOperations } from "./operations.js";
 import { render } from "./render.js";
 import { renderCardCheck, renderQuality, renderReports } from "./reports.js";
-import { renderMirrorImport, renderMirrorReconciliation, renderSyncDashboard } from "./sync.js";
 import { renderOutgoings } from "./outgoings.js";
 import { renderAccountant } from "./accountant.js";
 import { renderLive } from "./live.js";
 import { applyClassFilters } from "./class-filters.js";
+import { renderTeacherCashReport } from "./teacher-cash-report.js";
 
 function renderContent() {
   $("view").classList.remove(
@@ -86,16 +86,8 @@ function renderContent() {
     renderBetaLab();
     return;
   }
-  if (ui.section === "sync") {
-    renderSyncDashboard();
-    return;
-  }
   if (ui.section === "quality") {
     renderQuality().catch((e) => ($("status").textContent = e.message));
-    return;
-  }
-  if (ui.section === "reconcile") {
-    renderMirrorReconciliation();
     return;
   }
   if (ui.section === "reports") {
@@ -279,10 +271,6 @@ function renderContent() {
     renderGuide();
     return;
   }
-  if (ui.section === "ledger" && ui.snapshot.actor.ruolo === "Amministratore" && !ui.snapshot.demo) {
-    renderImportedFinance(true);
-    return;
-  }
   if (ui.section === "outgoings" && ui.snapshot.actor.ruolo === "Amministratore") {
     renderOutgoings();
     return;
@@ -369,7 +357,7 @@ function renderContent() {
     if (!ui.snapshot.capabilities.newEnrollments)
       el(
         "p",
-        "Nuove iscrizioni sospese fino alla riconciliazione delle iscrizioni importate.",
+        "Nuove iscrizioni temporaneamente disattivate in modalità consultazione.",
         $("view"),
       ).className = "notice";
     const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
@@ -429,6 +417,7 @@ function renderContent() {
     return;
   }
   if (ui.section === "payments") {
+    if (ui.snapshot.actor.ruolo === "Docente") renderTeacherCashReport();
     if (ui.snapshot.state.payments.length) {
       el("h2", "Storico pagamenti", $("view"));
       table(ui.snapshot.state.payments);
@@ -487,13 +476,17 @@ function renderContent() {
     amount.placeholder = "Importo €";
     const method = el("select", undefined, form);
     method.setAttribute("aria-label", "Metodo di pagamento");
-    ["Contanti", "Bonifico"].forEach((m) => el("option", m, method));
+    // Il docente registra solo contanti (regola del server): il bonifico resta all'amministratore.
+    (ui.snapshot.actor.ruolo === "Docente" ? ["Contanti"] : ["Contanti", "Bonifico"]).forEach((m) =>
+      el("option", m, method),
+    );
     el("button", "Registra pagamento", form).type = "submit";
+    let requestId = crypto.randomUUID();
     form.onsubmit = (e) => {
       e.preventDefault();
-      write("payment", { iscrizione: en.value, importo: Number(amount.value), metodo: method.value }).catch(
-        (e) => ($("status").textContent = e.message),
-      );
+      write("payment", { iscrizione: en.value, importo: Number(amount.value), metodo: method.value, requestId })
+        .then(() => (requestId = crypto.randomUUID()))
+        .catch((e) => ($("status").textContent = e.message));
     };
     return;
   }

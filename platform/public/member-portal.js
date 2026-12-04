@@ -544,13 +544,8 @@ export function renderMemberPage(snapshot, section, ctx) {
   if (section === "trials") {
     empty(
       "Lezioni di Prova",
-      "Le lezioni di prova gratuite non richiedono tessera associativa. Il calendario delle prove non è incluso negli export importati: consulta le disponibilità sulla piattaforma originale.",
+      "Le lezioni di prova gratuite non richiedono tessera associativa. Per le date delle prove scrivi o chiedi alla segreteria dell'associazione.",
     );
-    const link = el("a", "Consulta le lezioni di prova su InfinityMundi", view);
-    link.href = "https://artyou.infinitymundi.it/trial-lessons";
-    link.target = "_blank";
-    link.rel = "noopener noreferrer";
-    link.className = "member-original-link";
     return true;
   }
   return false;

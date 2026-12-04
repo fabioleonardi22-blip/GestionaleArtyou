@@ -8,7 +8,7 @@
 // - impostazioni (rendicontoSettings): saldi di inizio anno, voce di ogni categoria di spesa,
 //   nome del rappresentante legale.
 //
-// Data di passaggio: fino a quella data (inclusa) fanno fede i movimenti importati da InfinityMundi
+// Data di passaggio: fino a quella data (inclusa) fanno fede i movimenti conservati nell'archivio storico
 // (registro "ledger": quote corsi e tessere), dal giorno dopo solo quelli registrati nel gestionale.
 // Così l'anno è completo e niente è contato due volte. Le uscite vengono sempre dal gestionale.
 // Importi in centesimi.
@@ -92,7 +92,7 @@ export const FIXED_SOURCES = {
   refunds: "U.A4.2",
 };
 
-// Scelta dell'associazione (12 ottobre 2026): InfinityMundi fa fede per tutto l'anno fino a oggi.
+// Scelta dell'associazione (12 ottobre 2026): l'archivio storico fa fede per tutto l'anno fino a oggi.
 export const DEFAULT_SWITCH_DATE = "2026-10-12";
 export function switchDate(state) {
   const d = state?.rendicontoSettings?.dataPassaggio;
@@ -185,7 +185,7 @@ export function cashMovements(state) {
     warnings = [],
     excluded = [];
   const cutoff = switchDate(state);
-  // Pagamenti del gestionale datati entro il passaggio: già presenti nello storico InfinityMundi.
+  // Pagamenti del gestionale datati entro il passaggio: già presenti nell'archivio storico.
   const beforeSwitch = (p, key, description) => {
     const d = isoDate(p.data);
     if (d && d <= cutoff) {
@@ -255,7 +255,7 @@ export function cashMovements(state) {
       registeredBy: name(p.registratoDa) || p.registratoDa || "",
     });
   }
-  // Storico InfinityMundi fino alla data di passaggio.
+  // Movimenti dell'archivio storico fino alla data di passaggio.
   const ids = new Set(),
     stripeIds = new Set();
   for (const r of state?.ledger || []) {
@@ -280,7 +280,7 @@ export function cashMovements(state) {
       warnings.push({
         key: "ledger:" + r.id,
         data: isoDate(r.data) || r.data,
-        reason: "Movimento InfinityMundi di tipo «" + (r.tipo || "?") + "» da classificare: non conteggiato",
+        reason: "Movimento storico di tipo «" + (r.tipo || "?") + "» da classificare: non conteggiato",
         description: description + " · " + r.data,
       });
       continue;

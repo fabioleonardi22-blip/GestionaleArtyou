@@ -30,6 +30,8 @@ test("Consultation blocks all operational writes, webhook ingestion and unknown 
     "auth/reset-password",
   ])
     assert.equal(consultationRequestAllowed("POST", "/api/" + path), false, path);
+  for (const path of ["mirror-import", "mirror-reconcile", "mirror-roster"])
+    assert.equal(consultationRequestAllowed("POST", "/api/" + path), false, path);
   assert.equal(consultationRequestAllowed("GET", "/api/auth/verify-email"), false);
   assert.equal(consultationRequestAllowed("DELETE", "/api/records/users"), false);
 });

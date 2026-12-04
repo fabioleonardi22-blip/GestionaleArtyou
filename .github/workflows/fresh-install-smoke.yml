@@ -61,8 +61,10 @@ jobs:
           code=$(curl --silent --show-error --output /tmp/mirror.json --write-out "%{http_code}" \
             -X POST "$BASE_URL/api/mirror-import" \
             -H "Content-Type: application/json" --data '{}')
-          test "$code" = "410" || { cat /tmp/mirror.json; echo "Expected HTTP 410, got $code"; exit 1; }
-          echo "legacy import blocked (HTTP 410)"
+          # L'importazione legacy è stata rimossa: l'endpoint non deve più rispondere con successo.
+          # Accettati 401/403/404 (rimosso o non autenticato) e 410 (vecchio blocco esplicito).
+          case "$code" in 401|403|404|410) ;; *) cat /tmp/mirror.json; echo "Expected HTTP 401/403/404/410, got $code"; exit 1;; esac
+          echo "legacy import not reachable (HTTP $code)"
 
   production-smoke:
     runs-on: ubuntu-latest
@@ -110,5 +112,5 @@ jobs:
           code=$(curl --silent --show-error --output /tmp/mirror-production.json --write-out "%{http_code}" \
             -X POST "$BASE_URL/api/mirror-import" \
             -H "Content-Type: application/json" --data '{}')
-          test "$code" = "410" || { cat /tmp/mirror-production.json; echo "Expected HTTP 410, got $code"; exit 1; }
-          echo "production mirror import blocked (HTTP 410)"
+          case "$code" in 401|403|404|410) ;; *) cat /tmp/mirror-production.json; echo "Expected HTTP 401/403/404/410, got $code"; exit 1;; esac
+          echo "production mirror import not reachable (HTTP $code)"

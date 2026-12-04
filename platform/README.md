@@ -54,7 +54,7 @@ Le migrazioni e la prima importazione privata sono state eseguite. Le iscrizioni
 
 ## Tutorial
 
-La DEMO esistente conserva la guida e la copertura di ogni funzione documentata. Il tutorial originale è https://artyou.infinitymundi.it/tutorial e descrive anche comandi rapidi di staging e carta di test: quei comandi non sono accessi operativi alla piattaforma privata. Non attivarli sui dati importati.
+La DEMO esistente conserva la guida e la copertura di ogni funzione documentata. Il gestionale non dipende da altre piattaforme: nessun collegamento o tutorial esterno.
 
 ## Controlli eseguiti
 
