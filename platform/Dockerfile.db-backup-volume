@@ -1,0 +1,16 @@
+# Cron di backup su volume: Node 22 + client MySQL 8.4 (mysqldump, mysql).
+# Servizio Railway separato: rootDirectory=platform, RAILWAY_DOCKERFILE_PATH=Dockerfile.db-backup-volume,
+# volume montato in /backups, cron giornaliero, startCommand predefinito.
+FROM mysql:8.4 AS mysql-client
+FROM node:22-bookworm-slim
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends libssl3 libstdc++6 zlib1g libncurses6 libtinfo6 libaio1 ca-certificates tini \
+ && rm -rf /var/lib/apt/lists/*
+COPY --from=mysql-client /usr/bin/mysqldump /usr/bin/mysql /usr/local/bin/
+WORKDIR /app
+COPY package.json ./
+COPY lib/db-backup-volume.js ./lib/
+COPY scripts/db-backup-volume.mjs ./scripts/
+RUN mysqldump --version && node --check scripts/db-backup-volume.mjs
+ENTRYPOINT ["tini", "--"]
+CMD ["node", "scripts/db-backup-volume.mjs"]
