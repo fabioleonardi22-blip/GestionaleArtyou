@@ -128,7 +128,8 @@ export async function verifyAndRestoreSimpleBackup({ list, get, token, connect, 
   let conn;
   try {
     conn = await connect(target);
-    await conn.query("DROP DATABASE IF EXISTS `restore_test_verify`; CREATE DATABASE `restore_test_verify` CHARACTER SET utf8mb4");
+    await conn.query("DROP DATABASE IF EXISTS `restore_test_verify`");
+    await conn.query("CREATE DATABASE `restore_test_verify` CHARACTER SET utf8mb4");
     await conn.end();
     conn = null;
   } catch (e) {
