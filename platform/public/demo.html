@@ -1865,18 +1865,28 @@ body .school-header .school-brand{background:transparent!important;border:0!impo
 @media(max-width:780px){.sync-controls{align-items:stretch}.sync-controls input[type=search]{min-width:0;width:100%;flex-basis:100%}.sync-result-count{margin-left:0}.sync-ambiguous-grid{grid-template-columns:1fr}.sync-detail-summary{grid-template-columns:1fr}.sync-roster-list>div,.sync-compatible-list>div{align-items:flex-start;flex-direction:column}}
 
 
-/* Admin dashboard: keep tiles on two rows */
+/* Admin dashboard: 11 riquadri su due file (6 + 5) */
 @media (min-width:1101px){
   .admin-tiles{
-    grid-template-columns:repeat(5,minmax(0,1fr));
-    gap:22px 24px;
-    max-width:1400px;
+    grid-template-columns:repeat(6,minmax(0,1fr));
+    gap:20px 20px;
+    max-width:1500px;
   }
   .admin-screen .admin-tile{
-    min-height:168px;
-    padding:22px 18px;
-    gap:20px;
+    min-height:156px;
+    padding:20px 14px;
+    gap:16px;
   }
+  .admin-tile strong{font-size:42px}
+  .admin-tile svg{width:40px;height:40px}
+  .admin-screen .feature-tile{min-height:156px;gap:20px}
+  .feature-tile span span{font-size:18px}
+}
+@media (min-width:1101px) and (max-width:1320px){
+  .admin-screen .admin-tile{gap:12px;padding:18px 10px}
+  .admin-tile strong{font-size:36px}
+  .admin-tile svg{width:34px;height:34px}
+  .feature-tile span span{font-size:16px}
 }
 
 
