@@ -118,6 +118,42 @@ export function decryptBackup(envelope) {
     throw new HttpError(400, "Backup non valido, alterato o cifrato con un’altra chiave");
   }
 }
+// importState() copies only the collections it validates, so server-owned top-level keys written
+// outside those collections would silently vanish on restore. Keep them explicitly:
+// - dataFixes: markers of one-off migrations; losing them makes `npm run migrate` apply the fix again.
+//   The union of current and archived markers is kept, so a fix is never "un-applied".
+// - activationCodes: hashed one-time codes with attempt counters; like outbox they must not roll back
+//   (a rollback would reset the attempts). Current codes are kept for users that still exist.
+// - registrationRequests: signup history, part of the archive; restored from it, validated.
+// - testAccess: pointer to the beta test account; kept only while its user still exists.
+function carryOverServerState(current, archived, restored) {
+  const arrayOrEmpty = (v, label) => {
+    if (v === undefined) return [];
+    if (!Array.isArray(v)) throw new HttpError(400, "Formato non valido: " + label);
+    return v;
+  };
+  const fixes = new Map();
+  for (const f of [
+    ...arrayOrEmpty(archived.dataFixes, "dataFixes"),
+    ...arrayOrEmpty(current.dataFixes, "dataFixes"),
+  ])
+    if (f && typeof f.id === "string" && f.id) fixes.set(f.id, structuredClone(f));
+  if (fixes.size) restored.dataFixes = [...fixes.values()];
+  const codes = arrayOrEmpty(current.activationCodes, "activationCodes").filter((c) =>
+    restored.users.some((u) => u.id === c.userId),
+  );
+  if (codes.length) restored.activationCodes = structuredClone(codes);
+  const requests = arrayOrEmpty(archived.registrationRequests, "registrationRequests");
+  const requestIds = new Set();
+  for (const r of requests) {
+    if (!r || typeof r.id !== "string" || !r.id || requestIds.has(r.id))
+      throw new HttpError(400, "ID richieste di registrazione non valido");
+    requestIds.add(r.id);
+  }
+  if (requests.length) restored.registrationRequests = structuredClone(requests);
+  if (current.testAccess?.userId && restored.users.some((u) => u.id === current.testAccess.userId))
+    restored.testAccess = structuredClone(current.testAccess);
+}
 export function prepareRestore(current, envelope, session) {
   allowed(actorFor(current, session), ["Amministratore"]);
   const payload = decryptBackup(envelope),
@@ -147,6 +183,7 @@ export function prepareRestore(current, envelope, session) {
     if (!restored.users.some((u) => u.id === d.utente))
       throw new HttpError(409, "Il backup rimuove il proprietario di un documento");
   restored.audit = structuredClone(current.audit || []);
+  carryOverServerState(current, payload.state, restored);
   return {
     state: restored,
     token: digest(envelope),
