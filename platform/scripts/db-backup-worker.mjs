@@ -82,7 +82,7 @@ const {
   del,
   createSimpleDatabaseBackup,
   verifyAndRestoreSimpleBackup,
-  applyRetention,
+  applySimpleRetention,
   parseDatabaseUrl,
   spawnRunner,
   phase,
@@ -170,7 +170,7 @@ try {
   });
   const retention = await phase(
     "retention",
-    () => applyRetention({ list, del, token, keep: Number(process.env.DB_BACKUP_KEEP || 14) }),
+    () => applySimpleRetention({ list, del, token, keep: Number(process.env.DB_BACKUP_KEEP || 14) }),
     timeoutFor("retention"),
   );
   console.log(JSON.stringify({ ok: true, ...result, retention }));
