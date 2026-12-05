@@ -28,6 +28,7 @@ const DROP = new Set([
   "syncRuns",
   "archives",
   "teacherReports",
+  "contracts",
 ]);
 // In tutte le altre collezioni si tolgono i campi personali o di testo libero.
 const PERSONAL =

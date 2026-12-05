@@ -100,6 +100,7 @@ export const COLLECTION_NAMES = [
   "mirrorDecisions",
   "syncRuns",
   "otherMovements",
+  "contracts",
 ];
 export const emptyState = () => ({ ...Object.fromEntries(COLLECTION_NAMES.map((k) => [k, []])), receipts: [], receiptSequence: 0 });
 
@@ -156,6 +157,7 @@ export async function readState() {
   const state = await loadState(revision);
   state.receipts ??= [];
   state.receiptSequence ??= state.receipts.length;
+  state.contracts ??= [];
   remember(revision, state);
   return { revision, state };
 }
@@ -370,6 +372,17 @@ export function importState(raw) {
     if (raw[kind] !== undefined && !Array.isArray(raw[kind]))
       throw new HttpError(400, "Formato sincronizzazione non valido");
     state[kind] = structuredClone(raw[kind] || []);
+  }
+  if (raw.contracts !== undefined && !Array.isArray(raw.contracts))
+    throw new HttpError(400, "Formato contratti non valido");
+  if (raw.association !== undefined) state.association = structuredClone(raw.association);
+  state.contracts = structuredClone(raw.contracts || []);
+  const contractIds = new Set();
+  for (const c of state.contracts) {
+    if (!c || typeof c.id !== "string" || !c.id || contractIds.has(c.id) || !state.users.some((u) => u.id === c.docente) ||
+        !c.ricevuta || !Number.isSafeInteger(c.ricevuta.lordoCent) || c.ricevuta.lordoCent <= 0)
+      throw new HttpError(400, "Contratto docente non valido");
+    contractIds.add(c.id);
   }
   Object.assign(state, validateRendicontoData(raw));
   state.outbox = [];

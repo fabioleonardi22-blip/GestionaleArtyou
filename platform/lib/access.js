@@ -177,6 +177,11 @@ export function visibleState(state, actor) {
     ),
     payments: state.payments.filter((p) => enrollmentIds.has(p.iscrizione)),
     memberships: state.memberships.filter((m) => m.utente === actor.id),
+    // Il docente vede solo i propri contratti di collaborazione e le relative ricevute.
+    contracts:
+      actor.ruolo === "Docente"
+        ? (state.contracts || []).filter((c) => c.docente === actor.id).map(({ ...c }) => c)
+        : [],
     campaigns: state.campaigns.filter(
       (c) =>
         c.stato === "Pubblicata" ||

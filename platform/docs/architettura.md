@@ -53,6 +53,23 @@ fondi, prestiti, giroconti cassa/banca) sono nella collezione `otherMovements`; 
 categorie e rappresentante legale in `rendicontoSettings`. Contanti → cassa, ogni altro metodo → banca.
 Scritture solo amministratori con `POST /api/rendiconto`. Excel generato nel browser da `public/xlsx-writer.js`.
 
+## Contratti docenti e ricevute con ritenuta d'acconto
+
+Collezione `contracts` (tabella `ag_rec_contracts`) e chiave `association` (dati dell'associazione: denominazione,
+sede legale, codice fiscale, partita IVA, legale rappresentante; si inseriscono dalla sezione «Contratti e ricevute»,
+senza di essi nessun PDF viene generato). Flusso (`POST /api/contracts`, azioni `save`, `fill`, `pay`, `cancel`,
+`association`):
+
+1. L'amministrazione registra le condizioni (docente, periodo, attività, compenso lordo). Il server genera UNA ricevuta
+   per contratto (`RIT-AAAA-NNN`, lordo/ritenuta 20%/netto derivati dal compenso, mai inseriti a mano). Stato «Da compilare».
+2. Il docente compila il modulo con i propri dati anagrafici nella sua pagina («Compila il modulo»): stato «Compilato»,
+   scarica il PDF a due pagine (contratto + ricevuta); la copia resta nella sua scheda (`visibleState`: solo i propri).
+3. L'amministrazione registra il pagamento: stato «Pagato» e creazione di un compenso docente in `transfers` (importo
+   lordo, descrizione con ritenuta e netto), che il rendiconto per cassa conta nella voce U.A2.2 (sezione commercialista).
+   Un contratto pagato non si modifica né si annulla da qui.
+
+Regole condivise in `public/contracts.js`; salvataggio, pagamento e PDF in `lib/contracts.js` e `lib/simple-pdf.js`.
+
 ## Comandi
 
 | Comando | Cosa fa |

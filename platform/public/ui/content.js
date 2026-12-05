@@ -22,6 +22,7 @@ import { renderBetaLab, renderOperations } from "./operations.js";
 import { render } from "./render.js";
 import { renderCardCheck, renderQuality, renderReports } from "./reports.js";
 import { renderOutgoings } from "./outgoings.js";
+import { renderContracts, renderTeacherContractsCard } from "./contracts.js";
 import { renderAccountant } from "./accountant.js";
 import { renderLive } from "./live.js";
 import { applyClassFilters } from "./class-filters.js";
@@ -253,6 +254,12 @@ function renderContent() {
     const me = ui.snapshot.state.users.find((u) => u.id === ui.snapshot.actor.id);
     if (!me) return;
     detailProfile(me);
+    // Nella scheda del docente: contratti e ricevute con ritenuta d'acconto, solo i propri.
+    if (ui.snapshot.actor.ruolo === "Docente") renderTeacherContractsCard($("view"));
+    return;
+  }
+  if (ui.section === "contracts" && ["Amministratore", "Docente"].includes(ui.snapshot.actor.ruolo)) {
+    renderContracts();
     return;
   }
   if (ui.section === "dues") {
