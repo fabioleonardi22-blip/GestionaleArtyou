@@ -159,7 +159,7 @@ $("auth-form").onsubmit = async (e) => {
       email: f.get("email"),
       password: f.get("password"),
       ...(ui.signup ? {
-        firstName:f.get("firstName"),lastName:f.get("lastName"),phone:f.get("phone"),
+        firstName:f.get("firstName"),lastName:f.get("lastName"),phone:f.get("phone"),requestedRole:f.get("requestedRole")||"Membro",
         secondaryPhone:f.get("secondaryPhone"),size:f.get("size"),year:f.get("year"),
         passwordConfirm:f.get("passwordConfirm"),regulations:f.has("regulations"),
         privacy:f.has("privacy"),photo:f.has("photo")

@@ -9,6 +9,7 @@ import {
 } from "./public/consultation.js";
 import express from "express";
 import { activationTarget, ACTIVATABLE_ROLES, commercialistaAuthorizationTarget } from "./lib/account-activation.js";
+import { pendingTeacherApprovals, approveTeacherRegistration, rejectTeacherRegistration } from "./lib/registration-approval.js";
 import {
   issueActivationCode,
   redeemActivationCode,
@@ -985,6 +986,44 @@ app.get("/api/pending-access", async (req, res, next) => {
         });
     }
     res.json({ rows });
+  } catch (e) {
+    next(e);
+  }
+});
+app.get("/api/pending-teachers", async (req, res, next) => {
+  try {
+    allowed(req.actor, ["Amministratore"]);
+    const [accounts] = await db().execute(
+      "SELECT email FROM " + table("ag_auth_user") + " WHERE emailVerified=1",
+    );
+    const verified = new Set(accounts.map((a) => String(a.email).trim().toLowerCase()));
+    res.json({ rows: pendingTeacherApprovals(req.snapshot.state, verified) });
+  } catch (e) {
+    next(e);
+  }
+});
+// Approvazione/rifiuto di chi si è registrato come docente: richiede email già confermata.
+app.post("/api/approve-teacher", async (req, res, next) => {
+  try {
+    allowed(req.actor, ["Amministratore"]);
+    if (typeof req.body.requestId !== "string" || !req.body.requestId)
+      throw new HttpError(400, "Richiesta non valida");
+    const decision = req.body.decision === "reject" ? "reject" : "approve";
+    const result = await mutate(req.body.revision, async (state, { connection }) => {
+      const actor = actorFor(state, req.session);
+      if (decision === "reject") return rejectTeacherRegistration(state, actor, req.body);
+      const request = (state.registrationRequests || []).find((r) => r.id === req.body.requestId);
+      let emailVerified = false;
+      if (request) {
+        const [rows] = await connection.execute(
+          "SELECT emailVerified FROM " + table("ag_auth_user") + " WHERE LOWER(email)=? FOR UPDATE",
+          [String(request.email).trim().toLowerCase()],
+        );
+        emailVerified = rows.length === 1 && Boolean(rows[0].emailVerified);
+      }
+      return approveTeacherRegistration(state, actor, { requestId: req.body.requestId, emailVerified });
+    });
+    res.json(result);
   } catch (e) {
     next(e);
   }

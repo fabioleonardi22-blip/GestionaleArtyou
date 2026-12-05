@@ -15,7 +15,9 @@ export function registrationInput(input) {
   if (!["1","2","3","post","teatro","standup","altro"].includes(input.year)) throw Error("Seleziona l'anno di corso");
   if (input.regulations !== true || input.privacy !== true) throw Error("Accetta regolamento e privacy");
   if (input.photo !== true) throw Error("Accetta la liberatoria foto");
-  return { firstName, lastName, phone, secondaryPhone, size:input.size, year:input.year,
+  const requestedRole = input.requestedRole === undefined || input.requestedRole === "" ? "Membro" : input.requestedRole;
+  if (!["Membro", "Docente"].includes(requestedRole)) throw Error("Seleziona come ti registri");
+  return { firstName, lastName, phone, secondaryPhone, requestedRole, size:input.size, year:input.year,
     regulations:true, privacy:true, photo:input.photo === true, consentVersion:"2026-10-12", submittedAt:new Date().toISOString() };
 }
 export function recordRegistration(state, account, input) {

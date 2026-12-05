@@ -204,6 +204,60 @@ async function renderOperations() {
   remove.className = "btn-danger";
   remove.hidden = !existing;
 
+  const teachersSection = el("section", undefined, view);
+  teachersSection.className = "operations-section operations-pending";
+  const teachersHead = el("div", undefined, teachersSection);
+  teachersHead.className = "operations-section-head";
+  const teachersText = el("div", undefined, teachersHead);
+  el("h3", "Registrazioni come docente da approvare", teachersText);
+  el(
+    "p",
+    "Compaiono solo dopo che la persona ha confermato l’email. Approva soltanto chi conosci: diventa Docente subito.",
+    teachersText,
+  );
+  try {
+    const teachers = await api("pending-teachers");
+    if (ui.section !== "operations") return;
+    if (!teachers.rows.length) {
+      const empty = el("div", undefined, teachersSection);
+      empty.className = "operations-empty";
+      el("span", "✓", empty);
+      el("p", "Nessuna registrazione docente in attesa.", empty);
+    }
+    for (const row of teachers.rows) {
+      const card = el("article", undefined, teachersSection);
+      card.className = "pending-account-card";
+      const ident = el("div", undefined, card);
+      ident.className = "pending-account-identity";
+      el("strong", row.name, ident);
+      el("span", row.email + (row.phone ? " · " + row.phone : ""), ident);
+      const actions = el("div", undefined, card);
+      actions.className = "operations-actions";
+      const feedback = el("p", undefined, card);
+      feedback.className = "pending-account-feedback";
+      feedback.setAttribute("role", "status");
+      const decide = (decision, label, confirmText) =>
+        button(label, async () => {
+          if (!confirm(confirmText)) return;
+          feedback.textContent = "Operazione in corso…";
+          feedback.classList.remove("is-error");
+          try {
+            await api("approve-teacher", { requestId: row.requestId, decision, revision: ui.snapshot.revision });
+            await load();
+            $("status").textContent =
+              decision === "approve" ? row.name + " ora è Docente." : "Richiesta di " + row.name + " rifiutata.";
+          } catch (e) {
+            feedback.textContent = "Non completato: " + e.message;
+            feedback.classList.add("is-error");
+          }
+        }, actions);
+      decide("approve", "Approva come docente", "Approvare " + row.name + " (" + row.email + ") come Docente?");
+      decide("reject", "Rifiuta", "Rifiutare la richiesta di " + row.name + "? Resterà Allievo.");
+    }
+  } catch (e) {
+    el("p", "Elenco non disponibile: " + e.message, teachersSection);
+  }
+
   const pendingSection = el("section", undefined, view);
   pendingSection.className = "operations-section operations-pending";
   const pendingHead = el("div", undefined, pendingSection);

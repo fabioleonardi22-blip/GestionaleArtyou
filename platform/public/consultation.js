@@ -20,6 +20,7 @@ const permittedPosts = new Set([
   "/api/import",
   "/api/student-test-access",
   "/api/activate-access",
+  "/api/approve-teacher",
   "/api/redeem-activation",
   "/api/backup",
   "/api/restore-preview",

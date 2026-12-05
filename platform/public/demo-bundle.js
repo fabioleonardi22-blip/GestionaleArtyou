@@ -2329,6 +2329,7 @@ var init_consultation = __esm({
       "/api/import",
       "/api/student-test-access",
       "/api/activate-access",
+      "/api/approve-teacher",
       "/api/redeem-activation",
       "/api/backup",
       "/api/restore-preview",
@@ -7215,6 +7216,57 @@ async function renderOperations() {
   );
   remove.className = "btn-danger";
   remove.hidden = !existing;
+  const teachersSection = el("section", void 0, view);
+  teachersSection.className = "operations-section operations-pending";
+  const teachersHead = el("div", void 0, teachersSection);
+  teachersHead.className = "operations-section-head";
+  const teachersText = el("div", void 0, teachersHead);
+  el("h3", "Registrazioni come docente da approvare", teachersText);
+  el(
+    "p",
+    "Compaiono solo dopo che la persona ha confermato l’email. Approva soltanto chi conosci: diventa Docente subito.",
+    teachersText
+  );
+  try {
+    const teachers = await api("pending-teachers");
+    if (ui.section !== "operations") return;
+    if (!teachers.rows.length) {
+      const empty = el("div", void 0, teachersSection);
+      empty.className = "operations-empty";
+      el("span", "✓", empty);
+      el("p", "Nessuna registrazione docente in attesa.", empty);
+    }
+    for (const row of teachers.rows) {
+      const card = el("article", void 0, teachersSection);
+      card.className = "pending-account-card";
+      const ident = el("div", void 0, card);
+      ident.className = "pending-account-identity";
+      el("strong", row.name, ident);
+      el("span", row.email + (row.phone ? " · " + row.phone : ""), ident);
+      const actions = el("div", void 0, card);
+      actions.className = "operations-actions";
+      const feedback = el("p", void 0, card);
+      feedback.className = "pending-account-feedback";
+      feedback.setAttribute("role", "status");
+      const decide = (decision, label3, confirmText) => button(label3, async () => {
+        if (!confirm(confirmText)) return;
+        feedback.textContent = "Operazione in corso…";
+        feedback.classList.remove("is-error");
+        try {
+          await api("approve-teacher", { requestId: row.requestId, decision, revision: ui.snapshot.revision });
+          await load();
+          $("status").textContent = decision === "approve" ? row.name + " ora è Docente." : "Richiesta di " + row.name + " rifiutata.";
+        } catch (e) {
+          feedback.textContent = "Non completato: " + e.message;
+          feedback.classList.add("is-error");
+        }
+      }, actions);
+      decide("approve", "Approva come docente", "Approvare " + row.name + " (" + row.email + ") come Docente?");
+      decide("reject", "Rifiuta", "Rifiutare la richiesta di " + row.name + "? Resterà Allievo.");
+    }
+  } catch (e) {
+    el("p", "Elenco non disponibile: " + e.message, teachersSection);
+  }
   const pendingSection = el("section", void 0, view);
   pendingSection.className = "operations-section operations-pending";
   const pendingHead = el("div", void 0, pendingSection);
@@ -12341,6 +12393,7 @@ var init_app = __esm({
             firstName: f.get("firstName"),
             lastName: f.get("lastName"),
             phone: f.get("phone"),
+            requestedRole: f.get("requestedRole") || "Membro",
             secondaryPhone: f.get("secondaryPhone"),
             size: f.get("size"),
             year: f.get("year"),
