@@ -1079,8 +1079,10 @@ function applyRendicontoAction(state, actor, input, newId) {
     if (problem) throw Error(problem);
     const current = state.rendicontoSettings || {};
     const list = [...current.raccolte || []];
-    const index = raw.id ? list.findIndex((r) => r.id === raw.id) : -1;
-    if (raw.id && index < 0) throw Error("Raccolta fondi non trovata");
+    const autoKey = typeof raw.autoKey === "string" && raw.autoKey ? raw.autoKey.slice(0, 200) : "";
+    if (autoKey) record.autoKey = autoKey;
+    const index = autoKey ? list.findIndex((r) => r.autoKey === autoKey) : raw.id ? list.findIndex((r) => r.id === raw.id) : -1;
+    if (raw.id && !autoKey && index < 0) throw Error("Raccolta fondi non trovata");
     if (index >= 0 && list[index].annullata === true) throw Error("Raccolta annullata: non si modifica");
     const stamp = (/* @__PURE__ */ new Date()).toISOString();
     const value = index >= 0 ? { ...list[index], ...record, modificatoDa: actor.id, modificatoIl: stamp } : { id: newId(), ...record, registratoDa: actor.id, registratoIl: stamp };
@@ -1146,6 +1148,7 @@ function raccoltaProblem(input) {
   ];
   for (const n of amounts)
     if (!Number.isFinite(Number(n)) || Number(n) < 0 || Number(n) > 1e9) return "Importo non valido";
+  if (input.autoKey !== void 0 && String(input.autoKey).length > 200) return "Chiave raccolta non valida";
   if (input.annullata === true && String(input.motivoAnnullamento || "").trim().length < 4)
     return "Indica il motivo dell'annullamento";
   return null;
@@ -1163,8 +1166,69 @@ function raccoltaTotals(r) {
     incassi: c(r.incassoContanti) + c(r.incassoBanca) + c(r.incassoAltro)
   };
 }
+function fundraisingFeedStatus(state) {
+  const feed = state?.fundraisingOrders;
+  return {
+    available: feed?.available === true,
+    reason: feed?.available === false ? String(feed.reason || "") : ""
+  };
+}
+function automaticRaccolte(state) {
+  const feed = state?.fundraisingOrders;
+  if (feed?.available !== true || !Array.isArray(feed.orders)) return [];
+  const groups = /* @__PURE__ */ new Map();
+  for (const o of feed.orders) {
+    const key2 = o.campaign + "|" + (o.campaignStart || "");
+    if (!groups.has(key2)) groups.set(key2, { key: key2, campaign: o, orders: [] });
+    groups.get(key2).orders.push(o);
+  }
+  const euro4 = (cents2) => cents2 / 100;
+  const stored = state?.rendicontoSettings?.raccolte || [];
+  return [...groups.values()].map(({ key: key2, campaign, orders }) => {
+    const paid = orders.filter((o) => o.paid);
+    const open = orders.filter((o) => !o.paid);
+    const by = (list, methods) => euro4(
+      list.filter((o) => methods.includes(o.method)).reduce((t, o) => t + Math.round(o.amount * 100), 0)
+    );
+    const last = paid.map((o) => o.paidAt || o.orderedAt).sort().pop() || "";
+    const dal = campaign.campaignStart || orders.map((o) => o.orderedAt).sort()[0] || "";
+    const al = campaign.campaignEnd || last || dal;
+    const saved2 = stored.find((r) => r.autoKey === key2) || {};
+    return {
+      ...saved2,
+      id: saved2.id || "auto:" + key2,
+      autoKey: key2,
+      automatica: true,
+      evento: campaign.campaign,
+      dal,
+      al,
+      proventi: {
+        liberalitaMonetarie: euro4(paid.reduce((t, o) => t + Math.round(o.amount * 100), 0)),
+        liberalitaNonMonetarie: Number(saved2.proventi?.liberalitaNonMonetarie || 0),
+        altriProventi: Number(saved2.proventi?.altriProventi || 0)
+      },
+      incassoContanti: by(paid, ["Contanti", "In sede"]),
+      incassoBanca: by(paid, ["Carta", "Bonifico"]),
+      incassoAltro: by(paid, ["PayPal"]),
+      altroIncasso: by(paid, ["PayPal"]) ? "PayPal" : "",
+      offerte: paid.length,
+      daIncassare: {
+        count: open.length,
+        amount: euro4(open.reduce((t, o) => t + Math.round(o.amount * 100), 0))
+      }
+    };
+  });
+}
+function allRaccolte(state) {
+  const auto = automaticRaccolte(state);
+  const keys = new Set(auto.map((r) => r.autoKey));
+  const manual = (state?.rendicontoSettings?.raccolte || []).filter(
+    (r) => !r.autoKey || !keys.has(r.autoKey)
+  );
+  return [...manual, ...auto];
+}
 function raccolteDellAnno(state, targetYear) {
-  return (state?.rendicontoSettings?.raccolte || []).filter((r) => year(r.al) === Number(targetYear)).sort((a, b) => String(b.al).localeCompare(String(a.al)));
+  return allRaccolte(state).filter((r) => year(r.al) === Number(targetYear)).sort((a, b) => String(b.al).localeCompare(String(a.al)));
 }
 function blockRows(block) {
   return [
@@ -9382,6 +9446,13 @@ function renderRaccolte(root, state, year2, readOnly) {
     "Un rendiconto e una relazione illustrativa per ogni raccolta pubblica di fondi occasionale (es. le raccolte di Natale, Befana, Pasqua e 1° Maggio), come richiede l’art. 87 co. 6 del D.Lgs. 117/2017. È separato dal rendiconto per cassa qui sopra.",
     panel
   ).className = "finance-caption";
+  const feed = state.fundraisingOrders ? fundraisingFeedStatus(state) : null;
+  if (feed && !feed.available)
+    el(
+      "p",
+      "Le offerte della pagina Sostienici non sono aggiornate: " + (feed.reason || "fonte non disponibile") + ". Restano le raccolte già salvate.",
+      panel
+    ).className = "finance-warning";
   const bar = el("div", void 0, panel);
   bar.className = "finance-toolbar accountant-toolbar";
   const add = button("Nuova raccolta fondi", () => raccoltaEditor(), bar);
@@ -9402,6 +9473,7 @@ function renderRaccolte(root, state, year2, readOnly) {
     const title = el("div", void 0, top);
     el("strong", r.evento, title);
     el("small", itDate2(r.dal) + " – " + itDate2(r.al), title).className = "outgoing-sub";
+    if (r.automatica) el("span", "Automatica da Sostienici", top).className = "finance-badge income";
     if (r.annullata) {
       el("span", "Annullata", top).className = "finance-badge outgoing-void";
       el("small", "Motivo: " + r.motivoAnnullamento, title).className = "outgoing-sub";
@@ -9417,12 +9489,20 @@ function renderRaccolte(root, state, year2, readOnly) {
       el("dt", label2, item);
       el("dd", money(value), item).className = "finance-money " + cls;
     }
+    if (r.automatica) {
+      el(
+        "p",
+        r.offerte + (r.offerte === 1 ? " offerta incassata" : " offerte incassate") + " dalla pagina Sostienici" + (r.daIncassare.count ? " · " + r.daIncassare.count + (r.daIncassare.count === 1 ? " prenotata" : " prenotate") + " da incassare (" + money(Math.round(r.daIncassare.amount * 100)) + "), entrano quando le segni «Segna pagato» in Negozio" : "") + ". I proventi si aggiornano da soli; gli oneri e la relazione si compilano con «Modifica».",
+        card
+      ).className = "finance-caption";
+    }
     const actions = el("div", void 0, card);
     actions.className = "rf-actions";
     button("Rendiconto e relazione (PDF)", () => printRaccolta(r, ente, state), actions).className = "finance-detail-button";
     if (!r.annullata && !readOnly) {
       button("Modifica", () => raccoltaEditor(r), actions).className = "finance-detail-button";
-      button("Annulla", () => cancelRaccolta(r), actions).className = "finance-detail-button outgoing-void-button";
+      if (!r.automatica)
+        button("Annulla", () => cancelRaccolta(r), actions).className = "finance-detail-button outgoing-void-button";
     }
   }
 }
@@ -9639,7 +9719,7 @@ function raccoltaEditor(existing) {
   const ente = state.rendicontoSettings?.ente || {};
   const form = dialogForm(
     existing ? "Modifica raccolta fondi" : "Nuova raccolta fondi occasionale",
-    "Importi in euro. I totali e il risultato si calcolano da soli. Le raccolte non si cancellano: si annullano con un motivo."
+    existing?.automatica ? "Raccolta compilata dalla pagina Sostienici: gli incassi arrivano da soli e qui non si cambiano. Compila oneri e relazione." : "Importi in euro. I totali e il risultato si calcolano da soli. Le raccolte non si cancellano: si annullano con un motivo."
   );
   const section = (text3) => {
     const h = el("h4", text3, form);
@@ -9704,6 +9784,10 @@ function raccoltaEditor(existing) {
   );
   const finalita = text2("Finalità per cui verranno impiegati i fondi", "finalita");
   const disavanzo = text2("Motivazioni, solo se gli oneri sono superiori ai proventi", "motivoDisavanzo");
+  if (existing?.automatica) {
+    for (const i of [evento, dal, al, proventi.liberalitaMonetarie, contanti, banca, altro, altroTesto])
+      i.disabled = true;
+  }
   const footer = formFooter(form, existing ? "Salva modifiche" : "Registra raccolta");
   submitWith(
     form,
@@ -9713,6 +9797,7 @@ function raccoltaEditor(existing) {
       ente: { denominazione: entName.value, cf: entCf.value, sede: entSede.value },
       record: {
         ...existing ? { id: existing.id } : {},
+        ...existing?.autoKey ? { autoKey: existing.autoKey } : {},
         evento: evento.value,
         descrizione: descrizione.value,
         dal: dal.value,

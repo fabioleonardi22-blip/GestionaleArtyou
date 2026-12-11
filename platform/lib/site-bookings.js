@@ -110,3 +110,68 @@ export async function fetchSiteShowReceipts({ from = "", to = "", env = process.
   const receipts = sanitizeShowReceipts(data);
   return { available: true, reason: "", receipts, count: receipts.length };
 }
+
+// Offerte della pagina Sostienici (raccolte fondi di Natale, Befana, Pasqua, 1° Maggio): feed aggregato
+// senza dati personali, già raggruppabile per campagna.
+export function sanitizeFundraisingOrders(raw) {
+  if (!raw || raw.source !== "artyou-fundraising-orders" || !Array.isArray(raw.orders)) return [];
+  const iso = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || "")) ? String(v) : "");
+  const seen = new Set();
+  return raw.orders.slice(0, 5000).flatMap((o) => {
+    const id = text(o?.id, 220);
+    const amount = Number(o?.amount);
+    if (
+      !id.startsWith("merch-order:") ||
+      seen.has(id) ||
+      !Number.isFinite(amount) ||
+      amount <= 0 ||
+      o?.currency !== "EUR"
+    )
+      return [];
+    seen.add(id);
+    return [
+      {
+        id,
+        campaign: text(o.campaign, 120) || "Altra raccolta fondi",
+        campaignStart: iso(o.campaignStart),
+        campaignEnd: iso(o.campaignEnd),
+        orderedAt: iso(o.orderedAt),
+        paidAt: iso(o.paidAt),
+        amount: Number(amount.toFixed(2)),
+        currency: "EUR",
+        pieces: Number.isInteger(o.pieces) && o.pieces > 0 ? o.pieces : 0,
+        method: ["Contanti", "Carta", "PayPal", "Bonifico", "In sede"].includes(o.method)
+          ? o.method
+          : "In sede",
+        paid: o.paid === true,
+      },
+    ];
+  });
+}
+
+export async function fetchSiteFundraisingOrders({ env = process.env, fetchImpl = fetch } = {}) {
+  const config = siteIntegrationConfig(env);
+  if (!config) return { available: false, reason: "Collegamento con il sito non configurato", orders: [] };
+  let response;
+  try {
+    response = await fetchImpl(config.origin + "/api/integrazione-raccolte", {
+      method: "POST",
+      redirect: "error",
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+      headers: { Authorization: "Bearer " + config.secret, "Content-Type": "application/json" },
+      body: "{}",
+    });
+  } catch {
+    return { available: false, reason: "Il sito non risponde in questo momento", orders: [] };
+  }
+  let data = null;
+  try {
+    data = await response.json();
+  } catch {
+    data = null;
+  }
+  if (!response.ok || !data?.ok)
+    return { available: false, reason: "Offerte della pagina Sostienici non disponibili", orders: [] };
+  const orders = sanitizeFundraisingOrders(data);
+  return { available: true, reason: "", orders, count: orders.length };
+}

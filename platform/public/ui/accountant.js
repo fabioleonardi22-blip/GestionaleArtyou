@@ -17,6 +17,7 @@ import {
   blockRows,
   blockValue,
   cashMovements,
+  fundraisingFeedStatus,
   movementYears,
   raccolteDellAnno,
   raccoltaTotals,
@@ -473,6 +474,15 @@ function renderRaccolte(root, state, year, readOnly) {
       "È separato dal rendiconto per cassa qui sopra.",
     panel,
   ).className = "finance-caption";
+  const feed = state.fundraisingOrders ? fundraisingFeedStatus(state) : null;
+  if (feed && !feed.available)
+    el(
+      "p",
+      "Le offerte della pagina Sostienici non sono aggiornate: " +
+        (feed.reason || "fonte non disponibile") +
+        ". Restano le raccolte già salvate.",
+      panel,
+    ).className = "finance-warning";
   const bar = el("div", undefined, panel);
   bar.className = "finance-toolbar accountant-toolbar";
   const add = button("Nuova raccolta fondi", () => raccoltaEditor(), bar);
@@ -494,6 +504,7 @@ function renderRaccolte(root, state, year, readOnly) {
     const title = el("div", undefined, top);
     el("strong", r.evento, title);
     el("small", itDate(r.dal) + " – " + itDate(r.al), title).className = "outgoing-sub";
+    if (r.automatica) el("span", "Automatica da Sostienici", top).className = "finance-badge income";
     if (r.annullata) {
       el("span", "Annullata", top).className = "finance-badge outgoing-void";
       el("small", "Motivo: " + r.motivoAnnullamento, title).className = "outgoing-sub";
@@ -509,14 +520,33 @@ function renderRaccolte(root, state, year, readOnly) {
       el("dt", label, item);
       el("dd", money(value), item).className = "finance-money " + cls;
     }
+    if (r.automatica) {
+      el(
+        "p",
+        r.offerte +
+          (r.offerte === 1 ? " offerta incassata" : " offerte incassate") +
+          " dalla pagina Sostienici" +
+          (r.daIncassare.count
+            ? " · " +
+              r.daIncassare.count +
+              (r.daIncassare.count === 1 ? " prenotata" : " prenotate") +
+              " da incassare (" +
+              money(Math.round(r.daIncassare.amount * 100)) +
+              "), entrano quando le segni «Segna pagato» in Negozio"
+            : "") +
+          ". I proventi si aggiornano da soli; gli oneri e la relazione si compilano con «Modifica».",
+        card,
+      ).className = "finance-caption";
+    }
     const actions = el("div", undefined, card);
     actions.className = "rf-actions";
     button("Rendiconto e relazione (PDF)", () => printRaccolta(r, ente, state), actions).className =
       "finance-detail-button";
     if (!r.annullata && !readOnly) {
       button("Modifica", () => raccoltaEditor(r), actions).className = "finance-detail-button";
-      button("Annulla", () => cancelRaccolta(r), actions).className =
-        "finance-detail-button outgoing-void-button";
+      if (!r.automatica)
+        button("Annulla", () => cancelRaccolta(r), actions).className =
+          "finance-detail-button outgoing-void-button";
     }
   }
 }
@@ -749,7 +779,9 @@ function raccoltaEditor(existing) {
   const ente = state.rendicontoSettings?.ente || {};
   const form = dialogForm(
     existing ? "Modifica raccolta fondi" : "Nuova raccolta fondi occasionale",
-    "Importi in euro. I totali e il risultato si calcolano da soli. Le raccolte non si cancellano: si annullano con un motivo.",
+    existing?.automatica
+      ? "Raccolta compilata dalla pagina Sostienici: gli incassi arrivano da soli e qui non si cambiano. Compila oneri e relazione."
+      : "Importi in euro. I totali e il risultato si calcolano da soli. Le raccolte non si cancellano: si annullano con un motivo.",
   );
   const section = (text) => {
     const h = el("h4", text, form);
@@ -817,6 +849,11 @@ function raccoltaEditor(existing) {
   const finalita = text("Finalità per cui verranno impiegati i fondi", "finalita");
   const disavanzo = text("Motivazioni, solo se gli oneri sono superiori ai proventi", "motivoDisavanzo");
 
+  if (existing?.automatica) {
+    // Dal sito: durata, evento e incassi non si cambiano a mano.
+    for (const i of [evento, dal, al, proventi.liberalitaMonetarie, contanti, banca, altro, altroTesto])
+      i.disabled = true;
+  }
   const footer = formFooter(form, existing ? "Salva modifiche" : "Registra raccolta");
   submitWith(form, footer, () =>
     write("rendiconto", {
@@ -824,6 +861,7 @@ function raccoltaEditor(existing) {
       ente: { denominazione: entName.value, cf: entCf.value, sede: entSede.value },
       record: {
         ...(existing ? { id: existing.id } : {}),
+        ...(existing?.autoKey ? { autoKey: existing.autoKey } : {}),
         evento: evento.value,
         descrizione: descrizione.value,
         dal: dal.value,

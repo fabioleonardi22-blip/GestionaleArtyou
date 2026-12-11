@@ -700,8 +700,14 @@ export function applyRendicontoAction(state, actor, input, newId) {
     if (problem) throw Error(problem);
     const current = state.rendicontoSettings || {};
     const list = [...(current.raccolte || [])];
-    const index = raw.id ? list.findIndex((r) => r.id === raw.id) : -1;
-    if (raw.id && index < 0) throw Error("Raccolta fondi non trovata");
+    const autoKey = typeof raw.autoKey === "string" && raw.autoKey ? raw.autoKey.slice(0, 200) : "";
+    if (autoKey) record.autoKey = autoKey;
+    const index = autoKey
+      ? list.findIndex((r) => r.autoKey === autoKey)
+      : raw.id
+        ? list.findIndex((r) => r.id === raw.id)
+        : -1;
+    if (raw.id && !autoKey && index < 0) throw Error("Raccolta fondi non trovata");
     if (index >= 0 && list[index].annullata === true) throw Error("Raccolta annullata: non si modifica");
     const stamp = new Date().toISOString();
     const value =
@@ -806,6 +812,7 @@ export function raccoltaProblem(input) {
   ];
   for (const n of amounts)
     if (!Number.isFinite(Number(n)) || Number(n) < 0 || Number(n) > 1e9) return "Importo non valido";
+  if (input.autoKey !== undefined && String(input.autoKey).length > 200) return "Chiave raccolta non valida";
   if (input.annullata === true && String(input.motivoAnnullamento || "").trim().length < 4)
     return "Indica il motivo dell'annullamento";
   return null;
@@ -826,14 +833,86 @@ export function raccoltaTotals(r) {
   };
 }
 
-// Raccolte attive di un anno (per data di fine), dalla più recente.
+// Raccolte che arrivano da sole dalla pagina Sostienici: un'offerta incassata (in sede o PayPal, confermata
+// nel Negozio con «Segna pagato») entra nei proventi della campagna a cui appartiene. Gli oneri e la
+// relazione restano a mano e si conservano nelle raccolte salvate con la stessa chiave.
+export function fundraisingFeedStatus(state) {
+  const feed = state?.fundraisingOrders;
+  return {
+    available: feed?.available === true,
+    reason: feed?.available === false ? String(feed.reason || "") : "",
+  };
+}
+export function automaticRaccolte(state) {
+  const feed = state?.fundraisingOrders;
+  if (feed?.available !== true || !Array.isArray(feed.orders)) return [];
+  const groups = new Map();
+  for (const o of feed.orders) {
+    const key = o.campaign + "|" + (o.campaignStart || "");
+    if (!groups.has(key)) groups.set(key, { key, campaign: o, orders: [] });
+    groups.get(key).orders.push(o);
+  }
+  const euro = (cents) => cents / 100;
+  const stored = state?.rendicontoSettings?.raccolte || [];
+  return [...groups.values()].map(({ key, campaign, orders }) => {
+    const paid = orders.filter((o) => o.paid);
+    const open = orders.filter((o) => !o.paid);
+    const by = (list, methods) =>
+      euro(
+        list.filter((o) => methods.includes(o.method)).reduce((t, o) => t + Math.round(o.amount * 100), 0),
+      );
+    const last =
+      paid
+        .map((o) => o.paidAt || o.orderedAt)
+        .sort()
+        .pop() || "";
+    const dal = campaign.campaignStart || orders.map((o) => o.orderedAt).sort()[0] || "";
+    const al = campaign.campaignEnd || last || dal;
+    const saved = stored.find((r) => r.autoKey === key) || {};
+    return {
+      ...saved,
+      id: saved.id || "auto:" + key,
+      autoKey: key,
+      automatica: true,
+      evento: campaign.campaign,
+      dal,
+      al,
+      proventi: {
+        liberalitaMonetarie: euro(paid.reduce((t, o) => t + Math.round(o.amount * 100), 0)),
+        liberalitaNonMonetarie: Number(saved.proventi?.liberalitaNonMonetarie || 0),
+        altriProventi: Number(saved.proventi?.altriProventi || 0),
+      },
+      incassoContanti: by(paid, ["Contanti", "In sede"]),
+      incassoBanca: by(paid, ["Carta", "Bonifico"]),
+      incassoAltro: by(paid, ["PayPal"]),
+      altroIncasso: by(paid, ["PayPal"]) ? "PayPal" : "",
+      offerte: paid.length,
+      daIncassare: {
+        count: open.length,
+        amount: euro(open.reduce((t, o) => t + Math.round(o.amount * 100), 0)),
+      },
+    };
+  });
+}
+
+// Tutte le raccolte (a mano e automatiche); quelle automatiche già salvate non si ripetono.
+export function allRaccolte(state) {
+  const auto = automaticRaccolte(state);
+  const keys = new Set(auto.map((r) => r.autoKey));
+  const manual = (state?.rendicontoSettings?.raccolte || []).filter(
+    (r) => !r.autoKey || !keys.has(r.autoKey),
+  );
+  return [...manual, ...auto];
+}
+
+// Raccolte di un anno (per data di fine), dalla più recente.
 export function raccolteDellAnno(state, targetYear) {
-  return (state?.rendicontoSettings?.raccolte || [])
+  return allRaccolte(state)
     .filter((r) => year(r.al) === Number(targetYear))
     .sort((a, b) => String(b.al).localeCompare(String(a.al)));
 }
 export function raccolteYears(state) {
-  const years = new Set((state?.rendicontoSettings?.raccolte || []).map((r) => year(r.al)));
+  const years = new Set(allRaccolte(state).map((r) => year(r.al)));
   years.add(new Date().getFullYear());
   return [...years].filter(Boolean).sort((a, b) => b - a);
 }

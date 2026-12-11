@@ -88,7 +88,7 @@ import {
   saveAssociation,
   associationProfile,
 } from "./lib/contracts.js";
-import { fetchSiteBookings, fetchSiteShowReceipts } from "./lib/site-bookings.js";
+import { fetchSiteBookings, fetchSiteFundraisingOrders, fetchSiteShowReceipts } from "./lib/site-bookings.js";
 import { fileURLToPath } from "node:url";
 import {
   readiness,
@@ -624,6 +624,9 @@ app.get("/api/state", async (req, res) => {
     .map(({ id, number, courseName, amountCents, paymentDate, emailStatus, emailSentAt, email }) => ({
       id, number, courseName, amountCents, paymentDate, emailStatus, emailSentAt, emailAvailable: Boolean(email),
     }));
+  // Offerte della pagina Sostienici: alimentano in automatico il rendiconto delle raccolte fondi.
+  if (["Amministratore", "Commercialista"].includes(req.actor.ruolo))
+    visible.fundraisingOrders = await fetchSiteFundraisingOrders();
   // L'amministratore riceve le copie a parte, solo per consultarle nel confronto.
   if (req.actor.ruolo === "Amministratore") {
     const [accountantAccounts] = await db().execute(
