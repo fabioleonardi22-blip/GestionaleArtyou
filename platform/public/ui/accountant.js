@@ -6,6 +6,8 @@ import {
   ACCOUNTS,
   DEFAULT_CATEGORY_MAP,
   MOVEMENT_METHODS,
+  RACCOLTA_ONERI,
+  RACCOLTA_PROVENTI,
   SHEET_BLOCKS,
   SUMMARY_ROWS,
   UNCATEGORIZED,
@@ -16,6 +18,8 @@ import {
   blockValue,
   cashMovements,
   movementYears,
+  raccolteDellAnno,
+  raccoltaTotals,
   rendiconto,
   sourceSummary,
 } from "../rendiconto.js";
@@ -53,7 +57,8 @@ function renderAccountant() {
   const state = ui.snapshot.state;
   const { year, years } = selectedYear();
   const report = rendiconto(state, year);
-  const readOnly = ui.snapshot.actor.ruolo === "Commercialista" || Boolean(ui.snapshot.capabilities?.consultation);
+  const readOnly =
+    ui.snapshot.actor.ruolo === "Commercialista" || Boolean(ui.snapshot.capabilities?.consultation);
   const root = el("div", undefined, $("view"));
   root.className = "finance-page accountant-page";
 
@@ -165,6 +170,8 @@ function renderAccountant() {
     movementsPanel,
   ).className = "finance-caption";
   renderOtherMovements(movementsPanel, year, readOnly);
+
+  renderRaccolte(root, state, year, readOnly);
 
   const settings = el("section", undefined, root);
   settings.className = "finance-panel";
@@ -448,6 +455,72 @@ function renderOtherMovements(panel, year, consultation) {
   }
 }
 
+// Rendiconto della singola raccolta pubblica di fondi occasionale (art. 87 co. 6 e art. 79 co. 4 lett. a,
+// D.Lgs. 117/2017): uno spazio a parte rispetto al rendiconto per cassa, una scheda per ogni raccolta
+// con proventi, oneri, risultato e relazione illustrativa, stampabile in PDF.
+function renderRaccolte(root, state, year, readOnly) {
+  const panel = el("section", undefined, root);
+  panel.id = "raccolte-fondi";
+  panel.className = "finance-panel green rf-panel";
+  const head = el("div", undefined, panel);
+  head.className = "finance-panel-heading";
+  financeIcon("income", head);
+  el("h3", "Rendiconto raccolta fondi occasionale " + year, head);
+  el(
+    "p",
+    "Un rendiconto e una relazione illustrativa per ogni raccolta pubblica di fondi occasionale " +
+      "(es. le raccolte di Natale, Befana, Pasqua e 1° Maggio), come richiede l’art. 87 co. 6 del D.Lgs. 117/2017. " +
+      "È separato dal rendiconto per cassa qui sopra.",
+    panel,
+  ).className = "finance-caption";
+  const bar = el("div", undefined, panel);
+  bar.className = "finance-toolbar accountant-toolbar";
+  const add = button("Nuova raccolta fondi", () => raccoltaEditor(), bar);
+  add.className = "accountant-primary";
+  add.disabled = readOnly;
+
+  const list = raccolteDellAnno(state, year);
+  if (!list.length) {
+    el("p", "Nessuna raccolta fondi con chiusura nel " + year + ".", panel).className = "finance-caption";
+    return;
+  }
+  const ente = state.rendicontoSettings?.ente || {};
+  for (const r of list) {
+    const t = raccoltaTotals(r);
+    const card = el("article", undefined, panel);
+    card.className = "rf-card" + (r.annullata ? " outgoing-cancelled" : "");
+    const top = el("div", undefined, card);
+    top.className = "rf-card-head";
+    const title = el("div", undefined, top);
+    el("strong", r.evento, title);
+    el("small", itDate(r.dal) + " – " + itDate(r.al), title).className = "outgoing-sub";
+    if (r.annullata) {
+      el("span", "Annullata", top).className = "finance-badge outgoing-void";
+      el("small", "Motivo: " + r.motivoAnnullamento, title).className = "outgoing-sub";
+    }
+    const nums = el("dl", undefined, card);
+    nums.className = "rf-nums";
+    for (const [label, value, cls] of [
+      ["a) Proventi", t.proventi, "green-text"],
+      ["b) Oneri", t.oneri, "red-text"],
+      ["Risultato (a−b)", t.risultato, t.risultato < 0 ? "red-text" : "green-text"],
+    ]) {
+      const item = el("div", undefined, nums);
+      el("dt", label, item);
+      el("dd", money(value), item).className = "finance-money " + cls;
+    }
+    const actions = el("div", undefined, card);
+    actions.className = "rf-actions";
+    button("Rendiconto e relazione (PDF)", () => printRaccolta(r, ente, state), actions).className =
+      "finance-detail-button";
+    if (!r.annullata && !readOnly) {
+      button("Modifica", () => raccoltaEditor(r), actions).className = "finance-detail-button";
+      button("Annulla", () => cancelRaccolta(r), actions).className =
+        "finance-detail-button outgoing-void-button";
+    }
+  }
+}
+
 function dialogForm(titleText, hint) {
   $("detail-title").textContent = titleText;
   $("detail-body").replaceChildren();
@@ -667,6 +740,248 @@ function settingsEditor() {
     });
   });
   $("detail").showModal();
+}
+
+const eur = (n) => (n === undefined || n === null || n === "" ? "" : n);
+
+function raccoltaEditor(existing) {
+  const state = ui.snapshot.state;
+  const ente = state.rendicontoSettings?.ente || {};
+  const form = dialogForm(
+    existing ? "Modifica raccolta fondi" : "Nuova raccolta fondi occasionale",
+    "Importi in euro. I totali e il risultato si calcolano da soli. Le raccolte non si cancellano: si annullano con un motivo.",
+  );
+  const section = (text) => {
+    const h = el("h4", text, form);
+    h.className = "wide rf-form-title";
+  };
+  section("Ente e raccolta");
+  const entName = formInput(form, "Denominazione ETS", "text", ente.denominazione || "Artyou");
+  const entCf = formInput(form, "Codice fiscale", "text", ente.cf || "");
+  const entSede = formInput(form, "Sede", "text", ente.sede || "");
+  for (const i of [entName, entCf, entSede]) i.required = false;
+  entName.required = true;
+  entSede.closest("label").classList.add("wide");
+  const evento = formInput(form, "Denominazione dell’evento", "text", existing?.evento || "");
+  evento.maxLength = 120;
+  evento.closest("label").classList.add("wide");
+  const descrizione = formInput(
+    form,
+    "Descrizione della celebrazione, ricorrenza o campagna di sensibilizzazione",
+    "textarea",
+    existing?.descrizione || "",
+  );
+  descrizione.required = false;
+  descrizione.maxLength = 600;
+  descrizione.closest("label").classList.add("wide");
+  const dal = formInput(form, "Durata: dal", "date", existing?.dal || today());
+  const al = formInput(form, "al", "date", existing?.al || today());
+
+  section("a) Proventi / entrate");
+  const num = (label, value) => {
+    const i = formInput(form, label, "number", eur(value));
+    i.min = "0";
+    i.step = "0.01";
+    i.required = false;
+    return i;
+  };
+  const proventi = Object.fromEntries(
+    RACCOLTA_PROVENTI.map(([k, label]) => [k, num(label + " (€)", existing?.proventi?.[k])]),
+  );
+  section("b) Oneri / uscite");
+  const oneri = Object.fromEntries(
+    RACCOLTA_ONERI.map(([k, label]) => [k, num(label + " (€)", existing?.oneri?.[k])]),
+  );
+
+  section("Relazione illustrativa");
+  const contanti = num("Fondi in denaro ricevuti in contanti (€)", existing?.incassoContanti);
+  const banca = num("Fondi in denaro ricevuti su c/c bancario (€)", existing?.incassoBanca);
+  const altro = num("Fondi in denaro ricevuti in altro modo (€)", existing?.incassoAltro);
+  const altroTesto = formInput(form, "Se “altro”, specifica", "text", existing?.altroIncasso || "");
+  altroTesto.required = false;
+  altroTesto.maxLength = 120;
+  const beni = num("Beni materiali raccolti: valore complessivo (€)", existing?.beniMateriali);
+  const text = (label, key, max = 1500) => {
+    const t = formInput(form, label, "textarea", existing?.[key] || "");
+    t.required = false;
+    t.maxLength = max;
+    t.closest("label").classList.add("wide");
+    return t;
+  };
+  const costi = text("Costi sostenuti per la realizzazione dell’evento (dettaglio)", "costiDettaglio");
+  const attivita = text(
+    "Attività di interesse generale in cui verranno impiegati i fondi (nomenclatura art. 5 D.Lgs. 117/17)",
+    "attivita",
+    600,
+  );
+  const finalita = text("Finalità per cui verranno impiegati i fondi", "finalita");
+  const disavanzo = text("Motivazioni, solo se gli oneri sono superiori ai proventi", "motivoDisavanzo");
+
+  const footer = formFooter(form, existing ? "Salva modifiche" : "Registra raccolta");
+  submitWith(form, footer, () =>
+    write("rendiconto", {
+      action: "raccolta",
+      ente: { denominazione: entName.value, cf: entCf.value, sede: entSede.value },
+      record: {
+        ...(existing ? { id: existing.id } : {}),
+        evento: evento.value,
+        descrizione: descrizione.value,
+        dal: dal.value,
+        al: al.value,
+        proventi: Object.fromEntries(Object.entries(proventi).map(([k, i]) => [k, Number(i.value || 0)])),
+        oneri: Object.fromEntries(Object.entries(oneri).map(([k, i]) => [k, Number(i.value || 0)])),
+        incassoContanti: Number(contanti.value || 0),
+        incassoBanca: Number(banca.value || 0),
+        incassoAltro: Number(altro.value || 0),
+        altroIncasso: altroTesto.value,
+        beniMateriali: Number(beni.value || 0),
+        costiDettaglio: costi.value,
+        attivita: attivita.value,
+        finalita: finalita.value,
+        motivoDisavanzo: disavanzo.value,
+      },
+    }),
+  );
+  $("detail").showModal();
+}
+
+function cancelRaccolta(r) {
+  const form = dialogForm(
+    "Annulla raccolta fondi",
+    "La raccolta resta nell’elenco ma non si può più modificare.",
+  );
+  const reason = formInput(form, "Motivo dell’annullamento", "text", "");
+  reason.minLength = 4;
+  reason.closest("label").classList.add("wide");
+  const footer = formFooter(form, "Annulla raccolta");
+  submitWith(form, footer, () =>
+    write("rendiconto", {
+      action: "raccolta",
+      record: { ...r, annullata: true, motivoAnnullamento: reason.value.trim() },
+    }),
+  );
+  $("detail").showModal();
+}
+
+// PDF della singola raccolta: modulo di rendiconto (a, b, a−b) più relazione illustrativa.
+function printRaccolta(r, ente, state) {
+  const t = raccoltaTotals(r);
+  const rep = state.rendicontoSettings?.rappresentante || "";
+  let root = $("print-area");
+  if (root) root.remove();
+  root = el("section");
+  root.id = "print-area";
+  root.className = "rf-print";
+  el(
+    "h1",
+    "Rendiconto della singola raccolta pubblica di fondi occasionale redatto ai sensi dell’art. 87 co. 6 e dell’art. 79 co. 4 lett. a del D.Lgs. 3 agosto 2017 n. 117",
+    root,
+  );
+  const dl = el("dl", undefined, root);
+  dl.className = "rf-print-head";
+  for (const [k, v] of [
+    ["Denominazione ETS", ente.denominazione || "Artyou"],
+    ["CF", ente.cf || "—"],
+    ["Sede", ente.sede || "—"],
+    ["Descrizione della celebrazione, ricorrenza o campagna di sensibilizzazione", r.descrizione || "—"],
+    ["Denominazione dell’evento", r.evento],
+    ["Durata della raccolta fondi", "dal " + itDate(r.dal) + " al " + itDate(r.al)],
+  ]) {
+    el("dt", k, dl);
+    el("dd", v, dl);
+  }
+  const table = (title, rows, total, totalLabel) => {
+    const tb = el("table", undefined, root);
+    tb.className = "rf-print-table";
+    const h = el("tr", undefined, el("thead", undefined, tb));
+    el("th", title, h);
+    el("th", "Euro", h);
+    const body = el("tbody", undefined, tb);
+    for (const [label, value] of rows) {
+      const tr = el("tr", undefined, body);
+      el("td", "- " + label.charAt(0).toLowerCase() + label.slice(1), tr);
+      el("td", money(Math.round(Number(value || 0) * 100)), tr).className = "rc-money";
+    }
+    const tr = el("tr", undefined, body);
+    tr.className = "rf-total";
+    el("td", totalLabel, tr);
+    el("td", money(total), tr).className = "rc-money";
+  };
+  table(
+    "a) Proventi/entrate della raccolta fondi occasionale",
+    RACCOLTA_PROVENTI.map(([k, l]) => [l, r.proventi?.[k]]),
+    t.proventi,
+    "Totale a)",
+  );
+  table(
+    "b) Oneri/uscite per la raccolta fondi occasionale",
+    RACCOLTA_ONERI.map(([k, l]) => [l, r.oneri?.[k]]),
+    t.oneri,
+    "Totale b)",
+  );
+  const res = el("p", undefined, root);
+  res.className = "rf-print-result";
+  el("strong", "Risultato della singola raccolta fondi (a-b): ", res);
+  res.append(money(t.risultato));
+
+  const rel = el("div", undefined, root);
+  rel.className = "rf-print-relazione";
+  el("h2", "Relazione illustrativa della singola iniziativa di raccolta fondi occasionale", rel);
+  el("h3", "Descrizione dell’iniziativa", rel);
+  const paragraph = (text) => el("p", text, rel);
+  const e = (cents) => money(cents);
+  const c = (v) => Math.round(Number(v || 0) * 100);
+  paragraph(
+    "L’ETS " +
+      (ente.denominazione || "Artyou") +
+      " dal " +
+      itDate(r.dal) +
+      " al " +
+      itDate(r.al) +
+      " ha posto in essere un’iniziativa denominata «" +
+      r.evento +
+      "».",
+  );
+  if (t.denaro || t.incassi)
+    paragraph(
+      "Sono stati raccolti fondi in denaro per un totale di " +
+        e(t.denaro) +
+        ". Le elargizioni in denaro sono state ricevute in contanti per un totale di " +
+        e(c(r.incassoContanti)) +
+        ", su c/c bancario per un totale di " +
+        e(c(r.incassoBanca)) +
+        (c(r.incassoAltro)
+          ? ", altro: " + e(c(r.incassoAltro)) + (r.altroIncasso ? " (" + r.altroIncasso + ")" : "")
+          : "") +
+        ".",
+    );
+  if (c(r.beniMateriali))
+    paragraph(
+      "Sono stati raccolti beni materiali per un valore complessivo di " + e(c(r.beniMateriali)) + ".",
+    );
+  paragraph(
+    "I costi sostenuti per la realizzazione dell’evento sono così dettagliati: " + (r.costiDettaglio || "—"),
+  );
+  paragraph(
+    "I fondi raccolti al netto del totale delle spese sostenute sono pari a " +
+      e(t.risultato) +
+      " e verranno impiegati per le seguenti attività di interesse generale: " +
+      (r.attivita || "—"),
+  );
+  paragraph("E per le seguenti finalità: " + (r.finalita || "—"));
+  if (t.risultato < 0)
+    paragraph(
+      "Gli oneri sostenuti e/o le uscite sono risultati superiori ai proventi/entrate per le seguenti motivazioni: " +
+        (r.motivoDisavanzo || "—"),
+    );
+  const sign = el("div", undefined, root);
+  sign.className = "rc-print-sign";
+  el("strong", "Il Rappresentante Legale", sign);
+  el("span", rep || "(nome cognome)", sign);
+  el("span", "", sign).className = "rc-print-line";
+  el("p", "Usa «Salva come PDF» nella finestra di stampa del browser.", root);
+  document.body.append(root);
+  window.print();
 }
 
 // PDF: stampa del foglio con la finestra del browser ("Salva come PDF").

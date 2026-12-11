@@ -992,6 +992,16 @@ function settingsProblem(input) {
       if (k === "prestitiSoci" && n < 0) return "I prestiti dei soci non possono essere negativi";
     }
   }
+  if (input.raccolte !== void 0) {
+    if (!Array.isArray(input.raccolte)) return "Raccolte fondi non valide";
+    const ids = /* @__PURE__ */ new Set();
+    for (const r of input.raccolte) {
+      if (!r || typeof r.id !== "string" || !r.id || ids.has(r.id)) return "ID raccolta fondi non valido";
+      ids.add(r.id);
+      const problem = raccoltaProblem(r);
+      if (problem) return "Raccolta fondi non valida: " + problem;
+    }
+  }
   for (const [cat, voce] of Object.entries(input.categorie || {})) {
     if (String(cat).length > 80) return "Categoria non valida";
     if (!VOCI_MANUALI.Uscita.includes(voce) || voce.startsWith("U.P")) return "Voce di uscita non valida";
@@ -1044,6 +1054,8 @@ function applyRendicontoAction(state, actor, input, newId) {
         banca: Number(s.banca || 0),
         prestitiSoci: Number(s.prestitiSoci || 0)
       };
+    if (current.raccolte) next.raccolte = current.raccolte;
+    if (current.ente) next.ente = current.ente;
     for (const y of input.settings.rimuoviSaldi || []) delete next.saldi[y];
     Object.assign(next.categorie, input.settings.categorie || {});
     if (input.settings.rappresentante !== void 0)
@@ -1060,7 +1072,99 @@ function applyRendicontoAction(state, actor, input, newId) {
     });
     return next;
   }
+  if (input?.action === "raccolta") {
+    const raw = input.record || {};
+    const record = cleanRaccolta(raw);
+    const problem = raccoltaProblem(record);
+    if (problem) throw Error(problem);
+    const current = state.rendicontoSettings || {};
+    const list = [...current.raccolte || []];
+    const index = raw.id ? list.findIndex((r) => r.id === raw.id) : -1;
+    if (raw.id && index < 0) throw Error("Raccolta fondi non trovata");
+    if (index >= 0 && list[index].annullata === true) throw Error("Raccolta annullata: non si modifica");
+    const stamp = (/* @__PURE__ */ new Date()).toISOString();
+    const value = index >= 0 ? { ...list[index], ...record, modificatoDa: actor.id, modificatoIl: stamp } : { id: newId(), ...record, registratoDa: actor.id, registratoIl: stamp };
+    if (index >= 0) list[index] = value;
+    else list.push(value);
+    state.rendicontoSettings = { ...current, raccolte: list };
+    if (input.ente !== void 0) {
+      const ente = cleanEnte(input.ente);
+      if (ente) state.rendicontoSettings.ente = ente;
+    }
+    state.audit.push({
+      data: stamp,
+      azione: index >= 0 ? record.annullata ? "annullamento" : "modifica" : "creazione",
+      tipo: "raccolteFondi",
+      id: value.id,
+      attore: actor.id
+    });
+    return value;
+  }
   throw Error("Operazione non valida");
+}
+function cleanEnte(input) {
+  if (!input || typeof input !== "object") return null;
+  const out = {};
+  for (const [k, max] of [
+    ["denominazione", 160],
+    ["cf", 32],
+    ["sede", 200]
+  ])
+    out[k] = String(input[k] ?? "").trim().slice(0, max);
+  return out;
+}
+function cleanRaccolta(raw) {
+  const out = {};
+  for (const k of Object.keys(RACCOLTA_TEXT)) out[k] = String(raw[k] ?? "").trim();
+  out.dal = raw.dal;
+  out.al = raw.al;
+  out.proventi = {};
+  for (const [k] of RACCOLTA_PROVENTI) out.proventi[k] = Number(raw.proventi?.[k] || 0);
+  out.oneri = {};
+  for (const [k] of RACCOLTA_ONERI) out.oneri[k] = Number(raw.oneri?.[k] || 0);
+  for (const k of RACCOLTA_INCASSI) out[k] = Number(raw[k] || 0);
+  out.beniMateriali = Number(raw.beniMateriali || 0);
+  if (raw.annullata === true) {
+    out.annullata = true;
+    out.motivoAnnullamento = String(raw.motivoAnnullamento ?? "").trim();
+  }
+  return out;
+}
+function raccoltaProblem(input) {
+  if (!input || typeof input !== "object") return "Raccolta non valida";
+  const iso = /^\d{4}-\d{2}-\d{2}$/;
+  if (!String(input.evento || "").trim()) return "Indica la denominazione dell'evento";
+  if (!iso.test(String(input.dal)) || !iso.test(String(input.al))) return "Date della raccolta non valide";
+  if (input.al < input.dal) return "La fine della raccolta è prima dell'inizio";
+  for (const [k, max] of Object.entries(RACCOLTA_TEXT))
+    if (input[k] !== void 0 && String(input[k]).length > max) return "Testo troppo lungo: " + k;
+  const amounts = [
+    ...RACCOLTA_PROVENTI.map(([k]) => input.proventi?.[k] ?? 0),
+    ...RACCOLTA_ONERI.map(([k]) => input.oneri?.[k] ?? 0),
+    ...RACCOLTA_INCASSI.map((k) => input[k] ?? 0),
+    input.beniMateriali ?? 0
+  ];
+  for (const n of amounts)
+    if (!Number.isFinite(Number(n)) || Number(n) < 0 || Number(n) > 1e9) return "Importo non valido";
+  if (input.annullata === true && String(input.motivoAnnullamento || "").trim().length < 4)
+    return "Indica il motivo dell'annullamento";
+  return null;
+}
+function raccoltaTotals(r) {
+  const c = (v) => Math.round(Number(v || 0) * 100);
+  const sum = (list, obj) => list.reduce((t, [k]) => t + c(obj?.[k]), 0);
+  const proventi = sum(RACCOLTA_PROVENTI, r.proventi);
+  const oneri = sum(RACCOLTA_ONERI, r.oneri);
+  return {
+    proventi,
+    oneri,
+    risultato: proventi - oneri,
+    denaro: c(r.proventi?.liberalitaMonetarie),
+    incassi: c(r.incassoContanti) + c(r.incassoBanca) + c(r.incassoAltro)
+  };
+}
+function raccolteDellAnno(state, targetYear) {
+  return (state?.rendicontoSettings?.raccolte || []).filter((r) => year(r.al) === Number(targetYear)).sort((a, b) => String(b.al).localeCompare(String(a.al)));
 }
 function blockRows(block) {
   return [
@@ -1110,7 +1214,7 @@ function sourceSummary(state) {
     warnings: warnings.length
   };
 }
-var VOCI, VOCE_LABEL, VOCI_MANUALI, MOVEMENT_TYPES, ACCOUNTS, MOVEMENT_METHODS, DEFAULT_CATEGORY_MAP, UNCATEGORIZED, FIXED_SOURCES, DEFAULT_SWITCH_DATE, cents, MONTHS, year, FIELDS, SHEET_BLOCKS, SUMMARY_ROWS;
+var VOCI, VOCE_LABEL, VOCI_MANUALI, MOVEMENT_TYPES, ACCOUNTS, MOVEMENT_METHODS, DEFAULT_CATEGORY_MAP, UNCATEGORIZED, FIXED_SOURCES, DEFAULT_SWITCH_DATE, cents, MONTHS, year, FIELDS, RACCOLTA_PROVENTI, RACCOLTA_ONERI, RACCOLTA_TEXT, RACCOLTA_INCASSI, SHEET_BLOCKS, SUMMARY_ROWS;
 var init_rendiconto = __esm({
   "public/rendiconto.js"() {
     init_money_sources();
@@ -1240,6 +1344,30 @@ var init_rendiconto = __esm({
       "annullata",
       "motivoAnnullamento"
     ];
+    RACCOLTA_PROVENTI = [
+      ["liberalitaMonetarie", "Liberalità monetarie"],
+      ["liberalitaNonMonetarie", "Valore di mercato liberalità non monetarie"],
+      ["altriProventi", "Altri proventi"]
+    ];
+    RACCOLTA_ONERI = [
+      ["beni", "Oneri per acquisto beni"],
+      ["servizi", "Oneri per acquisto servizi"],
+      ["noleggi", "Oneri per noleggi, affitti o utilizzo attrezzature"],
+      ["promozionali", "Oneri promozionali per la raccolta"],
+      ["lavoro", "Oneri per lavoro dipendente o autonomo"],
+      ["rimborsiVolontari", "Oneri per rimborsi a volontari"],
+      ["altriOneri", "Altri oneri"]
+    ];
+    RACCOLTA_TEXT = {
+      evento: 120,
+      descrizione: 600,
+      costiDettaglio: 1500,
+      attivita: 600,
+      finalita: 1500,
+      motivoDisavanzo: 1500,
+      altroIncasso: 120
+    };
+    RACCOLTA_INCASSI = ["incassoContanti", "incassoBanca", "incassoAltro"];
     SHEET_BLOCKS = [
       {
         left: { head: "A) Uscite da attività di interesse generale", voci: VOCI.uscite, total: "usciteA" },
@@ -8998,6 +9126,7 @@ function renderAccountant() {
     movementsPanel
   ).className = "finance-caption";
   renderOtherMovements(movementsPanel, year2, readOnly);
+  renderRaccolte(root, state, year2, readOnly);
   const settings = el("section", void 0, root);
   settings.className = "finance-panel";
   const sh = el("div", void 0, settings);
@@ -9240,6 +9369,63 @@ function renderOtherMovements(panel, year2, consultation) {
     }
   }
 }
+function renderRaccolte(root, state, year2, readOnly) {
+  const panel = el("section", void 0, root);
+  panel.id = "raccolte-fondi";
+  panel.className = "finance-panel green rf-panel";
+  const head = el("div", void 0, panel);
+  head.className = "finance-panel-heading";
+  financeIcon("income", head);
+  el("h3", "Rendiconto raccolta fondi occasionale " + year2, head);
+  el(
+    "p",
+    "Un rendiconto e una relazione illustrativa per ogni raccolta pubblica di fondi occasionale (es. le raccolte di Natale, Befana, Pasqua e 1° Maggio), come richiede l’art. 87 co. 6 del D.Lgs. 117/2017. È separato dal rendiconto per cassa qui sopra.",
+    panel
+  ).className = "finance-caption";
+  const bar = el("div", void 0, panel);
+  bar.className = "finance-toolbar accountant-toolbar";
+  const add = button("Nuova raccolta fondi", () => raccoltaEditor(), bar);
+  add.className = "accountant-primary";
+  add.disabled = readOnly;
+  const list = raccolteDellAnno(state, year2);
+  if (!list.length) {
+    el("p", "Nessuna raccolta fondi con chiusura nel " + year2 + ".", panel).className = "finance-caption";
+    return;
+  }
+  const ente = state.rendicontoSettings?.ente || {};
+  for (const r of list) {
+    const t = raccoltaTotals(r);
+    const card = el("article", void 0, panel);
+    card.className = "rf-card" + (r.annullata ? " outgoing-cancelled" : "");
+    const top = el("div", void 0, card);
+    top.className = "rf-card-head";
+    const title = el("div", void 0, top);
+    el("strong", r.evento, title);
+    el("small", itDate2(r.dal) + " – " + itDate2(r.al), title).className = "outgoing-sub";
+    if (r.annullata) {
+      el("span", "Annullata", top).className = "finance-badge outgoing-void";
+      el("small", "Motivo: " + r.motivoAnnullamento, title).className = "outgoing-sub";
+    }
+    const nums = el("dl", void 0, card);
+    nums.className = "rf-nums";
+    for (const [label2, value, cls] of [
+      ["a) Proventi", t.proventi, "green-text"],
+      ["b) Oneri", t.oneri, "red-text"],
+      ["Risultato (a−b)", t.risultato, t.risultato < 0 ? "red-text" : "green-text"]
+    ]) {
+      const item = el("div", void 0, nums);
+      el("dt", label2, item);
+      el("dd", money(value), item).className = "finance-money " + cls;
+    }
+    const actions = el("div", void 0, card);
+    actions.className = "rf-actions";
+    button("Rendiconto e relazione (PDF)", () => printRaccolta(r, ente, state), actions).className = "finance-detail-button";
+    if (!r.annullata && !readOnly) {
+      button("Modifica", () => raccoltaEditor(r), actions).className = "finance-detail-button";
+      button("Annulla", () => cancelRaccolta(r), actions).className = "finance-detail-button outgoing-void-button";
+    }
+  }
+}
 function dialogForm(titleText, hint) {
   $("detail-title").textContent = titleText;
   $("detail-body").replaceChildren();
@@ -9448,6 +9634,221 @@ function settingsEditor() {
   });
   $("detail").showModal();
 }
+function raccoltaEditor(existing) {
+  const state = ui.snapshot.state;
+  const ente = state.rendicontoSettings?.ente || {};
+  const form = dialogForm(
+    existing ? "Modifica raccolta fondi" : "Nuova raccolta fondi occasionale",
+    "Importi in euro. I totali e il risultato si calcolano da soli. Le raccolte non si cancellano: si annullano con un motivo."
+  );
+  const section = (text3) => {
+    const h = el("h4", text3, form);
+    h.className = "wide rf-form-title";
+  };
+  section("Ente e raccolta");
+  const entName = formInput(form, "Denominazione ETS", "text", ente.denominazione || "Artyou");
+  const entCf = formInput(form, "Codice fiscale", "text", ente.cf || "");
+  const entSede = formInput(form, "Sede", "text", ente.sede || "");
+  for (const i of [entName, entCf, entSede]) i.required = false;
+  entName.required = true;
+  entSede.closest("label").classList.add("wide");
+  const evento = formInput(form, "Denominazione dell’evento", "text", existing?.evento || "");
+  evento.maxLength = 120;
+  evento.closest("label").classList.add("wide");
+  const descrizione = formInput(
+    form,
+    "Descrizione della celebrazione, ricorrenza o campagna di sensibilizzazione",
+    "textarea",
+    existing?.descrizione || ""
+  );
+  descrizione.required = false;
+  descrizione.maxLength = 600;
+  descrizione.closest("label").classList.add("wide");
+  const dal = formInput(form, "Durata: dal", "date", existing?.dal || today4());
+  const al = formInput(form, "al", "date", existing?.al || today4());
+  section("a) Proventi / entrate");
+  const num = (label2, value) => {
+    const i = formInput(form, label2, "number", eur(value));
+    i.min = "0";
+    i.step = "0.01";
+    i.required = false;
+    return i;
+  };
+  const proventi = Object.fromEntries(
+    RACCOLTA_PROVENTI.map(([k, label2]) => [k, num(label2 + " (€)", existing?.proventi?.[k])])
+  );
+  section("b) Oneri / uscite");
+  const oneri = Object.fromEntries(
+    RACCOLTA_ONERI.map(([k, label2]) => [k, num(label2 + " (€)", existing?.oneri?.[k])])
+  );
+  section("Relazione illustrativa");
+  const contanti = num("Fondi in denaro ricevuti in contanti (€)", existing?.incassoContanti);
+  const banca = num("Fondi in denaro ricevuti su c/c bancario (€)", existing?.incassoBanca);
+  const altro = num("Fondi in denaro ricevuti in altro modo (€)", existing?.incassoAltro);
+  const altroTesto = formInput(form, "Se “altro”, specifica", "text", existing?.altroIncasso || "");
+  altroTesto.required = false;
+  altroTesto.maxLength = 120;
+  const beni = num("Beni materiali raccolti: valore complessivo (€)", existing?.beniMateriali);
+  const text2 = (label2, key2, max = 1500) => {
+    const t = formInput(form, label2, "textarea", existing?.[key2] || "");
+    t.required = false;
+    t.maxLength = max;
+    t.closest("label").classList.add("wide");
+    return t;
+  };
+  const costi = text2("Costi sostenuti per la realizzazione dell’evento (dettaglio)", "costiDettaglio");
+  const attivita = text2(
+    "Attività di interesse generale in cui verranno impiegati i fondi (nomenclatura art. 5 D.Lgs. 117/17)",
+    "attivita",
+    600
+  );
+  const finalita = text2("Finalità per cui verranno impiegati i fondi", "finalita");
+  const disavanzo = text2("Motivazioni, solo se gli oneri sono superiori ai proventi", "motivoDisavanzo");
+  const footer = formFooter(form, existing ? "Salva modifiche" : "Registra raccolta");
+  submitWith(
+    form,
+    footer,
+    () => write("rendiconto", {
+      action: "raccolta",
+      ente: { denominazione: entName.value, cf: entCf.value, sede: entSede.value },
+      record: {
+        ...existing ? { id: existing.id } : {},
+        evento: evento.value,
+        descrizione: descrizione.value,
+        dal: dal.value,
+        al: al.value,
+        proventi: Object.fromEntries(Object.entries(proventi).map(([k, i]) => [k, Number(i.value || 0)])),
+        oneri: Object.fromEntries(Object.entries(oneri).map(([k, i]) => [k, Number(i.value || 0)])),
+        incassoContanti: Number(contanti.value || 0),
+        incassoBanca: Number(banca.value || 0),
+        incassoAltro: Number(altro.value || 0),
+        altroIncasso: altroTesto.value,
+        beniMateriali: Number(beni.value || 0),
+        costiDettaglio: costi.value,
+        attivita: attivita.value,
+        finalita: finalita.value,
+        motivoDisavanzo: disavanzo.value
+      }
+    })
+  );
+  $("detail").showModal();
+}
+function cancelRaccolta(r) {
+  const form = dialogForm(
+    "Annulla raccolta fondi",
+    "La raccolta resta nell’elenco ma non si può più modificare."
+  );
+  const reason = formInput(form, "Motivo dell’annullamento", "text", "");
+  reason.minLength = 4;
+  reason.closest("label").classList.add("wide");
+  const footer = formFooter(form, "Annulla raccolta");
+  submitWith(
+    form,
+    footer,
+    () => write("rendiconto", {
+      action: "raccolta",
+      record: { ...r, annullata: true, motivoAnnullamento: reason.value.trim() }
+    })
+  );
+  $("detail").showModal();
+}
+function printRaccolta(r, ente, state) {
+  const t = raccoltaTotals(r);
+  const rep = state.rendicontoSettings?.rappresentante || "";
+  let root = $("print-area");
+  if (root) root.remove();
+  root = el("section");
+  root.id = "print-area";
+  root.className = "rf-print";
+  el(
+    "h1",
+    "Rendiconto della singola raccolta pubblica di fondi occasionale redatto ai sensi dell’art. 87 co. 6 e dell’art. 79 co. 4 lett. a del D.Lgs. 3 agosto 2017 n. 117",
+    root
+  );
+  const dl = el("dl", void 0, root);
+  dl.className = "rf-print-head";
+  for (const [k, v] of [
+    ["Denominazione ETS", ente.denominazione || "Artyou"],
+    ["CF", ente.cf || "—"],
+    ["Sede", ente.sede || "—"],
+    ["Descrizione della celebrazione, ricorrenza o campagna di sensibilizzazione", r.descrizione || "—"],
+    ["Denominazione dell’evento", r.evento],
+    ["Durata della raccolta fondi", "dal " + itDate2(r.dal) + " al " + itDate2(r.al)]
+  ]) {
+    el("dt", k, dl);
+    el("dd", v, dl);
+  }
+  const table2 = (title, rows, total, totalLabel) => {
+    const tb = el("table", void 0, root);
+    tb.className = "rf-print-table";
+    const h = el("tr", void 0, el("thead", void 0, tb));
+    el("th", title, h);
+    el("th", "Euro", h);
+    const body = el("tbody", void 0, tb);
+    for (const [label2, value] of rows) {
+      const tr2 = el("tr", void 0, body);
+      el("td", "- " + label2.charAt(0).toLowerCase() + label2.slice(1), tr2);
+      el("td", money(Math.round(Number(value || 0) * 100)), tr2).className = "rc-money";
+    }
+    const tr = el("tr", void 0, body);
+    tr.className = "rf-total";
+    el("td", totalLabel, tr);
+    el("td", money(total), tr).className = "rc-money";
+  };
+  table2(
+    "a) Proventi/entrate della raccolta fondi occasionale",
+    RACCOLTA_PROVENTI.map(([k, l]) => [l, r.proventi?.[k]]),
+    t.proventi,
+    "Totale a)"
+  );
+  table2(
+    "b) Oneri/uscite per la raccolta fondi occasionale",
+    RACCOLTA_ONERI.map(([k, l]) => [l, r.oneri?.[k]]),
+    t.oneri,
+    "Totale b)"
+  );
+  const res = el("p", void 0, root);
+  res.className = "rf-print-result";
+  el("strong", "Risultato della singola raccolta fondi (a-b): ", res);
+  res.append(money(t.risultato));
+  const rel = el("div", void 0, root);
+  rel.className = "rf-print-relazione";
+  el("h2", "Relazione illustrativa della singola iniziativa di raccolta fondi occasionale", rel);
+  el("h3", "Descrizione dell’iniziativa", rel);
+  const paragraph = (text2) => el("p", text2, rel);
+  const e = (cents2) => money(cents2);
+  const c = (v) => Math.round(Number(v || 0) * 100);
+  paragraph(
+    "L’ETS " + (ente.denominazione || "Artyou") + " dal " + itDate2(r.dal) + " al " + itDate2(r.al) + " ha posto in essere un’iniziativa denominata «" + r.evento + "»."
+  );
+  if (t.denaro || t.incassi)
+    paragraph(
+      "Sono stati raccolti fondi in denaro per un totale di " + e(t.denaro) + ". Le elargizioni in denaro sono state ricevute in contanti per un totale di " + e(c(r.incassoContanti)) + ", su c/c bancario per un totale di " + e(c(r.incassoBanca)) + (c(r.incassoAltro) ? ", altro: " + e(c(r.incassoAltro)) + (r.altroIncasso ? " (" + r.altroIncasso + ")" : "") : "") + "."
+    );
+  if (c(r.beniMateriali))
+    paragraph(
+      "Sono stati raccolti beni materiali per un valore complessivo di " + e(c(r.beniMateriali)) + "."
+    );
+  paragraph(
+    "I costi sostenuti per la realizzazione dell’evento sono così dettagliati: " + (r.costiDettaglio || "—")
+  );
+  paragraph(
+    "I fondi raccolti al netto del totale delle spese sostenute sono pari a " + e(t.risultato) + " e verranno impiegati per le seguenti attività di interesse generale: " + (r.attivita || "—")
+  );
+  paragraph("E per le seguenti finalità: " + (r.finalita || "—"));
+  if (t.risultato < 0)
+    paragraph(
+      "Gli oneri sostenuti e/o le uscite sono risultati superiori ai proventi/entrate per le seguenti motivazioni: " + (r.motivoDisavanzo || "—")
+    );
+  const sign = el("div", void 0, root);
+  sign.className = "rc-print-sign";
+  el("strong", "Il Rappresentante Legale", sign);
+  el("span", rep || "(nome cognome)", sign);
+  el("span", "", sign).className = "rc-print-line";
+  el("p", "Usa «Salva come PDF» nella finestra di stampa del browser.", root);
+  document.body.append(root);
+  window.print();
+}
 function printRendiconto(report) {
   const { current: c, previous: p } = report;
   let root = $("print-area");
@@ -9604,7 +10005,7 @@ function downloadExcel(report, state) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1e3);
 }
-var today4, euro2, SOURCE_LABEL, itDate2, dayAfter, select;
+var today4, euro2, SOURCE_LABEL, itDate2, dayAfter, select, eur;
 var init_accountant = __esm({
   "public/ui/accountant.js"() {
     init_rendiconto();
@@ -9636,6 +10037,7 @@ var init_accountant = __esm({
       if (value !== void 0) s.value = value;
       return s;
     };
+    eur = (n) => n === void 0 || n === null || n === "" ? "" : n;
   }
 });
 

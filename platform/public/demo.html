@@ -3127,6 +3127,32 @@ dialog#detail.outgoing-dialog .outgoing-form-actions .outgoing-submit.danger{bac
 #workspace #view .contract-preview:empty{display:none}
 #workspace #view .teacher-contracts-card{margin-top:18px!important}
 #workspace #view .contract-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:6px}
+
+/* Rendiconto raccolta fondi occasionale (Commercialista) */
+.rf-panel .rf-card{margin:0 0 10px;padding:12px 14px;border:1px solid #e0e6de;border-radius:10px;background:#fcfdfb}
+.rf-card-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:8px}
+.rf-card-head strong{display:block;font-size:15px}
+.rf-nums{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 0 10px}
+.rf-nums dt{font-size:11px;color:#6d786f;margin:0}.rf-nums dd{margin:2px 0 0;font-size:16px}
+.rf-actions{display:flex;flex-wrap:wrap;gap:8px}
+.rf-form-title{margin:12px 0 2px;font-size:14px;color:#293e36}
+@media(max-width:700px){.rf-nums{grid-template-columns:1fr}}
+#print-area.rf-print{font-family:Arial,Helvetica,sans-serif;color:#000;font-size:11px;padding:0!important}
+#print-area.rf-print h1{font-size:13px!important;margin:0 0 10px;line-height:1.35}
+#print-area.rf-print .rf-print-head{display:grid;grid-template-columns:230px 1fr;gap:3px 10px;margin:0 0 12px}
+#print-area.rf-print .rf-print-head dt{font-weight:700}#print-area.rf-print .rf-print-head dd{margin:0}
+#print-area.rf-print .rf-print-table{width:100%;border-collapse:collapse;margin:0 0 10px}
+#print-area.rf-print .rf-print-table th,#print-area.rf-print .rf-print-table td{padding:3px 6px;border-bottom:.5px solid #bbb;text-align:left}
+#print-area.rf-print .rf-print-table thead th{background:#4bacc6!important;color:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+#print-area.rf-print .rf-print-table td.rc-money,#print-area.rf-print .rf-print-table th:last-child{text-align:right;width:90px;white-space:nowrap}
+#print-area.rf-print .rf-total td{font-weight:700}
+#print-area.rf-print .rf-print-result{margin:6px 0 14px;font-size:12px}
+#print-area.rf-print .rf-print-relazione{break-before:page}
+#print-area.rf-print .rf-print-relazione h2{font-size:13px;margin:0 0 8px}#print-area.rf-print .rf-print-relazione h3{font-size:12px;margin:8px 0 4px}
+#print-area.rf-print .rf-print-relazione p{line-height:1.5;margin:0 0 6px;white-space:pre-wrap}
+#print-area.rf-print .rc-print-sign{display:flex;flex-direction:column;align-items:center;gap:1px;width:220px;margin:16px 0 0 auto;font-style:italic}
+#print-area.rf-print .rc-print-line{display:block;width:100%;border-bottom:1px solid #000;height:22px}
+@media print{#print-area.rf-print{display:block}html:has(#print-area.rf-print),body:has(#print-area.rf-print){background:#fff!important}}
 </style><style>
 /* Area docente: panoramica e calendario */
 body[data-role="Docente"] #workspace #view[data-section="overview"],
